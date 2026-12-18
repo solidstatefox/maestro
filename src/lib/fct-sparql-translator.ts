@@ -1297,19 +1297,14 @@ function indexLanguage(_view: XmlNode | null, effectiveLanguage = effectiveMaest
   if (!language) throw new Error("Invalid preferred language code.");
   return language;
 }
-/** Maestro RDF language policy (all list, facet, alphabet, and count views):
- * 1. Resource terms and language-neutral literals ALWAYS pass, including
- *    xsd:string, numeric, boolean, and temporal literals.
- * 2. Only rdf:langString literals are restricted to the Sheet's preferred
- *    language; LANGMATCHES accepts regional variants (en-US under en).
- * 3. "all" emits NO filter. An explicit xml:lang on the view's bound value
- *    takes precedence over the Sheet preference.
- * 4. Filtering is server-side, before grouping, counts and pagination.
- *
- * Test case: a plain xsd:string "demo" must survive English filtering.
- * Do not interrogate LANG() on language-neutral values: Virtuoso has produced
- * empty result sets for that condition. RDF 1.1 DATATYPE distinguishes
- * language-tagged rdf:langString from neutral typed literals directly.
+/** Preferred-language policy for FCT value projections:
+ * - Each caller explicitly opts in to IRI, blank-node and language-neutral
+ *   literal alternatives; none are silently admitted by this helper.
+ * - Language-tagged literals use exact LANG(value) equality. "en" therefore
+ *   excludes regional tags such as "en-US".
+ * - "all" emits no filter. An explicit xml:lang on a bound FCT value takes
+ *   precedence over the Sheet preference.
+ * - Filtering occurs server-side, before grouping, counts and pagination.
  */
 type PreferredValueLanguageOptions = {
   includeIri: boolean;
@@ -1346,7 +1341,7 @@ function indexLanguageFilter(value: SparqlTerm, language: string): Extract<Sparq
 
 /**
  * FCT's explicit xml:lang on the focused value wins over the Sheet preference.
- * A neutral literal, an IRI, or a blank node is always eligible.
+ * The caller controls which non-language RDF term classes remain eligible.
  * These FILTERs run in SPARQL before ORDER BY, LIMIT, aggregation and counts.
  */
 function preferredValueLanguageFilter(value: SparqlTerm, view: XmlNode | null, viewParent: XmlNode | null, effectiveLanguage: string, options: PreferredValueLanguageOptions): SparqlPattern[] {

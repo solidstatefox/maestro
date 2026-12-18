@@ -168,8 +168,8 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const boundNode = alias?.target ?? activePropertyFilters.find(node => node.id === widgetKey) ?? activePropertyFilters.find(node => node.name === "property" && node.attributes.iri === widget.uri);
           const cachedFacetLabel = knownUriLabel(widget.uri);
           const facetHeaderLabel = cachedFacetLabel
-            ? toLabel(widget.uri, "Property")
-            : alias ? widget.label : boundNode?.attributes.label || toLabel(widget.uri, "Property");
+            ? toLabel(widget.uri, "Property", true)
+            : alias ? widget.label : boundNode?.attributes.label || toLabel(widget.uri, "Property", true);
           const valueRelationship = {
             direction: boundNode?.name === "property-of" ? "reverse" as const : "forward" as const,
             nodeId: boundNode?.id,
@@ -439,7 +439,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                             {selectedValues.map(value => {
                               const valueIndex = orderedValues.indexOf(value);
                               const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
-                              const valueLabel = value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.uri);
+                              const valueLabel = value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT", true) : value.uri);
                               const binding = groupValueBinding(value);
                               return <div key={facetValueKey(value)} className="flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm">
                                 <input id={valueInputId} type="checkbox" checked disabled={widget.loading}
@@ -470,7 +470,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                           const groupedCount = facetMembershipCount(value);
                           const isZeroCount = groupedCount === 0;
                           const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
-                          const valueLabel = value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.uri);
+                          const valueLabel = value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT", true) : value.uri);
                           const imageSource = imageFacetSource(value);
                           const imageValue = Boolean(imageSource);
                           return (
@@ -493,7 +493,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                                   event.currentTarget.checked,
                                 );
                               }}
-                              aria-label={`Bind ${facetHeaderLabel} to ${value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}`}
+                              aria-label={`Bind ${facetHeaderLabel} to ${value.termType === "uri" ? toLabel(value.uri, "OBJECT", true) : value.title || value.uri}`}
                               className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40"
                               aria-invalid={isZeroCount ? true : undefined}
                             />

@@ -3,7 +3,7 @@ import { ErrorDetails } from "@/components/ui/error-details";
 import { LeftWidgetButtonTray } from "@/components/ui/left-widget-button-tray";
 import { Code2 } from "lucide-react";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { cachedFetchFct, maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { propertyUsageFacetQuery, propertyUsageScope, selectedPropertyUsageValues, type PropertyUsageDirection } from "@/lib/property-usage-query";
@@ -14,7 +14,7 @@ import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { shortenCount } from "@/lib/utils";
 import { formatPagePosition } from "@/canvas/utils/pagination";
-import { toLabel } from "@/lib/uri-labels";
+import { getUriLabelRevision, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { createMaestroOperationClock } from "@/lib/maestro-query-execution-clock";
@@ -74,6 +74,15 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
   useEffect(() => () => operationClock.dispose(), [operationClock]);
   const selectedValues = selectedPropertyUsageValues(tree, direction);
   const selectedKeys = new Set(selectedValues.map(value => fctTermKey(value.text, value.datatype, value.lang)));
+  useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
+  const usageLabelUrisKey = items.filter(item => item.termType === "uri").map(item => item.uri).sort().join("\\n");
+  useEffect(() => {
+    const addr = tree.attributes.addr ?? "";
+    if (!addr.trim() || !usageLabelUrisKey) return;
+    const controller = new AbortController();
+    void loadSharedUriLabels({ addr, uris: usageLabelUrisKey.split("\\n").filter(Boolean), preferredLanguage: "en", signal: controller.signal }).catch(() => {});
+    return () => controller.abort();
+  }, [tree.attributes.addr, usageLabelUrisKey]);
 
   useEffect(() => {
     if (!endpointReady || !queryXml || visibleRows < 1) { setItems([]); setHasMore(false); setIncomplete(false); setLoading(false); return; }
@@ -154,8 +163,9 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, onN
         return <div key={`${item.uri}:${item.termType ?? ""}:${item.lang ?? ""}`} className="flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm hover:bg-accent/50">
           <input type="checkbox" checked={selected} onChange={event => onNavigate(direction, { value: bound, checked: event.target.checked })}
             className="size-4 shrink-0 accent-primary" aria-label={`Filter ${title.toLowerCase()} by ${item.title || item.uri}`} />
-          <button type="button" className="min-w-0 flex-1 cursor-pointer break-all text-left underline-offset-2 hover:underline"
-            onClick={() => onNavigate(direction, { value: bound, checked: true })} title={item.uri}>{item.title || toLabel(item.uri)}</button>
+          <button type="button" about={item.termType === "uri" ? item.uri : undefined}
+            className="min-w-0 flex-1 cursor-pointer break-all text-left underline-offset-2 hover:underline"
+            onClick={() => onNavigate(direction, { value: bound, checked: true })} title={item.uri}>{item.termType === "uri" ? knownUriLabel(item.uri) ?? (item.title || toLabel(item.uri)) : item.title || item.uri}</button>
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{(() => {
             const countColumn = item.columns?.find(column => column.attributes.var === "ct");
             return countAvailable && countColumn ? shortenCount(Number(countColumn.value)) : "—";

@@ -21,7 +21,7 @@ import { GROUP_BY_FACET_HIGHLIGHT_CLASSES } from "@/canvas/utils/query-controlle
 
 import maestroLanguages from "@/data/maestro-languages.json";
 
-import { knownUriLabel, toLabel } from "@/lib/uri-labels";
+import { getUriLabelRevision, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
 import { fctQueryIriContext } from "@/lib/fct-iri";
 import { shortenCount } from "@/lib/utils";
 import { dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
@@ -138,7 +138,18 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
   queryXml: string;
 } }): ReactNode {
   useSyncExternalStore(subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision, getPredicateDatatypeRegistryRevision);
+  useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
   useEffect(() => { void initializeMaestroStorage(); }, []);
+  const personalValueLabelUrisKey = [...new Set(workspace.personalWidgets.flatMap(widget =>
+    widget.values.filter(value => value.termType === "uri").map(value => value.uri),
+  ))].sort().join("\\n");
+  useEffect(() => {
+    const addr = workspace.queryTree.attributes.addr ?? "";
+    if (!addr.trim() || !personalValueLabelUrisKey) return;
+    const controller = new AbortController();
+    void loadSharedUriLabels({ addr, uris: personalValueLabelUrisKey.split("\\n").filter(Boolean), preferredLanguage: workspace.preferredAlphabetLanguage, signal: controller.signal }).catch(() => {});
+    return () => controller.abort();
+  }, [workspace.queryTree.attributes.addr, workspace.preferredAlphabetLanguage, personalValueLabelUrisKey]);
   useFacetDecorationRegistry();
   const [providerFeatures, setProviderFeatures] = useState<Record<string, boolean>>({});
   const [providerMenuOpen,setProviderMenuOpen]=useState<string | null>(null);
@@ -268,6 +279,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                   <IncompleteWidgetIndicator source={`personal:${widgetKey}`} />
                   <Tooltip><TooltipTrigger render={<button
                     type="button"
+                    about={widget.uri}
                     className={`inline-flex items-center gap-1 break-words text-left text-sm font-semibold underline-offset-2 hover:underline cursor-pointer ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === widget.uri && facetHoverPreview.direction === "forward" ? "text-purple-700 dark:text-purple-300" : "text-inherit"}`}
                     onMouseEnter={() => beginFacetHoverPreview(widget.uri, "forward", facetHeaderLabel, "personal")}
                     onMouseLeave={clearTutorialPreview}
@@ -439,13 +451,13 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                             {selectedValues.map(value => {
                               const valueIndex = orderedValues.indexOf(value);
                               const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
-                              const valueLabel = value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT", true) : value.uri);
+                              const valueLabel = value.termType === "uri" ? knownUriLabel(value.uri) ?? (value.title || toLabel(value.uri, "OBJECT", true)) : value.title || value.uri;
                               const binding = groupValueBinding(value);
                               return <div key={facetValueKey(value)} className="flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm">
                                 <input id={valueInputId} type="checkbox" checked disabled={widget.loading}
                                   onChange={() => changeFacetValue({ text: binding.text, datatype: binding.datatype, ...(binding.lang ? { lang: binding.lang } : {}) }, false)}
                                   aria-label={`Unselect ${valueLabel}`} className="size-4 shrink-0 accent-current"/>
-                                <span className="min-w-0 flex-1 break-words">{valueLabel}</span>
+                                <span about={value.termType === "uri" ? value.uri : undefined} className="min-w-0 flex-1 break-words">{valueLabel}</span>
                                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{facetMembershipCount(value) === undefined ? "—" : shortenCount(facetMembershipCount(value)!)}</span>
                               </div>;
                             })}
@@ -470,7 +482,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                           const groupedCount = facetMembershipCount(value);
                           const isZeroCount = groupedCount === 0;
                           const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
-                          const valueLabel = value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT", true) : value.uri);
+                          const valueLabel = value.termType === "uri" ? knownUriLabel(value.uri) ?? (value.title || toLabel(value.uri, "OBJECT", true)) : value.title || value.uri;
                           const imageSource = imageFacetSource(value);
                           const imageValue = Boolean(imageSource);
                           return (
@@ -502,10 +514,11 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                               <Tooltip><TooltipTrigger render={<button
                                 type="button"
                                 onClick={() => scrollToGroupForFacetValue(value)}
+                                about={value.termType === "uri" ? value.uri : undefined}
                                 className={`min-w-0 flex-1 cursor-pointer break-words text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isZeroCount ? "text-destructive" : ""}`}
                               >{imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}{valueLabel}</button>} /><TooltipContent>{`Scroll to group ${valueLabel}`}</TooltipContent></Tooltip>
                             ) : (
-                              <label htmlFor={valueInputId} className={`min-w-0 flex-1 break-words cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}>
+                              <label about={value.termType === "uri" ? value.uri : undefined} htmlFor={valueInputId} className={`min-w-0 flex-1 break-words cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}>
                                 {imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}
                                 {valueLabel}
                               </label>

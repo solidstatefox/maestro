@@ -21,7 +21,7 @@ import { CONFIGURE_HEADER_BACKGROUND_COLOR, CONFIGURE_HEADER_BORDER_COLOR, CONFI
 
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 
-import { toLabel } from "@/lib/uri-labels";
+import { getUriLabelRevision, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
 import { fctExamplePrefix } from "@/lib/fct-example-prefix";
 import { selectedFacetCount, selectedFacetLabel } from "@/lib/selected-facet-presentation";
 
@@ -256,6 +256,20 @@ export function ConfigureWorkspaceContent({ workspace }: { workspace: ConfigureP
   const [roleKindController] = useState(createMaestroKindDiscoveryController);
   const [kindRetry, setKindRetry] = useState({property:0,role:0});
   const kindsRevision = useSyncExternalStore(subscribeMaestroKinds, getMaestroKindsRevision, getMaestroKindsRevision);
+  useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
+  const configureLabelUrisKey = [...new Set([
+    ...workspace.propertyFacets.map(item => item.uri),
+    ...workspace.roleFacets.map(item => item.uri),
+    ...workspace.classFacets.map(item => item.uri),
+    ...workspace.graphFacets.map(item => item.uri),
+  ])].sort().join("\\n");
+  useEffect(() => {
+    const addr = queryTree.attributes.addr ?? "";
+    if (!addr.trim() || !configureLabelUrisKey) return;
+    const controller = new AbortController();
+    void loadSharedUriLabels({ addr, uris: configureLabelUrisKey.split("\\n").filter(Boolean), preferredLanguage: workspace.preferredAlphabetLanguage, signal: controller.signal }).catch(() => {});
+    return () => controller.abort();
+  }, [queryTree.attributes.addr, configureLabelUrisKey, workspace.preferredAlphabetLanguage]);
   const propertyKindSnapshot = useSyncExternalStore(propertyKindController.subscribe, propertyKindController.getSnapshot, propertyKindController.getSnapshot);
   const roleKindSnapshot = useSyncExternalStore(roleKindController.subscribe, roleKindController.getSnapshot, roleKindController.getSnapshot);
   const kindScopeXml = serializeFctQuery(queryTree);
@@ -646,6 +660,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                                       {group === "Properties" ? (
                                         <Tooltip><TooltipTrigger render={<button
                                           type="button"
+                                          about={item.key}
                                           className={`min-w-0 break-all text-sm text-left underline-offset-2 hover:underline cursor-pointer ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === item.key && facetHoverPreview.direction === "forward" ? "text-primary" : item.count === 0 ? "text-destructive" : ""}`}
                                           onMouseEnter={() => beginFacetHoverPreview(item.key, "forward", item.label, "configure")}
                                           onMouseLeave={clearTutorialPreview}
@@ -659,6 +674,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                                       ) : (
                                         <Tooltip><TooltipTrigger render={<button
                                           type="button"
+                                          about={item.key}
                                           className={`min-w-0 break-all text-sm text-left underline-offset-2 hover:underline cursor-pointer ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === item.key && facetHoverPreview.direction === "reverse" ? "text-purple-700 dark:text-purple-300" : item.count === 0 ? "text-destructive" : ""}`}
                                           onMouseEnter={() => beginFacetHoverPreview(item.key, "reverse", item.label, "configure")}
                                           onMouseLeave={clearTutorialPreview}
@@ -809,6 +825,7 @@ onMouseLeave={() => {
                                 {group === "Properties" ? (
                                   <Tooltip><TooltipTrigger render={<button
                                     type="button"
+                                    about={item.key}
                                     className={`min-w-0 break-all text-left underline-offset-2 hover:underline cursor-pointer ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === item.key && facetHoverPreview.direction === "forward" ? "text-purple-700 dark:text-purple-300" : isZeroCount ? "text-destructive" : ""}`}
                                     onMouseEnter={() => beginFacetHoverPreview(item.key, "forward", item.label, "configure")}
                                     onMouseLeave={clearTutorialPreview}
@@ -819,6 +836,7 @@ onMouseLeave={() => {
                                 ) : group === "Roles" ? (
                                   <Tooltip><TooltipTrigger render={<button
                                     type="button"
+                                    about={item.key}
                                     className={`min-w-0 break-all text-left underline-offset-2 hover:underline cursor-pointer ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === item.key && facetHoverPreview.direction === "reverse" ? "text-purple-700 dark:text-purple-300" : isZeroCount ? "text-destructive" : ""}`}
                                     onMouseEnter={() => beginFacetHoverPreview(item.key, "reverse", item.label, "configure")}
                                     onMouseLeave={clearTutorialPreview}
@@ -829,6 +847,7 @@ onMouseLeave={() => {
                                 ) : group === "Classes" ? (
                                   <Tooltip><TooltipTrigger render={<button
                                     type="button"
+                                    about={item.key}
                                     className={`min-w-0 flex-1 break-all text-left underline-offset-2 hover:underline cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}
                                     onClick={() => {
                                       if (!selectedClasses.has(item.key)) toggleClass(item.key, true);
@@ -840,6 +859,7 @@ onMouseLeave={() => {
                                 ) : group === "Graphs" ? (
                                   <Tooltip><TooltipTrigger render={<button
                                     type="button"
+                                    about={item.key}
                                     className="min-w-0 flex-1 break-all text-left underline-offset-2 hover:underline cursor-pointer"
                                     onClick={() => bindGraph(item.key)}
                                   >

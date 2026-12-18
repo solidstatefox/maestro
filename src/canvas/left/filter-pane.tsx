@@ -31,7 +31,7 @@ import { categoryTreeNodeKey, type CategoryTreeNode } from "@/canvas/left/filter
 
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 
-import { toLabel } from "@/lib/uri-labels";
+import { getUriLabelRevision, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
 import { selectedFacetCount } from "@/lib/selected-facet-presentation";
 
 import { buildFctCountSparql } from "@/lib/fct-count-sparql";
@@ -174,7 +174,21 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     visibleClassDisplayFacets,
   } = workspace;
   useSyncExternalStore(subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision, getPredicateDatatypeRegistryRevision);
+  useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
   useEffect(() => { void initializeMaestroStorage(); }, []);
+  const widgetLabelUrisKey = [...new Set([
+    ...classFacets.map(item => item.uri),
+    ...graphFacets.map(item => item.uri),
+    ...personalRoleFacetNodes.map(node => node.attributes.iri ?? ""),
+    ...workspace.personalWidgets.map(widget => widget.uri),
+  ].filter(Boolean))].sort().join("\\n");
+  useEffect(() => {
+    const addr = queryTree.attributes.addr ?? "";
+    if (!addr.trim() || !widgetLabelUrisKey) return;
+    const controller = new AbortController();
+    void loadSharedUriLabels({ addr, uris: widgetLabelUrisKey.split("\\n").filter(Boolean), preferredLanguage: preferredAlphabetLanguage, signal: controller.signal }).catch(() => {});
+    return () => controller.abort();
+  }, [queryTree.attributes.addr, widgetLabelUrisKey, preferredAlphabetLanguage]);
   // Discover approved generic SHACL facet providers for the current Personal widgets.
   const facetProperties = workspace.personalWidgets.map(widget => widget.uri);
   const liveFacetQueryXml = workspace.populationExecutionXml;
@@ -306,6 +320,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                       <FacetItemDecoration direction="class" iri={RDF_TYPE_URI} value={fctTermKey(item.uri, "uri")}/>
                                       <Tooltip><TooltipTrigger render={<button
                                         type="button"
+                                        about={item.uri}
                                         className={`min-w-0 flex-1 break-all text-left underline-offset-2 hover:underline cursor-pointer ${count === 0 ? "text-destructive" : ""}`}
                                         onClick={() => isGroupByCategory ? scrollToGroupForFacetValue({ uri: item.uri, title: label, matches: [], termType: "uri" }) : showClassResults(item.uri, activeLeafId)}
                                       >
@@ -349,7 +364,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                           <input type="checkbox" checked={selectedClasses.has(item.uri)} onChange={(event) => toggleClass(item.uri, event.target.checked)} aria-label={`Filter by class ${toLabel(item.uri, "Class", true)}`} className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40" aria-invalid={isZeroCount ? true : undefined} />
                                           <FacetItemDecoration direction="class" iri={RDF_TYPE_URI} value={fctTermKey(item.uri, "uri")}/>
                                           <div className="flex min-w-0 flex-1 items-center gap-1">
-                                            <Tooltip><TooltipTrigger render={<button type="button" className={`min-w-0 break-all text-left underline-offset-2 hover:underline cursor-pointer ${isZeroCount ? "text-destructive" : ""}`} onClick={() => { if (isGroupByCategory) scrollToGroupForFacetValue({ uri: item.uri, title: toLabel(item.uri, "Class", true), matches: [], termType: "uri" }); else { if (!selectedClasses.has(item.uri)) toggleClass(item.uri, true); showClassResults(item.uri, activeLeafId); } }}>{toLabel(item.uri, "Class", true)}</button>} /><TooltipContent>{item.uri}</TooltipContent></Tooltip>
+                                            <Tooltip><TooltipTrigger render={<button type="button" about={item.uri} className={`min-w-0 break-all text-left underline-offset-2 hover:underline cursor-pointer ${isZeroCount ? "text-destructive" : ""}`} onClick={() => { if (isGroupByCategory) scrollToGroupForFacetValue({ uri: item.uri, title: toLabel(item.uri, "Class", true), matches: [], termType: "uri" }); else { if (!selectedClasses.has(item.uri)) toggleClass(item.uri, true); showClassResults(item.uri, activeLeafId); } }}>{toLabel(item.uri, "Class", true)}</button>} /><TooltipContent>{item.uri}</TooltipContent></Tooltip>
                                             {node.children.length > 0 && <CollapsibleTrigger aria-label={`${isExpanded ? "Collapse" : "Expand"} ${toLabel(item.uri, "Class", true)}`} className="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">{isExpanded ? <ChevronDown className="size-3.5" aria-hidden="true" /> : <ChevronRight className="size-3.5" aria-hidden="true" />}</CollapsibleTrigger>}
                                           </div>
                                           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{shortenCount(item.count)}</span>
@@ -375,6 +390,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                   <FacetItemDecoration direction="class" iri={RDF_TYPE_URI} value={fctTermKey(item.uri, "uri")}/>
                                   <Tooltip><TooltipTrigger render={<button
                                     type="button"
+                                    about={item.uri}
                                     className={`min-w-0 flex-1 break-all text-left underline-offset-2 hover:underline cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}
                                     onClick={() => {
                                       if (isGroupByCategory) {
@@ -412,7 +428,8 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                 <IncompleteWidgetIndicator source={`personal-role:${uri}`} />
                                 <Tooltip><TooltipTrigger render={<button
                                   type="button"
-                                  className={`cursor-pointer text-left text-sm font-semibold underline-offset-2 hover:underline ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === uri && facetHoverPreview.direction === "reverse" ? "text-purple-700 dark:text-purple-300" : ""}`}
+                                  about={uri}
+                                  className={`cursor-pointer text-left text-sm font-semibold underline-offset-2 hover:underline ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === uri && facetHoverPreview.direction === "reverse" ? "text-purple-700 dark:text-purple-300" : ""}`
                                   onMouseEnter={() => beginFacetHoverPreview(uri, "reverse", label.trim(), "personal")}
                                   onMouseLeave={clearTutorialPreview}
                                   onClick={() => navigateToPropertyPath(roleNode.id)}

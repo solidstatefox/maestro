@@ -69,7 +69,12 @@ export function BrowseResults({ results, labelAddr = "", preferredLanguage = "en
   useEffect(() => {
     if (!labelAddr.trim()) return;
     const controller = new AbortController();
-    const uris = results.filter(item => item.termType === "uri").map(item => item.uri);
+    const uris = results.filter(item => item.termType === "uri").map(item => item.uri).concat(
+      results.flatMap(item => [
+        ...(item.scopeValues ?? []).flatMap(scopeValue => scopeValue.values.filter(term => term.termType === "uri").map(term => term.value)),
+        ...item.matches.map(match => match.predicate ?? ""),
+      ]),
+    );
     void loadSharedUriLabels({ addr: labelAddr, uris, preferredLanguage, signal: controller.signal }).catch(() => {});
     return () => controller.abort();
   }, [results, labelAddr, preferredLanguage]);
@@ -78,7 +83,7 @@ export function BrowseResults({ results, labelAddr = "", preferredLanguage = "en
                   const isExpanded = expandedUris.has(item.uri);
                   const decoration = scoreByUri?.get(item.uri);
                   const displayTitle = item.termType === "uri"
-                    ? (item.title && item.title !== item.uri ? item.title : knownUriLabel(item.uri) ?? toLabel(item.uri, "Class"))
+                    ? (knownUriLabel(item.uri) ?? (item.title && item.title !== item.uri ? item.title : toLabel(item.uri, "Class")))
                     : item.title || item.uri;
                   const recordClasses = Array.from(new Set(
                     (item.scopeValues ?? [])
@@ -111,7 +116,7 @@ export function BrowseResults({ results, labelAddr = "", preferredLanguage = "en
                           {recordClasses.map((classIri, classIndex) => (
                             <Fragment key={classIri}>
                               {classIndex > 0 && <span className="text-sky-600/70 dark:text-sky-300/70" aria-hidden="true">·</span>}
-                              <button type="button" title={`Show all records of class ${classIri}`}
+                              <button type="button" about={classIri} title={`Show all records of class ${classIri}`}
                                 onClick={() => onNavigateClass(classIri)}
                                 className="cursor-pointer break-words rounded px-1 hover:bg-sky-200 hover:text-sky-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:hover:bg-sky-800 dark:hover:text-sky-100">{toLabel(classIri, "Class")}</button>
                             </Fragment>
@@ -127,7 +132,7 @@ export function BrowseResults({ results, labelAddr = "", preferredLanguage = "en
                         >
                           <span className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm ${seenUris?.has(item.uri) ? "font-normal" : "font-medium"} cursor-pointer`}>
                             {decoration?.color && <span aria-hidden="true" className="inline-block size-2 rounded-full" style={{backgroundColor:decoration.color}} />}
-                            <span>{displayTitle}</span>
+                            <span about={item.termType === "uri" ? item.uri : undefined}>{displayTitle}</span>
                           </span>
                           <span className="mt-1 block break-all text-xs text-muted-foreground">
                             {decoration?.blankNode ? `_:${decoration.blankNode.label}` : item.uri}

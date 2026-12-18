@@ -4,6 +4,7 @@ import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
 import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 export type ConfigurePaneWorkspace = Pick<WorkspaceController,
+  | "preferredAlphabetLanguage"
   | "facetRequestSnapshot"
   | "facetRequests"
   | "workspaceTab"
@@ -71,6 +72,7 @@ export type ConfigurePaneWorkspace = Pick<WorkspaceController,
 >;
 
 export type PersonalWidgetCardsWorkspace = Pick<WorkspaceController,
+  | "preferredAlphabetLanguage"
   | "visibleResultsPage"
   | "foregroundCoordinator"
   | "foregroundOwner"

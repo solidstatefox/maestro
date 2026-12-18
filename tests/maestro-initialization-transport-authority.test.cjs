@@ -66,9 +66,9 @@ test("personal initialization owns explicitly abortable graph seed reads and wri
   await api.selectPersonal("SELECT ?s WHERE { ?s ?p ?o } LIMIT 1", ctx, new AbortController().signal, "RegularFacet");
   assert.equal(fetches.at(-1).transport, view);
   await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, undefined, "client-kinds:loadMaestroKinds", "personal-initialization"), /XState cancellation signal/);
-  await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, new AbortController().signal, "GraphSeed:CheckDigests", "personal-initialization"), /live XState invocation/);
+  await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, new AbortController().signal, "client-kinds:loadMaestroKinds", "personal-initialization"), /live XState invocation/);
   const canceled = new AbortController(); canceled.abort();
-  await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, canceled.signal, "GraphSeed:CheckDigests", "personal-initialization"), { name: "AbortError" });
+  await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, canceled.signal, "client-kinds:loadMaestroKinds", "personal-initialization"), { name: "AbortError" });
   assert.equal(fetches.length, 3);
 });
 
@@ -103,9 +103,9 @@ test("failed seed read exposes the exact request, proxy response and upstream st
     status:401,statusText:"Unauthorized",headers:{"X-Maestro-Upstream-Status":"401","X-Maestro-Upstream-Source":"network","Content-Type":"application/json","WWW-Authenticate":"Digest nonce=secret-nonce","Set-Cookie":"private-cookie"}
   }));
   const query = "SELECT ?s WHERE { GRAPH <urn:personal/tensor> { ?s ?p ?o } }";
-  await assert.rejects(initRun(signal=>api.selectPersonal(query,ctx,signal,"GraphSeed:CheckDigests","personal-initialization")),error=>{
+  await assert.rejects(initRun(signal=>api.selectPersonal(query,ctx,signal,"client-kinds:loadMaestroKinds","personal-initialization")),error=>{
     assert.ok(error.message.startsWith(denial));
-    for(const expected of ["REQUEST","GraphSeed:CheckDigests","SPARQL SELECT/ASK",ctx.session.graphStore,ctx.base,query,"RESPONSE","HTTP 401 Unauthorized","X-Maestro-Upstream-Status: 401",suffix])assert.ok(error.message.includes(expected),expected);
+    for(const expected of ["REQUEST","client-kinds:loadMaestroKinds","SPARQL SELECT/ASK",ctx.session.graphStore,ctx.base,query,"RESPONSE","HTTP 401 Unauthorized","X-Maestro-Upstream-Status: 401",suffix])assert.ok(error.message.includes(expected),expected);
     assert.doesNotMatch(error.message,/secret-nonce|private-cookie/);
     return true;
   });
@@ -129,7 +129,7 @@ test("ordinary personal errors and proxy-only errors remain distinct",async()=>{
   const {api,ctx,fetches}=personalFixture(()=>new Response(JSON.stringify({error:denial}),{status:401}));
   const signal=new AbortController().signal;
   await assert.rejects(api.selectPersonal("SELECT * WHERE {}",ctx,signal,"OrdinaryFacet"),{message:denial});
-  await assert.rejects(initRun(owned=>api.selectPersonal("SELECT * WHERE {}",ctx,owned,"GraphSeed:CheckDigests","personal-initialization"),signal),error=>{
+  await assert.rejects(initRun(owned=>api.selectPersonal("SELECT * WHERE {}",ctx,owned,"client-kinds:loadMaestroKinds","personal-initialization"),signal),error=>{
     assert.ok(error.message.includes("Maestro proxy HTTP 401"));assert.doesNotMatch(error.message,/X-Maestro-Upstream-Status:/);return true;
   });
   assert.equal(fetches.length,2);

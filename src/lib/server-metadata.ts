@@ -221,7 +221,9 @@ export async function graphServerSoftware(
   transport: SparqlTransport = attributedSparqlFetch,
   requestTimeoutMs = 0,
 ): Promise<GraphServerSoftware> {
-  const query = `PREFIX bif: <http://www.openlinksw.com/schemas/bif#>
+  // Virtuoso reserves bif: as a built-in prefix. Use its built-in prefix
+  // binding rather than an RDF namespace IRI.
+  const query = `PREFIX bif: <bif:>
 SELECT
   (bif:sys_stat('st_dbms_name') AS ?product)
   (bif:sys_stat('st_dbms_ver') AS ?version)
@@ -231,12 +233,25 @@ LIMIT 1`;
 
   const row = (await select(endpoint, query, signal, transport, requestTimeoutMs))
     .results?.bindings?.[0];
-
+  const product = row?.product?.value?.trim() ?? "";
+  if (!/^OpenLink Virtuoso(?:\\b|$)/i.test(product) && !/^Virtuoso(?:\\b|$)/i.test(product)) {
+    throw new Error("NOT_THAT_BRAND");
+  }
   return {
-    product: row?.product?.value ?? "Unknown",
-    version: row?.version?.value ?? null,
-    buildDate: row?.buildDate?.value ?? "",
+    product,
+    version: row?.version?.value?.trim() || null,
+    buildDate: row?.buildDate?.value?.trim() ?? "",
   };
+}
+
+/** Identity probes are binary: only a valid expected response is a match.
+ * All other outcomes are opaque NOT_THAT_BRAND results. */
+async function tryVirtuosoSoftware(
+  endpoint: string, signal?: AbortSignal, transport: SparqlTransport = attributedSparqlFetch,
+  requestTimeoutMs = 0,
+): Promise<GraphServerSoftware | null> {
+  try { return await graphServerSoftware(endpoint, signal, transport, requestTimeoutMs); }
+  catch { return null; }
 }
 
 /** Identify GraphDB through its documented Ontotext SYSINFO DESCRIBE result.
@@ -509,22 +524,16 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   let software: GraphServerSoftware = { product: "Generic SPARQL Server", version: null, buildDate: "" };
   let identityResponseDigest = "";
   onPhase?.("Identifying graph-server software and version");
-  try { const candidate = await graphServerSoftware(endpoint, signal, transport, requestTimeoutMs); if (/virtuoso/i.test(candidate.product)) software = candidate; }
-  catch (error) {
-    if (signal?.aborted) throw error;
-    const message = error instanceof Error ? error.message : String(error);
-    const hasVirtuosoFingerprint = /\bVirtuoso\b|\bSP\d{3}\b|\bSR\d{3}\b/i.test(message);
-    const unsupported = hasUpstreamSparqlResponse(error) && !hasVirtuosoFingerprint && /SPARQL HTTP (?:400|404|405|500|501)\b/i.test(message) && /(?:bif:|sys_stat|unknown function|undefined function|not defined|unrecognized function|unsupported function|syntax error)/i.test(message);
-    if (!unsupported) throw error;
-  }
+  // No error-message fingerprinting: non-matches are opaque.
+  const virtuoso = await tryVirtuosoSoftware(endpoint, signal, transport, requestTimeoutMs);
+  if (virtuoso) software = virtuoso;
   if (!/virtuoso/i.test(software.product)) {
-    try { const qlever = await qleverSoftware(endpoint, signal, transport, requestTimeoutMs); if (qlever) { software = qlever.software; identityResponseDigest = qlever.responseDigest; } }
-    catch (probeError) { if (signal?.aborted) throw probeError; if (!hasUpstreamSparqlResponse(probeError)) throw probeError; }
+    const qlever = await qleverSoftware(endpoint, signal, transport, requestTimeoutMs).catch(() => null);
+    if (qlever) { software = qlever.software; identityResponseDigest = qlever.responseDigest; }
   }
   if (!/^(?:virtuoso|qlever)$/i.test(software.product)) {
     let graphDb: GraphDbSoftwareEvidence | null = null;
-    try { graphDb = await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs); }
-    catch (probeError) { if (signal?.aborted) throw probeError; if (!hasUpstreamSparqlResponse(probeError)) throw probeError; }
+    graphDb = await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs).catch(() => null);
     if (graphDb) { software = graphDb.software; identityResponseDigest = graphDb.responseDigest; }
   }
   if (!/virtuoso/i.test(software.product)) {

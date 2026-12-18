@@ -1385,6 +1385,15 @@ function indexLanguageFilter(value: SparqlTerm, language: string): SparqlPattern
  * The caller controls which non-language RDF term classes remain eligible.
  * These FILTERs run in SPARQL before ORDER BY, LIMIT, aggregation and counts.
  */
+const ROOT_LANGUAGE_PREDICATES = new Set([
+  "http://www.w3.org/2000/01/rdf-schema#label",
+  "http://www.w3.org/2000/01/rdf-schema#comment",
+  "https://schema.org/name",
+  "https://schema.org/description",
+  "http://www.w3.org/2004/02/skos/core#prefLabel",
+  "http://www.w3.org/2004/02/skos/core#altLabel",
+]);
+
 function preferredValueLanguageFilter(value: SparqlTerm, view: XmlNode | null, viewParent: XmlNode | null, effectiveLanguage: string, options: PreferredValueLanguageOptions): SparqlPattern[] {
   const language = indexLanguage(view, effectiveLanguage);
   if (language === "all" || viewParent?.children.some((child) =>
@@ -1724,6 +1733,23 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const textPatterns = searchText ? fullTextPatterns(searchText, textNodeProperty, textNode?.attributes.exact === "true", textNode?.attributes.type ?? "", rootId, iriContext, createSparqlBuilder(serverProfile)) : null;
   if (searchText && !textPatterns) throw new Error("The text search contains no searchable terms.");
   const where: SparqlPattern[] = [...(textPatterns ?? []), ...constraints];
+  // Root LIST/LIST_COUNT views focus resources. When a root text property is
+  // present, apply preferred-language eligibility to that property's value,
+  // never to the resource focus. This intentionally selects one allowlisted
+  // root property for the whole query.
+  const rootPropertyLanguageFilter = (): SparqlPattern[] => {
+    if (viewParent !== root) return [];
+    const property = root.children.find((node) => {
+      if (node.name !== "property" || !/^[a-z][a-z0-9]*$/.test(node.attributes.id ?? "")) return false;
+      const predicate = iri(node.attributes.iri ?? "", node.iriContext);
+      return predicate?.kind === "iri" && ROOT_LANGUAGE_PREDICATES.has(predicate.value);
+    });
+    if (!property) return [];
+    const nodeId = property.attributes.id;
+    const value = variable(state.variableOverrides?.get(nodeId) ?? nodeId);
+    return preferredValueLanguageFilter(value, viewNode, viewParent, preferredLanguage,
+      { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true });
+  };
   // A fixed subject expressed by a top-level <value> still needs a triple
   // pattern to bind it, particularly for list/text/DESCRIBE views.
   //const hasBindingPattern = where.some((pattern) => pattern.kind === "triple" || pattern.kind === "full-text" || pattern.kind === "graph" || pattern.kind === "quad-map");
@@ -1958,7 +1984,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       statusBindings:[],tensorEvidence:{columns,paths:paths.map(path=>path.map(b=>b.id)),rootColumn:"tensorRoot",countColumn:"tensorCount",maxRows}};
   }
   const countProjection = (term: SparqlTerm): SparqlProjection => ({ expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(term) }, as: outputVariable("n") });
-  const buildIndexedTextWhere = (): SparqlPattern[] => {
+  const buildIndexedTextWhere = (includeLanguageFilter = true): SparqlPattern[] => {
       // The view-level alphabet index constrains label values, not URI initials.
       // Every label property selected beside the root search input is eligible.
       // Comma-separated alphabet terms: A,B,!C means A OR B OR NOT EXISTS(C).
@@ -1982,7 +2008,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
           { kind: "triple", subject: target, predicate, object: name },
           { kind: "filter", expression: { kind: "in", value: termExpr(predicate), options: predicates.map(iriTerm) } },
           { kind: "filter", expression: beginsWith(name, letter) },
-          ...indexLanguageFilter(name, indexLanguage(viewNode, preferredLanguage)),
+          ...(includeLanguageFilter ? indexLanguageFilter(name, indexLanguage(viewNode, preferredLanguage)) : []),
         ];
         const branches: SparqlPattern[][] = [];
         for (const selected of selections) {
@@ -2022,7 +2048,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       // TEXT language eligibility applies to the matched label literal, not
       // the root resource. Other indexed views continue to filter their focus.
       const languageValue = view === FCT_VIEW_TYPES.TEXT && searchText ? privateVariable("text_value") : target;
-      const languageFilter = preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage, view === FCT_VIEW_TYPES.TEXT ? { includeIri: false, includeBlankNode: false, includeLanguageNeutralLiteral: false } : { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true });
+      const languageFilter = includeLanguageFilter
+        ? preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage, view === FCT_VIEW_TYPES.TEXT ? { includeIri: false, includeBlankNode: false, includeLanguageNeutralLiteral: false } : { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true })
+        : [];
       indexedWhere = graphTerm
         ? [{ kind: "graph", graph: graphTerm, patterns: [...indexedPatterns, ...languageFilter] }]
         : [...indexedPatterns, ...languageFilter];
@@ -2118,8 +2146,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // Rank the *actual focus results* of the live view, then project the named
     // graph that supplies each result. Never rank graph IRIs or preselect an
     // unscoped focus resource whose matching triples are elsewhere.
-    const discoveryWhere = view === FCT_VIEW_TYPES.TEXT ? buildIndexedTextWhere() :
-      [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true })];
+    const discoveryWhere = view === FCT_VIEW_TYPES.TEXT ? buildIndexedTextWhere(false) : [...where];
     if (view === FCT_VIEW_TYPES.PROPERTIES) {
       discoveryWhere.push({ kind: "triple", subject: target, predicate: privateVariable("facet_predicate", "p"), object: privateVariable("facet_object", "o") });
       discoveryWhere.push({ kind: "filter", expression: binary("!=", termExpr(privateVariable("facet_predicate", "p")), termExpr(iriTerm(RDF_TYPE))) });
@@ -2525,10 +2552,14 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     });
   } else if (view === FCT_VIEW_TYPES.LIST_COUNT) {
     // LIST_COUNT aggregation stays independent; the producer supplies any count sort expression.
+    const languageFilter = viewParent === root
+      ? rootPropertyLanguageFilter()
+      : preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage,
+        { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true });
     const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [
-       ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
+       ...where, ...languageFilter,
      ] } satisfies SparqlPattern] : [
-       ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
+       ...where, ...languageFilter,
      ];
     query = buildStatusSelect({ directives, projections: [
       { expression: termExpr(target), as: outputVariable("c1") },
@@ -2805,16 +2836,22 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       groupBy: bucket === "weekday-hour" ? producerTimeSeriesGroup : [groupKey],
       orderBy, limit, offset });
   } else if (view === FCT_VIEW_TYPES.LIST || valueView) {
-    const languageValue = view === FCT_VIEW_TYPES.LIST && target.kind === "variable"
-      ? where.find((pattern): pattern is Extract<SparqlPattern, { kind: "triple" }> =>
-        pattern.kind === "triple" && pattern.subject.kind === "variable" &&
-        pattern.subject.name === target.name && pattern.predicate.kind === "iri" &&
-        pattern.predicate.value === "http://www.w3.org/2000/01/rdf-schema#label")?.object ?? target
-      : target;
+    const languageFilter = viewParent === root
+      ? rootPropertyLanguageFilter()
+      : (() => {
+        const languageValue = target.kind === "variable"
+          ? where.find((pattern): pattern is Extract<SparqlPattern, { kind: "triple" }> =>
+            pattern.kind === "triple" && pattern.subject.kind === "variable" &&
+            pattern.subject.name === target.name && pattern.predicate.kind === "iri" &&
+            pattern.predicate.value === "http://www.w3.org/2000/01/rdf-schema#label")?.object ?? target
+          : target;
+        return preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage,
+          { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true });
+      })();
     const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [
-      ...where, ...preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
+      ...where, ...languageFilter,
     ] } satisfies SparqlPattern] : [
-      ...where, ...preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
+      ...where, ...languageFilter,
     ];
     // Virtuoso FCT list view selects the RDF term. Its SQL/XML response
     // wrapper resolves the human-readable label; do not call the SQL-only

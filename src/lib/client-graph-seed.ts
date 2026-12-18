@@ -375,6 +375,11 @@ export function managedSeedInsertPlan(plan:SeedPlan,graph:string){
   const desired=desiredSeedIndex(plan,graph);
   return {inserts:seedDataUpdates(graph,"INSERT",replacementSeedUnits(desired))};
 }
+/** Pure managed-slot delta planner for regression tests and offline callers. */
+export function managedSeedUpdates(plan:SeedPlan,graph:string,rows:PersonalRows){
+  const desired=desiredSeedIndex(plan,graph),delta=managedSeedDelta(desired,parseSeedDefinitions(rows,desired));
+  return planDeltaUpdates(graph,delta);
+}
 function planDeltaUpdates(graph:string,delta:SeedDelta){
   const groundDeletes=seedDataUpdates(graph,"DELETE",delta.groundDeletes.map(t=>[t]));
   const blankDeletes=delta.blankDeletes.map(slot=>`DELETE { GRAPH ${iri(graph)} { ${iri(slot.s.value)} ${iri(slot.p.value)} ?o } } WHERE { GRAPH ${iri(graph)} { ${iri(slot.s.value)} ${iri(slot.p.value)} ?o } FILTER(isBlank(?o)) }`);

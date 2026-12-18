@@ -11,12 +11,13 @@ export type ServiceOperation = {
   method: "GET" | "POST";
   parameters: readonly string[];
   pathParameters: readonly string[];
+  headerParameters: readonly string[];
   maxRequestBytes?: number;
   timeoutMs?: number;
 };
 type Parameter = {
   name: string;
-  in: "query" | "path";
+  in: "query" | "path" | "header";
   required?: boolean;
   schema: { type: "string" };
 };
@@ -49,6 +50,8 @@ const specifications: Record<string, OpenApiDocument> = {
     openapi:"3.1.0",info:{title:"Maestro Proxy Transport",version:"1"},
     servers:[{url:"http://localhost"}],
     paths:{
+      "/seed-manifest":{post:{operationId:"seedManifest",parameters:[{name:"If-None-Match",in:"header",schema:{type:"string"}}],
+        responses:{"200":{description:"Current file-backed seed manifest revision; ETag is its content hash"},"304":{description:"Seed manifest unchanged"}}}},
       "/courtesy-graph-servers":{post:{operationId:"courtesyGraphServers",
         requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},
         responses:{"200":{description:"One-round-trip graph metadata digest synchronization; returns metadata only when changed"}},
@@ -107,8 +110,9 @@ export function resolveOpenApiOperation(service:string,operationId:string):Servi
       const operation=method==="GET"?item.get:item.post;
       if(operation?.operationId!==operationId)continue;
       return {serviceKey,operationId,base:spec.servers[0].url,path,method,
-        parameters:(operation.parameters??[]).map(x=>x.name),
+        parameters:(operation.parameters??[]).filter(x=>x.in!=="header").map(x=>x.name),
         pathParameters:(operation.parameters??[]).filter(x=>x.in==="path").map(x=>x.name),
+        headerParameters:(operation.parameters??[]).filter(x=>x.in==="header").map(x=>x.name),
         maxRequestBytes:operation["x-maestro-max-request-bytes"],
         timeoutMs:operation["x-maestro-timeout-ms"]};
     }

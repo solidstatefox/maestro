@@ -12,7 +12,7 @@ const namespaceToLabel = new BoundedValueCache<string>(10000,2*1024*1024);
 let nextNamespaceNumber = 1;
 let uriLabelRevision = 0;
 const uriLabelListeners = new Set<() => void>();
-export function subscribeUriLabels(listener: () => void) { uriLabelListeners.add(listener); return () => uriLabelListeners.delete(listener); }
+export function subscribeUriLabels(listener: () => void): () => void { uriLabelListeners.add(listener); return () => { uriLabelListeners.delete(listener); }; }
 export function getUriLabelRevision() { return uriLabelRevision; }
 export function knownUriIsSubject(uri: string): boolean | undefined { return uriToIsSubject.get(subjectStatusKey(uri)); }
 export function setUriLabelQueryAddr(addr: string) {

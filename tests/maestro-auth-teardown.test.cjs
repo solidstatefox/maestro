@@ -245,19 +245,19 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
   calls.length=0;
   controller.useAuthenticationSessionLifecycle(deps,initialization);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(calls,['restore','loading','session','hydrate','restore kinds','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
-  // An old verified snapshot refreshes the existing bootstrap once, not the
-  // seed or other initialization reads. The next reload reuses the new marker.
+  assert.deepEqual(calls,['restore','loading','session','hydrate','restore kinds','prepare','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
+  // An old local snapshot is restored first; the manifest handshake then
+  // compares per-graph client revisions before any seed writes.
   snapshot={...snapshot,bindings:bootstrapBindings.slice(0,1)};
   calls.length=0;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
-  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
+  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','prepare','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
   calls.length=0;changed=true;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
   assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
   calls.length=0;failed=true;
   await assert.rejects(controller.restoreUserSession(deps,{signal:new AbortController().signal}),/seed failed/);
-  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','seed','loading']);
+  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','prepare','seed','loading']);
   calls.length=0;
   await action.handleLoginSubmit({preventDefault(){calls.push('preventDefault');}});
   assert.match(actorError?.message??'',/Graph seed: seed failed/,'Connect must reject its invoked task, not resolve false');

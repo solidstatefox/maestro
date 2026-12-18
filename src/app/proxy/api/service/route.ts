@@ -43,8 +43,10 @@ export async function POST(request: Request): Promise<Response> {
         const bytes=Buffer.from(JSON.stringify(seedManifest));
         const etag=`"sha256-${createHash("sha256").update(bytes).digest("hex")}"`;
         const validator=request.headers.get("If-None-Match");
+        if(validator && (validator.length>1024 || validator.split(",").some(tag=>tag.trim()!=="*"&&!/^"sha256-[0-9a-f]{64}"$/.test(tag.trim()))))
+          return NextResponse.json({error:"Invalid seed manifest validator."},{status:400});
         const headers={"ETag":etag,"Cache-Control":"no-cache, must-revalidate"};
-        if (validator===etag || validator==="*") return new Response(null,{status:304,headers});
+        if (validator?.split(",").some(tag=>tag.trim()===etag||tag.trim()==="*")) return new Response(null,{status:304,headers});
         return NextResponse.json({revision:etag},{headers});
       }
       if (operation.operationId === "subscribeQueryEvents") {

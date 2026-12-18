@@ -35,8 +35,8 @@ const NS = {
 const out = explicitOutput
   ? path.resolve(ROOT, explicitOutput)
   : args.includes("--candidate")
-    ? path.join(ROOT, "graph/ui/candidate/maestro-ui.ttl")
-    : path.join(ROOT, "graph/ui/maestro-ui.ttl");
+    ? path.join(ROOT, "graph/graph/ui/candidate/maestro-ui.ttl")
+    : path.join(ROOT, "graph/graph/ui/maestro-ui.ttl");
 const check = args.includes("--check");
 const selectedFiles = scopedFiles.length
   ? scopedFiles.map(value => path.resolve(ROOT, value)).filter(file => fs.existsSync(file) && fs.statSync(file).isFile())

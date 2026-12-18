@@ -2895,8 +2895,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         rootProperties,
         selectedRootLanguageProperty: rootLanguageProperty
           ? { id: rootLanguageProperty.attributes.id ?? "", iri: rootLanguageProperty.attributes.iri ?? "" } : null,
-        rootPropertyLanguageNode: rootPropertyLanguageNode
-          ? { id: rootPropertyLanguageNode.attributes.id ?? "", iri: rootPropertyLanguageNode.attributes.iri ?? "" } : null,
+        rootPropertyLanguageNode: rootLanguageProperty
+          ? { id: rootLanguageProperty.attributes.id ?? "", iri: rootLanguageProperty.attributes.iri ?? "" } : null,
         fallbackLabelTriple: fallbackLabelTriple ? {
           subject: describeTerm(fallbackLabelTriple.subject), predicate: describeTerm(fallbackLabelTriple.predicate),
           object: describeTerm(fallbackLabelTriple.object),

@@ -73,16 +73,8 @@ type CodeBlockProps = Omit<HTMLAttributes<HTMLDivElement>, "children" | "onChang
   filename?: string;
   /** Graph@endpoint of this particular displayed query; never inferred from Browse. */
   executionAddr?: string;
-  /** RDF-hydrated Hydra URL Builder mappings for this query's selected endpoint. */
-  urlBuilderParameters?: {
-    template: string;
-    mappings: Array<{
-      variable: string; property: string; required: boolean; defaultValue: string;
-      builder?: string; source?: string; formatter?: string; locale?: string;
-      style?: string; formatUnit?: string; unitDisplay?: string; useGrouping?: boolean;
-      quantityUnit?: string;
-    }>;
-  };
+  /** Show live URL Builder request diagnostics for an endpoint with Hydra mappings. */
+  urlBuilderEnabled?: boolean;
   /** Opt into a CodeMirror 6 editor; read-only source viewers remain unchanged. */
   editable?: boolean;
   onChange?: (value: string) => void;
@@ -95,7 +87,7 @@ export function CodeBlock({
   language = "xml",
   filename = "query.txt",
   executionAddr,
-  urlBuilderParameters,
+  urlBuilderEnabled = false,
   editable = false,
   onChange,
   ...props
@@ -108,31 +100,34 @@ export function CodeBlock({
     ? sparqlEditorUrl(executionAddr, code) : null, [executionAddr, language, code]);
   const [wrap, setWrap] = useState(false);
   const [activePanel, setActivePanel] = useState<"code" | "url-builder">("code");
-  const hasUrlBuilder = Boolean(urlBuilderParameters?.mappings.length);
+  const [urlBuilderRequest, setUrlBuilderRequest] = useState<{ url?: string; source: "network" | "cache" } | null>(null);
+  const hasUrlBuilder = urlBuilderEnabled;
   const urlBuilderDetails = useMemo(() => {
-    if (!urlBuilderParameters?.mappings.length) return "";
+    if (!urlBuilderRequest) return "No live URL Builder request has been captured for this query yet.";
+    if (urlBuilderRequest.source === "cache") return "Maestro query cache hit. No request was sent to the Graph Server.";
+    if (!urlBuilderRequest.url) return "The Graph Server request did not include a URL diagnostic.";
+    const url = new URL(urlBuilderRequest.url);
     return JSON.stringify({
-      template: urlBuilderParameters.template,
-      parameters: urlBuilderParameters.mappings.map(mapping => ({
-        name: mapping.variable,
-        property: mapping.property,
-        required: mapping.required,
-        value: mapping.defaultValue || (mapping.source ? `<resolved from ${mapping.source} at request time>` : "<not supplied>"),
-        source: mapping.defaultValue ? "Hydra default" : mapping.source || "none",
-        ...(mapping.builder ? { builder: mapping.builder } : {}),
-        ...(mapping.formatter ? { formatter: mapping.formatter } : {}),
-        ...(mapping.locale ? { locale: mapping.locale } : {}),
-        ...(mapping.style ? { style: mapping.style } : {}),
-        ...(mapping.formatUnit ? { formatUnit: mapping.formatUnit } : {}),
-        ...(mapping.unitDisplay ? { unitDisplay: mapping.unitDisplay } : {}),
-        ...(mapping.useGrouping !== undefined ? { useGrouping: mapping.useGrouping } : {}),
-        ...(mapping.quantityUnit ? { quantityUnit: mapping.quantityUnit } : {}),
-      })),
+      request: "POST",
+      url: url.toString(),
+      parameters: Array.from(url.searchParams.entries()).map(([name, value]) => ({ name, value })),
     }, null, 2);
-  }, [urlBuilderParameters]);
+  }, [urlBuilderRequest]);
   useEffect(() => {
     if (!hasUrlBuilder && activePanel !== "code") setActivePanel("code");
   }, [hasUrlBuilder, activePanel]);
+  useEffect(() => {
+    setUrlBuilderRequest(null);
+  }, [code]);
+  useEffect(() => {
+    const onRequest = (event: Event) => {
+      const detail = (event as CustomEvent<{ url?: string; source?: "network" | "cache" }>).detail;
+      if (!detail || (detail.source !== "network" && detail.source !== "cache")) return;
+      setUrlBuilderRequest({ url: detail.url, source: detail.source });
+    };
+    window.addEventListener("maestro:urlbuilder-request", onRequest);
+    return () => window.removeEventListener("maestro:urlbuilder-request", onRequest);
+  }, []);
   const editorHost = useRef<HTMLDivElement | null>(null);
   const editorView = useRef<EditorView | null>(null);
   const wrapCompartment = useMemo(() => new Compartment(), []);

@@ -75,6 +75,13 @@ test("GraphDB SYSINFO DESCRIBE is a narrowly scoped RDF-negotiated proxy operati
   assert.ok(sparqlRoute.includes("GraphDB SYSINFO probe requires the exact documented DESCRIBE query."));
 });
 
+test("QLever metadata positively probes Wikibase label SERVICE capability for server-fed snippet selection", () => {
+  assert.ok(metadata.includes("discoverWikibaseLabelServiceCapability"));
+  assert.ok(metadata.includes("SERVICE <http://wikiba.se/ontology#label>"));
+  assert.ok(metadata.includes("wikibaseLabelService"));
+  assert.ok(metadata.includes("const compilerCapabilities = { ...EMPTY_COMPILER_CAPABILITIES, wikibaseLabelService }"));
+});
+
 test("graph metadata schema v5 invalidates old endpoint classifications and requires compiler capabilities", () => {
   assert.ok(metadata.includes("schemaVersion: 5"));
   assert.ok(metadata.includes("maestro-graph-server-metadata-v5"));

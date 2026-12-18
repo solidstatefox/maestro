@@ -5958,6 +5958,27 @@ setGraphFacets(graphs);
   }, [selectedUri, describedRecordUri, describedRecord, isDescribing, queryGraphServer,
       endpointReadyForQuery, queryTree.attributes.addr, preferredAlphabetLanguage, recordExecutionReady]);
 
+  // Result cards share the same opportunistic URI-label service as Record.
+  // Resolve only the visible page; label lookup never delays or changes FCT Results.
+  useEffect(() => {
+    if (!urlStateInitialized || isSearching || !endpointReadyForQuery || !queryGraphServer ||
+        resultsLoadedQueryIdentityRef.current !== activeQueryIdentityRef.current || !visibleResultsPage.length) return;
+    const uris = visibleResultsPage.filter(item => item.termType === "uri").map(item => item.uri);
+    if (!uris.length) return;
+    const controller = new AbortController();
+    void loadSharedUriLabels({
+      addr: queryTree.attributes.addr ?? "",
+      uris,
+      preferredLanguage: preferredAlphabetLanguage,
+      signal: controller.signal,
+    }).catch(error => {
+      if (!controller.signal.aborted) browserLog.debug("results.labels.unavailable", { optional: true, error });
+    });
+    return () => controller.abort();
+  }, [urlStateInitialized, isSearching, endpointReadyForQuery, queryGraphServer,
+      resultsLoadedQueryIdentityRef.current, activeQueryIdentityRef.current, visibleResultsPage,
+      queryTree.attributes.addr, preferredAlphabetLanguage]);
+
   // Update generic URI text in prepared XSLT output when the shared cache changes.
   useEffect(() => {
     const root = formattedRecordContainerRef.current;

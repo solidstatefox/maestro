@@ -27,7 +27,11 @@ export async function checkOpenApiSeedManifest(etag:string|undefined,signal?:Abo
     body:JSON.stringify({service:"maestroTransport",operationId:"seedManifest",parameters:{}}),
   });
   const current=response.headers.get("ETag")??"";
-  if(response.status===304){if(!current&&!etag)throw new Error("Seed manifest returned 304 without a validator.");return {notModified:true,etag:current||etag!};}
+  if(response.status===304){
+    if(!etag)throw new Error("Seed manifest returned 304 without a client validator.");
+    if(current&&current!==etag)throw new Error("Seed manifest 304 returned a different ETag.");
+    return {notModified:true,etag:current||etag};
+  }
   if(!response.ok)throw new Error(`OpenAPI maestroTransport/seedManifest: HTTP ${response.status}`);
   const data=await response.json() as {revision?:unknown};
   if(typeof data.revision!=="string"||!/^"sha256-[0-9a-f]{64}"$/.test(data.revision)||current!==data.revision)

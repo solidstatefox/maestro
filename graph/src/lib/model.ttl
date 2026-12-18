@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/bfefdf88791d3dfe05073e4cd18824085425aad3/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/26044b66611ea7bc2baa61c9e019adf53565f871/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/bfefdf88791d3dfe05073e4cd18824085425aad3/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/bfefdf88791d3dfe05073e4cd18824085425aad3> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/26044b66611ea7bc2baa61c9e019adf53565f871/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/26044b66611ea7bc2baa61c9e019adf53565f871> .
 
-<https://maestro.openlinksw.com/source/file/bfefdf88791d3dfe05073e4cd18824085425aad3/src/lib/maestro-query-timeouts.ts> a schema:SoftwareSourceCode ;
-  schema:name "maestro-query-timeouts.ts" ;
-  maestro:sourcePath "src/lib/maestro-query-timeouts.ts" ;
+<https://maestro.openlinksw.com/source/file/26044b66611ea7bc2baa61c9e019adf53565f871/src/lib/client-query-cache.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-query-cache.ts" ;
+  maestro:sourcePath "src/lib/client-query-cache.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/bfefdf88791d3dfe05073e4cd18824085425aad3> ;
-  maestro:sha256 "e87f89b46292b1a9700bc45831a61a2f6560e724e4940705c76391a368a50092" ;
-  maestro:byteLength "6855"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "126"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/bfefdf88791d3dfe05073e4cd18824085425aad3/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/26044b66611ea7bc2baa61c9e019adf53565f871> ;
+  maestro:sha256 "ce42d5ac46acdcfe6c5cc8b7cb5f87d2d7cdc3ed391fb71182c238eef4dd66aa" ;
+  maestro:byteLength "50797"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "905"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/26044b66611ea7bc2baa61c9e019adf53565f871/lib> .
 
-<https://maestro.openlinksw.com/source/directory/bfefdf88791d3dfe05073e4cd18824085425aad3/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/bfefdf88791d3dfe05073e4cd18824085425aad3/src/lib/maestro-query-timeouts.ts> .
+<https://maestro.openlinksw.com/source/directory/26044b66611ea7bc2baa61c9e019adf53565f871/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/26044b66611ea7bc2baa61c9e019adf53565f871/src/lib/client-query-cache.ts> .

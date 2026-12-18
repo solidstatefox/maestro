@@ -575,6 +575,19 @@ function toNode(name: string, value: unknown, inheritedNamespaces: Readonly<Reco
     if (attribute === "xmlns") namespaceBindings[""] = namespace;
     else if (attribute.startsWith("xmlns:")) namespaceBindings[attribute.slice(6)] = namespace;
   }
+  // FCT providers may serialize generated nodes with an explicit prefix
+  // (for example <fct:view>) even when the surrounding query uses the
+  // default namespace. Canonicalize only elements whose prefix resolves to
+  // the FCT namespace; preserve unrelated qualified element names.
+  const elementName = (() => {
+    const separator = name.indexOf(":");
+    if (separator <= 0) return name;
+    const prefix = name.slice(0, separator);
+    const namespace = namespaceBindings[prefix];
+    return namespace === "http://openlinksw.com/services/facets/1.0"
+      ? name.slice(separator + 1)
+      : name;
+  })();
   // FCT IRI-valued attributes are ordinary strings in XML. Resolve their
   // QName/CURIE values explicitly against the declarations in scope here.
   const iriAttributes = new Set(["iri", "property", "predicate", "datatype", "sourceValuePredicate"]);
@@ -591,7 +604,7 @@ function toNode(name: string, value: unknown, inheritedNamespaces: Readonly<Reco
     for (const child of asArray(childValue)) children.push(toNode(childName, child, namespaceBindings, iriContext));
   }
   return {
-    name, attributes,
+    name: elementName, attributes,
     text: nodeText(record["#text"] ?? (typeof value === "string" ? value : "")),
     children, namespaceBindings: Object.freeze(namespaceBindings), iriContext,
   };

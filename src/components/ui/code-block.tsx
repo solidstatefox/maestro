@@ -219,11 +219,12 @@ export function CodeBlock({
   }, [displayedCode, language]);
 
   function downloadCode() {
-    const blob = new Blob([displayedCode], { type: "text/plain;charset=utf-8" });
+    const content = activePanel === "url-builder" ? urlBuilderDetails : displayedCode;
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = filename;
+    anchor.download = activePanel === "url-builder" ? "url-builder-parameters.json" : filename;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -250,7 +251,7 @@ export function CodeBlock({
             <Play className="size-3.5" aria-hidden="true" />Execute
           </a>}
 
-          <button
+          {activePanel === "code" && <button
             type="button"
             onClick={() => setWrap((current) => !current)}
             className={`inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${wrap ? "bg-accent text-accent-foreground" : ""}`}
@@ -259,8 +260,8 @@ export function CodeBlock({
             title={wrap ? "Disable line wrapping" : "Enable line wrapping"}
           >
             <WrapText className="size-4" aria-hidden="true" />
-          </button>
-          <CopyCodeButton text={displayedCode} className={CODE_TOOL_BUTTON_CLASS} />
+          </button>}
+          <CopyCodeButton text={activePanel === "url-builder" ? urlBuilderDetails : displayedCode} className={CODE_TOOL_BUTTON_CLASS} />
           <button
             type="button"
             onClick={downloadCode}

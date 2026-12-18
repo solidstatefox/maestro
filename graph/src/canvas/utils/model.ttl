@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/9f638794423451b43b98d2b57a6fe535b6982191/canvas/utils> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/ff93690bf141f550cf187d8b242e6fafc0c81038/canvas/utils> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/utils" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/9f638794423451b43b98d2b57a6fe535b6982191/canvas/utils> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9f638794423451b43b98d2b57a6fe535b6982191> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/ff93690bf141f550cf187d8b242e6fafc0c81038/canvas/utils> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ff93690bf141f550cf187d8b242e6fafc0c81038> .
 
-<https://maestro.openlinksw.com/source/file/9f638794423451b43b98d2b57a6fe535b6982191/src/canvas/utils/query-inspector.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/ff93690bf141f550cf187d8b242e6fafc0c81038/src/canvas/utils/query-inspector.tsx> a schema:SoftwareSourceCode ;
   schema:name "query-inspector.tsx" ;
   maestro:sourcePath "src/canvas/utils/query-inspector.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/9f638794423451b43b98d2b57a6fe535b6982191> ;
-  maestro:sha256 "364a4115ef5f573b5e91738462022b4579d7f5720e16f8f150c89d9f3189c1c5" ;
-  maestro:byteLength "14922"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "228"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/9f638794423451b43b98d2b57a6fe535b6982191/canvas/utils> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/ff93690bf141f550cf187d8b242e6fafc0c81038> ;
+  maestro:sha256 "a89b7eca1703da81f49b2e9f62bf99dc0ade55d445badb7eb5c3387f90c4b9df" ;
+  maestro:byteLength "15088"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "230"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/ff93690bf141f550cf187d8b242e6fafc0c81038/canvas/utils> .
 
-<https://maestro.openlinksw.com/source/directory/9f638794423451b43b98d2b57a6fe535b6982191/canvas/utils> prov:hadMember <https://maestro.openlinksw.com/source/file/9f638794423451b43b98d2b57a6fe535b6982191/src/canvas/utils/query-inspector.tsx> .
+<https://maestro.openlinksw.com/source/directory/ff93690bf141f550cf187d8b242e6fafc0c81038/canvas/utils> prov:hadMember <https://maestro.openlinksw.com/source/file/ff93690bf141f550cf187d8b242e6fafc0c81038/src/canvas/utils/query-inspector.tsx> .

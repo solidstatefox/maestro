@@ -221,7 +221,7 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
     '@/lib/login-connection-error':moduleFrom('src/lib/login-connection-error.ts'),
     '@/lib/client-sparql-builder-catalogue':{restoreSparqlBuilderCatalogue:async()=>null,hydrateSparqlBuilderCatalogue:async()=>{calls.push("builder");}},
     '@/lib/client-graph-seed':{preparePersonalSeed:async()=>{calls.push('prepare');return {query:seedQuery};},seedPersonalGraphs:async(_signal,plan,rows)=>{calls.push('seed');if(plan)assert.equal(rows,seedBindings);if(failed)throw Error('seed failed');return {revision:'seed1',changedGraphs:changed?['policies']:[]};}},
-    '@/lib/client-auth-bootstrap':{authBootstrapSelect:()=>bootstrapQuery,hasPerspectiveBootstrap:rows=>rows.some(row=>row.section?.value==='perspective-probe'),hydrateAuthBootstrap:(_session,bindings)=>{assert.equal(bindings,bootstrapBindings);calls.push('hydrate');},refreshAuthBootstrap:async()=>{calls.push('bootstrap');return bootstrapBindings;}},
+    '@/lib/client-auth-bootstrap':{authBootstrapSelect:()=>bootstrapQuery,hasPerspectiveBootstrap:rows=>rows.some(row=>row.section?.value==='perspective-probe'),hydrateAuthBootstrap:(_session,bindings)=>{calls.push(bindings===bootstrapBindings?'hydrate':'hydrate cached');},refreshAuthBootstrap:async()=>{calls.push('bootstrap');return bootstrapBindings;}},
     '@/lib/client-kinds':{loadMaestroKinds:async()=>{calls.push('kinds');},resetMaestroKinds:()=>{},currentSessionKinds:()=>[{id:'x',pattern:'x'}],restoreSessionKinds:()=>calls.push('restore kinds')},
     '@/lib/personal-auth':{graphForPrefix:p=>`${p}/query`,personalWriteEndpoint:()=>records.digestEndpoint(fixture)},
     '@/lib/personal-session-hint':{hydratePersonalHttpOutcome:()=>{}},
@@ -249,7 +249,7 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
   snapshot={...snapshot,bindings:bootstrapBindings.slice(0,1)};
   calls.length=0;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
-  assert.deepEqual(calls,['restore','loading','session','hydrate','restore kinds','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
+  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
   calls.length=0;changed=true;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
   assert.deepEqual(calls,['restore','loading','session','hydrate','restore kinds','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);

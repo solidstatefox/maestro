@@ -9,16 +9,17 @@
 @prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
 @prefix icu:     <gttp://ggg.maestro.ecosys/ns/icu#> .
+@prefix url:     <https://w3id.org/maestro/url-builder#> .
 
 <gttp://ggg.maestro.ecosys/ns/icu>
     a owl:Ontology ;
     dcterms:title "Maestro ICU formatting vocabulary"@en ;
-    dcterms:description "RDF vocabulary for declaring ICU-backed number and unit formatting options on Hydra IRI template mappings."@en .
+    dcterms:description "RDF vocabulary for declaring ICU-backed number and unit formatting options on URL parameter value builders."@en .
 
 icu:formatter a owl:ObjectProperty ;
     rdfs:label "formatter"@en ;
     rdfs:comment "The ICU-backed formatter implementation to apply to a Hydra mapping."@en ;
-    rdfs:domain <http://www.w3.org/ns/hydra/core#IriTemplateMapping> ;
+    rdfs:domain url:ParameterValueBuilder ;
     rdfs:range icu:Formatter .
 
 icu:Formatter a owl:Class ; rdfs:label "formatter"@en .

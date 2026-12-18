@@ -42,7 +42,7 @@ function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTe
   '@/lib/client-digest-session':{readSessionHydration:async()=>({snapshot:{seedGraphRevisions:{}}}),updateSessionSnapshot:async()=>{}},
   '@/lib/service-client':{checkOpenApiSeedManifest:async()=>({notModified:false,etag:'\"sha256-'+'b'.repeat(64)+'\"'})},
  },{fetch:async url=>{fetches.push(url);if(failAssetTimeoutOnce&&!assetTimedOut&&url.endsWith('a'.repeat(64)+'.json')){assetTimedOut=true;const error=new Error('signal timed out');error.name='TimeoutError';throw error;}return {ok:true,json:async()=>url.endsWith('manifest.json')?[{file:doc.file,destination:doc.destination,asset:'a'.repeat(64)+'.json'}]:doc};}});
- return {api,calls,writes,fetches,async prepare(){const plan=await api.preparePersonalSeed(prefix);desired=plan.desired.get(graph);return plan;},async prepareTensor(){const plan=await api.preparePersonalTensorSeed(prefix);desired=plan.desired.get(graph);return plan;},setMarker:value=>marker=value,invalidations:()=>invalidations};
+ return {api,calls,writes,fetches,async prepare(){const plan=await api.preparePersonalSeed(prefix);desired=plan.desired.get(graph);return plan;},async prepareTensor(){const plan=await api.preparePersonalTensorSeed(prefix);desired=plan.desired.get(graph);return plan;},invalidations:()=>invalidations};
 }
 
 test('changed graph is cleared once and fully reinserted without graph-store digest markers',async()=>{

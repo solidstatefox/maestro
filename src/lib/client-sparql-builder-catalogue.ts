@@ -126,7 +126,7 @@ async function readPersonalCatalogue(signal?:AbortSignal,authority:PersonalTrans
  const triples=validateTriples(rows),digest=await digestTriples(triples);
  return {key,endpoint:ctx.session.graphStore,graph,digest,triples,storedAt:Date.now()};
 }
-/** Startup hydration is intentionally source-first: Personal Graph Server -> IndexedDB -> memory. */
+/** Verify the Personal Graph Server copy and replace local data only when its content digest changes. */
 export async function hydrateSparqlBuilderCatalogue(signal?:AbortSignal):Promise<SparqlBuilderCatalogue>{
  signal?.throwIfAborted();
  // Always re-pull from the authoritative Personal Graph Server, then compare
@@ -141,6 +141,17 @@ export async function hydrateSparqlBuilderCatalogue(signal?:AbortSignal):Promise
  signal?.throwIfAborted();
  memory.set(record.key,record);setActiveSparqlBuilderCatalogue(catalogue);
  return catalogue;
+}
+/** Restore the last accepted catalogue without a network request when cached.
+ * A cache miss falls back to the source, then populates IndexedDB and memory. */
+export async function getSparqlBuilderCatalogue(signal?:AbortSignal):Promise<SparqlBuilderCatalogue>{
+ const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph,ctx.session.username??ctx.session.userName??"",ctx.session.authType);
+ const hot=memory.get(key);
+ if(hot){signal?.throwIfAborted();const catalogue=catalogueFromTriples(hot.triples,hot.digest);setActiveSparqlBuilderCatalogue(catalogue);return catalogue;}
+ const persisted=await readIndexed(key);
+ if(persisted){signal?.throwIfAborted();memory.set(key,persisted);const catalogue=catalogueFromTriples(persisted.triples,persisted.digest);setActiveSparqlBuilderCatalogue(catalogue);return catalogue;}
+ const source=await readPersonalCatalogue(signal,"personal-initialization"),catalogue=catalogueFromTriples(source.triples,source.digest);
+ await writeIndexed(source);signal?.throwIfAborted();memory.set(key,source);setActiveSparqlBuilderCatalogue(catalogue);return catalogue;
 }
 /** Consultation order is the reverse cascade: memory -> IndexedDB -> Personal Graph Server.
  * Each lower-tier hit is written through to every higher tier. */

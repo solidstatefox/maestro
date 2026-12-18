@@ -30,7 +30,7 @@ test('startup and Connect use one IndexedDB user-session restoration path; dialo
   const directory = controller.indexOf('await listPersonalGraphServers(attempt.signal,"personal-initialization")');
   assert.ok(directory >= 0 && directory < controller.indexOf('deps.setPersonalPoliciesReady(true)'));
   assert.match(controller,/handleLoginSubmit: async[\s\S]*?event\.preventDefault\(\)/);
-  assert.match(controller,/await preparePersonalSeed\([\s\S]*?await ensureDigestSession\([\s\S]*?initializeUserSession\(deps,attempt,bindings \? plan : undefined,bindings\)/);
+  assert.match(controller,/await preparePersonalSeed\([\s\S]*?await ensureDigestSession\([\s\S]*?initializeUserSession\(deps,attempt,plan\)/);
   assert.match(controller,/controller\.run\("restore",attempt=>restoreUserSession\(deps,attempt\)\)/);
   assert.doesNotMatch(controller,/setLoginDialogOpen\(true\)/);
   assert.match(controller,/Promise\.all\(\[[\s\S]*seedPersonalGraphs\([\s\S]*refreshAuthBootstrap\(/);
@@ -157,7 +157,7 @@ test('Connect ensures the same record, never resets nc, and Disconnect removes t
   assert.equal(ctx.map.size,0);
   const observed=[];
   const result=await ctx.api.ensureDigestSession(loginInput,signal,status=>observed.push(status),()=>observed.push('challenge sent'));
-  assert.deepEqual(JSON.parse(JSON.stringify(result)),seedBindings);
+  assert.equal(result,undefined);
   assert.deepEqual(observed,['challenge sent',200]);
   assert.equal(requests,2);
   assert.equal(ctx.hashCalls(),1);
@@ -215,7 +215,7 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
     '@/lib/client-digest-session':{
       restoreDigestSession:async()=>{calls.push('restore');return stored?session:null;},
       withSessionInitializationLock:(_signal,fn)=>fn(),readSessionHydration:async()=>({snapshot}),commitSessionSnapshot:async(_session,value)=>{calls.push('commit');snapshot=value;},restoredDigestSession:()=>stored?session:null,
-      ensureDigestSession:async()=>{calls.push('ensure');stored=true;return seedBindings;},disconnectDigestSession:()=>{},subscribeDigestSessionChanges:()=>()=>{},requestDigestPersistence:()=>{}},
+      ensureDigestSession:async()=>{calls.push('ensure');stored=true;},disconnectDigestSession:()=>{},subscribeDigestSessionChanges:()=>()=>{},requestDigestPersistence:()=>{}},
     '@/lib/status-machine-client':{invalidateClientStatusMachines:()=>{},loadClientStatusMachines:async()=>[]},
     '@/lib/status-machine-runtime':{machineForTarget:()=>({})},
     '@/lib/login-connection-error':moduleFrom('src/lib/login-connection-error.ts'),

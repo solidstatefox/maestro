@@ -81,6 +81,11 @@ test('Properties named result bindings produce 14 real positive-count predicates
   const listResponse=parser.parseFctResponse('list fixture');
   assert.equal(listResponse.results[0].title,expected[0]);
   assert.equal(remembered.length,0);
+  root=element('facets',{},'',[element('complete',{},'yes'),element('result',{type:'list'},'',[
+    element('row',{},'',[column('c1',expected[0],'uri'),column('c2','University label')])])]);
+  const labelledListResponse=parser.parseFctResponse('explicit label fixture');
+  assert.equal(labelledListResponse.results[0].title,'University label');
+  assert.deepEqual(remembered,[{uri:expected[0],label:'University label'}]);
   root=element('facets',{},'',[element('complete',{},'yes'),element('result',{type:'properties'},'',[
     element('row',{},'',[column('c1',expected[0],'uri')])])]);
   assert.equal(parser.parseFctResponse('count-free fixture').properties[0].count,-1,'count-free recovery does not invent zero');

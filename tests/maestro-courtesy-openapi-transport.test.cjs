@@ -61,6 +61,8 @@ test('the local OpenAPI handler syncs digest without listing unchanged data',asy
   assert.equal(res.status,400);
   res=await make({operationId:'subscribeQueryEvents',parameters:{id:'123e4567-e89b-42d3-a456-426614174001'}});
   assert.equal(res.headers.get('content-type'),'text/event-stream');assert.equal(streams,1);
+  const graphCallsBeforeManifest=digestCount+listCount;
+  const postManifest=await make({operationId:'seedManifest',parameters:{}});assert.equal(postManifest.status,405);
   const manifestRequest=(validator)=>route.GET(new Request('https://maestro.test/proxy/api/service?service=maestroTransport&operationId=seedManifest',{method:'GET',headers:{origin:'https://maestro.test',...(validator?{'If-None-Match':validator}:{})}}));
   const first=await manifestRequest();assert.equal(first.status,200);
   const firstEtag=first.headers.get('ETag');assert.match(firstEtag,/^\"sha256-[0-9a-f]{64}\"$/);
@@ -68,6 +70,7 @@ test('the local OpenAPI handler syncs digest without listing unchanged data',asy
   const unchanged=await manifestRequest(firstEtag);assert.equal(unchanged.status,304);assert.equal(unchanged.headers.get('ETag'),firstEtag);
   manifestData[0].file='policies-v2.ttl';
   const changed=await manifestRequest(firstEtag);assert.equal(changed.status,200);assert.notEqual(changed.headers.get('ETag'),firstEtag);
+  assert.equal(digestCount+listCount,graphCallsBeforeManifest,'manifest handshake never contacts the graph store');
 });
 
 test('the browser uses the three local OpenAPI operations and has no old routes',()=>{

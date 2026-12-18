@@ -11,7 +11,7 @@ import type { EndpointOption } from "@/canvas/top/appbar";
 import type { FormEvent } from "react";
 import { graphForPrefix, personalWriteEndpoint, type AuthType, type PersonalAuthSession } from "@/lib/personal-auth";
 import { preparePersonalSeed, seedPersonalGraphs, type SeedPlan } from "@/lib/client-graph-seed";
-import { hydrateSparqlBuilderCatalogue, getSparqlBuilderCatalogue } from "@/lib/client-sparql-builder-catalogue";
+import { hydrateSparqlBuilderCatalogue, restoreSparqlBuilderCatalogue } from "@/lib/client-sparql-builder-catalogue";
 import type { PersonalRows } from "@/lib/client-personal-sparql";
 import { loginConnectionMessage } from "@/lib/login-connection-error";
 import { hydratePersonalHttpOutcome } from "@/lib/personal-session-hint";
@@ -191,7 +191,8 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       }
     }
     try{
-      await getSparqlBuilderCatalogue(attempt.signal);
+      const cachedCatalogue=await restoreSparqlBuilderCatalogue(attempt.signal);
+      if(cachedCatalogue)cachedAvailable=true;
       cachedAvailable=true;
     }catch(error){
       if(attempt.signal.aborted)return false;

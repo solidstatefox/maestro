@@ -389,9 +389,9 @@ function xmlText(value: unknown): string {
 /** Produce the same transparent upstream diagnostic for ordinary FCT failures.
  * A usable HTTP 206 SELECT remains a partial FCT result with complete=no. */
 function fctUpstreamFailure(phase: PredicateUpstreamPhase, response: Response, body: string, query: string,
-  endpoint: string, proxyStatus?: number, explanation?: string, upstreamRequestUrl?: string): Response {
+  endpoint: string, proxyStatus?: number, explanation?: string, upstreamRequestUrl?: string, executionAddr?: string): Response {
   const result = predicateAnalyticsUpstreamFailure({ phase, response, body, query, endpoint,
-    proxyStatus, explanation }).toResponse();
+    proxyStatus, explanation, executionAddr }).toResponse();
   if (!upstreamRequestUrl) return result;
   const headers = new Headers(result.headers);
   headers.set("X-Maestro-URLBuilder-Source", "network");

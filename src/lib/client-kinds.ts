@@ -27,9 +27,9 @@ export function restoreSessionKinds(addr:string,base:string,entries:{id:string;p
   hydrateMaestroKinds(entries);loadedEntries=entries;loadedSessionKey=`${addr}\u0000${base}`;
 }
 let generation = 0;
-const inFlight = new Map<string, Promise<void>>();
+const inFlight = new Map<string, Promise<{id:string;pattern:string}[]>>();
 
-export async function loadMaestroKinds(signal?: AbortSignal, authority: PersonalTransportAuthority = "view"): Promise<void> {
+export async function loadMaestroKinds(signal?: AbortSignal, authority: PersonalTransportAuthority = "view", options:{apply?:boolean}={}): Promise<{id:string;pattern:string}[]> {
   if (authority === "personal-initialization" && !signal) throw new Error("Kinds initialization requires its XState signal.");
   const ctx = await personalContext();
   const key = `${ctx.addr}\u0000${ctx.base}`;
@@ -60,7 +60,8 @@ export async function loadMaestroKinds(signal?: AbortSignal, authority: Personal
       const kindId = kindUri.slice(Math.max(kindUri.lastIndexOf("/"), kindUri.lastIndexOf("#")) + 1);
       return [{ id: kindId, pattern }];
     });
-    restoreSessionKinds(ctx.addr,ctx.base,entries);
+    if(options.apply!==false)restoreSessionKinds(ctx.addr,ctx.base,entries);
+    return entries;
   })();
   inFlight.set(key, task);
   try { await task; }

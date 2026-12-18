@@ -261,10 +261,9 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     const kindsChanged=!priorDigests || priorDigests.kinds!==currentListDigests.kinds;
     const serversChanged=!priorDigests || priorDigests.servers!==currentListDigests.servers;
     const changedLists=bindingsChanged||kindsChanged||serversChanged;
-    // Retain each cached projection unless its authenticated source digest changed.
-    if(bindingsChanged)hydrateAuthBootstrap(session,completeBindings);
-    else markAuthBootstrapVerified(session);
-    restoreSessionKinds(`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,graphForPrefix(session.graphPrefix),kinds,true);
+    // Even fresh policy projections remain provisional until all sources
+    // reconcile and the verified snapshot has been persisted.
+    hydrateAuthBootstrap(session,completeBindings,undefined,false);
     if(serversChanged){
       const projected=entries.map(asEndpointOption);
       deps.setManagedEndpoints(projected);
@@ -277,9 +276,9 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       await commitSessionSnapshot(session,{bindings:completeBindings,kinds,servers:entries,completedAt:Date.now(),seedRevision:seed.revision,
         seedManifestEtag:manifest.etag,seedGraphRevisions},attempt.signal);
     }
-    // Cached bootstrap approvals and Kinds are promoted only after their
-    // authenticated refresh succeeds; graph writes use the file-backed manifest.
     if(attempt.signal.aborted)return false;
+    restoreSessionKinds(`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,graphForPrefix(session.graphPrefix),kinds,true);
+    markAuthBootstrapVerified(session);
     verifiedSeedRevisions.set(session,seed.revision);
     deps.setPersonalPoliciesReady(true);
     browserLog.info("session.reconcile.ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,seededGraphs:seed.changedGraphs.length,changedLists});

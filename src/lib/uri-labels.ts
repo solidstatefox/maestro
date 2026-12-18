@@ -175,7 +175,7 @@ export async function loadSharedUriLabels(args: {
   setSharedUriLabelLanguage(args.preferredLanguage);
   const uris = [...new Set(args.uris.filter(uri => uri && !knownUriLabel(uri)))].slice(0, 128);
   if (!uris.length || !args.addr.trim()) return;
-  const safe = uris.filter(uri => !/[<>"{}|^\`\\\\\\s]/u.test(uri));
+  const safe = uris.filter(uri => !/[<>"{}|^\x60\\\s]/u.test(uri));
   if (!safe.length) return;
   const predicates = URI_LABEL_PREDICATES;
   let query: string;

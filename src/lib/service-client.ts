@@ -28,8 +28,8 @@ export async function checkOpenApiSeedManifest(etag:string|undefined,signal?:Abo
   const current=response.headers.get("ETag")??"";
   if(response.status===304){
     if(!etag)throw new Error("Seed manifest returned 304 without a client validator.");
-    if(current&&current!==etag)throw new Error("Seed manifest 304 returned a different ETag.");
-    return {notModified:true,etag:current||etag};
+    if(current!==etag)throw new Error("Seed manifest 304 did not preserve the requested ETag.");
+    return {notModified:true,etag:current};
   }
   if(!response.ok)throw new Error(`OpenAPI maestroTransport/seedManifest: HTTP ${response.status}`);
   const data=await response.json() as {revision?:unknown};

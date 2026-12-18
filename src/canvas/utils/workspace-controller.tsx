@@ -4584,7 +4584,8 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
         const rawResponse = await response.clone().text();
         if (!cancelled) setResultsRawResponse(response.ok ? rawResponse.slice(0, 200_000) : rawResponse);
         if (!response.ok) {
-          const failed = parseFctResponse(rawResponse);\n          // Compilation is independent of Graph Server execution. Keep the
+          const failed = parseFctResponse(rawResponse);
+          // Compilation is independent of Graph Server execution. Keep the
           // server-compiled query and its execution target visible in Code Block
           // even when the upstream endpoint returns HTTP 4xx/5xx.
           if (!cancelled && requestQueryIdentity === activeQueryIdentityRef.current) {

@@ -282,7 +282,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                   const nodeKey = categoryTreeNodeKey(parentKey, item.uri);
                                   const isExpanded = expandedCategoryNodes.has(nodeKey);
                                   const count = selectedFacetCount(classFacets.find((facet) => facet.uri === item.uri)?.count);
-                                  const label = toLabel(item.uri, "Class");
+                                  const label = toLabel(item.uri, "Class", true);
                                   return (
                                     <Collapsible key={nodeKey} open={isExpanded} onOpenChange={open => setExpandedCategoryNodes(current => {const next = new Set(current); if(open)next.add(nodeKey);else next.delete(nodeKey);return next;})}>
                                     <div className="flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm" style={depth ? {paddingLeft:`${8+depth*14}px`} : undefined}>
@@ -334,7 +334,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                               <FacetPresentationSurface presentation={classPresentation} storageScope={JSON.stringify([workspace.authSession?.graphStore,workspace.authSession?.graphPrefix,workspace.authSession?.username??workspace.authSession?.userName])} actions={categoryTray}
                                 tree={categoryTreeRoots}
                                 items={[...selectedClassDisplayFacets, ...unselectedClassDisplayFacets]
-                                  .map(item => ({ uri: item.uri, count: item.count, label: toLabel(item.uri, "Class"), selected: selectedClasses.has(item.uri) }))}
+                                  .map(item => ({ uri: item.uri, count: item.count, label: toLabel(item.uri, "Class", true), selected: selectedClasses.has(item.uri) }))}
                                 onToggle={toggleClass}/>
                             ) : categoriesTreeMode ? (
                               <div className={FACET_ITEM_GAP_CLASS}>
@@ -346,11 +346,11 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                       const isZeroCount = item.count === 0;
                                       return <Collapsible key={nodeKey} open={isExpanded} onOpenChange={(open) => setExpandedCategoryNodes((current) => { const next = new Set(current); if (open) next.add(nodeKey); else next.delete(nodeKey); return next; })} className="min-w-0">
                                         <div className="flex min-w-0 items-center gap-2 rounded-md px-2 py-0.5 text-sm hover:bg-accent/50" style={depth ? { paddingLeft: `${8 + depth * 14}px` } : undefined}>
-                                          <input type="checkbox" checked={selectedClasses.has(item.uri)} onChange={(event) => toggleClass(item.uri, event.target.checked)} aria-label={`Filter by class ${toLabel(item.uri, "Class")}`} className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40" aria-invalid={isZeroCount ? true : undefined} />
+                                          <input type="checkbox" checked={selectedClasses.has(item.uri)} onChange={(event) => toggleClass(item.uri, event.target.checked)} aria-label={`Filter by class ${toLabel(item.uri, "Class", true)}`} className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40" aria-invalid={isZeroCount ? true : undefined} />
                                           <FacetItemDecoration direction="class" iri={RDF_TYPE_URI} value={fctTermKey(item.uri, "uri")}/>
                                           <div className="flex min-w-0 flex-1 items-center gap-1">
-                                            <Tooltip><TooltipTrigger render={<button type="button" className={`min-w-0 break-all text-left underline-offset-2 hover:underline cursor-pointer ${isZeroCount ? "text-destructive" : ""}`} onClick={() => { if (isGroupByCategory) scrollToGroupForFacetValue({ uri: item.uri, title: toLabel(item.uri, "Class"), matches: [], termType: "uri" }); else { if (!selectedClasses.has(item.uri)) toggleClass(item.uri, true); showClassResults(item.uri, activeLeafId); } }}>{toLabel(item.uri, "Class")}</button>} /><TooltipContent>{item.uri}</TooltipContent></Tooltip>
-                                            {node.children.length > 0 && <CollapsibleTrigger aria-label={`${isExpanded ? "Collapse" : "Expand"} ${toLabel(item.uri, "Class")}`} className="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">{isExpanded ? <ChevronDown className="size-3.5" aria-hidden="true" /> : <ChevronRight className="size-3.5" aria-hidden="true" />}</CollapsibleTrigger>}
+                                            <Tooltip><TooltipTrigger render={<button type="button" className={`min-w-0 break-all text-left underline-offset-2 hover:underline cursor-pointer ${isZeroCount ? "text-destructive" : ""}`} onClick={() => { if (isGroupByCategory) scrollToGroupForFacetValue({ uri: item.uri, title: toLabel(item.uri, "Class", true), matches: [], termType: "uri" }); else { if (!selectedClasses.has(item.uri)) toggleClass(item.uri, true); showClassResults(item.uri, activeLeafId); } }}>{toLabel(item.uri, "Class", true)}</button>} /><TooltipContent>{item.uri}</TooltipContent></Tooltip>
+                                            {node.children.length > 0 && <CollapsibleTrigger aria-label={`${isExpanded ? "Collapse" : "Expand"} ${toLabel(item.uri, "Class", true)}`} className="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">{isExpanded ? <ChevronDown className="size-3.5" aria-hidden="true" /> : <ChevronRight className="size-3.5" aria-hidden="true" />}</CollapsibleTrigger>}
                                           </div>
                                           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{shortenCount(item.count)}</span>
                                         </div>
@@ -368,7 +368,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                     type="checkbox"
                                     checked={selectedClasses.has(item.uri)}
                                     onChange={(event) => toggleClass(item.uri, event.target.checked)}
-                                    aria-label={`Filter by class ${toLabel(item.uri, "Class")}`}
+                                    aria-label={`Filter by class ${toLabel(item.uri, "Class", true)}`}
                                     className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40"
                                     aria-invalid={isZeroCount ? true : undefined}
                                   />
@@ -378,14 +378,14 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                     className={`min-w-0 flex-1 break-all text-left underline-offset-2 hover:underline cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}
                                     onClick={() => {
                                       if (isGroupByCategory) {
-                                        scrollToGroupForFacetValue({ uri: item.uri, title: toLabel(item.uri, "Class"), matches: [], termType: "uri" });
+                                        scrollToGroupForFacetValue({ uri: item.uri, title: toLabel(item.uri, "Class", true), matches: [], termType: "uri" });
                                       } else {
                                         if (!selectedClasses.has(item.uri)) toggleClass(item.uri, true);
                                         showClassResults(item.uri, activeLeafId);
                                       }
                                     }}
                                   >
-                                    {toLabel(item.uri, "Class")}
+                                    {toLabel(item.uri, "Class", true)}
                                   </button>} /><TooltipContent>{item.uri}</TooltipContent></Tooltip>
                                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{shortenCount(item.count)}</span>
                                 </div>
@@ -398,7 +398,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                     </FacetProviderProgress>
                     {!focusWidgetsSuppressed && personalRoleFacetNodes.map((roleNode) => {
                       const uri = roleNode.attributes.iri ?? "";
-                      const roleLabel = `${toLabel(uri, "Role")} of`;
+                      const roleLabel = `${toLabel(uri, "Role", true)} of`;
                       const excluded = roleNode.attributes.exclude?.trim().toLowerCase() === "yes";
                       const label = `${roleLabel} `;
                       const isGroupByRole = groupByPropertyUri === `reverse:${uri}`;

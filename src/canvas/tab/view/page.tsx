@@ -40,7 +40,7 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
  useEffect(() => { setSelectedGraphCardUri(""); }, [workspace.queryXml]);
  const isGraphServerPerspective = workspace.viewPanel !== "providers" &&
    selectedViewUri === "gttp://ggg.maestro.ecosys/shacl/provider/entrypoint";
- const pageUriRows = workspace.visibleResultsPage.filter(row => !row.termType || row.termType === "uri");
+ const pageUriRows = workspace.visibleResultsPage.filter(row => !row.termType || row.termType === "uri").map(row => ({ ...row, title: row.title ?? row.uri }));
  const pageKey = JSON.stringify([workspace.queryXml,workspace.queryRefreshRevision,resultsUiPage,resultsPageSize,pageUriRows.map(row=>[row.uri,row.title])]);
  const [registerCandidate, setRegisterCandidate] = useState<EndpointCandidate | null>(null);
  useEffect(() => { setRegisterCandidate(null); }, [pageKey, selectedViewUri]);

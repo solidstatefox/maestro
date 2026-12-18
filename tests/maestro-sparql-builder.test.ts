@@ -11,11 +11,11 @@ const root=process.cwd();
 const ns="https://w3id.org/maestro/sparql-builder#";
 const ids=(values:string[])=>values.map(value=>ns+value);
 const catalogue:SparqlBuilderCatalogue={
- version:"3",digest:"test",defaultProfile:ns+"Sparql11",
+ version:"4",digest:"test",defaultProfile:ns+"Sparql11",
  profiles:[
-  {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextSearchPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"])},
-  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextSearchPortable","TextSearchBif","IriRankLexical","IriRankLong","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives"])},
-  {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextSearchPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives"])},
+  {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextSearchPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern"])},
+  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextSearchPortable","TextSearchBif","IriRankLexical","IriRankLong","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern"])},
+  {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextSearchPortable","IriRankLexical","NoVendorTripleOptions","NoVendorDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern"])},
  ],
  templates:[
   ["TextSearchPortable","buildTextSearch","PortableTextSearch",[],undefined,true],
@@ -26,6 +26,8 @@ const catalogue:SparqlBuilderCatalogue={
   ["VirtuosoTripleOptions","buildTripleOptions","VirtuosoInputOptions",[],"NoVendorTripleOptions",false],
   ["NoVendorDirectives","buildPrologue","NoVendorDirectives",[],undefined,true],
   ["VirtuosoDirectives","buildPrologue","VirtuosoDefinePragmas",[],"NoVendorDirectives",false],
+  ["GenericUriLabelPattern","buildUriLabelPattern","GenericUriLabelPattern",[],undefined,true],
+  ["WikibaseLabelServicePattern","buildUriLabelPattern","WikibaseLabelServicePattern",["WikibaseLabelService"],"GenericUriLabelPattern",false],
  ].map(([id,method,operation,requiresCapability,fallback,isDefault])=>({
   id:ns+id,method:method as SparqlBuilderCatalogue["templates"][number]["method"],
   operation:operation as string,requiresCapability:requiresCapability as string[],
@@ -34,9 +36,9 @@ const catalogue:SparqlBuilderCatalogue={
 };
 const profile=(product:string,version:string|null,caps:Partial<{
  iriRank:boolean;bifContains:boolean;bifVector:boolean;bifSearchExcerpt:boolean;
- inferenceRuleSets:string[];sameAsValues:string[];ifpValues:string[];spongerModes:string[];spongerOnModes:string[];customInferenceRuleSets:boolean;
+ inferenceRuleSets:string[];sameAsValues:string[];ifpValues:string[];spongerModes:string[];spongerOnModes:string[];customInferenceRuleSets:boolean;wikibaseLabelService?:boolean;
 }>={})=>({endpoint:"https://example.test/sparql",software:{product,version},capabilities:{
- iriRank:false,bifContains:false,bifVector:false,bifSearchExcerpt:false,inferenceRuleSets:[],sameAsValues:[],ifpValues:[],spongerModes:[],spongerOnModes:[],customInferenceRuleSets:false,...caps,
+ iriRank:false,bifContains:false,bifVector:false,bifSearchExcerpt:false,inferenceRuleSets:[],sameAsValues:[],ifpValues:[],spongerModes:[],spongerOnModes:[],customInferenceRuleSets:false,wikibaseLabelService:false,...caps,
 }});
 
 test("graph registry and builder seed remain connected",()=>{
@@ -61,6 +63,18 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   ]);
   assert.equal(virtuoso.allowsExtensionFunction("bif:log"),true);
   assert.equal(virtuoso.buildSortExpression("<LONG::IRI_RANK>(?resource)"),"<LONG::IRI_RANK>(?resource)");
+  const genericLabelBuilder=createSparqlBuilder(profile("QLever","0.6.0"));
+  const genericLabelPattern=genericLabelBuilder.buildUriLabelPattern({predicates:["http://www.w3.org/2000/01/rdf-schema#label"],preferredLanguage:"en"});
+  assert.ok(genericLabelPattern.includes("VALUES ?p"));
+  assert.ok(genericLabelPattern.includes("?s ?p ?label"));
+  assert.ok(!genericLabelPattern.includes("SERVICE <http://wikiba.se/ontology#label>"));
+  const wikibaseLabelBuilder=createSparqlBuilder(profile("QLever","0.6.0",{wikibaseLabelService:true}));
+  const wikibaseLabelPattern=wikibaseLabelBuilder.buildUriLabelPattern({predicates:["http://www.w3.org/2000/01/rdf-schema#label"],preferredLanguage:"fr"});
+  assert.ok(wikibaseLabelPattern.includes("SERVICE <http://wikiba.se/ontology#label>"));
+  assert.ok(wikibaseLabelPattern.includes(String.fromCharCode(34)+"fr,mul"+String.fromCharCode(34)));
+  assert.ok(wikibaseLabelPattern.includes("BIND(<http://www.w3.org/2000/01/rdf-schema#label> AS ?p)"));
+  assert.ok(!wikibaseLabelPattern.includes("SELECT"));
+  assert.ok(!wikibaseLabelPattern.includes("VALUES ?s"));
   const missing=createSparqlBuilder(profile("Virtuoso","7.2.11"));
   assert.equal(missing.buildTextSearch("Oxford","?value").kind,"portable");
   assert.equal(missing.buildTextSearch("Oxford","?value").excerpt.kind,"plain-string");

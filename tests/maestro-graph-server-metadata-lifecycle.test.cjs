@@ -87,6 +87,7 @@ test("graph metadata schema v5 invalidates old endpoint classifications and requ
   assert.ok(metadata.includes("maestro-graph-server-metadata-v5"));
   assert.ok(metadata.includes("metadata.schemaVersion !== 5"));
   assert.ok(metadata.includes("compilerCapabilities: GraphServerCompilerCapabilities"));
+  assert.ok(metadata.includes('"wikibaseLabelService"].every(key => typeof metadata.compilerCapabilities'));
   assert.ok(metadata.includes("metadata.compilerCapabilities"));
   assert.ok(metadata.includes("Request body: ${requestBody}"));
   assert.ok(metadata.includes("Response headers:"));

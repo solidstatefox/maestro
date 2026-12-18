@@ -340,11 +340,12 @@ export type GraphServerCompilerCapabilities = {
   iriRank: boolean; bifContains: boolean; bifVector: boolean; bifSearchExcerpt: boolean;
   inferenceRuleSets: string[]; sameAsValues: string[]; ifpValues: string[];
   spongerModes: string[]; spongerOnModes: string[]; customInferenceRuleSets: boolean;
+  wikibaseLabelService?: boolean;
 };
 const EMPTY_COMPILER_CAPABILITIES: GraphServerCompilerCapabilities = {
   iriRank: false, bifContains: false, bifVector: false, bifSearchExcerpt: false,
   inferenceRuleSets: [], sameAsValues: [], ifpValues: [], spongerModes: [], spongerOnModes: [],
-  customInferenceRuleSets: false,
+  customInferenceRuleSets: false, wikibaseLabelService: false,
 };
 export type GraphServerMetadata = {
   schemaVersion: 5; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
@@ -469,6 +470,28 @@ export async function discoverGraphServerCompilerCapabilities(endpoint: string, 
   return found;
 }
 
+/** Positive feature probe for the WDQS-compatible Wikibase label SERVICE.
+ * Capability evidence, rather than endpoint-name matching, controls selection. */
+export async function discoverWikibaseLabelServiceCapability(endpoint: string, signal?: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<boolean> {
+  const query = [
+    "SELECT ?label WHERE {",
+    "  VALUES ?s { <http://www.wikidata.org/entity/Q42> }",
+    "  SERVICE <http://wikiba.se/ontology#label> {",
+    '    <http://www.bigdata.com/rdf#serviceParam> <http://wikiba.se/ontology#language> "en,mul" .',
+    "    ?s <http://www.w3.org/2000/01/rdf-schema#label> ?label .",
+    "  }",
+    "} LIMIT 1",
+  ].join("\n");
+  try {
+    await select(endpoint, query, signal, transport, requestTimeoutMs);
+    return true;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return false;
+  }
+}
+
 export async function introspectGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   onSoftware?: (software: GraphServerSoftware) => void,
@@ -506,9 +529,13 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   }
   if (!/virtuoso/i.test(software.product)) {
     onSoftware?.(software);
-    const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES, compilerCapabilities: EMPTY_COMPILER_CAPABILITIES,
+    const wikibaseLabelService = /qlever/i.test(software.product)
+      ? await discoverWikibaseLabelServiceCapability(endpoint, signal, transport, requestTimeoutMs)
+      : false;
+    const compilerCapabilities = { ...EMPTY_COMPILER_CAPABILITIES, wikibaseLabelService };
+    const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES, compilerCapabilities,
       bif: { complete: true, functionCount: 0, registryFunctionCount: 0, registryEntries: [] as BifRegistryEntry[], functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
-      responseDigest: identityResponseDigest || await digestText(JSON.stringify(software)) };
+      responseDigest: await digestText([identityResponseDigest, JSON.stringify(software), String(wikibaseLabelService)].join("\n")) };
     const metadata = { ...payload, metadataDigest }; await onCheckpoint?.(metadata); return metadata;
   }
   onSoftware?.(software);

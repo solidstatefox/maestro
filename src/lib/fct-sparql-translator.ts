@@ -41,6 +41,8 @@ export type TensorEvidenceStage = { branches: readonly TensorEvidenceBranch[]; m
 export type FctSparqlView = FctViewType;
 export type CompiledFctQuery = {
   query: string;
+  /** One-shot diagnostic for the root LIST preferred-language decision. */
+  languageFilterTrace?: string;
   /** Canonical root Query Tree ID used to derive compiler projection names. */
   rootNodeId?: string;
   tensorEvidence?: TensorEvidenceProjection;
@@ -1739,6 +1741,8 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   // present, apply preferred-language eligibility to that property's value,
   // never to the resource focus. This intentionally selects one allowlisted
   // root property for the whole query.
+  let rootPropertyLanguageNode: XmlNode | null = null;
+  let languageFilterTrace: string | undefined;
   const rootPropertyLanguageFilter = (): SparqlPattern[] => {
     if (viewParent !== root) return [];
     const property = root.children.find((node) => {
@@ -1747,6 +1751,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
       return predicate?.kind === "iri" && ROOT_LANGUAGE_PREDICATES.has(predicate.value);
     });
     if (!property) return [];
+    rootPropertyLanguageNode = property;
     const nodeId = property.attributes.id;
     // Root property relationships use their FCT node ID as the SPARQL variable.
     const value = variable(nodeId);
@@ -2839,18 +2844,69 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       groupBy: bucket === "weekday-hour" ? producerTimeSeriesGroup : [groupKey],
       orderBy, limit, offset });
   } else if (view === FCT_VIEW_TYPES.LIST || valueView) {
+    const rootLanguageProperty = viewParent === root
+      ? root.children.find((node) => {
+        if (node.name !== "property" || !/^[a-z][a-z0-9]*$/.test(node.attributes.id ?? "")) return false;
+        const predicate = iri(node.attributes.iri ?? "", node.iriContext);
+        return predicate?.kind === "iri" && ROOT_LANGUAGE_PREDICATES.has(predicate.value);
+      }) ?? null
+      : null;
+    const fallbackLabelTriple = viewParent !== root && target.kind === "variable"
+      ? where.find((pattern): pattern is Extract<SparqlPattern, { kind: "triple" }> =>
+        pattern.kind === "triple" && pattern.subject.kind === "variable" &&
+        pattern.subject.name === target.name && pattern.predicate.kind === "iri" &&
+        pattern.predicate.value === "http://www.w3.org/2000/01/rdf-schema#label") ?? null
+      : null;
+    const selectedLanguageValue = viewParent === root
+      ? (rootLanguageProperty?.attributes.id ? variable(rootLanguageProperty.attributes.id) : null)
+      : (fallbackLabelTriple?.object ?? target);
     const languageFilter = viewParent === root
       ? rootPropertyLanguageFilter()
-      : (() => {
-        const languageValue = target.kind === "variable"
-          ? where.find((pattern): pattern is Extract<SparqlPattern, { kind: "triple" }> =>
-            pattern.kind === "triple" && pattern.subject.kind === "variable" &&
-            pattern.subject.name === target.name && pattern.predicate.kind === "iri" &&
-            pattern.predicate.value === "http://www.w3.org/2000/01/rdf-schema#label")?.object ?? target
-          : target;
-        return preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage,
-          { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true });
-      })();
+      : preferredValueLanguageFilter(selectedLanguageValue ?? target, viewNode, viewParent, preferredLanguage,
+        { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true });
+    if (target.kind === "variable" && target.name === "a") {
+      const describeTerm = (term: SparqlTerm): string => serializeTerm(term, iriContext);
+      const rootProperties = root.children.filter((node) => node.name === "property").map((node) => {
+        const resolved = iri(node.attributes.iri ?? "", node.iriContext);
+        return { id: node.attributes.id ?? "", iri: node.attributes.iri ?? "",
+          resolvedPredicate: resolved?.kind === "iri" ? resolved.value : null };
+      });
+      const whereTriples = where.filter((pattern): pattern is Extract<SparqlPattern, { kind: "triple" }> =>
+        pattern.kind === "triple").map((triple) => ({
+          subject: describeTerm(triple.subject), predicate: describeTerm(triple.predicate), object: describeTerm(triple.object),
+        }));
+      const emittedFilter = languageFilter.filter((pattern): pattern is Extract<SparqlPattern, { kind: "filter" }> =>
+        pattern.kind === "filter").map((pattern) => serializeExpression(pattern.expression, iriContext));
+      languageFilterTrace = JSON.stringify({
+        target: describeTerm(target), rootId, view, viewParent: viewParent?.name ?? null,
+        viewParentIsRoot: viewParent === root,
+        viewParentPath: (() => {
+          const path: string[] = [];
+          const visit = (node: XmlNode, ancestors: string[]): boolean => {
+            const label = node.name + (node.attributes.id ? "#" + node.attributes.id : "");
+            const next = [...ancestors, label];
+            if (node === viewParent) { path.push(...next); return true; }
+            return node.children.some(child => visit(child, next));
+          };
+          visit(root, []);
+          return path;
+        })(),
+        rootChildren: root.children.map(node => node.name + (node.attributes.id ? "#" + node.attributes.id : "")),
+        rootProperties,
+        selectedRootLanguageProperty: rootLanguageProperty
+          ? { id: rootLanguageProperty.attributes.id ?? "", iri: rootLanguageProperty.attributes.iri ?? "" } : null,
+        rootPropertyLanguageNode: rootPropertyLanguageNode
+          ? { id: rootPropertyLanguageNode.attributes.id ?? "", iri: rootPropertyLanguageNode.attributes.iri ?? "" } : null,
+        fallbackLabelTriple: fallbackLabelTriple ? {
+          subject: describeTerm(fallbackLabelTriple.subject), predicate: describeTerm(fallbackLabelTriple.predicate),
+          object: describeTerm(fallbackLabelTriple.object),
+        } : null,
+        selectedLanguageValue: selectedLanguageValue ? describeTerm(selectedLanguageValue) : null,
+        languageFilterExpressions: emittedFilter,
+        languageFilterPatternCount: languageFilter.length,
+        preferredLanguage, viewLanguage: indexLanguage(viewNode, preferredLanguage),
+      });
+    }
     const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [
       ...where, ...languageFilter,
     ] } satisfies SparqlPattern] : [
@@ -2959,6 +3015,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     ...(describeBounds ? { describeMaxTriples: describeBounds.maxTriples } : {}),
     badgeColumns: state.badgeColumns?.map(({ colName, property, direction }) => ({ colName, property, direction })),
     ...(valueView ? { listValueProjections, projectionScope: root.attributes.projectionScope } : {}),
+    ...(languageFilterTrace ? { languageFilterTrace } : {}),
     ...(xmlValuePage ? { resourcePage: rootValues.map(node => {
       const term = valueTerm(node, true)!;
       return term.kind === "iri" ? { type: "uri", value: term.value } : term.kind === "literal" ? { type: "literal", value: term.value,
@@ -2968,13 +3025,17 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   };
 }
 
-/** The opening twenty words of Hamlet, attached only to the primary live-query request. */
+/** The opening twenty words of Hamlet, attached only to target ?a's primary live query. */
 const LIVE_QUERY_HAMLET_COMMENT = "# Who's there? Nay, answer me: stand, and unfold yourself. Long live the King! Bernardo? He. You come most carefully upon";
 
-/** Add the source annotation without changing executable SPARQL or duplicating it. */
-export function annotateLiveQuerySparql(query: string): string {
+/** Add the target-a compiler trace without changing executable SPARQL. */
+export function annotateLiveQuerySparql(query: string, target: string, languageFilterTrace?: string): string {
+  if (target !== "?a") return query;
   const source = query.trimEnd();
-  return source.endsWith(LIVE_QUERY_HAMLET_COMMENT) ? source : `${source}\n${LIVE_QUERY_HAMLET_COMMENT}`;
+  const diagnostic = languageFilterTrace
+    ? `${LIVE_QUERY_HAMLET_COMMENT} | FCT-LANG-TRACE ${languageFilterTrace}`
+    : LIVE_QUERY_HAMLET_COMMENT;
+  return source.endsWith(diagnostic) ? source : `${source}\n${diagnostic}`;
 }
 
 export type SparqlBindingTerm = { type: string; value: string; datatype?: string; "xml:lang"?: string };

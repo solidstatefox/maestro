@@ -20,8 +20,8 @@ export type CodeQuerySource = string | LazyCodeQuery;
 const querySourceKey = (source: CodeQuerySource | null | undefined) =>
   source == null ? "" : typeof source === "string" ? source : `lazy:${source.key}`;
 const resolveQuerySource = (source: CodeQuerySource) => typeof source === "string" ? source : source.resolve();
-const displayedQueryIdentity = (query: string, extra: { id: string; query: CodeQuerySource; addr?: string }[], addr?: string, countAddr?: string, countQuery?: CodeQuerySource | null) =>
-  `${addr ?? ""}\u0000${countAddr ?? ""}\u0000${query}\u0000${querySourceKey(countQuery)}\u0000${extra.map(item => `${item.id}:${querySourceKey(item.query)}:${item.addr ?? ""}`).join("\u0000")}`;
+const displayedQueryIdentity = (query: CodeQuerySource, extra: { id: string; query: CodeQuerySource; addr?: string }[], addr?: string, countAddr?: string, countQuery?: CodeQuerySource | null) =>
+  `${addr ?? ""}\u0000${countAddr ?? ""}\u0000${querySourceKey(query)}\u0000${querySourceKey(countQuery)}\u0000${extra.map(item => `${item.id}:${querySourceKey(item.query)}:${item.addr ?? ""}`).join("\u0000")}`;
 
 /** Hover-only query inspector for any widget backed by an FCT or SPARQL request. */
 export function QueryInspectorButton({
@@ -52,7 +52,7 @@ export function QueryInspectorButton({
   controlledOpen,
   onControlledOpenChange,
 }: {
-  query: string;
+  query: CodeQuerySource;
   language?: "xml" | "sparql" | "json";
   filename: string;
   label?: string;
@@ -94,7 +94,7 @@ export function QueryInspectorButton({
   const queryIdentity = displayedQueryIdentity(query, extraQueries, addr, countAddr, countQuery);
   const [resolvedQuery, setResolvedQuery] = useState<{ key: string; code: string }>({ key: "", code: "" });
   useEffect(() => { setExecution({ code: "", error: "", loading: false }); }, [activeTab, queryIdentity]);
-  const sourceAddr = language === "xml" ? fctQueryExecutionAddress(query) : undefined;
+  const sourceAddr = language === "xml" && typeof query === "string" ? fctQueryExecutionAddress(query) : undefined;
   // Each tab may have its own execution target. Never borrow the Browse query's.
   const selectedExtraQuery = extraQueries.find((item) => item.id === activeTab);
   const showingCount = Boolean(countQuery && (typeof countQuery !== "string" || countQuery.trim())) && activeTab === "count";
@@ -154,7 +154,7 @@ export function QueryInspectorButton({
       setExecution({ code: "", error: error instanceof Error ? error.message : String(error), loading: false });
     }
   };
-  if (!query.trim()) return null;
+  if (typeof query === "string" && !query.trim()) return null;
   const inspectorButton = buttonGroupTrigger && !buttonText ? (
     <Toggle pressed={open} onPressedChange={setOpen}
       className="size-9 shrink-0 border-0 p-0 text-sm data-[state=on]:bg-black data-[state=on]:text-white dark:data-[state=on]:bg-black dark:data-[state=on]:text-white"

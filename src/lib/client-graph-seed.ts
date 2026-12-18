@@ -340,6 +340,22 @@ function managedSeedDelta(desired:SeedIndex,actual:SeedIndex):SeedDelta {
 }
 const deltaEmpty=(delta:SeedDelta)=>!delta.groundDeletes.length&&!delta.blankDeletes.length&&!delta.insertUnits.length;
 function seedDataUpdates(graph:string,verb:"INSERT"|"DELETE",units:readonly Triple[][]):string[]{
+  const bnodeId=createBlankNodeLabelAllocator("m"),encoder=new TextEncoder();
+  const term=(t:Term):string=>t.termType==="NamedNode"?iri(t.value):t.termType==="Literal"?literal(t):`_:${bnodeId(t.value)}`;
+  const start=`${verb} DATA { GRAPH ${iri(graph)} {\n`,end="\n} }",limit=SPARQL_UPDATE_MAX_BYTES,maxLines=1000;
+  const overhead=encoder.encode(start+end).byteLength;
+  let lines:string[]=[],size=overhead,lineCount=0;const updates:string[]=[];
+  const flush=()=>{if(lines.length)updates.push(start+lines.join("\n")+end);lines=[];size=overhead;lineCount=0;};
+  for(const unit of units){
+    if(verb==="DELETE"&&unit.some(t=>t.subject.termType==="BlankNode"||t.object.termType==="BlankNode"))throw new Error("Cannot delete response-local blank node labels.");
+    const line=unit.map(t=>`${term(t.subject)} ${term(t.predicate)} ${term(t.object)} .`).join("\n"),bytes=encoder.encode(line).byteLength,unitLines=unit.length;
+    if(unitLines+2>maxLines)throw new Error(`Managed RDF atomic unit exceeds SPARQL line limit (${unitLines+2} lines including update syntax; maximum ${maxLines}).`);
+    if(overhead+bytes>limit)throw new Error(`Managed RDF update exceeds atomic SPARQL limit (${overhead+bytes} UTF-8 bytes; maximum ${limit}).`);
+    if(lineCount+unitLines+2>maxLines||size+bytes+(lines.length?1:0)>limit)flush();
+    size+=bytes+(lines.length?1:0);lineCount+=unitLines;lines.push(line);
+  }
+  flush();return updates;
+}
 /** Build complete replacement inserts from the desired graph snapshot.
  * Each rooted blank-node tree is kept in one atomic request unit. */
 function replacementSeedUnits(desired:SeedIndex):Triple[][] {

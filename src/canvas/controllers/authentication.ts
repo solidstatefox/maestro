@@ -274,7 +274,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       JSON.stringify(saved.snapshot?.seedGraphRevisions??{})!==JSON.stringify(seedGraphRevisions);
     if(changedLists || seedMetadataChanged){
       await commitSessionSnapshot(session,{bindings:completeBindings,kinds,servers:entries,completedAt:Date.now(),seedRevision:seed.revision,
-        seedManifestEtag:manifest.etag,seedGraphRevisions},attempt.signal);
+        seedManifestEtag:manifest.etag,seedGraphRevisions},attempt.signal,{replaceSeedGraphRevisions:cacheHydrationFailed});
     }
     if(attempt.signal.aborted)return false;
     restoreSessionKinds(`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,graphForPrefix(session.graphPrefix),kinds,true);

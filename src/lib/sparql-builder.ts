@@ -24,6 +24,8 @@ export interface SparqlBuilder {
   buildSortExpression(expression: string): string;
   buildTripleOptions(attributes: Readonly<Record<string,string>>): readonly SparqlBuilderDirective[];
   buildPrologue(attributes: Readonly<Record<string,string>>, includeSponger?: boolean): readonly SparqlBuilderDirective[];
+  /** Return only the WHERE-pattern fragment used to resolve URI labels. */
+  buildUriLabelPattern(input: { predicates: readonly string[]; preferredLanguage: string }): string;
   allowsExtensionFunction(qualifiedName: string): boolean;
 }
 
@@ -66,6 +68,7 @@ function capabilityAvailable(profile:GraphServerCompilerProfile|undefined|null,n
   case "IriRank":return caps.iriRank;
   case "InferenceRuleSets":return caps.customInferenceRuleSets||caps.inferenceRuleSets.length>0;
   case "SameAsValues":return caps.sameAsValues.length>0;
+  case "WikibaseLabelService":return caps.wikibaseLabelService===true;
   default:return false;
  }
 }
@@ -100,6 +103,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   const rankOperation=catalogueOperation(catalogue,profile,brand,major,"buildResourceRank");
   const tripleOperation=catalogueOperation(catalogue,profile,brand,major,"buildTripleOptions");
   const prologueOperation=catalogueOperation(catalogue,profile,brand,major,"buildPrologue");
+  const uriLabelOperation=catalogueOperation(catalogue,profile,brand,major,"buildUriLabelPattern");
   // Full-text matching and excerpt rendering are independent capabilities.
   // bif:contains alone is sufficient to compile a Virtuoso text search;
   // vector/excerpt support must not disable the core matcher.
@@ -163,6 +167,24 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
         }
       }
       return Object.freeze(directives);
+    },
+    buildUriLabelPattern(input:{predicates:readonly string[];preferredLanguage:string}):string {
+      if(uriLabelOperation!=="WikibaseLabelServicePattern") {
+        return "VALUES ?p { "+input.predicates.map(uri=>"<"+uri+">").join(" ")+" } ?s ?p ?label . FILTER(isLiteral(?label))";
+      }
+      const languages=input.preferredLanguage.split(",").map(value=>value.trim().toLowerCase())
+        .filter(value=>/^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/.test(value));
+      if(!languages.length)languages.push("en");
+      if(!languages.includes("mul"))languages.push("mul");
+      const languageLiteral=JSON.stringify(languages.join(","));
+      return [
+        "SERVICE <http://wikiba.se/ontology#label> {",
+        "  <http://www.bigdata.com/rdf#serviceParam> <http://wikiba.se/ontology#language> "+languageLiteral+" .",
+        "  ?s <http://www.w3.org/2000/01/rdf-schema#label> ?label .",
+        "}",
+        "BIND(<http://www.w3.org/2000/01/rdf-schema#label> AS ?p)",
+        "FILTER(isLiteral(?label))",
+      ].join("\n");
     },
     allowsExtensionFunction(qualifiedName:string):boolean {
       const name=qualifiedName.toLowerCase();

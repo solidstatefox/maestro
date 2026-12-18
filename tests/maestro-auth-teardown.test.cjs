@@ -255,11 +255,11 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
   assert.deepEqual(calls,['restore','loading','session','hydrate','restore kinds','seed','bootstrap','kinds','directory','builder','hydrate','restore kinds','commit','ready']);
   calls.length=0;failed=true;
   await assert.rejects(controller.restoreUserSession(deps,{signal:new AbortController().signal}),/seed failed/);
-  assert.deepEqual(calls,['restore','loading','session','seed','loading']);
+  assert.deepEqual(calls,['restore','loading','session','hydrate','restore kinds','seed','loading']);
   calls.length=0;
   await action.handleLoginSubmit({preventDefault(){calls.push('preventDefault');}});
   assert.match(actorError?.message??'',/Graph seed: seed failed/,'Connect must reject its invoked task, not resolve false');
-  assert.deepEqual(calls,['preventDefault','prepare','ensure','restore','loading','session','seed','loading']);
+  assert.deepEqual(calls,['preventDefault','prepare','ensure','restore','loading','session','hydrate','restore kinds','seed','loading']);
 });
 test('installed devfans acquires the initial Digest challenge and generates the first verified nonce count',async()=>{
   const library=await import('digest-fetch');

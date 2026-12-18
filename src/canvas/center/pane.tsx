@@ -431,17 +431,13 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                   </div>}
                   {isLiveBrowseQueryXml && liveQueryXmlEditing && liveQueryXmlError && <p role="alert" className="mb-2 text-xs text-destructive">{liveQueryXmlError}</p>}
                   <CodeBlock
-                    urlBuilderParameters={(() => {
+                    urlBuilderEnabled={(() => {
                       const rawAddr = querySourceFormat === "sparql" ? sparqlExecutionAddr : ribbonSource ? ribbonSource.addr : queryTree.attributes.addr;
                       const endpointAddr = typeof rawAddr === "string" && rawAddr.includes("@") ? rawAddr.slice(rawAddr.indexOf("@") + 1) : rawAddr;
-                      const endpoint = workspace.fctEndpoints.find(item =>
+                      return workspace.fctEndpoints.some(item =>
                         typeof endpointAddr === "string" &&
-                        graphServerUrlMatches(item.url, endpointAddr, item.schemeInferred));
-                      const urlParameters = endpoint?.urlParameters;
-                      return urlParameters?.mappings.length ? {
-                        template: urlParameters.template,
-                        mappings: urlParameters.mappings,
-                      } : undefined;
+                        graphServerUrlMatches(item.url, endpointAddr, item.schemeInferred) &&
+                        Boolean(item.urlParameters?.mappings.length));
                     })()}
                     className={`h-full min-h-0 ${isLiveBrowseQueryXml && !liveQueryXmlEditing ? "cursor-pointer" : ""}`}
                     onClick={(event) => {

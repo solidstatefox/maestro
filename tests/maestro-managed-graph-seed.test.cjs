@@ -62,20 +62,20 @@ test('unchanged client-persisted graph revision skips all graph writes',async()=
  const result=await f.api.seedPersonalGraphs(initSignal,plan,'personal-initialization',undefined,{[graph]:plan.desired.get(graph)});
  assert.equal(result.changedGraphs.length,0);assert.equal(f.writes.length,0);
 });
-test('replacement planner preserves blank-node trees as atomic insert units',async()=>{
+test('insert planner preserves blank-node trees as atomic units',async()=>{
  const f=fixture(),plan=await f.prepare();
  plan.documents[0].triples=[triple(shape,sh+'property',blank('root')),
   {subject:blank('root'),predicate:named(sh+'path'),object:named('urn:seed:path')}];
- const result=f.api.managedSeedUpdates(plan,graph);
- assert.equal(result.clear,`CLEAR GRAPH <${graph}>`);
+ const result=f.api.managedSeedInsertPlan(plan,graph);
+ assert.ok(!('clear' in result),'seed planner never clears the destination graph');
  assert.equal(result.inserts.length,1);
  assert.match(result.inserts[0],/_:m0/);
  assert.match(result.inserts[0],/urn:seed:path/);
 });
-test('replacement insert batching stays within 1500 physical lines',async()=>{
+test('seed insert batching stays within 1500 physical lines',async()=>{
  const f=fixture(),plan=await f.prepare();
  plan.documents[0].triples=Array.from({length:3001},(_,i)=>triple(`urn:seed:item:${i}`,mui+'value',lit(String(i))));
- const updates=f.api.managedSeedUpdates(plan,graph).inserts;
+ const updates=f.api.managedSeedInsertPlan(plan,graph).inserts;
  assert.equal(updates.length,3);
  const counts=updates.map(update=>update.split('\\n').filter(line=>line.trim().endsWith(' .')).length);
  assert.deepEqual(counts,[1498,1498,5]);

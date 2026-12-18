@@ -1204,7 +1204,7 @@ async function handlePost(request: Request) {
       // into the current grouped, rank-ordered Graphs pagination format.
       // Counted LIST also changes its projection without changing FCT XML.
       [FCT_VIEW_TYPES.PROPERTIES_RANK, FCT_VIEW_TYPES.PROPERTIES_CLUSTER, FCT_VIEW_TYPES.CLUSTERS].some(kind => kind === compiled.view) ? "fct-response-predicate-query-trace-v1" :
-      compiled.graphOnly ? "fct-response-graphs-v2" : "fct-response-page-labels-v2-anytime-v1-counted-population-v1-datatype-term-kind-v2",
+      compiled.graphOnly ? "fct-response-graphs-v2" : "fct-response-page-labels-v3-anytime-v1-counted-population-v1-datatype-term-kind-v2",
       endpoint.url,
       JSON.stringify([queryXml, view ?? null, graphOnly, countOnly, valueColumns, labelAcceptLanguage ?? "", orderResults, evidenceRequestedForView ?? null]),
     );

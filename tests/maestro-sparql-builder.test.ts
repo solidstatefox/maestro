@@ -113,19 +113,19 @@ test("RDF xsd:boolean default flags accept all legal lexical forms",()=>{
  assert.equal(parseSparqlBuilderBoolean("yes"),null);
 });
 
-test("TEXT language filtering targets the matched literal, preserving untagged values",()=>{
+test("TEXT language filtering targets the matched label literal and uses exact language equality",()=>{
  const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><text id="d" property="http://www.w3.org/2000/01/rdf-schema#label">mars</text><view type="text" id="c"/></query>`;
  const english=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
  const french=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"fr").query;
  for(const query of [english,french]){
-  assert.match(query,/DATATYPE\(\?a_text_value\)/);
-  assert.match(query,/LANG\(\?a_text_value\)/);
+  assert.match(query,/LANG\(\?a_text_value\) =/);
   assert.doesNotMatch(query,/DATATYPE\(\?a\)/);
   assert.doesNotMatch(query,/LANG\(\?a\)/);
-  assert.match(query,/langString/);
+  assert.doesNotMatch(query,/LANGMATCHES/);
+  assert.doesNotMatch(query,/langString/);
  }
- assert.match(english,/LANGMATCHES\(LANG\(\?a_text_value\), "en"\)/);
- assert.match(french,/LANGMATCHES\(LANG\(\?a_text_value\), "fr"\)/);
+ assert.match(english,/LANG\(\?a_text_value\) = "en"/);
+ assert.match(french,/LANG\(\?a_text_value\) = "fr"/);
 });
 
 test("FCT compiler rejects missing root IDs instead of inventing a root variable",()=>{

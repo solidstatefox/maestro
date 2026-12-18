@@ -62,7 +62,7 @@ test('unchanged client-persisted graph revision skips all graph writes',async()=
  const result=await f.api.seedPersonalGraphs(initSignal,plan,'personal-initialization',undefined,{[graph]:plan.desired.get(graph)});
  assert.equal(result.changedGraphs.length,0);assert.equal(f.writes.length,0);
 });
-test('insert planner preserves blank-node trees as atomic units',async()=>{
+test('managed delta planner preserves blank-node trees as atomic units',async()=>{
  const f=fixture(),plan=await f.prepare();
  plan.documents[0].triples=[triple(shape,sh+'property',blank('root')),
   {subject:blank('root'),predicate:named(sh+'path'),object:named('urn:seed:path')}];

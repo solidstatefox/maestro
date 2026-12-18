@@ -128,15 +128,72 @@ export function rememberShortforms(input: unknown) {
   if (changed) publishUriLabels();
 }
 
+/**
+ * Endpoint-aware query construction hook for shared URI-label resolution.
+ *
+ * Builders must return standard SPARQL that projects the subject, predicate,
+ * and literal label as ?s, ?p, and ?label respectively. The endpoint remains
+ * the execution target (addr); builders only construct the query text.
+ */
+export interface UriLabelSparqlBuilder {
+  buildLabelQuery(input: {
+    endpoint: string;
+    uris: readonly string[];
+    predicates: readonly string[];
+    preferredLanguage: string;
+  }): string;
+}
+
+const URI_LABEL_PREDICATES = [
+  'http://www.w3.org/2000/01/rdf-schema#label',
+  'http://data.europa.eu/s66#title',
+  'http://www.w3.org/2004/02/skos/core#prefLabel',
+  'http://xmlns.com/foaf/0.1/name',
+  'http://purl.org/dc/terms/title',
+  'http://purl.org/dc/elements/1.1/title',
+  'https://schema.org/name',
+  'http://schema.org/name',
+  'http://www.openlinksw.com/schemas/virtrdf#label',
+] as const;
+
+/** The legacy query is the default, preserving existing behavior exactly. */
+function buildDefaultUriLabelQuery(uris: readonly string[], predicates: readonly string[]): string {
+  return 'SELECT ?s ?p ?label WHERE { VALUES ?s { ' +
+    uris.map(uri => '<' + uri + '>').join(' ') +
+    ' } VALUES ?p { ' + predicates.map(uri => '<' + uri + '>').join(' ') +
+    ' } ?s ?p ?label . FILTER(isLiteral(?label)) } ORDER BY STR(?s)';
+}
+
 /** Load missing labels into the same URI-label cache populated by Browse FCT results. */
-export async function loadSharedUriLabels(args: { addr: string; uris: readonly string[]; preferredLanguage: string; signal?: AbortSignal }): Promise<void> {
+export async function loadSharedUriLabels(args: {
+  addr: string;
+  uris: readonly string[];
+  preferredLanguage: string;
+  signal?: AbortSignal;
+  builder?: UriLabelSparqlBuilder;
+}): Promise<void> {
   setSharedUriLabelLanguage(args.preferredLanguage);
   const uris = [...new Set(args.uris.filter(uri => uri && !knownUriLabel(uri)))].slice(0, 128);
   if (!uris.length || !args.addr.trim()) return;
-  const safe = uris.filter(uri => !/[<>"{}|^`\\\s]/u.test(uri));
+  const safe = uris.filter(uri => !/[<>"{}|^\`\\\\\\s]/u.test(uri));
   if (!safe.length) return;
-  const predicates = ['http://www.w3.org/2000/01/rdf-schema#label','http://data.europa.eu/s66#title','http://www.w3.org/2004/02/skos/core#prefLabel','http://xmlns.com/foaf/0.1/name','http://purl.org/dc/terms/title','http://purl.org/dc/elements/1.1/title','https://schema.org/name','http://schema.org/name','http://www.openlinksw.com/schemas/virtrdf#label'];
-  const query = 'SELECT ?s ?p ?label WHERE { VALUES ?s { ' + safe.map(uri => '<' + uri + '>').join(' ') + ' } VALUES ?p { ' + predicates.map(uri => '<' + uri + '>').join(' ') + ' } ?s ?p ?label . FILTER(isLiteral(?label)) } ORDER BY STR(?s)';
+  const predicates = URI_LABEL_PREDICATES;
+  let query: string;
+  try {
+    query = args.builder
+      ? args.builder.buildLabelQuery({
+          endpoint: args.addr,
+          uris: safe,
+          predicates,
+          preferredLanguage: args.preferredLanguage,
+        }).trim()
+      : "";
+  } catch {
+    // A graph-provided builder is an optional optimization, never a label
+    // availability dependency. Preserve the established query on failure.
+    query = "";
+  }
+  if (!query) query = buildDefaultUriLabelQuery(safe, predicates);
   const response = await fetch('/proxy/api/sparql', { method:'POST', cache:'no-store', signal:args.signal, headers:{'Content-Type':'application/json','x-maestro-language':args.preferredLanguage}, body:JSON.stringify({addr:args.addr,query}) });
   if (!response.ok) return;
   const data = await response.json() as {results?:{bindings?:Array<Record<string,{type:string;value:string;[key:string]:unknown}>>}};

@@ -50,8 +50,6 @@ const specifications: Record<string, OpenApiDocument> = {
     openapi:"3.1.0",info:{title:"Maestro Proxy Transport",version:"1"},
     servers:[{url:"http://localhost"}],
     paths:{
-      "/seed-manifest":{get:{operationId:"seedManifest",parameters:[{name:"If-None-Match",in:"header",schema:{type:"string"}}],
-        responses:{"200":{description:"Current file-backed seed manifest revision",headers:{ETag:{schema:{type:"string"}}}},"304":{description:"Seed manifest unchanged",headers:{ETag:{schema:{type:"string"}}}}}}},
       "/courtesy-graph-servers":{post:{operationId:"courtesyGraphServers",
         requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},
         responses:{"200":{description:"One-round-trip graph metadata digest synchronization; returns metadata only when changed"}},

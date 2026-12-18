@@ -1,6 +1,4 @@
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
-import { createHash } from "node:crypto";
-import seedManifest from "../../../../../public/maestro-seed/manifest.json";
 import { NextResponse } from "next/server";
 import { resolveOpenApiOperation } from "@/lib/openapi-registry";
 import { validateOpenAiChatPayload } from "@/lib/openai-chat-completions";
@@ -12,25 +10,6 @@ import { proxyLog } from "@/lib/maestro-logger";
 /** OpenAPI-only allowlist router. The SPA selects a registered description
  * and operationId; this route dispatches reviewed operations only. Local
  * protocol metadata is served from build-published files, never graph stores. */
-function seedManifestResponse(request:Request):Response {
-  const etag=`"sha256-${createHash("sha256").update(JSON.stringify(seedManifest)).digest("hex")}"`;
-  const validator=request.headers.get("If-None-Match");
-  if(validator && (validator.length>1024 || validator.split(",").some(tag=>tag.trim()!=="*"&&!/^"sha256-[0-9a-f]{64}"$/.test(tag.trim()))))
-    return NextResponse.json({error:"Invalid seed manifest validator."},{status:400});
-  const headers={"ETag":etag,"Cache-Control":"no-cache, must-revalidate"};
-  if(validator?.split(",").some(tag=>tag.trim()===etag||tag.trim()==="*"))return new Response(null,{status:304,headers});
-  return NextResponse.json({revision:etag},{headers});
-}
-export async function GET(request:Request):Promise<Response>{
-  const url=new URL(request.url);
-  const origin=request.headers.get("origin");
-  if(origin&&new URL(origin).origin!==url.origin)return NextResponse.json({error:"Cross-origin service requests are not allowed."},{status:403});
-  const service=url.searchParams.get("service"),operationId=url.searchParams.get("operationId");
-  const operation=service&&operationId?resolveOpenApiOperation(service,operationId):null;
-  if(!operation||operation.serviceKey!=="maestroTransport"||operation.operationId!=="seedManifest"||operation.method!=="GET"||!operation.headerParameters.includes("If-None-Match"))
-    return NextResponse.json({error:"Unknown local OpenAPI GET operation."},{status:404});
-  return seedManifestResponse(request);
-}
 export async function POST(request: Request): Promise<Response> {
   if (new URL(request.url).searchParams.get("service") === "maestro")
     return NextResponse.json({error:"Maestro application operations now execute in the browser."},{status:410});

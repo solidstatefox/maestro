@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
-const {createHash}=require('node:crypto');
 const read = f => fs.readFileSync(f,'utf8');
 function load(file, mocks) {
   const source=ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -17,7 +16,7 @@ function load(file, mocks) {
   return module.exports;
 }
 const registry=load('src/lib/openapi-registry.ts',{});
-const operations=['courtesyGraphServers','subscribeQueryEvents','seedManifest'];
+const operations=['courtesyGraphServers','subscribeQueryEvents'];
 
 test('courtesy digest and SSE are registered OpenAPI operations',()=>{
   for(const op of operations){
@@ -33,10 +32,7 @@ test('courtesy digest and SSE are registered OpenAPI operations',()=>{
 test('the local OpenAPI handler syncs digest without listing unchanged data',async()=>{
   const digest='sha256:'+'a'.repeat(64), endpt={id:'eu',label:'CORDIS',url:'https://cordis.europa.eu/datalab/sparql',group:'EU'};
   let digestCount=0,listCount=0,streams=0;
-  const manifestData=[{file:'policies.ttl'}];
   const route=load('src/app/proxy/api/service/route.ts',{
-    'node:crypto':{createHash},
-    '../../../../../public/maestro-seed/manifest.json':manifestData,
     '@/lib/upstream-error':{describeUpstreamError:e=>String(e),sanitizeUpstreamDiagnostic:s=>s},
     'next/server':{NextResponse:{json:Response.json}},
     '@/lib/openapi-registry':registry,
@@ -61,19 +57,10 @@ test('the local OpenAPI handler syncs digest without listing unchanged data',asy
   assert.equal(res.status,400);
   res=await make({operationId:'subscribeQueryEvents',parameters:{id:'123e4567-e89b-42d3-a456-426614174001'}});
   assert.equal(res.headers.get('content-type'),'text/event-stream');assert.equal(streams,1);
-  const graphCallsBeforeManifest=digestCount+listCount;
-  const postManifest=await make({operationId:'seedManifest',parameters:{}});assert.equal(postManifest.status,405);
-  const manifestRequest=(validator)=>route.GET(new Request('https://maestro.test/proxy/api/service?service=maestroTransport&operationId=seedManifest',{method:'GET',headers:{origin:'https://maestro.test',...(validator?{'If-None-Match':validator}:{})}}));
-  const first=await manifestRequest();assert.equal(first.status,200);
-  const firstEtag=first.headers.get('ETag');assert.match(firstEtag,/^\"sha256-[0-9a-f]{64}\"$/);
-  assert.equal((await first.json()).revision,firstEtag);
-  const unchanged=await manifestRequest(firstEtag);assert.equal(unchanged.status,304);assert.equal(unchanged.headers.get('ETag'),firstEtag);
-  manifestData[0].file='policies-v2.ttl';
-  const changed=await manifestRequest(firstEtag);assert.equal(changed.status,200);assert.notEqual(changed.headers.get('ETag'),firstEtag);
-  assert.equal(digestCount+listCount,graphCallsBeforeManifest,'manifest handshake never contacts the graph store');
+
 });
 
-test('the browser uses the three local OpenAPI operations and has no old routes',()=>{
+test('the browser uses the local OpenAPI operations and has no old routes',()=>{
   const client=read('src/lib/client-query-events.ts');
   assert.match(client,/operationId: "subscribeQueryEvents"/);
   assert.doesNotMatch(read('src/lib/uri-labels.ts'),/recordUriObservations|flushUriObservations/);
@@ -93,4 +80,22 @@ test('public Browse query identities use addr URL, not transient menu IDs',()=>{
   }
   assert.doesNotMatch(ws,/const graphRegistryReady = authRestoreComplete/);
   assert.match(ws,/setQueryAttribute\("addr", `\$\{graph\}@\$\{endpoint\.url\}`\)/);
+});
+
+test('the graph seed endpoint serves one deterministic gzip digest and the connection form shows the Briefcase URL',()=>{
+  const archive=read('src/lib/graph-seed-archive.ts');
+  const route=read('src/app/proxy/api/graph-seed/route.ts');
+  const service=read('src/app/proxy/api/service/route.ts');
+  const registry=read('src/lib/openapi-registry.ts');
+  const appbar=read('src/canvas/top/appbar-pane.tsx');
+  assert.match(archive,/gzipSync\(Buffer\.from\(canonicalNQuads/);
+  assert.match(archive,/createHash\("sha256"\)\.update\(bytes\)/);
+  assert.match(archive,/format: "N-Quads"/);
+  assert.match(route,/restoredDigestRecord\(request\)/);
+  assert.match(route,/if-none-match/);
+  assert.match(route,/application\/gzip/);
+  assert.match(route,/maestro-graph\.nq\.gz/);
+  assert.doesNotMatch(service,/maestro-seed\/manifest\.json|seedManifest/);
+  assert.doesNotMatch(registry,/seedManifest/);
+  assert.match(appbar,/Briefcase URL:/);
 });

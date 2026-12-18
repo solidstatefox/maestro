@@ -1,0 +1,84 @@
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
+import { graphForPrefix } from "@/lib/personal-auth";
+import { canParseRdfExtension, parseRdfDocument } from "@/lib/rdf-to-sparql";
+
+type RdfTerm = { termType: string; value: string; language?: string; datatype?: { value: string } };
+type RdfTriple = { subject: RdfTerm; predicate: RdfTerm; object: RdfTerm };
+export type GraphSeedArchive = { bytes: Buffer; digest: string; sourceFileCount: number; quadCount: number; uncompressedBytes: number };
+
+const graphDirectory = () => resolve(process.cwd(), "graph");
+const manifestPath = () => resolve(graphDirectory(), "manifest.json");
+const RDF_EXTENSION = /\.(?:ttl|nt|n3|trig|nq|n4|rdf|rdfs|owl|xml)$/i;
+
+function readGraphManifest(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new Error("graph/manifest.json must map RDF filenames to destination graphs.");
+  const result: Record<string, string> = {};
+  for (const [filename, rawGraph] of Object.entries(value as Record<string, unknown>)) {
+    if (!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+$/.test(filename) ||
+        filename.split("/").some(part => part === "." || part === "..") ||
+        filename === "manifest.json" || !RDF_EXTENSION.test(filename))
+      throw new Error(`Invalid RDF filename in graph/manifest.json: ${filename}`);
+    if (typeof rawGraph !== "string" || !rawGraph.trim())
+      throw new Error(`Graph for ${filename} must be a non-empty string.`);
+    result[filename] = rawGraph.trim().replace(/\\:/g, ":");
+  }
+  return result;
+}
+
+function destinationGraph(raw: string, base: string): string {
+  if (/^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\x60\\]+$/i.test(raw)) return raw;
+  if (!Object.values(GRAPH).includes(raw as GraphKey))
+    throw new Error(`Unknown graph registry key in manifest: ${raw}`);
+  return resolveGraph(raw as GraphKey, base);
+}
+
+function termKey(term: RdfTerm): string {
+  return [term.termType, term.value, term.language ?? "", term.datatype?.value ?? ""].join("\u0000");
+}
+
+/** Build one deterministic N-Quads gzip artifact for every RDF document mapped by graph/manifest.json. */
+export async function buildGraphSeedArchive(graphPrefix: string): Promise<GraphSeedArchive> {
+  const root = graphDirectory();
+  const manifest = readGraphManifest(JSON.parse(await readFile(manifestPath(), "utf8")));
+  const base = graphForPrefix(graphPrefix);
+  const files = Object.keys(manifest).filter(file => RDF_EXTENSION.test(file)).sort();
+  if (!files.length) throw new Error("graph/manifest.json contains no RDF seed documents.");
+
+  const { Writer, DataFactory } = await import("n3");
+  const writer = new Writer({ format: "N-Quads" });
+  let quadCount = 0;
+  for (const file of files) {
+    const extension = file.slice(file.lastIndexOf(".")).toLowerCase();
+    if (!canParseRdfExtension(extension)) throw new Error(`No RDF parser is available for graph seed file ${file}.`);
+    const content = await readFile(resolve(root, file), "utf8");
+    const parsed = await parseRdfDocument(content, extension, `https://maestro.invalid/graph/${file}`);
+    const graph = DataFactory.namedNode(destinationGraph(manifest[file], base));
+    const blankNodePrefix = createHash("sha256").update(file).digest("hex").slice(0, 16);
+    const remap = (term: RdfTerm) => term.termType === "BlankNode"
+      ? DataFactory.blankNode(`${blankNodePrefix}_${term.value}`) : term;
+    const quads = (parsed as RdfTriple[]).map(triple => ({
+      subject: remap(triple.subject), predicate: remap(triple.predicate),
+      object: remap(triple.object), graph,
+    })).sort((a, b) => {
+      const left = [termKey(a.subject), termKey(a.predicate), termKey(a.object)].join("\u0001");
+      const right = [termKey(b.subject), termKey(b.predicate), termKey(b.object)].join("\u0001");
+      return left < right ? -1 : left > right ? 1 : 0;
+    });
+    for (const quad of quads) {
+      writer.addQuad(DataFactory.quad(quad.subject, quad.predicate, quad.object, quad.graph));
+      quadCount++;
+    }
+  }
+  const nquads = await new Promise<string>((resolveText, reject) => {
+    writer.end((error, result) => error ? reject(error) : resolveText(result));
+  });
+  const canonicalNQuads = nquads.split("\n").filter(Boolean).sort().join("\n") + (nquads.trim() ? "\n" : "");
+  const bytes = gzipSync(Buffer.from(canonicalNQuads, "utf8"), { level: 9, mtime: 0 });
+  const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+  return { bytes, digest, sourceFileCount: files.length, quadCount, uncompressedBytes: Buffer.byteLength(canonicalNQuads) };
+}

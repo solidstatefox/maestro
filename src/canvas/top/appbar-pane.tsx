@@ -207,6 +207,20 @@ import type { AppBarWorkspace } from "@/canvas/controllers/workspace-interfaces"
 const CopyShareButton = createCopyButton(<Link className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />, undefined, 2500);
 
 /** UI owned by AppBarSection. State and commands come from the shared workspace controller. */
+function briefcaseUrlFromGraphPrefix(prefix: string): string {
+  try {
+    const url = new URL(prefix);
+    const match = url.pathname.match(/\/(?:ods|DAV)\/home\/([^/]+)\/?$/i);
+    if (!match) return "";
+    url.pathname = `/DAV/home/${match[1]}/`;
+    url.search = "";
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return "";
+  }
+}
+
 export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
   const pendingApprovalSnapshot=useSyncExternalStore(pendingApprovalController.subscribe,
     pendingApprovalController.getSnapshot,pendingApprovalController.getSnapshot);
@@ -1261,6 +1275,9 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                 />
                 <p className="text-xs text-muted-foreground">
                   History graph: <span className="font-mono">{loginGraphPrefix ? graphForPrefix(loginGraphPrefix) : "USER_SITE/query"}</span>
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Briefcase URL: <span className="font-mono break-all">{briefcaseUrlFromGraphPrefix(loginGraphPrefix) || "Not configured"}</span>
                 </p>
               </div>
 

@@ -179,13 +179,18 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
       if(!languages.includes("en"))languages.push("en");
       const languageLiteral=JSON.stringify(languages.join(","));
       return [
+        // Wikidata's human-readable property labels are attached to entity/P…,
+        // not to the prop/direct/P… predicate IRIs used in result rows. Keep
+        // ?s as the original URI (the cache key), but resolve its label through
+        // the corresponding entity URI when it is a Wikidata property IRI.
+        'BIND(IRI(REPLACE(STR(?s), "^http://www\\.wikidata\\.org/prop/(direct/|direct-normalized/)?", "http://www.wikidata.org/entity/")) AS ?labelSubject)',
         "SERVICE <http://wikiba.se/ontology#label> {",
         "  <http://www.bigdata.com/rdf#serviceParam> <http://wikiba.se/ontology#language> "+languageLiteral+" .",
-        "  ?s <http://www.w3.org/2000/01/rdf-schema#label> ?label .",
+        "  ?labelSubject <http://www.w3.org/2000/01/rdf-schema#label> ?label .",
         "}",
         "BIND(<http://www.w3.org/2000/01/rdf-schema#label> AS ?p)",
         "FILTER(isLiteral(?label))",
-        'FILTER(STR(?label) != REPLACE(STR(?s), "^.*[/#]", ""))',
+        'FILTER(STR(?label) != REPLACE(STR(?labelSubject), "^.*[/#]", ""))',
       ].join("\n");
     },
     allowsExtensionFunction(qualifiedName:string):boolean {

@@ -10507,7 +10507,7 @@ useEffect(() => {
       const page = (JSON.parse(viewPageKey) as [string,string][]).map(([uri,title])=>({uri,title}));
       if(graphServerPerspective)setMaestroIncompleteResults("GraphServerSummary",{incomplete:false,requestId:"",message:""});
       let graphCardError="";const graphCardWarnings:string[]=[];const reportGraphCardIncomplete=(message:string)=>{if(signal.aborted)return;graphCardWarnings.push(message);setMaestroIncompleteResults("GraphServerSummary",{incomplete:true,requestId:"",message:graphCardWarnings.join("\n")});};
-      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.map(row=>({uri:row.uri,title:row.title,termType:row.termType})), fctEndpoints, dcatGraphServerPopulation, renderSignal, (uris,signal)=>readGraphCardSummaries(queryTree.attributes.addr??"",uris,signal,diagnostic=>{if(diagnostic.incomplete)reportGraphCardIncomplete(diagnostic.message);if(diagnostic.error)graphCardError=diagnostic.message;},operationClockId),error=>{graphCardError=error instanceof Error?error.message:String(error);},reportGraphCardIncomplete,view.acceptedClasses??[]) : [];
+      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.map(row=>({uri:row.uri,title:row.title??row.uri,termType:row.termType})), fctEndpoints, dcatGraphServerPopulation, renderSignal, (uris,signal)=>readGraphCardSummaries(queryTree.attributes.addr??"",uris,signal,diagnostic=>{if(diagnostic.incomplete)reportGraphCardIncomplete(diagnostic.message);if(diagnostic.error)graphCardError=diagnostic.message;},operationClockId),error=>{graphCardError=error instanceof Error?error.message:String(error);},reportGraphCardIncomplete,view.acceptedClasses??[]) : [];
       const graphRows = graphServerPerspective ? selectPageGraphServer(populationGraphRows.map(row=>({...row,metadataError:graphCardError})), fctEndpoints.find(item=>item.id===selectedEndpointId)) : [];
       const rows = graphServerPerspective ? graphRows.map((row,index)=>{
         const endpoint = fctEndpoints.find(item=>item.id === row.endpointId);
@@ -10522,10 +10522,10 @@ useEffect(() => {
           pinging:Boolean(endpoint && checkingEndpointIds[endpoint.id]),product:software?.product??"Unknown",version:software?.version??"",
           description:row.description || (endpoint ? viewServerDescriptions[endpoint.id] ?? "" : ""),
           sourceResources:dcatGraphServerPopulation ? row.uri : "", protocols:row.summary?.languages.length?"":row.standards.join(", "), languages:row.summary?.languages.join(" · "), capabilities:row.summary?.capabilities.join(" · "), inputFormats:row.summary?.inputFormats.join(" · "), resultFormats:row.summary?.resultFormats.join(" · "), inheritedEndpoint:row.inheritedEndpoint?"true":"" };
-      }) : page.map(row=>({uri:row.uri,label:row.title,group:""}));
+      }) : page.map(row=>({uri:row.uri,label:row.title??row.uri,group:""}));
       const pageRows = rows; // Already the authoritative, paged Results set.
       const isKanban = view.uri === "gttp://ggg.maestro.ui/provider/kanban";
-      const kanbanPageRows = visibleResultsPage.map(row => ({ uri: row.uri, label: row.title, group: "" }));
+      const kanbanPageRows = visibleResultsPage.map(row => ({ uri: row.uri, label: row.title ?? row.uri, group: "" }));
       const statusByUri = new Map<string, string[]>();
       const memberships = new Map<string, string[]>();
       if (isKanban && kanbanPageRows.length) {

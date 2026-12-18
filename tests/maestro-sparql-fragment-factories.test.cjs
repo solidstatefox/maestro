@@ -64,7 +64,7 @@ test('FCT compiler consumes the selected Sheet profile and has portable text/exc
 
 test('Sheet metadata probes and persists the canonical Virtuoso BIF namespace and verified rank capability',()=>{
  const metadata=read('src/lib/server-metadata.ts');
- assert.match(metadata,/PREFIX bif: <http:\/\/www\.openlinksw\.com\/schemas\/bif#>/);
+ assert.match(metadata,/PREFIX bif: <bif:>/);
  assert.match(metadata,/discoverGraphServerCompilerCapabilities/);
  assert.match(metadata,/SELECT \\?value WHERE \\{ \\?s \\?p \\?value \\. \\?value bif:contains/);
  assert.doesNotMatch(metadata,/EXISTS \\{ VALUES \\?value/);

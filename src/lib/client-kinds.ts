@@ -25,7 +25,7 @@ let loadedEntries: {id:string;pattern:string}[] = [];
 let loadedVerified=false;
 export function currentSessionKinds(){return loadedVerified?loadedEntries:[];}
 export function restoreSessionKinds(addr:string,base:string,entries:{id:string;pattern:string}[],verified=true):void{
-  loadedEntries=entries;loadedVerified=verified;loadedSessionKey=`${addr}\\u0000${base}`;
+  loadedEntries=entries;loadedVerified=verified;loadedSessionKey=JSON.stringify([addr,base]);
   if(verified)hydrateMaestroKinds(entries);else clearMaestroKinds();
 }
 let generation = 0;
@@ -34,7 +34,7 @@ const inFlight = new Map<string, Promise<{id:string;pattern:string}[]>>();
 export async function loadMaestroKinds(signal?: AbortSignal, authority: PersonalTransportAuthority = "view", options:{apply?:boolean}={}): Promise<{id:string;pattern:string}[]> {
   if (authority === "personal-initialization" && !signal) throw new Error("Kinds initialization requires its XState signal.");
   const ctx = await personalContext();
-  const key = `${ctx.addr}\u0000${ctx.base}`;
+  const key = JSON.stringify([ctx.addr,ctx.base]);
   // Always re-read the authoritative provider list during seeding. The
   // saved session snapshot is a comparison baseline, never freshness proof.
   const existing = inFlight.get(key);

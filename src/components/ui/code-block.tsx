@@ -7,6 +7,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import { useMaestroColorMode, useMaestroVisualTheme } from "@/components/theme-provider";
+import { clearUrlBuilderRequest, getUrlBuilderRequest, subscribeUrlBuilderRequest } from "@/lib/client-urlbuilder-trace";
 import { sparql } from "@codemirror/legacy-modes/mode/sparql";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { xml as xmlMode } from "@codemirror/legacy-modes/mode/xml";
@@ -116,17 +117,16 @@ export function CodeBlock({
   useEffect(() => {
     if (!hasUrlBuilder && activePanel !== "code") setActivePanel("code");
   }, [hasUrlBuilder, activePanel]);
+  const previousCodeRef = useRef(code);
   useEffect(() => {
-    setUrlBuilderRequest(null);
+    if (previousCodeRef.current !== code) {
+      previousCodeRef.current = code;
+      clearUrlBuilderRequest();
+    }
   }, [code]);
   useEffect(() => {
-    const onRequest = (event: Event) => {
-      const detail = (event as CustomEvent<{ url?: string; source?: "network" | "cache" }>).detail;
-      if (!detail || (detail.source !== "network" && detail.source !== "cache")) return;
-      setUrlBuilderRequest({ url: detail.url, source: detail.source });
-    };
-    window.addEventListener("maestro:urlbuilder-request", onRequest);
-    return () => window.removeEventListener("maestro:urlbuilder-request", onRequest);
+    setUrlBuilderRequest(getUrlBuilderRequest());
+    return subscribeUrlBuilderRequest(setUrlBuilderRequest);
   }, []);
   const editorHost = useRef<HTMLDivElement | null>(null);
   const editorView = useRef<EditorView | null>(null);

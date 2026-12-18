@@ -444,11 +444,16 @@ export async function ensurePersonalTensorSeed(signal:AbortSignal,scope:MaestroQ
   const saved=await readSessionHydration(ctx.session);
   const manifest=await checkOpenApiSeedManifest(saved.snapshot?.seedManifestEtag,signal);
   signal.throwIfAborted();
+  const tensorGraph=resolveGraph(GRAPH.TENSOR,ctx.base);
+  const priorTensorRevision=saved.snapshot?.seedGraphRevisions?.[tensorGraph];
+  if(manifest.notModified&&priorTensorRevision){
+    return {revision:priorTensorRevision,changedGraphs:[],graphRevisions:{[tensorGraph]:priorTensorRevision}};
+  }
   const plan=await preparePersonalTensorSeed(ctx.session.graphPrefix,signal);
   const result=await seedPersonalGraphs(signal,plan,"view",scope,saved.snapshot?.seedGraphRevisions??{});
   signal.throwIfAborted();
   if(saved.snapshot)await updateSessionSnapshot(ctx.session,current=>({
-    seedRevision:plan.revision,seedManifestEtag:manifest.etag,
+    seedManifestEtag:manifest.etag,
     seedGraphRevisions:{...(current.seedGraphRevisions??{}),...result.graphRevisions},
   }));
   return result;

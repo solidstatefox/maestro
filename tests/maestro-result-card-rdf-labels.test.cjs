@@ -67,7 +67,8 @@ test('EURIO title is a fallback when rdfs:label is absent, but rdfs:label takes 
 
 test('FCT text result parser and Browse card both honor the resolved c1 label attribute', () => {
   assert.match(reader, /first\.label\s*\|\|\s*labelColumn\?\.value/);
-  assert.match(renderer, /item\.title\s*\|\|\s*\(item\.termType === "uri"/);
+  assert.match(renderer, /const displayTitle = item\.termType === "uri"/);
+  assert.match(renderer, /knownUriLabel\(item\.uri\)/);
   assert.match(route, /fctColumn\(binding\[name\], labelFor\(binding\[name\]\), extraAttrs\)/);
 });
 

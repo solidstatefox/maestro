@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/29430945b81e912d87034543757f924f73d6a2c0/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/142332d9ea3735d6d1b4b1a3f38f5fa908b66ec5/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/29430945b81e912d87034543757f924f73d6a2c0/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/29430945b81e912d87034543757f924f73d6a2c0> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/142332d9ea3735d6d1b4b1a3f38f5fa908b66ec5/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/142332d9ea3735d6d1b4b1a3f38f5fa908b66ec5> .
 
-<https://maestro.openlinksw.com/source/file/29430945b81e912d87034543757f924f73d6a2c0/src/lib/uri-labels.ts> a schema:SoftwareSourceCode ;
-  schema:name "uri-labels.ts" ;
-  maestro:sourcePath "src/lib/uri-labels.ts" ;
+<https://maestro.openlinksw.com/source/file/142332d9ea3735d6d1b4b1a3f38f5fa908b66ec5/src/lib/sparql-builder.ts> a schema:SoftwareSourceCode ;
+  schema:name "sparql-builder.ts" ;
+  maestro:sourcePath "src/lib/sparql-builder.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/29430945b81e912d87034543757f924f73d6a2c0> ;
-  maestro:sha256 "860a04e3a82c3c9cf8ea4c2c6f0a8dbecb458eda48af456194cb9c154c3d37d2" ;
-  maestro:byteLength "14313"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "239"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/29430945b81e912d87034543757f924f73d6a2c0/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/142332d9ea3735d6d1b4b1a3f38f5fa908b66ec5> ;
+  maestro:sha256 "c1aeb0100bb4996cfc6b642be960f9bcf16f36b3d4fb13d379eb203895bf4a86" ;
+  maestro:byteLength "12793"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "204"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/142332d9ea3735d6d1b4b1a3f38f5fa908b66ec5/lib> .
 
-<https://maestro.openlinksw.com/source/directory/29430945b81e912d87034543757f924f73d6a2c0/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/29430945b81e912d87034543757f924f73d6a2c0/src/lib/uri-labels.ts> .
+<https://maestro.openlinksw.com/source/directory/142332d9ea3735d6d1b4b1a3f38f5fa908b66ec5/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/142332d9ea3735d6d1b4b1a3f38f5fa908b66ec5/src/lib/sparql-builder.ts> .

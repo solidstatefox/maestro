@@ -173,7 +173,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
   deps.setAuthRestoreComplete(true);
   try{
     const requestId=globalThis.crypto?.randomUUID?.()??("session-"+Date.now());
-    const lifecycleStarted=performance.now();
+    const lifecycleStarted=Date.now();
     browserLog.info("session.restore.started",{requestId});
     const saved=await readSessionHydration(session);
     if(attempt.signal.aborted)return false;
@@ -210,7 +210,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       if(!(error instanceof Error))throw error;
     }
     deps.setPersonalPoliciesCached?.(cachedAvailable);
-    browserLog.info("session.restore.local-ready",{requestId,elapsedMs:Math.round(performance.now()-lifecycleStarted),cachedAvailable});
+    browserLog.info("session.restore.local-ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,cachedAvailable});
     // Validate the build-published manifest through the registered /services
     // OpenAPI operation. This file-backed ETag handshake never queries the GS.
     const [manifest,seedPlan]=await Promise.all([

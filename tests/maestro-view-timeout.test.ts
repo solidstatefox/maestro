@@ -104,7 +104,14 @@ test('RDF URL builders resolve Sheet timeout sources and ICU NumberFormat for bo
   assert.equal(mapping.formatter,'gttp://ggg.maestro.ecosys/ns/icu#NumberFormat');
   assert.equal(mapping.sourceUnit,'http://qudt.org/vocab/unit/MilliSEC');
   assert.equal(mapping.quantityUnit,'http://qudt.org/vocab/unit/SEC');
+  assert.equal(mapping.maximumFractionDigits,3);
   assert.equal('defaultValue' in mapping,false);
+  const standardMapping=readFileSync('graph/wikidata-url-parameters.ttl','utf8');
+  const scholarlyMapping=readFileSync('graph/wikidata-scholarly-url-parameters.ttl','utf8');
+  const runtime=readFileSync('src/lib/personal-sparql.ts','utf8');
+  assert.doesNotMatch(standardMapping,/schema:defaultValue/);
+  assert.doesNotMatch(scholarlyMapping,/schema:defaultValue/);
+  assert.doesNotMatch(runtime,/defaultValue:\s*field|mapping\.defaultValue/);
   const noSheet=await buildGraphServerRequestUrl(endpoint);
   assert.equal(noSheet.searchParams.has('timeout'),false);
   const fromSheet=await buildGraphServerRequestUrl(endpoint,45000);

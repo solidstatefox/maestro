@@ -150,6 +150,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     personalRoleFacetNodes,
     queryRefreshRevision,
     queryTree,
+    preferredAlphabetLanguage,
     recordStatus,
     queryWithoutPagingXml,
     roleWidgetCardRefs,
@@ -460,7 +461,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                   : shortenCount(roleWidgetStatuses[roleNode.id]?.count ?? 0)}
                             </span>} /><TooltipContent>{roleWidgetStatuses[roleNode.id]?.error || undefined}</TooltipContent></Tooltip>
                           </header>
-                          {endpointReadyForQuery && <PersonalRoleWidget tree={queryTree} roleNode={roleNode} label={label.trim()} isGroupByRole={groupedRoleUri === uri} limit={leftWidgetLimits.roles} onGroupValueClick={scrollToGroupForFacetValue} setRoleWidgetStatuses={setRoleWidgetStatuses} endpointReady={endpointReadyForQuery} refreshRevision={queryRefreshRevision} />}
+                          {endpointReadyForQuery && <PersonalRoleWidget tree={queryTree} roleNode={roleNode} label={label.trim()} isGroupByRole={groupedRoleUri === uri} limit={leftWidgetLimits.roles} onGroupValueClick={scrollToGroupForFacetValue} setRoleWidgetStatuses={setRoleWidgetStatuses} endpointReady={endpointReadyForQuery} refreshRevision={queryRefreshRevision} preferredLanguage={preferredAlphabetLanguage} />}
                         </article>
                       );
                     })}

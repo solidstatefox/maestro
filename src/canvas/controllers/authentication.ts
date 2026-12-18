@@ -10,7 +10,7 @@ import { rememberPersonalGraphServers } from "@/lib/graph-server-startup";
 import type { EndpointOption } from "@/canvas/top/appbar";
 import type { FormEvent } from "react";
 import { graphForPrefix, personalWriteEndpoint, type AuthType, type PersonalAuthSession } from "@/lib/personal-auth";
-import { preparePersonalSeed, seedPersonalGraphs, type SeedPlan } from "@/lib/client-graph-seed";
+import { preparePersonalSeed, seedPersonalGraphs } from "@/lib/client-graph-seed";
 import { hydrateSparqlBuilderCatalogue, restoreSparqlBuilderCatalogue } from "@/lib/client-sparql-builder-catalogue";
 import { loginConnectionMessage } from "@/lib/login-connection-error";
 import { hydratePersonalHttpOutcome } from "@/lib/personal-session-hint";

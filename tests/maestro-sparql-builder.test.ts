@@ -71,7 +71,7 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   const wikibaseLabelBuilder=createSparqlBuilder(profile("QLever","0.6.0",{wikibaseLabelService:true}));
   const wikibaseLabelPattern=wikibaseLabelBuilder.buildUriLabelPattern({predicates:["http://www.w3.org/2000/01/rdf-schema#label"],preferredLanguage:"fr"});
   assert.ok(wikibaseLabelPattern.includes("SERVICE <http://wikiba.se/ontology#label>"));
-  assert.ok(wikibaseLabelPattern.includes(String.fromCharCode(34)+"fr,mul"+String.fromCharCode(34)));
+  assert.ok(wikibaseLabelPattern.includes(String.fromCharCode(34)+"fr,mul,en"+String.fromCharCode(34)));
   assert.ok(wikibaseLabelPattern.includes("BIND(<http://www.w3.org/2000/01/rdf-schema#label> AS ?p)"));
   assert.ok(wikibaseLabelPattern.includes('FILTER(STR(?label) != REPLACE(STR(?s), "^.*[/#]", ""))'));
   assert.ok(!wikibaseLabelPattern.includes("SELECT"));

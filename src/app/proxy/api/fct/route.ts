@@ -1694,9 +1694,7 @@ async function handlePost(request: Request) {
     const origin = request.signal.aborted ? "cancelled" : error instanceof UpstreamTransportError ? "upstream-transport" : "proxy";
     const failureStatus = error instanceof PersonalSparqlHttpError ? error.status
       : stage === "compile" ? 400 : /aborted due to timeout|timed? out/i.test(message) ? 504 : 502;
-    const failureExecutionAddr = address && diagnosticEndpoint
-      ? updateFctExecutionAddress(address, { endpoint: diagnosticEndpoint }) : undefined;
-    const failure = fctError(message, failureStatus, diagnostics, origin, diagnosticSparql, failureExecutionAddr);
+    const failure = fctError(message, failureStatus, diagnostics, origin, diagnosticSparql, diagnosticExecutionAddr || undefined);
     failure.headers.set("X-Maestro-Compiler-Profile", serverProfileStatus);
     return failure;
   }

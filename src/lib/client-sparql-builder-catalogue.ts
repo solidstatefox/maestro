@@ -55,15 +55,15 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
  const values=(s:string,p:string)=>objects(s,p).map(t=>t.o);
  const one=(s:string,p:string)=>{const found=values(s,p);if(found.length!==1)throw new Error(`Builder RDF requires exactly one ${p} for ${s}.`);return found[0];};
  const types=(type:string)=>triples.filter(t=>t.p===RDF_TYPE&&t.o===NS+type).map(t=>t.s);
- const methods=new Set(["buildTextSearch","buildResourceRank","buildTripleOptions","buildPrologue"]);
- const operations=new Set(["PortableTextSearch","VirtuosoTextSearch","StringIriRank","VirtuosoLongIriRank","NoVendorTripleOptions","VirtuosoInputOptions","NoVendorDirectives","VirtuosoDefinePragmas"]);
- const capabilities=new Set(["BifContains","BifVector","BifSearchExcerpt","IriRank","InferenceRuleSets","SameAsValues"]);
+ const methods=new Set(["buildTextSearch","buildResourceRank","buildTripleOptions","buildPrologue","buildUriLabelPattern"]);
+ const operations=new Set(["PortableTextSearch","VirtuosoTextSearch","StringIriRank","VirtuosoLongIriRank","NoVendorTripleOptions","VirtuosoInputOptions","NoVendorDirectives","VirtuosoDefinePragmas","GenericUriLabelPattern","WikibaseLabelServicePattern"]);
+ const capabilities=new Set(["BifContains","BifVector","BifSearchExcerpt","IriRank","InferenceRuleSets","SameAsValues","WikibaseLabelService"]);
  const declaredCapabilities=new Set(types("Capability").map(id=>id.slice(NS.length)));
  const catalogueSubject=NS+"catalogue",version=one(catalogueSubject,NS+"catalogueVersion");
  const defaultProfile=one(catalogueSubject,NS+"defaultProfile");
  const fallbackPolicy=one(catalogueSubject,NS+"unknownCapabilityPolicy");
  const evidencePolicy=one(catalogueSubject,NS+"capabilityEvidencePolicy");
- if(version!=="3"||!types("Catalogue").includes(catalogueSubject)||!types("CapabilityFallbackPolicy").includes(fallbackPolicy)||fallbackPolicy!==NS+"UsePortableDefault"||!types("CapabilityEvidencePolicy").includes(evidencePolicy)||evidencePolicy!==NS+"PositiveVerifiedEvidenceOnly")
+ if(version!=="4"||!types("Catalogue").includes(catalogueSubject)||!types("CapabilityFallbackPolicy").includes(fallbackPolicy)||fallbackPolicy!==NS+"UsePortableDefault"||!types("CapabilityEvidencePolicy").includes(evidencePolicy)||evidencePolicy!==NS+"PositiveVerifiedEvidenceOnly")
   throw new Error("Unsupported or unsafe SPARQL builder catalogue version/policy.");
  const templates:SparqlBuilderTemplate[]=types("Template").map(id=>{
   const method=one(id,NS+"method"),operation=one(id,NS+"operation"),required=values(id,NS+"requiresCapability").map(value=>value.slice(NS.length));

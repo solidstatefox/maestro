@@ -9,7 +9,7 @@
 
 builder:catalogue
     a builder:Catalogue ;
-    builder:catalogueVersion "3" ;
+    builder:catalogueVersion "4" ;
     builder:defaultProfile builder:Sparql11 ;
     builder:unknownCapabilityPolicy builder:UsePortableDefault ;
     builder:capabilityEvidencePolicy builder:PositiveVerifiedEvidenceOnly .
@@ -24,7 +24,8 @@ builder:Sparql11
     schema:brand "unknown" ;
     builder:default true ;
     builder:template builder:TextSearchPortable,
-        builder:IriRankLexical, builder:NoVendorTripleOptions, builder:NoVendorDirectives .
+        builder:IriRankLexical, builder:NoVendorTripleOptions, builder:NoVendorDirectives,
+        builder:GenericUriLabelPattern, builder:WikibaseLabelServicePattern .
 
 builder:Virtuoso
     a builder:GSProfile, rdfs:Class ;
@@ -69,6 +70,14 @@ builder:VirtuosoTripleOptions a builder:Template ;
 builder:NoVendorDirectives a builder:Template ;
     builder:method "buildPrologue" ; builder:operation builder:NoVendorDirectives ;
     builder:default true .
+
+builder:GenericUriLabelPattern a builder:Template ;
+    builder:method "buildUriLabelPattern" ; builder:operation builder:GenericUriLabelPattern ;
+    builder:default true .
+builder:WikibaseLabelServicePattern a builder:Template ;
+    builder:method "buildUriLabelPattern" ; builder:operation builder:WikibaseLabelServicePattern ;
+    builder:requiresCapability builder:WikibaseLabelService ;
+    builder:fallback builder:GenericUriLabelPattern .
 builder:VirtuosoDirectives a builder:Template ;
     builder:method "buildPrologue" ; builder:operation builder:VirtuosoDefinePragmas ;
     builder:fallback builder:NoVendorDirectives .
@@ -80,6 +89,7 @@ builder:BifSearchExcerpt a builder:Capability .
 builder:IriRank a builder:Capability .
 builder:InferenceRuleSets a builder:Capability .
 builder:SameAsValues a builder:Capability .
+builder:WikibaseLabelService a builder:Capability .
 
 builder:PositiveVerifiedEvidenceOnly a builder:CapabilityEvidencePolicy .
 

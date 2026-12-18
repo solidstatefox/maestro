@@ -52,7 +52,7 @@ test('changed manifest reads managed definitions and inserts only missing RDF wi
  assert.deepEqual([...result.changedGraphs],[graph]);
  assert.ok(f.writes.every(q=>q.startsWith('INSERT DATA')));
  assert.equal(result.graphRevisions[graph],plan.desired.get(graph));
- assert.equal(f.writes.filter(q=>q.startsWith('CLEAR GRAPH')).length,1);
+ assert.equal(f.writes.filter(q=>q.startsWith('CLEAR GRAPH')).length,0);
  assert.equal(f.calls.filter(source=>source==='GraphSeed:ReadDefinitions').length,1);
  assert.ok(!f.calls.includes('GraphSeed:VerifyDefinitions'));
  assert.ok(f.calls.includes('GraphSeed:Synchronize'));

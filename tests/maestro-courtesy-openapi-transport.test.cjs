@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
+const {createHash}=require('node:crypto');
 const read = f => fs.readFileSync(f,'utf8');
 function load(file, mocks) {
   const source=ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -34,6 +35,7 @@ test('the local OpenAPI handler syncs digest without listing unchanged data',asy
   let digestCount=0,listCount=0,streams=0;
   const manifestData=[{file:'policies.ttl'}];
   const route=load('src/app/proxy/api/service/route.ts',{
+    'node:crypto':{createHash},
     '../../../../../public/maestro-seed/manifest.json':manifestData,
     '@/lib/upstream-error':{describeUpstreamError:e=>String(e),sanitizeUpstreamDiagnostic:s=>s},
     'next/server':{NextResponse:{json:Response.json}},

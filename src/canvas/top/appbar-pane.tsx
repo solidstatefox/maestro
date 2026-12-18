@@ -600,9 +600,6 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
   const displayedEndpointChecking = Boolean(activeGraphServer && checkingEndpointIds[activeGraphServer.id]);
   return (
 <>
-<div className="shrink-0 border-b px-3 py-1 text-[10px] text-muted-foreground" aria-label="Maestro version">
-  Maestro · 1797612060000
-</div>
 <header ref={headerLayoutRef} id={UI_COMPONENT.appbar} className="flex min-h-14 flex-wrap items-center justify-between gap-3 px-4 py-2">
         <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-x-2">
           <ButtonGroup aria-label="Graph navigation" className="shrink-0 [&>button:not(:first-child)]:!ml-0 [&>button:not(:first-child)]:!border-l-0">

@@ -314,7 +314,7 @@ type UrlParameterSourceResolver = (context: UrlParameterSourceContext) => number
 
 /** Source adapters are keyed by the exact RDF source identifier. */
 const URL_PARAMETER_SOURCES: ReadonlyMap<string, UrlParameterSourceResolver> = new Map([
-  [SHEET_TIMEOUTS_SOURCE, ({ sheetTimeoutMs }) =>
+  [SHEET_TIMEOUTS_SOURCE, ({ sheetTimeoutMs }: UrlParameterSourceContext): number | undefined =>
     Number.isFinite(sheetTimeoutMs) && (sheetTimeoutMs ?? 0) > 0 ? sheetTimeoutMs : undefined],
 ]);
 

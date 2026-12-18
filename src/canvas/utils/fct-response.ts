@@ -304,13 +304,14 @@ const dbActivity = getText("db-activity");
   // Only list/text result views have resource titles. Facet rows have their own
   // typed parser below; running the list parser for them can leak SAMPLE values
   // into the global URI-label cache even though those results are never returned.
-  const hasResourceResults = [
+  const resourceResultTypes: readonly string[] = [
     FCT_VIEW_TYPES.TEXT,
     FCT_VIEW_TYPES.LIST,
     FCT_VIEW_TYPES.LIST_COUNT,
     FCT_VIEW_TYPES.LIST_SUBJECTS,
     FCT_VIEW_TYPES.LIST_OBJECTS,
-  ].includes(resultType as typeof FCT_VIEW_TYPES[keyof typeof FCT_VIEW_TYPES]);
+  ];
+  const hasResourceResults = resourceResultTypes.includes(resultType);
   const results: FctResult[] = hasResourceResults ? rowColumns.flatMap((columns) => {
     const first = firstTerm(columns);
     if (!first) return [];

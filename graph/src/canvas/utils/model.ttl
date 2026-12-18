@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/f33f137b4e1f4ed634d53d30cbf9907b69439b84/canvas/utils> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/a9d6408bd7adb81ce95bb4e6050f4a5d0e5191ba/canvas/utils> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/utils" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/f33f137b4e1f4ed634d53d30cbf9907b69439b84/canvas/utils> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/f33f137b4e1f4ed634d53d30cbf9907b69439b84> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/a9d6408bd7adb81ce95bb4e6050f4a5d0e5191ba/canvas/utils> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/a9d6408bd7adb81ce95bb4e6050f4a5d0e5191ba> .
 
-<https://maestro.openlinksw.com/source/file/f33f137b4e1f4ed634d53d30cbf9907b69439b84/src/canvas/utils/fct-response.ts> a schema:SoftwareSourceCode ;
-  schema:name "fct-response.ts" ;
-  maestro:sourcePath "src/canvas/utils/fct-response.ts" ;
+<https://maestro.openlinksw.com/source/file/a9d6408bd7adb81ce95bb4e6050f4a5d0e5191ba/src/canvas/utils/workspace-controller.tsx> a schema:SoftwareSourceCode ;
+  schema:name "workspace-controller.tsx" ;
+  maestro:sourcePath "src/canvas/utils/workspace-controller.tsx" ;
   maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/f33f137b4e1f4ed634d53d30cbf9907b69439b84> ;
-  maestro:sha256 "54ff1dbf4663f7538d51174708f2ab719c6f149335db68de8fbef7f60b97c7d4" ;
-  maestro:byteLength "35185"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "613"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/f33f137b4e1f4ed634d53d30cbf9907b69439b84/canvas/utils> .
+  schema:programmingLanguage "TypeScript JSX" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/a9d6408bd7adb81ce95bb4e6050f4a5d0e5191ba> ;
+  maestro:sha256 "1cb4aaa1e52350edafe56be7ccf95be624bcbfb9fa1161f157b522bd040d50d2" ;
+  maestro:byteLength "697568"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "11748"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/a9d6408bd7adb81ce95bb4e6050f4a5d0e5191ba/canvas/utils> .
 
-<https://maestro.openlinksw.com/source/directory/f33f137b4e1f4ed634d53d30cbf9907b69439b84/canvas/utils> prov:hadMember <https://maestro.openlinksw.com/source/file/f33f137b4e1f4ed634d53d30cbf9907b69439b84/src/canvas/utils/fct-response.ts> .
+<https://maestro.openlinksw.com/source/directory/a9d6408bd7adb81ce95bb4e6050f4a5d0e5191ba/canvas/utils> prov:hadMember <https://maestro.openlinksw.com/source/file/a9d6408bd7adb81ce95bb4e6050f4a5d0e5191ba/src/canvas/utils/workspace-controller.tsx> .

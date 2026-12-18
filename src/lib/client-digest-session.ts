@@ -5,7 +5,6 @@ import { initializationPriorityHeaders } from "./app-lifecycle/actor-query-autho
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 import { DIGEST_SESSION_DB, DIGEST_SESSION_STORE, DIGEST_SESSION_KEY, DIGEST_SESSION_HEADER, DIGEST_SESSION_SCHEME, parseDigestIdentity, parseDigestSession, digestEndpoint, type DigestSessionRecord } from "./digest-session-record";
 import type { PersonalAuthSession } from "./personal-auth";
-import type { PersonalRows } from "./client-personal-sparql";
 import type { BootstrapBinding, BootstrapButton } from "./client-auth-bootstrap";
 
 import type { PersonalGraphServer } from "./client-personal-graph-servers";
@@ -206,7 +205,7 @@ export async function restoreDigestSession(signal:AbortSignal):Promise<PersonalA
   }catch(error){if(!signal.aborted)browserLog.warn("personal-session.restore-failed", error);return null;}
 }
 /** Connect only. Never replace an existing valid record or reset its nonce count. */
-export async function ensureDigestSession(input:{username:string;graphStore:string;graphPrefix:string;password:string},signal:AbortSignal,onHttpStatus:((status:number)=>void)|undefined,onChallengeSent?:()=>void):Promise<PersonalRows|undefined>{
+export async function ensureDigestSession(input:{username:string;graphStore:string;graphPrefix:string;password:string},signal:AbortSignal,onHttpStatus:((status:number)=>void)|undefined,onChallengeSent?:()=>void):Promise<void>{
   return withDigestSessionLock(signal,async()=>{
   signal.throwIfAborted();
   const existing=await readRecord(signal);
@@ -251,7 +250,6 @@ export async function ensureDigestSession(input:{username:string;graphStore:stri
     : `Personal SPARQL connection failed (HTTP ${response.status}). Check graph server availability and try again.`);
   const parsed=await response.json() as {boolean?:unknown;incomplete?:boolean};
   if(parsed.incomplete || parsed.boolean!==true)throw new Error("Personal SPARQL authentication probe returned an invalid ASK response.");
-  const bindings:PersonalRows=[];
   signal.throwIfAborted();
   let savedIdentity=false;
   await sessionTransaction("readwrite",signal,tx=>new Promise<void>((resolve,reject)=>{
@@ -264,7 +262,7 @@ export async function ensureDigestSession(input:{username:string;graphStore:stri
     tx.onabort=tx.onerror=event=>{signal.removeEventListener("abort",abort);reject(transactionFailure("Could not save personal user session.",tx,event));};
   }));
   if(savedIdentity)notifySessionChanged();
-  return savedIdentity?bindings:undefined;
+  return;
   },true);
 }
 export function restoredDigestSession():PersonalAuthSession|null{return active?.session??null;}

@@ -15,8 +15,13 @@ import { Toggle } from "@/components/ui/toggle";
 import { WidgetButtonFactory } from "@/components/ui/widget-button-factory";
 import { fctQueryExecutionAddress, withFctQueryExecutionAddress } from "@/lib/fct-query-clone";
 
-const displayedQueryIdentity = (query: string, extra: { id: string; query: string; addr?: string }[], addr?: string, countAddr?: string) =>
-  `${addr ?? ""}\u0000${countAddr ?? ""}\u0000${query}\u0000${extra.map(item => `${item.id}:${item.query}:${item.addr ?? ""}`).join("\u0000")}`;
+export type LazyCodeQuery = { key: string; resolve: () => string };
+export type CodeQuerySource = string | LazyCodeQuery;
+const querySourceKey = (source: CodeQuerySource | null | undefined) =>
+  source == null ? "" : typeof source === "string" ? source : `lazy:${source.key}`;
+const resolveQuerySource = (source: CodeQuerySource) => typeof source === "string" ? source : source.resolve();
+const displayedQueryIdentity = (query: string, extra: { id: string; query: CodeQuerySource; addr?: string }[], addr?: string, countAddr?: string, countQuery?: CodeQuerySource | null) =>
+  `${addr ?? ""}\u0000${countAddr ?? ""}\u0000${query}\u0000${querySourceKey(countQuery)}\u0000${extra.map(item => `${item.id}:${querySourceKey(item.query)}:${item.addr ?? ""}`).join("\u0000")}`;
 
 /** Hover-only query inspector for any widget backed by an FCT or SPARQL request. */
 export function QueryInspectorButton({
@@ -51,10 +56,10 @@ export function QueryInspectorButton({
   language?: "xml" | "sparql" | "json";
   filename: string;
   label?: string;
-  countQuery?: string | null;
+  countQuery?: CodeQuerySource | null;
   countFilename?: string;
   countAddr?: string;
-  extraQueries?: { id: string; label: string; query: string; filename: string; language?: "xml" | "sparql" | "json"; addr?: string; executable?: boolean; personalRead?: boolean }[];
+  extraQueries?: { id: string; label: string; query: CodeQuerySource; filename: string; language?: "xml" | "sparql" | "json"; addr?: string; executable?: boolean; personalRead?: boolean }[];
   headerTone?: boolean;
   toolbarButton?: boolean;
   inputGroupTrigger?: boolean;
@@ -86,7 +91,9 @@ export function QueryInspectorButton({
   const [activeTab, setActiveTab] = useState<string>("widget");
   useEffect(()=>{if(open)setActiveTab("widget");},[open]);
   const [execution, setExecution] = useState<{ code: string; error: string; loading: boolean }>({ code: "", error: "", loading: false });
-  useEffect(() => { setExecution({ code: "", error: "", loading: false }); }, [activeTab, displayedQueryIdentity(query, extraQueries, addr, countAddr)]);
+  const queryIdentity = displayedQueryIdentity(query, extraQueries, addr, countAddr, countQuery);
+  const [resolvedQuery, setResolvedQuery] = useState<{ key: string; code: string }>({ key: "", code: "" });
+  useEffect(() => { setExecution({ code: "", error: "", loading: false }); }, [activeTab, queryIdentity]);
   const sourceAddr = language === "xml" ? fctQueryExecutionAddress(query) : undefined;
   // Each tab may have its own execution target. Never borrow the Browse query's.
   const selectedExtraQuery = extraQueries.find((item) => item.id === activeTab);
@@ -97,7 +104,15 @@ export function QueryInspectorButton({
     if (activeTab !== "widget" && !showingCount && !selectedExtraQuery) setActiveTab("widget");
   }, [activeTab, showingCount, selectedExtraQuery]);
   const displayedExecutionAddr = selectedExtraQuery?.executable===false ? undefined : (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;
-  const selectedCode = showingCount ? countQuery! : selectedExtraQuery?.query ?? query;
+  const selectedSource: CodeQuerySource = showingCount ? countQuery! : selectedExtraQuery?.query ?? query;
+  const selectedSourceKey = `${queryIdentity}\u0000${activeTab}`;
+  useEffect(() => {
+    if (!open) return;
+    try { setResolvedQuery({ key: selectedSourceKey, code: resolveQuerySource(selectedSource) }); }
+    catch (error) { setResolvedQuery({ key: selectedSourceKey, code: `# Query preparation failed: ${error instanceof Error ? error.message : String(error)}` }); }
+  }, [open, activeTab, queryIdentity]);
+  const isResolved = typeof selectedSource === "string" || resolvedQuery.key === selectedSourceKey;
+  const selectedCode = typeof selectedSource === "string" ? selectedSource : isResolved ? resolvedQuery.code : "# Select this tab to prepare its query.";
   const displayedLanguage = showingCount ? "sparql" : selectedExtraQuery?.language ?? language;
   // A derived XML inspector and its SPARQL Execute action share one address.
   const displayedCode = (() => {
@@ -188,16 +203,16 @@ export function QueryInspectorButton({
               </div>
               <button type="button" onClick={() => setOpen(false)} className="inline-flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-accent" aria-label="Close query viewer"><X className="size-4" /></button>
             </header>
-            {(countQuery?.trim() || extraQueries.length > 0) && (
+            {(Boolean(countQuery && (typeof countQuery !== "string" || countQuery.trim())) || extraQueries.length > 0) && (
               <div role="tablist" aria-label="Widget queries" className="mb-3 flex flex-wrap gap-1 border-b">
-                <button type="button" role="tab" aria-selected={activeTab === "widget"} onClick={() => setActiveTab("widget")} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === "widget" ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>{primaryTabLabel ?? (countQuery?.trim() ? "Results SPARQL" : "FCT query")}</button>
-                {countQuery?.trim() && <button type="button" role="tab" aria-selected={activeTab === "count"} onClick={() => setActiveTab("count")} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === "count" ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>Count SPARQL query</button>}
+                <button type="button" role="tab" aria-selected={activeTab === "widget"} onClick={() => setActiveTab("widget")} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === "widget" ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>{primaryTabLabel ?? (countQuery ? "Results SPARQL" : "FCT query")}</button>
+                {countQuery && (typeof countQuery !== "string" || countQuery.trim()) && <button type="button" role="tab" aria-selected={activeTab === "count"} onClick={() => setActiveTab("count")} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === "count" ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>Count SPARQL query</button>}
                 {extraQueries.map((item) => <button key={item.id} type="button" role="tab" aria-selected={activeTab === item.id} onClick={() => setActiveTab(item.id)} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === item.id ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>{item.label}</button>)}
               </div>
             )}
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>{displayedFilename} · {displayedLanguage.toUpperCase()}</span>
-              {selectedExtraQuery?.executable!==false && displayedLanguage === "sparql" && displayedExecutionAddr && <button type="button" onClick={() => void execute()} disabled={execution.loading || !/\b(?:SELECT|ASK)\b/i.test(displayedCode)}
+              {selectedExtraQuery?.executable!==false && displayedLanguage === "sparql" && displayedExecutionAddr && <button type="button" onClick={() => void execute()} disabled={!isResolved || execution.loading || !/\b(?:SELECT|ASK)\b/i.test(displayedCode)}
                 className="rounded border border-input px-3 py-1 text-foreground hover:bg-accent disabled:opacity-50">{execution.loading ? "Executing…" : "Execute Query"}</button>}
             </div>
             {execution.error && <ErrorDetails prefix="Query execution" error={execution.error} />}

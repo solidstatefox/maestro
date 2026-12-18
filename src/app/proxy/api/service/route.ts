@@ -9,6 +9,7 @@ import { openProxyQueryTelemetry } from "@/lib/proxy-query-telemetry";
 import { proxyLog } from "@/lib/maestro-logger";
 
 // OTC survey streams use the same approved service transport.
+export const runtime = "nodejs";
 export const maxDuration = 300;
 
 /** OpenAPI-only allowlist router. The SPA selects a registered description
@@ -40,8 +41,7 @@ export async function POST(request: Request): Promise<Response> {
       if (operation.operationId === "seedManifest") {
         if (!operation.headerParameters.includes("If-None-Match"))
           return NextResponse.json({error:"Seed manifest validator is not registered in OpenAPI."},{status:500});
-        const bytes=Buffer.from(JSON.stringify(seedManifest));
-        const etag=`"sha256-${createHash("sha256").update(bytes).digest("hex")}"`;
+        const etag=`"sha256-${createHash("sha256").update(JSON.stringify(seedManifest)).digest("hex")}"`;
         const validator=request.headers.get("If-None-Match");
         if(validator && (validator.length>1024 || validator.split(",").some(tag=>tag.trim()!=="*"&&!/^"sha256-[0-9a-f]{64}"$/.test(tag.trim()))))
           return NextResponse.json({error:"Invalid seed manifest validator."},{status:400});

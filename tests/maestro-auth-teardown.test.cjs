@@ -34,7 +34,7 @@ test('startup and Connect use one IndexedDB user-session restoration path; dialo
   assert.match(controller,/checkOpenApiSeedManifest\([\s\S]*?await preparePersonalSeed\(/);
   assert.match(controller,/controller\.run\("restore",attempt=>restoreUserSession\(deps,attempt\)\)/);
   assert.doesNotMatch(controller,/setLoginDialogOpen\(true\)/);
-  assert.match(controller,/Promise\.all\(\[[\s\S]*seedPersonalGraphs\([\s\S]*refreshAuthBootstrap\(/);
+  assert.ok(controller.indexOf('const seedPromise=seedPlan')<controller.indexOf('const [seed,completeBindings,refreshedKinds,entries]=await Promise.all([seedPromise,'));
   const ui=source('src/canvas/top/appbar-pane.tsx');
   assert.match(ui,/<form onSubmit=\{handleLoginSubmit\}/);
   assert.match(ui,/onClick=\{\(\) => setLoginDialogOpen\(true\)\}/);

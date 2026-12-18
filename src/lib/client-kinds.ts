@@ -72,6 +72,7 @@ export function resetMaestroKinds(): void {
   generation++;
   loadedSessionKey = "";
   loadedEntries=[];
+  loadedVerified=false;
   inFlight.clear();
   clearMaestroKinds();
 }

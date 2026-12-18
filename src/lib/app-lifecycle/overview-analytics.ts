@@ -32,7 +32,7 @@ export const overviewAnalyticsCapabilityMachine = setup({
       // fetch actor and aborts its signal, never applying its late result.
       invoke:{src:"probe",input:({context})=>({endpoint:context.endpoint,execute:context.execute,transport:context.transport}),
         onDone:[
-          {guard:({context,event})=>event.output.endpoint===context.endpoint&&event.output.capabilities?.bi,target:"available",actions:assign({capabilities:({event})=>event.output.capabilities,error:""})},
+          {guard:({context,event})=>event.output.endpoint===context.endpoint&&!!event.output.capabilities?.bi,target:"available",actions:assign({capabilities:({event})=>event.output.capabilities,error:""})},
           {guard:({context,event})=>event.output.endpoint===context.endpoint,target:"unsupported",actions:assign({capabilities:({event})=>event.output.capabilities,error:""})},
         ],
         onError:{target:"unavailable",actions:assign({capabilities:null,error:({event})=>event.error instanceof Error?event.error.message:"Server version detection failed."})},

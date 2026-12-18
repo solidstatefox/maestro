@@ -1311,28 +1311,37 @@ function indexLanguage(_view: XmlNode | null, effectiveLanguage = effectiveMaest
  * empty result sets for that condition. RDF 1.1 DATATYPE distinguishes
  * language-tagged rdf:langString from neutral typed literals directly.
  */
-function rdfLanguageExpression(value: SparqlTerm, language: string): SparqlExpression {
+type PreferredValueLanguageOptions = {
+  includeIri: boolean;
+  includeBlankNode: boolean;
+  includeLanguageNeutralLiteral: boolean;
+};
+
+/** Restrict language-tagged literals, adding only the non-language RDF term
+ * classes explicitly permitted by the calling projection. */
+function rdfLanguageExpression(value: SparqlTerm, language: string, options: PreferredValueLanguageOptions): SparqlExpression {
   const term = termExpr(value);
-  // Express non-literal eligibility using standard positive SPARQL
-  // predicates. The previous pseudo-function name "!isLiteral" serialized
-  // as !isLiteral(?term), which Virtuoso rejects in GRAPH discovery queries.
-  return binary("||",
-    binary("||",
-      { kind: "function", name: "isIRI", args: [term] },
-      { kind: "function", name: "isBlank", args: [term] },
-    ),
-    binary("||",
+  const alternatives: SparqlExpression[] = [];
+  if (options.includeIri) alternatives.push({ kind: "function", name: "isIRI", args: [term] });
+  if (options.includeBlankNode) alternatives.push({ kind: "function", name: "isBlank", args: [term] });
+  if (options.includeLanguageNeutralLiteral) {
+    alternatives.push(binary("&&",
+      { kind: "function", name: "isLiteral", args: [term] },
       binary("!=", { kind: "function", name: "DATATYPE", args: [term] },
         termExpr(iriTerm("http://www.w3.org/1999/02/22-rdf-syntax-ns#langString"))),
-      { kind: "function", name: "LANGMATCHES", args: [{kind:"function",name:"LANG",args:[term]}, termExpr(literalTerm(language))] },
-    ),
-  );
+    ));
+  }
+  // The label-language test is exact: "en" does not admit "en-US".
+  const languageMatch = binary("=", { kind: "function", name: "LANG", args: [term] }, termExpr(literalTerm(language)));
+  return alternatives.length
+    ? alternatives.reduce((combined, alternative) => binary("||", combined, alternative), languageMatch)
+    : languageMatch;
 }
 
 function indexLanguageFilter(value: SparqlTerm, language: string): Extract<SparqlPattern, { kind: "filter" }> {
   return { kind: "filter", expression: language === "all"
     ? binary("=", termExpr(literalTerm("all")), termExpr(literalTerm("all")))
-    : rdfLanguageExpression(value, language) };
+    : rdfLanguageExpression(value, language, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }) };
 }
 
 /**
@@ -1340,15 +1349,12 @@ function indexLanguageFilter(value: SparqlTerm, language: string): Extract<Sparq
  * A neutral literal, an IRI, or a blank node is always eligible.
  * These FILTERs run in SPARQL before ORDER BY, LIMIT, aggregation and counts.
  */
-function preferredValueLanguageFilter(value: SparqlTerm, view: XmlNode | null, viewParent: XmlNode | null, effectiveLanguage: string): SparqlPattern[] {
+function preferredValueLanguageFilter(value: SparqlTerm, view: XmlNode | null, viewParent: XmlNode | null, effectiveLanguage: string, options: PreferredValueLanguageOptions): SparqlPattern[] {
   const language = indexLanguage(view, effectiveLanguage);
   if (language === "all" || viewParent?.children.some((child) =>
     child.name === "value" && !!(child.attributes["xml:lang"] || child.attributes.lang))) return [];
   // Only rdf:langString is language-filtered; typed neutral literals survive.
-  const expr = rdfLanguageExpression(value, language);
-  // The serializer prints !isLiteral(...) as a normal SPARQL function-style
-  // unary expression; use its standard function spelling below.
-  return [{ kind: "filter", expression: expr }];
+  return [{ kind: "filter", expression: rdfLanguageExpression(value, language, options) }];
 }
 function indexLabelPredicates(view: XmlNode | null): string[] {
   const list = (view?.attributes.indexLabels || DEFAULT_INDEX_LABEL).split(/[\s,]+/).filter(Boolean);
@@ -1980,7 +1986,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       // TEXT language eligibility applies to the matched label literal, not
       // the root resource. Other indexed views continue to filter their focus.
       const languageValue = view === FCT_VIEW_TYPES.TEXT && searchText ? privateVariable("text_value") : target;
-      const languageFilter = preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage);
+      const languageFilter = preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage, view === FCT_VIEW_TYPES.TEXT ? { includeIri: false, includeBlankNode: false, includeLanguageNeutralLiteral: false } : { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true });
       indexedWhere = graphTerm
         ? [{ kind: "graph", graph: graphTerm, patterns: [...indexedPatterns, ...languageFilter] }]
         : [...indexedPatterns, ...languageFilter];
@@ -2047,7 +2053,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] }, termExpr(iriTermMarker),
     ] };
-    const evidenceScope = [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage),
+    const evidenceScope = [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
       ...viewValueFilter(viewNode?.attributes, target, iriContext)];
     const scopedValues = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: evidenceScope } satisfies SparqlPattern]
       : evidenceScope;
@@ -2077,7 +2083,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // graph that supplies each result. Never rank graph IRIs or preselect an
     // unscoped focus resource whose matching triples are elsewhere.
     const discoveryWhere = view === FCT_VIEW_TYPES.TEXT ? buildIndexedTextWhere() :
-      [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)];
+      [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true })];
     if (view === FCT_VIEW_TYPES.PROPERTIES) {
       discoveryWhere.push({ kind: "triple", subject: target, predicate: privateVariable("facet_predicate", "p"), object: privateVariable("facet_object", "o") });
       discoveryWhere.push({ kind: "filter", expression: binary("!=", termExpr(privateVariable("facet_predicate", "p")), termExpr(iriTerm(RDF_TYPE))) });
@@ -2305,7 +2311,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       counted = privateVariable("facet_predicate", "p");
       countWhere = scopeWith([{ kind: "triple", subject: target, predicate: privateVariable("facet_predicate", "p"), object: privateVariable("facet_object", "o") },
         { kind: "filter", expression: binary("!=", termExpr(privateVariable("facet_predicate", "p")), termExpr(iriTerm(RDF_TYPE))) },
-        ...preferredValueLanguageFilter(privateVariable("facet_object", "o"), viewNode, viewParent, preferredLanguage),
+        ...preferredValueLanguageFilter(privateVariable("facet_object", "o"), viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
         ...viewValueFilter(viewNode?.attributes, privateVariable("facet_object", "o"), iriContext)]);
     } else if (view === FCT_VIEW_TYPES.CLASSES) {
       counted = privateVariable("facet_class", "c");
@@ -2319,8 +2325,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       countWhere = view === FCT_VIEW_TYPES.COUNT_DISTINCT && viewNode?.attributes.index
         ? buildIndexedTextWhere()
         : graphTerm
-          ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)] }]
-          : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage)];
+          ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true })] }]
+          : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true })];
     }
     query = buildStatusSelect({ directives, projections: [countProjection(counted)], where: countWhere });
   } else if (synset) {
@@ -2343,7 +2349,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const facetWhere = scopeWith([
       {kind:"triple",subject:target,predicate:property,object},
       {kind:"filter",expression:binary("!=",termExpr(property),termExpr(iriTerm(RDF_TYPE)))},
-      ...preferredValueLanguageFilter(object,viewNode,viewParent,preferredLanguage),
+      ...preferredValueLanguageFilter(object,viewNode,viewParent,preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
       ...viewValueFilter(viewNode?.attributes,object,iriContext),
     ]);
     if (stage.kind === "population") {
@@ -2423,7 +2429,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
             // rdf:type belongs to Categories. It is not an available forward property.
             ...(view === FCT_VIEW_TYPES.PROPERTIES ? [
               { kind: "filter", expression: binary("!=", termExpr(facet), termExpr(iriTerm(RDF_TYPE))) } satisfies SparqlPattern,
-              ...preferredValueLanguageFilter(privateVariable("facet_object", "o"), viewNode, viewParent, preferredLanguage),
+              ...preferredValueLanguageFilter(privateVariable("facet_object", "o"), viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
               ...viewValueFilter(viewNode?.attributes, privateVariable("facet_object", "o"), iriContext),
             ] : []),
             ...(view === FCT_VIEW_TYPES.PROPERTIES_IN ? viewValueFilter(viewNode?.attributes, privateVariable("related", "related"), iriContext) : []),
@@ -2484,9 +2490,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   } else if (view === FCT_VIEW_TYPES.LIST_COUNT) {
     // LIST_COUNT aggregation stays independent; the producer supplies any count sort expression.
     const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [
-       ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage),
+       ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
      ] } satisfies SparqlPattern] : [
-       ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage),
+       ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
      ];
     query = buildStatusSelect({ directives, projections: [
       { expression: termExpr(target), as: outputVariable("c1") },
@@ -2690,7 +2696,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         kind: "in", value: termExpr(direction === "subject" ? usageSubject : usageObject), options: terms,
       } });
     }
-    const usageWhere = scopeWith([...traversal, ...preferredValueLanguageFilter(projected, viewNode, viewParent, preferredLanguage)]);
+    const usageWhere = scopeWith([...traversal, ...preferredValueLanguageFilter(projected, viewNode, viewParent, preferredLanguage, view === FCT_VIEW_TYPES.LIST_SUBJECTS ? { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: false } : { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true })]);
     query = buildStatusSelect({ directives, distinct: true,
       projections: [{ expression: termExpr(projected), as: outputVariable("c1") }],
       where: usageWhere, orderBy: sortOrders.length ? sortOrders : undefined, limit, offset });
@@ -2708,7 +2714,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       return [
         { kind: "triple", subject: direction === "reverse" ? groupedTerm : subject,
           predicate, object: direction === "reverse" ? subject : groupedTerm },
-        ...preferredValueLanguageFilter(groupedTerm, viewNode, viewParent, preferredLanguage),
+        ...preferredValueLanguageFilter(groupedTerm, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
       ];
     });
     const groupEdge: SparqlPattern = edges.length === 1
@@ -2763,9 +2769,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       orderBy, limit, offset });
   } else if (view === FCT_VIEW_TYPES.LIST || valueView) {
     const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [
-      ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage),
+      ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
     ] } satisfies SparqlPattern] : [
-      ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage),
+      ...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }),
     ];
     // Virtuoso FCT list view selects the RDF term. Its SQL/XML response
     // wrapper resolves the human-readable label; do not call the SQL-only

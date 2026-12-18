@@ -72,7 +72,7 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   const wikibaseLabelPattern=wikibaseLabelBuilder.buildUriLabelPattern({predicates:["http://www.w3.org/2000/01/rdf-schema#label"],preferredLanguage:"fr"});
   assert.ok(wikibaseLabelPattern.includes("SERVICE <http://wikiba.se/ontology#label>"));
   assert.ok(wikibaseLabelPattern.includes(String.fromCharCode(34)+"fr,mul,en"+String.fromCharCode(34)));
-  assert.ok(wikibaseLabelPattern.includes('BIND(IRI(REPLACE(STR(?s), "^http://www\\.wikidata\\.org/prop/(direct/|direct-normalized/)?", "http://www.wikidata.org/entity/")) AS ?labelSubject)'));
+  assert.ok(wikibaseLabelPattern.includes('BIND(IRI(REPLACE(STR(?s), "^http://www[.]wikidata[.]org/prop/(direct/|direct-normalized/)?", "http://www.wikidata.org/entity/")) AS ?labelSubject)'));
   assert.ok(wikibaseLabelPattern.includes("?labelSubject <http://www.w3.org/2000/01/rdf-schema#label> ?label"));
   assert.ok(!wikibaseLabelPattern.includes("?s <http://www.w3.org/2000/01/rdf-schema#label> ?label"));
   assert.ok(wikibaseLabelPattern.includes("BIND(<http://www.w3.org/2000/01/rdf-schema#label> AS ?p)"));

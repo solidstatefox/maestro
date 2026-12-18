@@ -97,7 +97,7 @@ export function QueryInspectorButton({
   const sourceAddr = language === "xml" ? fctQueryExecutionAddress(query) : undefined;
   // Each tab may have its own execution target. Never borrow the Browse query's.
   const selectedExtraQuery = extraQueries.find((item) => item.id === activeTab);
-  const showingCount = Boolean(countQuery?.trim()) && activeTab === "count";
+  const showingCount = Boolean(countQuery && (typeof countQuery !== "string" || countQuery.trim())) && activeTab === "count";
   // Discovery/execution tabs can disappear on scope changes. Return selection
   // to the primary tab rather than leaving a stale query active.
   useEffect(() => {

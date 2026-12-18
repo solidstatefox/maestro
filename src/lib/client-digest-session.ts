@@ -18,7 +18,7 @@ function validServerUrlParameters(value: unknown): boolean {
     parameters.mappings.every(mapping => !!mapping && typeof mapping === "object" &&
       typeof mapping.variable === "string" && /^[A-Za-z][A-Za-z0-9._~-]*$/.test(mapping.variable) &&
       typeof mapping.property === "string" && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(mapping.property) &&
-      typeof mapping.required === "boolean" && typeof mapping.defaultValue === "string");
+      typeof mapping.required === "boolean");
 }
 export type SessionSnapshot = {
   bindings:BootstrapBinding[]; kinds:SessionKind[]; servers:PersonalGraphServer[];

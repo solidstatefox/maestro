@@ -7961,6 +7961,35 @@ useEffect(() => {
     classFacets.find((item) => item.uri === uri) ?? { uri, label: uri, count: 0 }), [selectedClasses,classFacets]);
   const unselectedClassDisplayFacets = useMemo(() => classDisplayFacets.filter((item) => !selectedClasses.has(item.uri)), [classDisplayFacets,selectedClasses]);
   const categoryMetadataUrisKey = [...new Set([...classDisplayFacets.map((item) => item.uri), ...selectedClasses])].sort().join("\n");
+  // Keep the shared RDF label cache populated for every URI-backed facet surface.
+  // This is display-only: query identities and FCT result titles remain unchanged.
+  const facetLabelUrisKey = [...new Set([
+    ...propertyFacets.map(item => item.uri),
+    ...roleFacets.map(item => item.uri),
+    ...classDisplayFacets.map(item => item.uri),
+    ...selectedClasses,
+    ...personalWidgets.flatMap(widget => [widget.uri, ...widget.values.filter(value => value.termType === "uri").map(value => value.uri)]),
+  ].filter(Boolean))].sort().join("\n");
+  useEffect(() => {
+    const addr = queryTree.attributes.addr ?? "";
+    if (!endpointReadyForQuery || !addr.trim() || !facetLabelUrisKey) return;
+    const controller = new AbortController();
+    const uris = facetLabelUrisKey.split("\n").filter(Boolean);
+    void (async () => {
+      for (let offset = 0; offset < uris.length; offset += 128) {
+        if (controller.signal.aborted) return;
+        await loadSharedUriLabels({
+          addr,
+          uris: uris.slice(offset, offset + 128),
+          preferredLanguage: preferredAlphabetLanguage,
+          signal: controller.signal,
+        });
+      }
+    })().catch(error => {
+      if (!controller.signal.aborted) browserLog.debug("facets.labels.unavailable", { optional: true, error });
+    });
+    return () => controller.abort();
+  }, [facetLabelUrisKey, endpointReadyForQuery, queryTree.attributes.addr, preferredAlphabetLanguage]);
   useEffect(() => {
     if (!personalStoreReady || !viewActorSnapshot.matches("foreground") || !categoryMetadataUrisKey || workspaceTab === "analyze" || (workspaceTab === "view" && viewPanel === "providers")) return;
     const controller = new AbortController();

@@ -36,6 +36,19 @@ test('node IDs n, p, o and c1 remain RDF bindings without shadowing FCT output c
   }
 });
 
+test('namespace-prefixed FCT view nodes compile like default-namespace views', () => {
+  const prefixed = `<query xmlns="${BASE}" id="a" addr="@https://example.org/sparql">
+    <property iri="urn:governor" id="p">
+      <property iri="urn:label" id="l">
+        <fct:view xmlns:fct="${BASE}" id="v" type="list-count" limit="300" offset="0"/>
+      </property>
+    </property>
+  </query>`;
+  const compiled = compileFctXmlToSparql(prefixed);
+  assert.match(compiled.query, /COUNT\\(\\*\\) AS \\?a_ct/);
+  assert.match(compiled.query, /<urn:label>/);
+});
+
 test('root IDs that look like old protocol columns remain canonical', () => {
   for(const rootId of ['n','p','o','c1']) {
     const compiled=compileFctXmlToSparql(xml('list-count',rootId,'f'));

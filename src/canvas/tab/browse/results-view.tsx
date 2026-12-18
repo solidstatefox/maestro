@@ -71,7 +71,10 @@ export function BrowseResults({ results, labelAddr = "", preferredLanguage = "en
     const controller = new AbortController();
     const uris = results.filter(item => item.termType === "uri").map(item => item.uri).concat(
       results.flatMap(item => [
-        ...(item.scopeValues ?? []).flatMap(scopeValue => scopeValue.values.filter(term => term.termType === "uri").map(term => term.value)),
+        ...(item.scopeValues ?? []).flatMap(scopeValue => [
+          scopeValue.property,
+          ...scopeValue.values.filter(term => term.termType === "uri").map(term => term.value),
+        ]),
         ...item.matches.map(match => match.predicate ?? ""),
       ]),
     );

@@ -120,8 +120,8 @@ function renderScopeValueBadge(scope: ScopeValue, term: ScopeValue["values"][num
           style={options?.style}
           className="inline-flex max-w-full cursor-pointer items-center gap-1 rounded-md bg-muted px-2 py-1 text-[11px] font-normal text-muted-foreground hover:bg-accent hover:text-accent-foreground"
         >
-          {!options?.valueOnly && <span className="font-medium text-foreground">{visiblePropertyLabel}</span>}
-          <span className="max-w-[240px] truncate">{displayValue}</span>
+          {!options?.valueOnly && <span about={scope.property} className="font-medium text-foreground">{visiblePropertyLabel}</span>}
+          <span about={term.type === "uri" ? term.value : undefined} className="max-w-[240px] truncate">{displayValue}</span>
         </button>} />
         <TooltipContent>{label}</TooltipContent>
       </Tooltip>

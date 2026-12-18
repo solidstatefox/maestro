@@ -1373,6 +1373,7 @@ function rdfLanguageExpression(value: SparqlTerm, language: string, options: Pre
   const expression = alternatives.length
     ? alternatives.reduce((combined, alternative) => binary("||", combined, alternative), languageMatch)
     : languageMatch;
+  if (expression.kind !== "binary") throw new Error("Language filter diagnostic requires a binary expression.");
   return { ...expression, diagnosticCallerId: callerId };
 }
 
@@ -1760,7 +1761,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     // Root property relationships use their FCT node ID as the SPARQL variable.
     const value = variable(nodeId);
     return preferredValueLanguageFilter(value, viewNode, viewParent, preferredLanguage,
-      { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, callerId, callerId);
+      { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, callerId);
   };
   // A fixed subject expressed by a top-level <value> still needs a triple
   // pattern to bind it, particularly for list/text/DESCRIBE views.

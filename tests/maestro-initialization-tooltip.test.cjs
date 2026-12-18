@@ -21,9 +21,9 @@ test('friendly names resolve all initialization labels and actual compact debug 
  assert.equal(names.friendlyQueryComponentName('urn:maestro:component:facet:property:b9'),'Property facet');
 });
 test('only live initialization invocation creates a row; no debug label or header grants authority',async()=>{
- const o=observe();assert.equal(o.beginInitializationObservation(new AbortController().signal,'GraphSeed:CheckDigests','preparing'),undefined);
+ const o=observe();assert.equal(o.beginInitializationObservation(new AbortController().signal,'client-kinds:loadMaestroKinds','preparing'),undefined);
  const controller=new AbortController();const snapshots=[];const off=o.subscribeInitializationQueries(()=>snapshots.push(o.initializationQuerySnapshot()));
- await assert.rejects(run(async signal=>{const row=o.beginInitializationObservation(signal,'GraphSeed:CheckDigests','digest-lock');assert.equal(o.initializationQuerySnapshot()[0].stage,'digest-lock');controller.abort();assert.equal(o.initializationQuerySnapshot().length,0);row.update('dispatched',0);row.close();assert.equal(o.initializationQuerySnapshot().length,0);},controller.signal),{name:'AbortError'});off();assert.equal(snapshots.length,2);
+ await assert.rejects(run(async signal=>{const row=o.beginInitializationObservation(signal,'client-kinds:loadMaestroKinds','digest-lock');assert.equal(o.initializationQuerySnapshot()[0].stage,'digest-lock');controller.abort();assert.equal(o.initializationQuerySnapshot().length,0);row.update('dispatched',0);row.close();assert.equal(o.initializationQuerySnapshot().length,0);},controller.signal),{name:'AbortError'});off();assert.equal(snapshots.length,2);
 });
 test('actual shared telemetry reports proxy queue positions, dispatch, and cleans up',async()=>{
  let position,dispatch,closed=0;const o=observe(async(id,scope,signal,onPosition,componentScope,onDispatch)=>{assert.equal(scope,null);assert.equal(componentScope,null);position=onPosition;dispatch=onDispatch;return {streamId:'stream',close(){closed++}};});

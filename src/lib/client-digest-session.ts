@@ -341,6 +341,8 @@ export async function readSessionHydration(session:PersonalAuthSession):Promise<
       !Array.isArray(snapshot.kinds) || !snapshot.kinds.length || !snapshot.kinds.every(row=>typeof row?.id==="string" && typeof row?.pattern==="string") ||
       !Array.isArray(snapshot.servers) || !snapshot.servers.every(row=>typeof row?.uri==="string" && typeof row?.url==="string" && typeof row?.label==="string" && typeof row?.description==="string" && typeof row?.isPersonal==="boolean" && validServerUrlParameters(row?.urlParameters)) ||
       (snapshot.buttons!==undefined && (!Array.isArray(snapshot.buttons) || !snapshot.buttons.every(row=>[row?.uri,row?.action,row?.icon,row?.tooltip,row?.url].every(value=>typeof value==="string")))) ||
+      (snapshot.seedRevision!==undefined && (typeof snapshot.seedRevision!=="string" || !/^[a-f0-9]{64}$/.test(snapshot.seedRevision))) ||
+      (snapshot.listDigests!==undefined && (!snapshot.listDigests || typeof snapshot.listDigests!=="object" || Array.isArray(snapshot.listDigests) || ["bindings","kinds","servers"].some(key=>typeof snapshot.listDigests?.[key as keyof typeof snapshot.listDigests]!=="string" || !/^[a-f0-9]{64}$/.test(snapshot.listDigests?.[key as keyof typeof snapshot.listDigests] as string)))) ||
       (snapshot.seedManifestEtag!==undefined && (typeof snapshot.seedManifestEtag!=="string" || !/^"sha256-[0-9a-f]{64}"$/.test(snapshot.seedManifestEtag))) ||
       (snapshot.seedGraphRevisions!==undefined && (!snapshot.seedGraphRevisions || typeof snapshot.seedGraphRevisions!=="object" || Array.isArray(snapshot.seedGraphRevisions) || Object.values(snapshot.seedGraphRevisions).some(value=>typeof value!=="string" || !/^[a-f0-9]{64}$/.test(value))))))
     return {httpOutcome:record.httpOutcome};

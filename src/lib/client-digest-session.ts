@@ -23,6 +23,9 @@ function validServerUrlParameters(value: unknown): boolean {
 export type SessionSnapshot = {
   bindings:BootstrapBinding[]; kinds:SessionKind[]; servers:PersonalGraphServer[];
   buttons?:BootstrapButton[]; completedAt:number; seedRevision:string;
+  /** Build-published manifest validator and per-graph revisions last applied by this browser. */
+  seedManifestEtag?:string;
+  seedGraphRevisions?:Record<string,string>;
   /** SHA-256 of each independently refreshed server-originated seed list. */
   listDigests?: {bindings:string;kinds:string;servers:string};
 };
@@ -203,7 +206,7 @@ export async function restoreDigestSession(signal:AbortSignal):Promise<PersonalA
   }catch(error){if(!signal.aborted)browserLog.warn("personal-session.restore-failed", error);return null;}
 }
 /** Connect only. Never replace an existing valid record or reset its nonce count. */
-export async function ensureDigestSession(input:{username:string;graphStore:string;graphPrefix:string;password:string},signal:AbortSignal,onHttpStatus:((status:number)=>void)|undefined, seedQuery:string,onChallengeSent?:()=>void):Promise<PersonalRows|undefined>{
+export async function ensureDigestSession(input:{username:string;graphStore:string;graphPrefix:string;password:string},signal:AbortSignal,onHttpStatus:((status:number)=>void)|undefined,onChallengeSent?:()=>void):Promise<PersonalRows|undefined>{
   return withDigestSessionLock(signal,async()=>{
   signal.throwIfAborted();
   const existing=await readRecord(signal);
@@ -218,10 +221,11 @@ export async function ensureDigestSession(input:{username:string;graphStore:stri
   const identity=parseDigestIdentity({username,graphStore:input.graphStore.trim(),graphPrefix:input.graphPrefix.trim(),ha1});
   if(!identity || !input.password)throw new Error("Enter a valid personal graph endpoint, prefix, username and password.");
   signal.throwIfAborted();
+  const connectionQuery="ASK {}";
   const challenge=await observeDirectInitializationFetch(signal,"/proxy/api/sparql",{method:"POST",cache:"no-store",redirect:"error",
     signal:AbortSignal.any([signal,AbortSignal.timeout(35_000)]),headers:{"x-maestro-debug-source":"urn:maestro:component:DigestConnect:Challenge","x-maestro-debug-component":"DigestConnect:Challenge","Content-Type":"application/json",
       ...initializationPriorityHeaders(signal), [DIGEST_SESSION_HEADER]:DIGEST_SESSION_SCHEME+encodeURIComponent(JSON.stringify(identity))},
-    body:JSON.stringify({operation:"auth-probe",query:seedQuery})},attributedSparqlFetch);
+    body:JSON.stringify({operation:"auth-probe",query:connectionQuery})},attributedSparqlFetch);
   signal.throwIfAborted();
   if(challenge.status!==401){onHttpStatus?.(challenge.status);throw new Error(`Could not obtain the personal SPARQL Digest challenge (HTTP ${challenge.status}). Check that the graph server and authentication endpoint are available.`);}
   const metadata=await challenge.json().catch(()=>null);
@@ -231,9 +235,9 @@ export async function ensureDigestSession(input:{username:string;graphStore:stri
   const endpoint=digestEndpoint(record);
   const addr=`${record.graphPrefix.replace(/\/+$/, "")}/query@${endpoint}`;
   const pending=observeDirectInitializationFetch(signal,"/proxy/api/sparql",{method:"POST",cache:"no-store",redirect:"error",
-    signal:AbortSignal.any([signal,AbortSignal.timeout(60_000)]),headers:{"x-maestro-debug-source":"urn:maestro:component:DigestConnect:SeedDigests","x-maestro-debug-component":"DigestConnect:SeedDigests","Content-Type":"application/json",
+    signal:AbortSignal.any([signal,AbortSignal.timeout(60_000)]),headers:{"x-maestro-debug-source":"urn:maestro:component:DigestConnect:AuthenticationProbe","x-maestro-debug-component":"DigestConnect:AuthenticationProbe","Content-Type":"application/json",
       ...initializationPriorityHeaders(signal), [DIGEST_SESSION_HEADER]:DIGEST_SESSION_SCHEME+encodeURIComponent(JSON.stringify(record))},
-    body:JSON.stringify({addr,personalRead:true,query:seedQuery})},(url,init)=>{
+    body:JSON.stringify({addr,personalRead:true,query:connectionQuery})},(url,init)=>{
     const sent=attributedSparqlFetch(url,init);
     // Preserve the existing challenge-sent event at actual transport invocation.
     onChallengeSent?.();
@@ -245,9 +249,9 @@ export async function ensureDigestSession(input:{username:string;graphStore:stri
   if(!response.ok)throw new Error(response.status===401 || response.status===403
     ? `Personal SPARQL authentication was rejected (HTTP ${response.status}). Check your credentials and access permissions.`
     : `Personal SPARQL connection failed (HTTP ${response.status}). Check graph server availability and try again.`);
-  const parsed=await response.json() as {results?:{bindings?:PersonalRows};incomplete?:boolean};
-  if(parsed.incomplete || !Array.isArray(parsed.results?.bindings))throw new Error("Authentication seed digest query returned invalid SPARQL Results JSON.");
-  const bindings=parsed.results.bindings;
+  const parsed=await response.json() as {boolean?:unknown;incomplete?:boolean};
+  if(parsed.incomplete || parsed.boolean!==true)throw new Error("Personal SPARQL authentication probe returned an invalid ASK response.");
+  const bindings:PersonalRows=[];
   signal.throwIfAborted();
   let savedIdentity=false;
   await sessionTransaction("readwrite",signal,tx=>new Promise<void>((resolve,reject)=>{
@@ -338,7 +342,9 @@ export async function readSessionHydration(session:PersonalAuthSession):Promise<
       !Array.isArray(snapshot.bindings) || !snapshot.bindings.some(row=>row?.section?.value==="probe") ||
       !Array.isArray(snapshot.kinds) || !snapshot.kinds.length || !snapshot.kinds.every(row=>typeof row?.id==="string" && typeof row?.pattern==="string") ||
       !Array.isArray(snapshot.servers) || !snapshot.servers.every(row=>typeof row?.uri==="string" && typeof row?.url==="string" && typeof row?.label==="string" && typeof row?.description==="string" && typeof row?.isPersonal==="boolean" && validServerUrlParameters(row?.urlParameters)) ||
-      (snapshot.buttons!==undefined && (!Array.isArray(snapshot.buttons) || !snapshot.buttons.every(row=>[row?.uri,row?.action,row?.icon,row?.tooltip,row?.url].every(value=>typeof value==="string"))))))
+      (snapshot.buttons!==undefined && (!Array.isArray(snapshot.buttons) || !snapshot.buttons.every(row=>[row?.uri,row?.action,row?.icon,row?.tooltip,row?.url].every(value=>typeof value==="string")))) ||
+      (snapshot.seedManifestEtag!==undefined && (typeof snapshot.seedManifestEtag!=="string" || !/^"sha256-[0-9a-f]{64}"$/.test(snapshot.seedManifestEtag))) ||
+      (snapshot.seedGraphRevisions!==undefined && (!snapshot.seedGraphRevisions || typeof snapshot.seedGraphRevisions!=="object" || Object.values(snapshot.seedGraphRevisions).some(value=>typeof value!=="string" || !/^[a-f0-9]{64}$/.test(value))))))
     return {httpOutcome:record.httpOutcome};
   return {snapshot,httpOutcome:record.httpOutcome};
 }
@@ -369,7 +375,7 @@ export async function commitSessionSnapshot(session:PersonalAuthSession,snapshot
   notifySessionChanged("snapshot");
 }
 /** Explicit successful mutations merge only the affected projection. */
-export async function updateSessionSnapshot(session:PersonalAuthSession,change:Partial<Pick<SessionSnapshot,"buttons"|"servers"|"bindings">>|((snapshot:SessionSnapshot)=>Partial<Pick<SessionSnapshot,"buttons"|"servers"|"bindings">>)):Promise<void>{
+export async function updateSessionSnapshot(session:PersonalAuthSession,change:Partial<Pick<SessionSnapshot,"buttons"|"servers"|"bindings"|"seedRevision"|"seedManifestEtag"|"seedGraphRevisions">>|((snapshot:SessionSnapshot)=>Partial<Pick<SessionSnapshot,"buttons"|"servers"|"bindings"|"seedRevision"|"seedManifestEtag"|"seedGraphRevisions">>)):Promise<void>{
   await changeSavedSession(session,record=>{
     if(!record.snapshot)throw new Error("Personal session is not initialized.");
     return {...record,snapshot:{...record.snapshot,...(typeof change==="function"?change(record.snapshot):change)}};

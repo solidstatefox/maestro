@@ -11146,6 +11146,7 @@ useEffect(() => {
     assistantPromptIdRef,
     authRestoreIssue,
     authSession,
+    personalPoliciesCached,
     personalStoreReady,
     recordStatus,
     autoConfigureFacetCount,

@@ -3,20 +3,53 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/5bf29c5f54b1ff660bdb7a4f4e0b18ba95097b5e/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/adf18b04a0068c95b55400b96bc3a735a4591bee/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/5bf29c5f54b1ff660bdb7a4f4e0b18ba95097b5e/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5bf29c5f54b1ff660bdb7a4f4e0b18ba95097b5e> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/adf18b04a0068c95b55400b96bc3a735a4591bee/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/adf18b04a0068c95b55400b96bc3a735a4591bee> .
 
-<https://maestro.openlinksw.com/source/file/5bf29c5f54b1ff660bdb7a4f4e0b18ba95097b5e/src/lib/client-graph-seed.ts> a schema:SoftwareSourceCode ;
-  schema:name "client-graph-seed.ts" ;
-  maestro:sourcePath "src/lib/client-graph-seed.ts" ;
+<https://maestro.openlinksw.com/source/file/adf18b04a0068c95b55400b96bc3a735a4591bee/src/lib/client-digest-session.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-digest-session.ts" ;
+  maestro:sourcePath "src/lib/client-digest-session.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/5bf29c5f54b1ff660bdb7a4f4e0b18ba95097b5e> ;
-  maestro:sha256 "04b42c24364f319518fc11ae1e5084febacdb1249feb6527ed140cf947aef94c" ;
-  maestro:byteLength "30378"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "458"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/5bf29c5f54b1ff660bdb7a4f4e0b18ba95097b5e/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/adf18b04a0068c95b55400b96bc3a735a4591bee> ;
+  maestro:sha256 "ba949aff86d671c27a7e4c8589ac3e9b2366a4d70ed181dd4b88e8a0a4447800" ;
+  maestro:byteLength "26716"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "391"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/adf18b04a0068c95b55400b96bc3a735a4591bee/lib> .
 
-<https://maestro.openlinksw.com/source/directory/5bf29c5f54b1ff660bdb7a4f4e0b18ba95097b5e/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/5bf29c5f54b1ff660bdb7a4f4e0b18ba95097b5e/src/lib/client-graph-seed.ts> .
+<https://maestro.openlinksw.com/source/directory/adf18b04a0068c95b55400b96bc3a735a4591bee/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/adf18b04a0068c95b55400b96bc3a735a4591bee/src/lib/client-digest-session.ts> .
+<https://maestro.openlinksw.com/source/file/adf18b04a0068c95b55400b96bc3a735a4591bee/src/lib/client-graph-seed.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-graph-seed.ts" ;
+  maestro:sourcePath "src/lib/client-graph-seed.ts" ;
+  maestro:sourceStatus "deleted" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/adf18b04a0068c95b55400b96bc3a735a4591bee> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/adf18b04a0068c95b55400b96bc3a735a4591bee/lib> .
+
+<https://maestro.openlinksw.com/source/directory/adf18b04a0068c95b55400b96bc3a735a4591bee/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/adf18b04a0068c95b55400b96bc3a735a4591bee/src/lib/client-graph-seed.ts> .
+<https://maestro.openlinksw.com/source/file/adf18b04a0068c95b55400b96bc3a735a4591bee/src/lib/client-otc-runner.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-otc-runner.ts" ;
+  maestro:sourcePath "src/lib/client-otc-runner.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/adf18b04a0068c95b55400b96bc3a735a4591bee> ;
+  maestro:sha256 "fb21c18651bdb7b1191e0e230553ec4d4ae6ff7566dc6bf32e2a7d9944383323" ;
+  maestro:byteLength "26782"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "339"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/adf18b04a0068c95b55400b96bc3a735a4591bee/lib> .
+
+<https://maestro.openlinksw.com/source/directory/adf18b04a0068c95b55400b96bc3a735a4591bee/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/adf18b04a0068c95b55400b96bc3a735a4591bee/src/lib/client-otc-runner.ts> .
+<https://maestro.openlinksw.com/source/file/adf18b04a0068c95b55400b96bc3a735a4591bee/src/lib/login-connection-error.ts> a schema:SoftwareSourceCode ;
+  schema:name "login-connection-error.ts" ;
+  maestro:sourcePath "src/lib/login-connection-error.ts" ;
+  maestro:sourceStatus "present" ;
+  schema:programmingLanguage "TypeScript" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/adf18b04a0068c95b55400b96bc3a735a4591bee> ;
+  maestro:sha256 "ddfff3daca0fc441ce3f8bb723473e8775f00a42da3a674d9bee9590396c12ef" ;
+  maestro:byteLength "2059"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "29"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/adf18b04a0068c95b55400b96bc3a735a4591bee/lib> .
+
+<https://maestro.openlinksw.com/source/directory/adf18b04a0068c95b55400b96bc3a735a4591bee/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/adf18b04a0068c95b55400b96bc3a735a4591bee/src/lib/login-connection-error.ts> .

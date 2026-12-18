@@ -447,7 +447,6 @@ export function PersonalWidgetQueryListener({
   facetRequests,
   endpointReady,
   refreshRevision,
-  preferredLanguage,
 }: {
   propertyUri: string;
   widgetKey?: string;
@@ -617,6 +616,7 @@ export function PersonalRoleWidget({
   setRoleWidgetStatuses,
   endpointReady,
   refreshRevision,
+  preferredLanguage,
 }: {
   tree: FctQueryTree;
   roleNode: FctQueryNode;

@@ -11,7 +11,7 @@ function load(file, mocks) {
   vm.runInNewContext(source,{module,exports:module.exports,
     require(id){if (Object.hasOwn(mocks,id))return mocks[id];throw Error(`Unmocked ${id}`);},
     URL,Request,Response,Headers,AbortSignal,AbortController,TransformStream,
-    TextDecoder,TextEncoder,JSON,Promise,Map,Set,Number,Object,Array,String,RegExp,Date,Buffer,
+    TextDecoder,TextEncoder,JSON,Promise,Map,Set,Number,Object,Array,String,RegExp,Date,
     fetch(){throw Error('Local Maestro operations must not fetch third-party URLs');},
   },{filename:file});
   return module.exports;

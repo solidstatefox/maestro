@@ -234,7 +234,7 @@ LIMIT 1`;
   const row = (await select(endpoint, query, signal, transport, requestTimeoutMs))
     .results?.bindings?.[0];
   const product = row?.product?.value?.trim() ?? "";
-  if (!/^OpenLink Virtuoso(?:\\b|$)/i.test(product) && !/^Virtuoso(?:\\b|$)/i.test(product)) {
+  if (!/^(?:OpenLink )?Virtuoso(?:\s|$)/i.test(product)) {
     throw new Error("NOT_THAT_BRAND");
   }
   return {

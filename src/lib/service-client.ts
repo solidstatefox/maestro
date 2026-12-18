@@ -21,10 +21,9 @@ export type SeedManifestCheck={notModified:boolean;etag:string};
  * registered Maestro OpenAPI operation. The service returns 304 without
  * reading or contacting any personal graph store. */
 export async function checkOpenApiSeedManifest(etag:string|undefined,signal?:AbortSignal):Promise<SeedManifestCheck>{
-  const response=await observeProxyFetch("/proxy/api/service",{
-    method:"POST",cache:"no-store",credentials:"same-origin",signal,
-    headers:{"Content-Type":"application/json","x-maestro-debug-source":"urn:maestro:component:SeedManifest","x-maestro-debug-component":"SeedManifest",...(etag?{"If-None-Match":etag}:{})},
-    body:JSON.stringify({service:"maestroTransport",operationId:"seedManifest",parameters:{}}),
+  const response=await observeProxyFetch("/proxy/api/service?service=maestroTransport&operationId=seedManifest",{
+    method:"GET",cache:"no-store",credentials:"same-origin",signal,
+    headers:{"x-maestro-debug-source":"urn:maestro:component:SeedManifest","x-maestro-debug-component":"SeedManifest",...(etag?{"If-None-Match":etag}:{})},
   });
   const current=response.headers.get("ETag")??"";
   if(response.status===304){

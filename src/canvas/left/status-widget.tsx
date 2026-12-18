@@ -81,7 +81,6 @@ export function LiveQueryStatusWidget({ tree, toggle, revision, queryXml, onNavi
   const [loading, setLoading] = useState(false);
   const [operationClock,setOperationClock] = useState<MaestroOperationClock | null>(null);
   const [error, setError] = useState("");
-  const [preview, setPreview] = useState<{scope:string;sparql:string;addr:string}>({scope:"",sparql:"",addr:""});
   const inspectorXml: CodeQuerySource = { key: `status-xml:${queryXml}`, resolve: () => { try { return fctListStatusClone(queryXml); } catch (error) { return `<!-- Status FCT preview unavailable: ${error instanceof Error ? error.message : String(error)} -->`; } } };
   // Compile the preview only when the SPARQL tab is selected in the Code Block.
   // Checked statuses belong to the current view carrier's scope, not

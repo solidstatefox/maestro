@@ -10460,13 +10460,21 @@ useEffect(() => {
   useEffect(() => {
     const ids = JSON.parse(viewSoftwareKey) as string[];
     setViewServerSoftware(current => {
-      const next = { ...current };
+      let next: typeof current | null = null;
       for (const id of ids) {
         const endpoint = fctEndpoints.find(item => item.id === id);
         const software = endpoint?.metadata?.software;
-        if (software) next[id] = { product: software.product || "Unknown", version: software.version || "" };
+        if (!software) continue;
+        const value = { product: software.product || "Unknown", version: software.version || "" };
+        const existing = current[id];
+        if (existing?.product === value.product && existing.version === value.version) continue;
+        next ??= { ...current };
+        next[id] = value;
       }
-      return next;
+      // fctEndpoints can be re-created by the workspace render. Preserve the
+      // state identity when metadata has not changed, otherwise this effect
+      // would schedule another render indefinitely.
+      return next ?? current;
     });
   }, [viewSoftwareKey, fctEndpoints, setViewServerSoftware]);
 

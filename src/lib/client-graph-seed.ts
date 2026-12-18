@@ -4,7 +4,7 @@
  * The Next.js host never reads graph/ at request time or seeds user accounts. */
 import { SPARQL_UPDATE_MAX_BYTES } from "../constants";
 import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
-import { personalContext, updatePersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
+import { personalContext, updatePersonal, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import { invalidateClientStatusMachines } from "@/lib/status-machine-client";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
@@ -387,7 +387,7 @@ function planDeltaUpdates(graph:string,delta:SeedDelta){
  * client/server protocol decision: compare build-published per-graph revisions
  * persisted in this browser's session snapshot. Never query the graph store
  * for seed digests or markers. */
-export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,_initialRows?:PersonalRows,authority:PersonalTransportAuthority="personal-initialization",scope?:MaestroQueryScope,appliedGraphRevisions:Readonly<Record<string,string>>={}):Promise<SeedResult> {
+export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,authority:PersonalTransportAuthority="personal-initialization",scope?:MaestroQueryScope,appliedGraphRevisions:Readonly<Record<string,string>>={}):Promise<SeedResult> {
   if (!signal) throw new Error(authority==="personal-initialization"?"Graph seed requires its personal-initialization XState signal.":"Graph seed requires its active View mount signal.");
   if(authority==="view"&&!scope)throw new Error("On-demand graph seed requires its approved View scope.");
   signal.throwIfAborted();
@@ -425,7 +425,7 @@ export async function ensurePersonalTensorSeed(signal:AbortSignal,scope:MaestroQ
   const manifest=await checkOpenApiSeedManifest(saved.snapshot?.seedManifestEtag,signal);
   signal.throwIfAborted();
   const plan=await preparePersonalTensorSeed(ctx.session.graphPrefix,signal);
-  const result=await seedPersonalGraphs(signal,plan,undefined,"view",scope,saved.snapshot?.seedGraphRevisions??{});
+  const result=await seedPersonalGraphs(signal,plan,"view",scope,saved.snapshot?.seedGraphRevisions??{});
   signal.throwIfAborted();
   if(saved.snapshot)await updateSessionSnapshot(ctx.session,current=>({
     seedRevision:plan.revision,seedManifestEtag:manifest.etag,

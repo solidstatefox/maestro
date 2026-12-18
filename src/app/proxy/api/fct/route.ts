@@ -1528,7 +1528,8 @@ async function handlePost(request: Request) {
     const parsedRaw = parseResults(text);
     const parsed = parsedRaw && normalizeCompiledFctBindings(parsedRaw, compiled.bindingAliases);
     if (!parsed) return fctUpstreamFailure("fct-json", response, text, activeQuery, executionEndpoint,
-      partial ? undefined : 502, partial ? "No usable result set delivered by graph server" : "Invalid SPARQL Results JSON returned by graph server");
+      partial ? undefined : 502, partial ? "No usable result set delivered by graph server" : "Invalid SPARQL Results JSON returned by graph server",
+      request.headers.get("x-maestro-urlbuilder-trace") === "1" ? queryResult.url : undefined);
     let bindings = parsed?.results?.bindings ?? [];
     let vars = parsed?.head?.vars ?? [];
     await recordFctUriObservations(bindings, endpoint.url, request);

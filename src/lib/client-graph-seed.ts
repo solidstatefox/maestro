@@ -4,7 +4,7 @@
  * The Next.js host never reads graph/ at request time or seeds user accounts. */
 import { SPARQL_UPDATE_MAX_BYTES } from "../constants";
 import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
-import { personalContext, updatePersonal, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
+import { personalContext, updatePersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import { invalidateClientStatusMachines } from "@/lib/status-machine-client";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";

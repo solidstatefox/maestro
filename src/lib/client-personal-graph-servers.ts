@@ -23,7 +23,6 @@ const HYDRA_MAPPING = "http://www.w3.org/ns/hydra/core#mapping";
 const HYDRA_VARIABLE = "http://www.w3.org/ns/hydra/core#variable";
 const HYDRA_PROPERTY = "http://www.w3.org/ns/hydra/core#property";
 const HYDRA_REQUIRED = "http://www.w3.org/ns/hydra/core#required";
-const SCHEMA_DEFAULT_VALUE = "https://schema.org/defaultValue";
 const iri = (s: string) => `<${s}>`;
 const literal = (s: string) => JSON.stringify(s);
 export type PersonalGraphServer = { uri: string; label: string; url: string; description: string; isPersonal: boolean; group?: string; urlParameters?: EndpointUrlParameters };
@@ -128,7 +127,7 @@ async function refreshPersonalGraphServers(session:Awaited<ReturnType<typeof per
 }
 async function fetchPersonalGraphServers(ctx:Awaited<ReturnType<typeof personalContext>>,signal?:AbortSignal,authority:PersonalTransportAuthority="view"):Promise<PersonalGraphServer[]> {
   const names = graphNames(ctx.base);
-  const rows = await selectPersonal(`SELECT DISTINCT ?server ?url ?label ?description ?type ?group ?groupLabel ?template ?mapping ?variable ?property ?required ?defaultValue WHERE { GRAPH ${iri(names.graph)} {
+  const rows = await selectPersonal(`SELECT DISTINCT ?server ?url ?label ?description ?type ?group ?groupLabel ?template ?mapping ?variable ?property ?required WHERE { GRAPH ${iri(names.graph)} {
     ?server ${iri(RDF_TYPE)} ${iri(SCHEMA_ENTRYPOINT)} ; ${iri(SCHEMA_URL)} ?url .
     OPTIONAL { ?server ${iri(RDFS_LABEL)} ?label }
     OPTIONAL { ?server ${iri(SCHEMA_DESCRIPTION)} ?description }
@@ -142,7 +141,6 @@ async function fetchPersonalGraphServers(ctx:Awaited<ReturnType<typeof personalC
         ?mapping ${iri(HYDRA_VARIABLE)} ?variable ;
           ${iri(HYDRA_PROPERTY)} ?property .
         OPTIONAL { ?mapping ${iri(HYDRA_REQUIRED)} ?required }
-        OPTIONAL { ?mapping ${iri(SCHEMA_DEFAULT_VALUE)} ?defaultValue }
       }
     }
   } } ORDER BY ?label ?server ?group ?mapping LIMIT 2000`, ctx, signal, "urn:maestro:component:graph-servers",authority,{tab:"personal",ribbon:"session"});
@@ -164,8 +162,7 @@ async function fetchPersonalGraphServers(ctx:Awaited<ReturnType<typeof personalC
       existing.mappings.push({
         variable,
         property,
-        required: ["true", "1"].includes((row.required?.value ?? "").toLowerCase()),
-        defaultValue: row.defaultValue?.value ?? ""
+        required: ["true", "1"].includes((row.required?.value ?? "").toLowerCase())
       });
     }
     urlParametersByServer.set(server, existing);

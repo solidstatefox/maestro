@@ -22,9 +22,11 @@ const iri = (value: string) => `<${value.replace(/[<>"{}|^`\\\s]/g, "")}>`;
 
 let loadedSessionKey = "";
 let loadedEntries: {id:string;pattern:string}[] = [];
-export function currentSessionKinds(){return loadedEntries;}
-export function restoreSessionKinds(addr:string,base:string,entries:{id:string;pattern:string}[]):void{
-  hydrateMaestroKinds(entries);loadedEntries=entries;loadedSessionKey=`${addr}\u0000${base}`;
+let loadedVerified=false;
+export function currentSessionKinds(){return loadedVerified?loadedEntries:[];}
+export function restoreSessionKinds(addr:string,base:string,entries:{id:string;pattern:string}[],verified=true):void{
+  loadedEntries=entries;loadedVerified=verified;loadedSessionKey=`${addr}\\u0000${base}`;
+  if(verified)hydrateMaestroKinds(entries);else clearMaestroKinds();
 }
 let generation = 0;
 const inFlight = new Map<string, Promise<{id:string;pattern:string}[]>>();

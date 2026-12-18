@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { restoredDigestRecord } from "@/lib/digest-auth";
 import { digestEndpoint } from "@/lib/digest-session-record";
-import { buildGraphSeedArchive } from "@/lib/graph-seed-archive";
+import { buildGraphSeedArchives } from "@/lib/graph-seed-archive";
+import { GRAPH_SEED_SINKS, GRAPH_SEED_DIGEST_HEADER, GRAPH_SEED_ETAG_PREFIX } from "@/constants";
 import { proxyLog } from "@/lib/maestro-logger";
 
 export const runtime = "nodejs";
@@ -14,7 +15,7 @@ function sameOrigin(request: Request): boolean {
   catch { return false; }
 }
 
-/** One authenticated graph artifact, validated by the SHA-256 of its exact gzip bytes. */
+/** Deliver one of the seven authenticated, independently versioned RDF Sink archives. */
 export async function GET(request: Request): Promise<Response> {
   if (!sameOrigin(request))
     return NextResponse.json({ error: "Cross-origin graph seed requests are not allowed." }, { status: 403 });
@@ -24,10 +25,15 @@ export async function GET(request: Request): Promise<Response> {
     return NextResponse.json({ error: "A valid personal Digest session is required." }, { status: 401 });
 
   try {
-    // Validate the stored SPARQL identity before using its graph prefix.
     digestEndpoint(record);
-    const archive = await buildGraphSeedArchive(record.graphPrefix);
-    const etag = `"sha256-${archive.digest.slice("sha256:".length)}"`;
+    const requestedGraph = new URL(request.url).searchParams.get("graph");
+    const sink = GRAPH_SEED_SINKS.find(item => item.graph === requestedGraph);
+    if (!sink)
+      return NextResponse.json({ error: "A valid managed graph key is required." }, { status: 400 });
+
+    const archives = await buildGraphSeedArchives(record.graphPrefix);
+    const archive = archives[sink.graph];
+    const etag = `"${GRAPH_SEED_ETAG_PREFIX}${archive.digest.slice("sha256:".length)}"`;
     const validator = request.headers.get("if-none-match");
     if (validator && (validator.length > 1024 ||
         validator.split(",").some(tag => tag.trim() !== "*" && !/^"sha256-[0-9a-f]{64}"$/.test(tag.trim()))))
@@ -35,7 +41,7 @@ export async function GET(request: Request): Promise<Response> {
 
     const headers = {
       ETag: etag,
-      "X-Maestro-Graph-Digest": archive.digest,
+      [GRAPH_SEED_DIGEST_HEADER]: archive.digest,
       "Cache-Control": "private, no-store",
       Vary: "If-None-Match",
     };
@@ -43,7 +49,7 @@ export async function GET(request: Request): Promise<Response> {
       return new Response(null, { status: 304, headers });
 
     proxyLog("info", "graph.seed.archive.ready", {
-      digest: archive.digest, sourceFileCount: archive.sourceFileCount,
+      graph: sink.graph, digest: archive.digest, sourceFileCount: archive.sourceFileCount,
       quadCount: archive.quadCount, uncompressedBytes: archive.uncompressedBytes,
       compressedBytes: archive.bytes.byteLength,
     });
@@ -52,7 +58,7 @@ export async function GET(request: Request): Promise<Response> {
       headers: {
         ...headers,
         "Content-Type": "application/gzip",
-        "Content-Disposition": 'attachment; filename="maestro-graph.nq.gz"',
+        "Content-Disposition": `attachment; filename="${sink.archive}"`,
         "Content-Length": String(archive.bytes.byteLength),
         "X-Maestro-Graph-Quad-Count": String(archive.quadCount),
       },

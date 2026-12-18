@@ -46,6 +46,27 @@ export function resolveGraph(key: GraphKey, base: string): string {
   return template.replace("{base}", base.replace(/\/+$/, ""));
 }
 
+/** Seven independently provisioned RDF Sink destinations and their deterministic archive names. */
+export const GRAPH_SEED_SINKS = [
+  { graph: GRAPH.BUILDER, folder: "maestro-builder-rdf-sink", archive: "builder.nq.gz" },
+  { graph: GRAPH.GRAPHS, folder: "maestro-graphs-rdf-sink", archive: "graphs.nq.gz" },
+  { graph: GRAPH.ONTOLOGY_CACHE, folder: "maestro-ontology-cache-rdf-sink", archive: "ontology-cache.nq.gz" },
+  { graph: GRAPH.OTC_TRANSCODERS, folder: "maestro-otc-transcoders-rdf-sink", archive: "otc-transcoders.nq.gz" },
+  { graph: GRAPH.SHACL_POLICIES, folder: "maestro-shacl-policies-rdf-sink", archive: "shacl-policies.nq.gz" },
+  { graph: GRAPH.STATE_MACHINES, folder: "maestro-state-machines-rdf-sink", archive: "state-machines.nq.gz" },
+  { graph: GRAPH.TENSOR, folder: "maestro-tensor-rdf-sink", archive: "tensor.nq.gz" },
+] as const;
+export type GraphSeedGraphKey = typeof GRAPH_SEED_SINKS[number]["graph"];
+
+export const WEBDAV_RDF_GRAPH_PROPERTY = "virt:rdf_graph";
+export const WEBDAV_RDF_SPONGER_PROPERTY = "virt:rdf_sponger";
+export const WEBDAV_RDF_SPONGER_OFF = "off";
+export const WEBDAV_RDF_SINK_FOLDER_TYPE = "RDF Upload Folder";
+export const WEBDAV_METHODS = ["OPTIONS", "PROPFIND", "PROPPATCH", "MKCOL", "GET", "HEAD", "PUT", "DELETE", "MOVE", "COPY"] as const;
+export const GRAPH_SEED_ARCHIVE_CONTENT_TYPE = "application/gzip";
+export const GRAPH_SEED_DIGEST_HEADER = "X-Maestro-Graph-Digest";
+export const GRAPH_SEED_ETAG_PREFIX = "sha256-";
+
 /** Maestro FCT query-document format, independent of XML 1.0 and Virtuoso's namespace. */
 export const VERSION_0_8 = "0.8" as const;
 export const VERSION_0_9 = "0.9" as const;

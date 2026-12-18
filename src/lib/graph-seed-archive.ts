@@ -2,13 +2,14 @@ import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
+import { GRAPH, GRAPH_SEED_SINKS, resolveGraph, type GraphKey, type GraphSeedGraphKey } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
 import { canParseRdfExtension, parseRdfDocument } from "@/lib/rdf-to-sparql";
 
 type RdfTerm = { termType: string; value: string; language?: string; datatype?: { value: string } };
 type RdfTriple = { subject: RdfTerm; predicate: RdfTerm; object: RdfTerm };
 export type GraphSeedArchive = { bytes: Buffer; digest: string; sourceFileCount: number; quadCount: number; uncompressedBytes: number };
+export type GraphSeedArchives = Record<GraphSeedGraphKey, GraphSeedArchive>;
 
 const graphDirectory = () => resolve(process.cwd(), "graph");
 const manifestPath = () => resolve(graphDirectory(), "manifest.json");
@@ -37,12 +38,28 @@ function destinationGraph(raw: string, base: string): string {
   return resolveGraph(raw as GraphKey, base);
 }
 
+function sinkKey(raw: string): GraphSeedGraphKey {
+  if (!GRAPH_SEED_SINKS.some(sink => sink.graph === raw))
+    throw new Error(`Graph manifest destination is not one of the seven managed RDF Sink graphs: ${raw}`);
+  return raw as GraphSeedGraphKey;
+}
+
 function termKey(term: RdfTerm): string {
   return [term.termType, term.value, term.language ?? "", term.datatype?.value ?? ""].join("\u0000");
 }
 
-/** Build one deterministic N-Quads gzip artifact for every RDF document mapped by graph/manifest.json. */
-export async function buildGraphSeedArchive(graphPrefix: string): Promise<GraphSeedArchive> {
+function canonicalArchive(nquads: string, sourceFileCount: number, quadCount: number): GraphSeedArchive {
+  const canonicalNQuads = nquads.split("\n").filter(Boolean).sort().join("\n") + (nquads.trim() ? "\n" : "");
+  const bytes = gzipSync(Buffer.from(canonicalNQuads, "utf8"), { level: 9 });
+  // Normalize RFC 1952 timestamp and OS fields so the artifact hash is stable across hosts.
+  bytes.writeUInt32LE(0, 4);
+  bytes[9] = 255;
+  const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+  return { bytes, digest, sourceFileCount, quadCount, uncompressedBytes: Buffer.byteLength(canonicalNQuads) };
+}
+
+/** Build seven deterministic N-Quads gzip artifacts, one per managed graph. */
+export async function buildGraphSeedArchives(graphPrefix: string): Promise<GraphSeedArchives> {
   const root = graphDirectory();
   const manifest = readGraphManifest(JSON.parse(await readFile(manifestPath(), "utf8")));
   const base = graphForPrefix(graphPrefix);
@@ -50,9 +67,12 @@ export async function buildGraphSeedArchive(graphPrefix: string): Promise<GraphS
   if (!files.length) throw new Error("graph/manifest.json contains no RDF seed documents.");
 
   const { Writer, DataFactory } = await import("n3");
-  const writer = new Writer({ format: "N-Quads" });
-  let quadCount = 0;
+  const writers = new Map<GraphSeedGraphKey, { writer: InstanceType<typeof Writer>; sourceFileCount: number; quadCount: number }>();
+  for (const sink of GRAPH_SEED_SINKS)
+    writers.set(sink.graph, { writer: new Writer({ format: "N-Quads" }), sourceFileCount: 0, quadCount: 0 });
+
   for (const file of files) {
+    const graphKey = sinkKey(manifest[file]);
     const extension = file.slice(file.lastIndexOf(".")).toLowerCase();
     if (!canParseRdfExtension(extension)) throw new Error(`No RDF parser is available for graph seed file ${file}.`);
     const content = await readFile(resolve(root, file), "utf8");
@@ -69,22 +89,35 @@ export async function buildGraphSeedArchive(graphPrefix: string): Promise<GraphS
       const right = [termKey(b.subject), termKey(b.predicate), termKey(b.object)].join("\u0001");
       return left < right ? -1 : left > right ? 1 : 0;
     });
+    const target = writers.get(graphKey)!;
+    target.sourceFileCount++;
     for (const quad of quads) {
-      writer.addQuad({
+      target.writer.addQuad({
         subject: quad.subject as never, predicate: quad.predicate as never,
         object: quad.object as never, graph: quad.graph,
       } as never);
-      quadCount++;
+      target.quadCount++;
     }
   }
-  const nquads = await new Promise<string>((resolveText, reject) => {
-    writer.end((error, result) => error ? reject(error) : resolveText(result));
-  });
-  const canonicalNQuads = nquads.split("\n").filter(Boolean).sort().join("\n") + (nquads.trim() ? "\n" : "");
-  const bytes = gzipSync(Buffer.from(canonicalNQuads, "utf8"), { level: 9 });
-  // Normalize RFC 1952 timestamp and OS fields so the artifact hash is stable across hosts.
-  bytes.writeUInt32LE(0, 4);
-  bytes[9] = 255;
-  const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-  return { bytes, digest, sourceFileCount: files.length, quadCount, uncompressedBytes: Buffer.byteLength(canonicalNQuads) };
+
+  const result = {} as GraphSeedArchives;
+  for (const sink of GRAPH_SEED_SINKS) {
+    const target = writers.get(sink.graph)!;
+    if (!target.sourceFileCount) throw new Error(`No RDF seed documents are mapped to ${sink.graph}.`);
+    const nquads = await new Promise<string>((resolveText, reject) => {
+      target.writer.end((error, value) => error ? reject(error) : resolveText(value));
+    });
+    result[sink.graph] = canonicalArchive(nquads, target.sourceFileCount, target.quadCount);
+  }
+  return result;
+}
+
+/** Backwards-compatible aggregate artifact for callers not yet migrated to per-graph delivery. */
+export async function buildGraphSeedArchive(graphPrefix: string): Promise<GraphSeedArchive> {
+  const archives = await buildGraphSeedArchives(graphPrefix);
+  const chunks = GRAPH_SEED_SINKS.map(sink => archives[sink.graph].bytes);
+  const { gunzipSync } = await import("node:zlib");
+  const nquads = chunks.map(bytes => gunzipSync(bytes).toString("utf8")).join("");
+  return canonicalArchive(nquads, GRAPH_SEED_SINKS.reduce((sum, sink) => sum + archives[sink.graph].sourceFileCount, 0),
+    GRAPH_SEED_SINKS.reduce((sum, sink) => sum + archives[sink.graph].quadCount, 0));
 }

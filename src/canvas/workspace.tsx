@@ -156,7 +156,6 @@ export function MaestroWorkspace() {
     alphabetLabelUris,
     alphabetPreflight,
     alphabetQueryXml,
-    alphabetSparql,
     analysisColumnWidths,
     analysisDefinitions,
     analysisError,

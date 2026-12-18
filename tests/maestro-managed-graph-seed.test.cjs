@@ -59,7 +59,7 @@ test('changed graph is cleared once and fully reinserted without graph-store dig
 });
 test('unchanged client-persisted graph revision skips all graph writes',async()=>{
  const f=fixture(),plan=await f.prepare();
- const result=await f.api.seedPersonalGraphs(initSignal,plan,undefined,'personal-initialization',undefined,{[graph]:plan.desired.get(graph)});
+ const result=await f.api.seedPersonalGraphs(initSignal,plan,'personal-initialization',undefined,{[graph]:plan.desired.get(graph)});
  assert.equal(result.changedGraphs.length,0);assert.equal(f.writes.length,0);
 });
 test('replacement planner preserves blank-node trees as atomic insert units',async()=>{

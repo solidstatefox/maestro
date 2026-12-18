@@ -39,7 +39,7 @@ test('ordinary view override, Sheet and root inheritance remain distinct',()=>{
  const json=resolveFctRequestTimeout('Properties',JSON.stringify({queryXml:xml,bookmarkQueryXml:xml,view:'properties'}));
  assert.equal(JSON.parse(json.body).bookmarkQueryXml,xml);assert.equal(compileFctXmlToSparql(xmlFrom(json.body)).timeoutMs,5000);
  const explicit=base('properties',"timeout='60000'",true);
- assert.equal(resolveFctRequestTimeout('Properties',explicit).body,explicit);assert.equal(compileFctXmlToSparql(explicit).timeoutMs,60000);
+ assert.equal(resolveFctRequestTimeout('Properties',explicit).body,explicit);assert.equal(resolveFctRequestTimeout('Properties',explicit).urlParameterTimeoutMs,60000);assert.equal(compileFctXmlToSparql(explicit).timeoutMs,60000);
  configure(0,0);
  assert.equal(resolveFctRequestTimeout('Properties',xml).body,xml);assert.equal(resolveFctRequestTimeout('Properties',xml).urlParameterTimeoutMs,0);assert.equal(compileFctXmlToSparql(xml).timeoutMs,20000);
  assert.equal(resolveFctRequestTimeout('Properties',explicit).timeoutMs,60000);

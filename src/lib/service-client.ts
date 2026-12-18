@@ -23,7 +23,7 @@ export type SeedManifestCheck={notModified:boolean;etag:string};
 export async function checkOpenApiSeedManifest(etag:string|undefined,signal?:AbortSignal):Promise<SeedManifestCheck>{
   const response=await observeProxyFetch("/proxy/api/service",{
     method:"POST",cache:"no-store",credentials:"same-origin",signal,
-    headers:{"Content-Type":"application/json",...(etag?{"If-None-Match":etag}:{})},
+    headers:{"Content-Type":"application/json","x-maestro-debug-source":"urn:maestro:component:SeedManifest","x-maestro-debug-component":"SeedManifest",...(etag?{"If-None-Match":etag}:{})},
     body:JSON.stringify({service:"maestroTransport",operationId:"seedManifest",parameters:{}}),
   });
   const current=response.headers.get("ETag")??"";

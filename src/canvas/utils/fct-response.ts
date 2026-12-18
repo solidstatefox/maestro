@@ -266,7 +266,7 @@ const sqlMessage = getText("sql-message");
 const execMilliseconds = getText("exec-milliseconds");
 const dbActivity = getText("db-activity");
 
-  if (error) return { sparql: getText("sparql"), columnVars: [], viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
+  if (error) return { sparql: getText("sparql"), executionAddr, columnVars: [], viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
   const evidenceNode = byLocalName(root, "evidence")[0];
   const evidenceViewId = evidenceNode?.getAttribute("view-id") ?? undefined;
   const evidenceStatus = evidenceNode?.getAttribute("status") as ParsedFctResponse["evidenceStatus"];

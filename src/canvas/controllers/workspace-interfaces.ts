@@ -171,6 +171,7 @@ export type FilterPaneDirectWorkspace = Pick<WorkspaceController,
   | "pagedUnselectedClasses"
   | "personalRoleFacetNodes"
   | "queryRefreshRevision"
+  | "preferredAlphabetLanguage"
   | "recordStatus"
   | "queryTree"
   | "queryWithoutPagingXml"

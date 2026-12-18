@@ -35,7 +35,7 @@ test('cancelling an old personal seed attempt does not contaminate another attem
   const a = new AbortController(), b = new AbortController();
   let firstRead;
   const firstStarted = new Promise(resolve => { firstRead = resolve; });
-  let writes = 0;
+  let reads = 0, writes = 0;
   const constants = {exports:{}};
   new Function("module","exports",ts.transpileModule(fs.readFileSync("src/constants.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(constants,constants.exports);
   const imports = {
@@ -44,14 +44,16 @@ test('cancelling an old personal seed attempt does not contaminate another attem
     "@/lib/constants/graphs": { GRAPH:{},resolveGraph:()=>graph },
     "@/lib/client-personal-sparql": {
       personalContext:async()=>ctx,
-      updatePersonal:async (_update, signal)=> {
-        writes++;
+      selectPersonal:async (_query, _ctx, signal)=> {
+        reads++;
         if (signal === a.signal) {
           firstRead();
           await new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(new Error('old attempt aborted')),{once:true}));
         }
         signal?.throwIfAborted();
+        return [{total:{type:'literal',value:'0'}}];
       },
+      updatePersonal:async()=>{writes++;},
     },
     "@/lib/status-machine-client": {invalidateClientStatusMachines:()=>{}},
     "@/lib/bnode":{createBlankNodeLabelAllocator:()=>value=>value},
@@ -65,7 +67,9 @@ test('cancelling an old personal seed attempt does not contaminate another attem
   vm.runInNewContext(sourceCode, {module,exports:module.exports,require:id=>{
     assert.ok(id in imports,`Unexpected import ${id}`);return imports[id];
   },AbortSignal,AbortController,TextEncoder,URL,crypto:require('node:crypto').webcrypto});
-  const plan={base:ctx.base,documents:[],desired:new Map([[graph,digest]]),revision:'r'};
+  const plan={base:ctx.base,documents:[{entry:{file:'seed.ttl'},graph,triples:[
+    {subject:{termType:'NamedNode',value:'urn:s'},predicate:{termType:'NamedNode',value:'urn:p'},object:{termType:'Literal',value:'v'}}
+  ],digest}],desired:new Map([[graph,digest]]),revision:'r'};
   const old=module.exports.seedPersonalGraphs(a.signal,plan);
   await firstStarted;
   const replacement=module.exports.seedPersonalGraphs(b.signal,plan);
@@ -73,7 +77,8 @@ test('cancelling an old personal seed attempt does not contaminate another attem
   await assert.rejects(old,/old attempt aborted/);
   const result=await replacement;
   assert.deepEqual(JSON.parse(JSON.stringify(result)),{revision:'r',changedGraphs:[graph],graphRevisions:{[graph]:digest}});
-  assert.equal(writes,2,'each attempt owns its own graph update');
+  assert.equal(reads,2,'each attempt owns its own managed-definition read');
+  assert.equal(writes,1,'only the replacement attempt writes the delta');
 });
 
 test('modified TypeScript and TSX sources parse',()=>{

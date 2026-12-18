@@ -3,13 +3,13 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/commit/978329a22587a656bef588c6e779c07ac08b8110> a prov:Entity, schema:Dataset ;
-  dcterms:title "Maestro source model 978329a22587a656bef588c6e779c07ac08b8110" ;
-  schema:identifier "978329a22587a656bef588c6e779c07ac08b8110" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/978329a22587a656bef588c6e779c07ac08b8110> ;
+<https://maestro.openlinksw.com/source/commit/11f9dd8fc164305dd998b111fe01b71a40a9224c> a prov:Entity, schema:Dataset ;
+  dcterms:title "Maestro source model 11f9dd8fc164305dd998b111fe01b71a40a9224c" ;
+  schema:identifier "11f9dd8fc164305dd998b111fe01b71a40a9224c" ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/11f9dd8fc164305dd998b111fe01b71a40a9224c> ;
   maestro:sourceRoot "src/" ;
   maestro:directoryModelCount 1 ;
   maestro:sourceFileCount 1 ;
-  prov:hadMember <https://maestro.openlinksw.com/source/directory/978329a22587a656bef588c6e779c07ac08b8110/lib> ;
-  maestro:directoryModel <https://maestro.openlinksw.com/source/model/978329a22587a656bef588c6e779c07ac08b8110/lib> ;
-  maestro:generatedBy <https://github.com/solidstatefox/maestro/blob/978329a22587a656bef588c6e779c07ac08b8110/tools/graph-maestro-source.mjs> .
+  prov:hadMember <https://maestro.openlinksw.com/source/directory/11f9dd8fc164305dd998b111fe01b71a40a9224c/canvas/utils> ;
+  maestro:directoryModel <https://maestro.openlinksw.com/source/model/11f9dd8fc164305dd998b111fe01b71a40a9224c/canvas/utils> ;
+  maestro:generatedBy <https://github.com/solidstatefox/maestro/blob/11f9dd8fc164305dd998b111fe01b71a40a9224c/tools/graph-maestro-source.mjs> .

@@ -374,10 +374,25 @@ function seedDataUpdates(graph:string,verb:"INSERT"|"DELETE",units:readonly Trip
   }
   flush();return updates;
 }
-/** Exported pure planning surface for regression tests. */
-export function managedSeedUpdates(plan:SeedPlan,graph:string,rows:PersonalRows){
-  const desired=desiredSeedIndex(plan,graph),delta=managedSeedDelta(desired,parseSeedDefinitions(rows,desired));
-  return planDeltaUpdates(graph,delta);
+/** Build complete replacement inserts from the desired graph snapshot.
+ * Each rooted blank-node tree is kept in one atomic request unit. */
+function replacementSeedUnits(desired:SeedIndex):Triple[][] {
+  const units:Triple[][]=[],seenBlankRoots=new Set<string>();
+  for(const slot of desired.slots.values())for(const object of slot.objects.values()){
+    const edge:Triple={subject:slot.s,predicate:slot.p,object};
+    if(object.termType!=="BlankNode"){units.push([edge]);continue;}
+    if(seenBlankRoots.has(object.value))continue;
+    seenBlankRoots.add(object.value);
+    const tree=blankTree(desired,object);
+    if(!tree)throw new Error("Distributed seed requires rooted, non-shared blank-node trees.");
+    units.push([edge,...tree.triples]);
+  }
+  return units;
+}
+/** Exported pure replacement planner for regression tests. */
+export function managedSeedUpdates(plan:SeedPlan,graph:string){
+  const desired=desiredSeedIndex(plan,graph);
+  return {clear:`CLEAR GRAPH ${iri(graph)}`,inserts:seedDataUpdates(graph,"INSERT",replacementSeedUnits(desired))};
 }
 function planDeltaUpdates(graph:string,delta:SeedDelta){
   const groundDeletes=seedDataUpdates(graph,"DELETE",delta.groundDeletes.map(t=>[t]));
@@ -401,29 +416,18 @@ export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,
   const rows=initialRows??await selectPersonal(plan.query,ctx,signal,seedSource,authority,scope);
   const existing=parseSeedDigests(rows,graphs);
   const changed=new Set(graphs.filter(graph=>existing.get(graph)!==plan.desired.get(graph)));
-  const operations:Array<{graph:string;desired:SeedIndex;query:string;deletes:string[];inserts:string[]}>=[];
-  // Validate complete evidence and all update sizes before the first write.
+  const operations:Array<{graph:string;inserts:string[]}>=[];
+  // Prepare every replacement batch before the first destructive write.
   for(const graph of changed){
     signal.throwIfAborted();
-    const desired=desiredSeedIndex(plan,graph),query=seedDefinitionSelect(graph,desired);
-    const actual=parseSeedDefinitions(await selectPersonal(query,ctx,signal,"GraphSeed:ReadDefinitions",authority,scope),desired);
-    operations.push({graph,desired,query,...planDeltaUpdates(graph,managedSeedDelta(desired,actual))});
+    const desired=desiredSeedIndex(plan,graph);
+    operations.push({graph,inserts:seedDataUpdates(graph,"INSERT",replacementSeedUnits(desired))});
   }
   const write=(update:string)=>updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",ctx.session,authority,scope);
-  for(const {graph,desired,query,deletes,inserts} of operations){
+  for(const {graph,inserts} of operations){
     signal.throwIfAborted();
-    // Invalidate a previous completion marker only when it actually exists.
-    // A failed partial update is recovered from actual RDF on the next attempt.
-    const previous=existing.get(graph);
-    if(previous)await write(`DELETE DATA { GRAPH ${iri(graph)} { ${iri(graph)} ${iri(seedPredicate)} "${previous}" . } }`);
-    for(const update of deletes)await write(update);
+    await write(`CLEAR GRAPH ${iri(graph)}`);
     for(const update of inserts)await write(update);
-    // The complete pre-read already proves equality when no data changes are
-    // necessary. Otherwise verify the whole managed definition delta again.
-    if(deletes.length||inserts.length){
-      const actual=parseSeedDefinitions(await selectPersonal(query,ctx,signal,"GraphSeed:VerifyDefinitions",authority,scope),desired);
-      if(!deltaEmpty(managedSeedDelta(desired,actual)))throw new Error(`Seeded graph definition verification failed: ${graph}`);
-    }
     await write(`INSERT DATA { GRAPH ${iri(graph)} { ${iri(graph)} ${iri(seedPredicate)} "${plan.desired.get(graph)}" . } }`);
   }
   if(changed.size){

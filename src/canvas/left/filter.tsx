@@ -6,11 +6,11 @@ import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { FacetItemDecoration } from "@/lib/facet-decoration-contract";
 import { readAutoConfiguredFacetKeys, type FacetAutofillCandidates, type AutoConfiguredFacetKey } from "@/canvas/left/configure";
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import { findGroupCarrier } from "@/lib/fct-groups-carrier";
-import { toLabel, rememberShortforms } from "@/lib/uri-labels";
+import { getUriLabelRevision, loadSharedUriLabels, rememberShortforms, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
 import { proxyDebugHeaders, proxyDebugFingerprint } from "@/lib/proxy-debug";
 import { UI_COMPONENT, dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 import { buildFctCountSparql } from "@/lib/fct-count-sparql";
@@ -447,6 +447,7 @@ export function PersonalWidgetQueryListener({
   facetRequests,
   endpointReady,
   refreshRevision,
+  preferredLanguage,
 }: {
   propertyUri: string;
   widgetKey?: string;
@@ -626,8 +627,10 @@ export function PersonalRoleWidget({
   setRoleWidgetStatuses: Dispatch<SetStateAction<Record<string, RoleWidgetStatus>>>;
   endpointReady: boolean;
   refreshRevision: number;
+  preferredLanguage: string;
 }) {
   const { setRoleValue } = useFctQuery();
+  useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
   const uri = roleNode.attributes.iri ?? "";
   const retryRevision = useMaestroComponentRetry(`personal-role:${uri}`);
   const [values, setValues] = useState<FctResult[]>([]);
@@ -658,6 +661,22 @@ export function PersonalRoleWidget({
   });
 
   // Publish this widget's own result count and request status to its header.
+  const roleLabelUrisKey = [...new Set([...values, ...selectedValuesFromQuery]
+    .filter(value => value.termType === "uri")
+    .map(value => value.uri))].sort().join("\n");
+  useEffect(() => {
+    const addr = tree.attributes.addr ?? "";
+    if (!addr.trim() || !roleLabelUrisKey) return;
+    const controller = new AbortController();
+    void loadSharedUriLabels({
+      addr,
+      uris: roleLabelUrisKey.split("\n").filter(Boolean),
+      preferredLanguage,
+      signal: controller.signal,
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [tree.attributes.addr, roleLabelUrisKey, preferredLanguage]);
+
   // The global Roles facet list is a different query and can have a different count.
   useEffect(() => {
     const nextStatus: RoleWidgetStatus = { count: values.length, loading, error, sampleValue: values[0], valuesQueryXml: widgetQueryXml, valuesQuerySparql: executed?.xml === widgetQueryXml ? executed.sparql : undefined, operationClock: operationClock ?? undefined };

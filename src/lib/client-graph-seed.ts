@@ -272,7 +272,9 @@ function desiredSeedIndex(plan:SeedPlan,graph:string):SeedIndex {
  * blank node labels remain consistent within this one response. */
 export function seedDefinitionSelect(graph:string,desired:SeedIndex):string {
   if(!desired.slots.size)throw new Error("Managed seed has no named subjects.");
-  const pattern=`GRAPH ${iri(graph)} { ?s ?p ?o }`;
+  const subjects=[...new Set([...desired.slots.values()].map(slot=>slot.s.value))].map(iri);
+  const filters=[`?s IN (${subjects.join(" ")})`,...(desired.managedSubjectPrefixes??[]).map(prefix=>`STRSTARTS(STR(?s), ${literal({termType:"Literal",value:prefix})})`)];
+  const pattern=`GRAPH ${iri(graph)} { ?s ?p ?o . FILTER(${filters.join(" || ")}) }`;
   return `SELECT ?s ?p ?o ?total WHERE { { SELECT (COUNT(*) AS ?total) WHERE { ${pattern} } } UNION { ${pattern} } }`;
 }
 export function parseSeedDefinitions(rows:PersonalRows,desired:SeedIndex):SeedIndex {

@@ -27,7 +27,7 @@ import { LIST_VALUES_MAX_RESOURCES } from "@/lib/list-values-transport";
 import { logProxyCaller } from "@/lib/proxy-debug-server";
 import { NextResponse } from "next/server";
 import { XMLParser } from "fast-xml-parser";
-import { compileFctXmlToSparql as compileFctXmlBase, type SparqlJsonResults, type SparqlBindingTerm } from "@/lib/fct-sparql-translator";
+import { compileFctXmlToSparql as compileFctXmlBase, annotateLiveQuerySparql, type SparqlJsonResults, type SparqlBindingTerm } from "@/lib/fct-sparql-translator";
 import { normalizeCompiledFctBindings } from "@/lib/fct-protocol-bindings";
 import { validMaestroLanguage } from "@/lib/maestro-language";
 import { getQueryCache, queryCacheKey, setQueryCache } from "@/lib/query-cache";
@@ -1191,6 +1191,9 @@ async function handlePost(request: Request) {
         providerOtcGraph: graphForFile("otc-transcoders.rdf",request),
       });
     }
+    // This annotation belongs to the primary live request only; compiler
+    // side-queries, previews, observations and diagnostic projections stay clean.
+    compiled = { ...compiled, query: annotateLiveQuerySparql(compiled.query) };
     diagnosticSparql = compiled.query;
     const isDescribe = compiled.view === FCT_VIEW_TYPES.DESCRIBE;
     const datatypeEvidenceRequest = body?.datatypeEvidence && typeof body.datatypeEvidence === "object" && !Array.isArray(body.datatypeEvidence)

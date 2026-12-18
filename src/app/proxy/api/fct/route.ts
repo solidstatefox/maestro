@@ -1450,7 +1450,8 @@ async function handlePost(request: Request) {
     if (!response.ok && !anytime) {
       proxyLog("error", "fct.upstream", { status: response.status, sqlState, sqlMessage, responseBody: text.slice(0, 16000) });
       return fctUpstreamFailure("fct", response, text, activeQuery, executionEndpoint,
-        undefined, undefined, request.headers.get("x-maestro-urlbuilder-trace") === "1" ? queryResult.url : undefined,\n        updateFctExecutionAddress(address, { endpoint: executionEndpoint }));
+        undefined, undefined, request.headers.get("x-maestro-urlbuilder-trace") === "1" ? queryResult.url : undefined,
+        updateFctExecutionAddress(address, { endpoint: executionEndpoint }));
     }
 
     if (anytime) proxyLog("warn", "fct.anytime", { endpoint: endpoint.url, view: compiled.view, status: response.status, sqlState, message: virtuosoAnytimeMessage(response, text) });

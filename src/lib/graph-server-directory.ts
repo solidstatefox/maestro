@@ -33,7 +33,7 @@ function normalizeUrlParameters(value: unknown): EndpointUrlParameters | undefin
   const mappings = source.mappings.filter((item): item is EndpointUrlParameters["mappings"][number] =>
     !!item && typeof item.variable === "string" && /^[A-Za-z][A-Za-z0-9._~-]*$/.test(item.variable) &&
     typeof item.property === "string" && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(item.property) &&
-    typeof item.required === "boolean" && typeof item.defaultValue === "string");
+    typeof item.required === "boolean");
   if (!mappings.length) return undefined;
   return { template: source.template, mappings };
 }

@@ -9,7 +9,7 @@ const DCT = "http://purl.org/dc/terms/";
 const SCHEMA = "https://schema.org/";
 const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
-export type GraphServerPageItem = {uri:string; title:string; termType?:string};
+export type GraphServerPageItem = {uri:string; title?:string; termType?:string};
 export type CardSummary = {endpoint:string[]; languages:string[]; capabilities:string[]; inputFormats:string[]; resultFormats:string[]};
 export type GraphServerApplicability = "applicable" | "not-applicable" | "unknown";
 export type GraphServerRow = {types:string[]; applicability:GraphServerApplicability; uri:string; title:string; endpoint:string; description:string; services:string[]; standards:string[]; datasets:string[]; datasetLabels:string[]; endpointId:string; group:string; likelySparql:boolean; endpointAlternatives?:{endpoint:string;endpointId:string}[]; summary?:CardSummary; inheritedEndpoint?:boolean; metadataError?:string};
@@ -22,7 +22,7 @@ const configuredFor = (url:string, registry:readonly EndpointOption[]) => regist
 function nativeRegistration(row:GraphServerPageItem, registry:readonly EndpointOption[]) {
   const exact = registry.find(option => option.url === row.uri || option.id === row.uri || row.uri.endsWith(`#endpoint-${encodeURIComponent(option.url)}`));
   if (exact) return exact;
-  const labels=registry.filter(option=>option.label.trim().toLowerCase()===row.title.trim().toLowerCase());
+  const labels=row.title ? registry.filter(option=>option.label.trim().toLowerCase()===row.title!.trim().toLowerCase()) : [];
   return labels.length===1 ? labels[0] : undefined;
 }
 /** All rows come from the current FCT page. DCAT metadata is mapped to the
@@ -49,7 +49,7 @@ export function normalizeGraphServerPage(page:readonly GraphServerPageItem[], re
     const nativeUrls=native?(assertedNativeUrls.length?assertedNativeUrls:distinct([normalized(registration?.url??item.uri)??''])):[];
     const urls=distinct([...sdUrls,...dcatUrls,...nativeUrls,...(summary?.endpoint??[]).map(value=>normalized(value)??'')]);
     const inheritedEndpoint=!!urls[0]&&!sdUrls.includes(urls[0])&&!dcatUrls.includes(urls[0])&&!nativeUrls.includes(urls[0]);
-    const title=preferred(DCT+'title')||preferred(RDFS_LABEL)||item.title;
+    const title=preferred(DCT+'title')||preferred(RDFS_LABEL)||item.title||item.uri;
     const description=preferred(DCT+'description')||preferred(SCHEMA+'description');
     const standards=distinct([...values(DCT+'conformsTo'),...values(SD+'supportedLanguage')]);
     const datasets=distinct(values(DCAT+'servesDataset'));

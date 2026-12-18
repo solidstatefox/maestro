@@ -51,6 +51,12 @@ icu:unitDisplay a owl:DatatypeProperty ;
     rdfs:domain <http://www.w3.org/ns/hydra/core#IriTemplateMapping> ;
     rdfs:range xsd:string .
 
+icu:maximumFractionDigits a owl:DatatypeProperty ;
+    rdfs:label "maximum fraction digits"@en ;
+    rdfs:comment "Maximum number of fraction digits passed to Intl.NumberFormat."@en ;
+    rdfs:domain <http://www.w3.org/ns/hydra/core#IriTemplateMapping> ;
+    rdfs:range xsd:integer .
+
 icu:useGrouping a owl:DatatypeProperty ;
     rdfs:label "use grouping"@en ;
     rdfs:comment "Intl.NumberFormat useGrouping option."@en ;

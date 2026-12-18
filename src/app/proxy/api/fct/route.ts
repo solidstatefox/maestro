@@ -399,8 +399,8 @@ function fctUpstreamFailure(phase: PredicateUpstreamPhase, response: Response, b
   return new Response(result.body, { status: result.status, statusText: result.statusText, headers });
 }
 
-function fctError(message: string, status: number, details?: string, origin = "proxy"): Response {
-  const body = `<fct:facets xmlns:fct="${FCT_NS}"><fct:error>${xmlText(message)}${details ? `: ${xmlText(details)}` : ""}</fct:error></fct:facets>`;
+function fctError(message: string, status: number, details?: string, origin = "proxy", query = "", executionAddr?: string): Response {
+  const body = `<fct:facets xmlns:fct="${FCT_NS}"${executionAddr ? ` execution-addr="${xmlText(executionAddr)}"` : ""}><fct:error>${xmlText(message)}${details ? `: ${xmlText(details)}` : ""}</fct:error>${query ? `<fct:sparql>${xmlText(query)}</fct:sparql>` : ""}</fct:facets>`;
   return new Response(body, { status, headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store", "X-Maestro-Failure-Origin": origin } });
 }
 
@@ -1692,7 +1692,9 @@ async function handlePost(request: Request) {
     const origin = request.signal.aborted ? "cancelled" : error instanceof UpstreamTransportError ? "upstream-transport" : "proxy";
     const failureStatus = error instanceof PersonalSparqlHttpError ? error.status
       : stage === "compile" ? 400 : /aborted due to timeout|timed? out/i.test(message) ? 504 : 502;
-    const failure = fctError(message, failureStatus, diagnostics, origin);
+    const failureExecutionAddr = address && diagnosticEndpoint
+      ? updateFctExecutionAddress(address, { endpoint: diagnosticEndpoint }) : undefined;
+    const failure = fctError(message, failureStatus, diagnostics, origin, diagnosticSparql, failureExecutionAddr);
     failure.headers.set("X-Maestro-Compiler-Profile", serverProfileStatus);
     return failure;
   }

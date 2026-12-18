@@ -261,7 +261,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     if(attempt.signal.aborted)return false;
     verifiedSeedRevisions.set(session,seed.revision);
     deps.setPersonalPoliciesReady(true);
-    browserLog.info("session.reconcile.ready",{requestId,elapsedMs:Math.round(performance.now()-lifecycleStarted),seededGraphs:seed.changedGraphs.length,changedLists});
+    browserLog.info("session.reconcile.ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,seededGraphs:seed.changedGraphs.length,changedLists});
   }catch(error){
     if(attempt.signal.aborted)return false;
     browserLog.error("session.reconcile.failed",{requestId,elapsedMs:Date.now()-lifecycleStarted,errorName:error instanceof Error?error.name:"UnknownError"});

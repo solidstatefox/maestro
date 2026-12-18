@@ -10,11 +10,9 @@ import { rememberPersonalGraphServers } from "@/lib/graph-server-startup";
 import type { EndpointOption } from "@/canvas/top/appbar";
 import type { FormEvent } from "react";
 import { graphForPrefix, personalWriteEndpoint, type AuthType, type PersonalAuthSession } from "@/lib/personal-auth";
-import { preparePersonalSeed, seedPersonalGraphs } from "@/lib/client-graph-seed";
 import { hydrateSparqlBuilderCatalogue, restoreSparqlBuilderCatalogue } from "@/lib/client-sparql-builder-catalogue";
 import { loginConnectionMessage } from "@/lib/login-connection-error";
 import { hydratePersonalHttpOutcome } from "@/lib/personal-session-hint";
-import { checkOpenApiSeedManifest } from "@/lib/service-client";
 import { browserLog } from "@/lib/maestro-client-logging";
 
 async function digestRows(rows:readonly unknown[]):Promise<string>{
@@ -152,7 +150,6 @@ type AuthenticationLifecycleDependencies = Pick<ReturnType<typeof useAuthenticat
   "setPersonalPoliciesReady" | "setPersonalPoliciesCached" | "setPersonalPoliciesSeedError" | "setLoginDialogOpen" | "setLoginError"
 > & {setPersonalSparqlEndpoint:Dispatch<SetStateAction<string>>;setManagedEndpoints:Dispatch<SetStateAction<EndpointOption[]>>};
 
-const verifiedSeedRevisions=new WeakMap<PersonalAuthSession,string>();
 /** One restoration path for URL load and Connect. Existing XState observes the session. */
 export async function restoreUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization):Promise<boolean> {
   try{return await withSessionInitializationLock(attempt.signal,()=>initializeUserSession(deps,attempt));}catch(error){
@@ -225,24 +222,8 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     deps.setPersonalPoliciesCached?.(cachedAvailable);
     if(closeLoginDialog)deps.setLoginDialogOpen(false);
     browserLog.info("session.restore.local-ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,cachedAvailable});
-    // Validate the build-published manifest through the registered /services
-    // OpenAPI operation. This file-backed ETag handshake never queries the GS.
-    const manifest=await checkOpenApiSeedManifest(cacheHydrationFailed?undefined:saved.snapshot?.seedManifestEtag,attempt.signal)
-      .catch(error=>{throw new Error("Seed manifest handshake: "+(error instanceof Error?error.message:String(error)));});
-    if(attempt.signal.aborted)return false;
-    const reusableSeed=Boolean(!cacheHydrationFailed && saved.snapshot?.seedManifestEtag && saved.snapshot.seedRevision && saved.snapshot.seedGraphRevisions && manifest.notModified);
-    const seedPlan=reusableSeed?null:await preparePersonalSeed(session.graphPrefix,attempt.signal);
-    if(attempt.signal.aborted)return false;
-    browserLog.info("session.reconcile.started",{requestId,manifestUnchanged:manifest.notModified,seedPlanPrepared:Boolean(seedPlan),elapsedMs:Date.now()-lifecycleStarted});
-    // An unchanged manifest plus a persisted applied-revision map is a full
-    // cache hit: no static asset download and no personal graph-store request.
-    // Otherwise seed and each authoritative projection reconcile independently.
-    const seedPromise=seedPlan
-      ? seedPersonalGraphs(attempt.signal,seedPlan,"personal-initialization",undefined,cacheHydrationFailed?{}:(saved.snapshot?.seedGraphRevisions??{}))
-          .catch(error=>{throw new Error("Graph seed: "+(error instanceof Error?error.message:String(error)));})
-      : Promise.resolve({revision:saved.snapshot!.seedRevision,changedGraphs:[],graphRevisions:saved.snapshot!.seedGraphRevisions!});
-    const [seed,completeBindings,refreshedKinds,entries]=await Promise.all([
-      seedPromise,
+    browserLog.info("session.reconcile.started",{requestId,elapsedMs:Date.now()-lifecycleStarted});
+    const [completeBindings,refreshedKinds,entries]=await Promise.all([
       refreshAuthBootstrap(session,attempt.signal,{apply:false}).catch(error=>{throw new Error("Bootstrap: "+(error instanceof Error?error.message:String(error)));}),
       loadMaestroKinds(attempt.signal,"personal-initialization",{apply:false}).catch(error=>{throw new Error("Kinds: "+(error instanceof Error?error.message:String(error)));}),
       listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error("Personal graph directory: "+(error instanceof Error?error.message:String(error)));}),
@@ -269,19 +250,14 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       deps.setManagedEndpoints(projected);
       rememberPersonalGraphServers(session.graphStore,session.username??"",projected);
     }
-    const seedGraphRevisions={...(cacheHydrationFailed?{}:(saved.snapshot?.seedGraphRevisions??{})),...seed.graphRevisions};
-    const seedMetadataChanged=saved.snapshot?.seedRevision!==seed.revision || saved.snapshot?.seedManifestEtag!==manifest.etag ||
-      JSON.stringify(saved.snapshot?.seedGraphRevisions??{})!==JSON.stringify(seedGraphRevisions);
-    if(changedLists || seedMetadataChanged){
-      await commitSessionSnapshot(session,{bindings:completeBindings,kinds,servers:entries,completedAt:Date.now(),seedRevision:seed.revision,
-        seedManifestEtag:manifest.etag,seedGraphRevisions},attempt.signal,{replaceSeedGraphRevisions:cacheHydrationFailed});
+    if(changedLists){
+      await commitSessionSnapshot(session,{bindings:completeBindings,kinds,servers:entries,completedAt:Date.now()},attempt.signal);
     }
     if(attempt.signal.aborted)return false;
     restoreSessionKinds(`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,graphForPrefix(session.graphPrefix),kinds,true);
     markAuthBootstrapVerified(session);
-    verifiedSeedRevisions.set(session,seed.revision);
     deps.setPersonalPoliciesReady(true);
-    browserLog.info("session.reconcile.ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,seededGraphs:seed.changedGraphs.length,changedLists});
+    browserLog.info("session.reconcile.ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,changedLists});
   }catch(error){
     if(attempt.signal.aborted)return false;
     browserLog.error("session.reconcile.failed",{requestId,elapsedMs:Date.now()-lifecycleStarted,errorName:error instanceof Error?error.name:"UnknownError"});
@@ -300,7 +276,7 @@ export function useAuthenticationSessionLifecycle(deps:AuthenticationLifecycleDe
       const current=restoredDigestSession();
       if(kind==="snapshot" && current){
         void readSessionHydration(current).then(saved=>{
-          if(!mounted || restoredDigestSession()!==current || !saved.snapshot || saved.snapshot.seedRevision!==verifiedSeedRevisions.get(current))return;
+          if(!mounted || restoredDigestSession()!==current || !saved.snapshot)return;
           const base=graphForPrefix(current.graphPrefix);
           hydrateAuthBootstrap(current,saved.snapshot.bindings,saved.snapshot.buttons);
           restoreSessionKinds(`${base}@${personalWriteEndpoint(current)}`,base,saved.snapshot.kinds);

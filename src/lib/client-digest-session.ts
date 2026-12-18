@@ -21,7 +21,7 @@ function validServerUrlParameters(value: unknown): boolean {
 }
 export type SessionSnapshot = {
   bindings:BootstrapBinding[]; kinds:SessionKind[]; servers:PersonalGraphServer[];
-  buttons?:BootstrapButton[]; completedAt:number; seedRevision:string;
+  buttons?:BootstrapButton[]; completedAt:number; seedRevision?:string;
   /** Build-published manifest validator and per-graph revisions last applied by this browser. */
   seedManifestEtag?:string;
   seedGraphRevisions?:Record<string,string>;

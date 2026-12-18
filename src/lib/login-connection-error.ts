@@ -11,9 +11,9 @@ export async function loginConnectionMessage(error:unknown, signal:AbortSignal,
   if(!chunk && !network && !timeout)return message;
   const unreachable="Cannot reach the Maestro server. If it is stopped, start it again, reload this page and reconnect.";
   try {
-    // Use an existing static asset, not a new endpoint or the graph server.
+    // Probe the same-origin application host without credentials or graph access.
     // The short deadline bounds this diagnostic only, not a query or login.
-    const response=await transport("/maestro-seed/manifest.json",{
+    const response=await transport("/",{
       method:"HEAD",cache:"no-store",credentials:"omit",redirect:"error",
       signal:AbortSignal.any([signal,AbortSignal.timeout(5000)]),
     });

@@ -163,15 +163,10 @@ async function validate(ctx:PersonalContext,focus:OtcTerm|undefined,s:Shape,sour
   }
   return {conforms:!failures.length,violations:failures};
 }
-async function staticSkill(signal?:AbortSignal):Promise<string>{
-  const response=await fetch("/maestro-seed/otc-survey-skill.md",{signal,cache:"force-cache"});
-  if(!response.ok)throw new Error("Missing static OTC survey instructions. Run the prebuild generator.");
-  const text=await response.text();if(!text||text.length>30_000)throw new Error("Invalid OTC survey instructions.");return text;
-}
 async function survey(rule:Rule,row:Row,transcoder:string,activity:AssistantActivity[],
   progress:(event:ClientOtcProgress)=>void,instruction:string|undefined,budget:QwenThinkingBudget,signal?:AbortSignal):Promise<Row>{
   check(signal);
-  const skill=await staticSkill(signal);
+  const skill="You are an RDF transcoding assistant. Follow the supplied survey and return only valid JSON bindings.";
   const metadata=[`@prefix otc: <${OTC}> .`,`@prefix mui: <${MUI}> .`,
     `${ref(transcoder)} a otc:Transcoder, mui:Provider ; otc:hasRule _:survey .`,
     `_:survey otc:query ${JSON.stringify(rule.query)} .`,

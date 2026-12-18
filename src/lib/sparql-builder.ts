@@ -176,6 +176,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
         .filter(value=>/^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/.test(value));
       if(!languages.length)languages.push("en");
       if(!languages.includes("mul"))languages.push("mul");
+      if(!languages.includes("en"))languages.push("en");
       const languageLiteral=JSON.stringify(languages.join(","));
       return [
         "SERVICE <http://wikiba.se/ontology#label> {",

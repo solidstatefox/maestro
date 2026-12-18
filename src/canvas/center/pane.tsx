@@ -38,6 +38,7 @@ import { maestroStorageSet } from "@/lib/maestro-storage";
 
 import { CenterPaneFrame, CenterPaneBody } from "@/canvas/workspace-pane-shells";
 import { CodeBlock, UrlBuilderPanel } from "@/components/ui/code-block";
+import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { isRibbonQueryFormat, RIBBON_QUERY_FORMATS, PROVIDER_QUERY_KINDS, ribbonQuerySource } from "@/lib/ribbon-query-source";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 import { ValidationNotice } from "@/components/ui/validation-notice";
@@ -144,7 +145,6 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
     alphabetIndex,
     alphabetLabelUris,
     alphabetQueryXml,
-    alphabetSparql,
     analysisColumnWidths,
     analysisError,
     analysisLoading,
@@ -457,7 +457,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                       : querySourceFormat === "list-values-xml" && showResultBadges ? (resultsListValuesXml ? xmlFormat(resultsListValuesXml, { indentation: "  " }) : "<!-- No Merged Values XML source was generated. The page may have no eligible URI/literal terms; inspect browser diagnostics if unexpected. -->")
                       : querySourceFormat === "list-values-sparql" && showResultBadges ? resultsListValuesSparql
                       : querySourceFormat === "response" ? resultsRawResponse
-                      : alphabetSparql}
+                      : querySourceFormat === "alphabet-sparql" ? (() => { try { return compileFctXmlToSparql(alphabetQueryXml).query; } catch (error) { return `# Alphabet compilation failed: ${error instanceof Error ? error.message : String(error)}`; } })() : ""}
                     filename={ribbonSource ? (ribbonInspectorXml && ribbonSource.xml ? ribbonSource.filename.replace(/\.sparql$/, ".xml") : ribbonSource.filename) : querySourceFormat === "xml" ? "fct-query.xml"
                       : querySourceFormat === "sparql" ? "query.sparql"
                       : querySourceFormat === "alphabet-xml" ? "alphabet-query.xml"

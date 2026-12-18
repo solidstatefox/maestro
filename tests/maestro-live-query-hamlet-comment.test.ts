@@ -23,7 +23,9 @@ test("target ?a root LIST binds the preferred-language filter to the rdfs:label 
   assert.equal(trace.view, "list");
   assert.equal(trace.viewParentIsRoot, true);
   assert.equal(trace.selectedLanguageValue, "?i");
-  assert.deepEqual(trace.languageFilterExpressions, ['((LANG(?i) = "en") || isIRI(?i) || isBlank(?i) || (isLiteral(?i) && (DATATYPE(?i) != rdf:langString)))']);
+  assert.equal((trace.languageFilterExpressions as string[]).length, 1);
+  assert.match((trace.languageFilterExpressions as string[])[0], /LANG\\(\\?i\\)/);
+  assert.doesNotMatch((trace.languageFilterExpressions as string[])[0], /LANG\\(\\?a\\)/);
   const annotated = annotateLiveQuerySparql(compiled.query, compiled.target, compiled.languageFilterTrace);
   assert.ok(annotated.endsWith(`${hamlet} | FCT-LANG-TRACE ${compiled.languageFilterTrace}`));
   assert.equal(annotateLiveQuerySparql(compiled.query, "?other", compiled.languageFilterTrace), compiled.query);

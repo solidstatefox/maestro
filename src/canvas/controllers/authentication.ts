@@ -177,6 +177,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     // restored Digest identity and remains provisional until the seed and
     // independently sourced lists have been checked against the server.
     let cachedAvailable=false;
+    let cacheHydrationFailed=false;
     if(saved.snapshot){
       try{
         hydrateAuthBootstrap(session,saved.snapshot.bindings,saved.snapshot.buttons);
@@ -188,6 +189,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
         cachedAvailable=true;
       }catch{
         // An older or malformed snapshot is not promoted to live policy state.
+        cacheHydrationFailed=true;
         resetMaestroKinds();
       }
     }
@@ -196,7 +198,6 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
         const cachedCatalogue=await restoreSparqlBuilderCatalogue(attempt.signal);
         if(cachedCatalogue)cachedAvailable=true;
       }
-      cachedAvailable=true;
     }catch(error){
       if(attempt.signal.aborted)return false;
       // A cache miss may fall through to the authoritative source. The
@@ -218,7 +219,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     ]);
     if(attempt.signal.aborted)return false;
     const kinds=Array.isArray(refreshedKinds)?refreshedKinds:currentSessionKinds();
-    const priorDigests=saved.snapshot?.listDigests;
+    const priorDigests=cacheHydrationFailed?undefined:saved.snapshot?.listDigests;
     const currentListDigests={
       bindings:await (async()=>{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(completeBindings.map(row=>JSON.stringify(row)).sort().join("\\n")));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");})(),
       kinds:await (async()=>{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(kinds.map(row=>JSON.stringify(row)).sort().join("\\n")));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");})(),

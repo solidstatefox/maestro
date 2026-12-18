@@ -79,7 +79,7 @@ test("every login initialization step is actor-owned, while ordinary personal re
   const kinds = readFileSync("src/lib/client-kinds.ts", "utf8");
   const servers = readFileSync("src/lib/client-personal-graph-servers.ts", "utf8");
   const machines = readFileSync("src/lib/status-machine-client.ts", "utf8");
-  assert.match(auth, /seedPersonalGraphs\(attempt\.signal,plan,bindings\)/);
+  assert.match(auth, /seedPersonalGraphs\(attempt\.signal,seedPlan,bindings/);
   for (const expression of [
     /loadMaestroKinds\(attempt\.signal,"personal-initialization"\)/,
     /listPersonalGraphServers\(attempt\.signal,"personal-initialization"\)/,

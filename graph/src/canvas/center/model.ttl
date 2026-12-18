@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/dd5361d38955d4f596780ccccca5bce4055c5f1d/canvas/center> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/b8efe45c8659f5b4e8c7c3efc4546849a3228d8f/canvas/center> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/center" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/dd5361d38955d4f596780ccccca5bce4055c5f1d/canvas/center> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/dd5361d38955d4f596780ccccca5bce4055c5f1d> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/b8efe45c8659f5b4e8c7c3efc4546849a3228d8f/canvas/center> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/b8efe45c8659f5b4e8c7c3efc4546849a3228d8f> .
 
-<https://maestro.openlinksw.com/source/file/dd5361d38955d4f596780ccccca5bce4055c5f1d/src/canvas/center/pane.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/b8efe45c8659f5b4e8c7c3efc4546849a3228d8f/src/canvas/center/pane.tsx> a schema:SoftwareSourceCode ;
   schema:name "pane.tsx" ;
   maestro:sourcePath "src/canvas/center/pane.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/dd5361d38955d4f596780ccccca5bce4055c5f1d> ;
-  maestro:sha256 "d78378b16142b2cada31e06e0e4e7e30a8ffa8b5e898b7c0238bf44aa96bd59d" ;
-  maestro:byteLength "36942"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/b8efe45c8659f5b4e8c7c3efc4546849a3228d8f> ;
+  maestro:sha256 "7b7c87cc14874cb60e4784d76bca4d839ca445f3c99c68acf2729b9741ddcf3a" ;
+  maestro:byteLength "36921"^^<http://www.w3.org/2001/XMLSchema#integer> ;
   maestro:lineCount "575"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/dd5361d38955d4f596780ccccca5bce4055c5f1d/canvas/center> .
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/b8efe45c8659f5b4e8c7c3efc4546849a3228d8f/canvas/center> .
 
-<https://maestro.openlinksw.com/source/directory/dd5361d38955d4f596780ccccca5bce4055c5f1d/canvas/center> prov:hadMember <https://maestro.openlinksw.com/source/file/dd5361d38955d4f596780ccccca5bce4055c5f1d/src/canvas/center/pane.tsx> .
+<https://maestro.openlinksw.com/source/directory/b8efe45c8659f5b4e8c7c3efc4546849a3228d8f/canvas/center> prov:hadMember <https://maestro.openlinksw.com/source/file/b8efe45c8659f5b4e8c7c3efc4546849a3228d8f/src/canvas/center/pane.tsx> .

@@ -45,7 +45,7 @@ test('namespace-prefixed FCT view nodes compile like default-namespace views', (
     </property>
   </query>`;
   const compiled = compileFctXmlToSparql(prefixed);
-  assert.match(compiled.query, /COUNT\\(\\*\\) AS \\?a_ct/);
+  assert.match(compiled.query, /COUNT\(\*\) AS \?a_ct/);
   assert.match(compiled.query, /<urn:label>/);
 });
 

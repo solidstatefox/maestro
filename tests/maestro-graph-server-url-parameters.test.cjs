@@ -17,6 +17,7 @@ test("Hydra is parsed as augmentation on the existing graph-server EntryPoint me
   assert.match(source, /urlParameterBuilder/);
   assert.match(source, /ICU_NS/);
   assert.match(source, /buildGraphServerRequestUrl/);
+  assert.doesNotMatch(source, /schema:defaultValue|mapping\.defaultValue/);
   assert.match(source, /return \{endpoints,digest\}/);
   assert.doesNotMatch(source, /readBrowserSeedTriples|loadGraphServerUrlParameterTemplate/);
 });
@@ -29,6 +30,7 @@ test("Hydra metadata is persisted through the existing graph-server IndexedDB di
   assert.match(directory, /filter\(\(\[group\]\) => group !== "Shared"\)/);
   assert.doesNotMatch(directory, /delete personalEntry\.urlParameters/);
   assert.match(directory, /normalizeUrlParameters\(item\.urlParameters\)/);
+  assert.doesNotMatch(directory, /defaultValue/);
 });
 
 test("Graph Servers cards expose a read-only Settings dialog only when Hydra mappings exist", () => {
@@ -42,6 +44,7 @@ test("Graph Servers cards expose a read-only Settings dialog only when Hydra map
   assert.match(view, /hydraSettings\.urlParameters\.mappings\.map/);
   assert.doesNotMatch(view, /<input[^>]+hydraSettings|onChange=.*hydraSettings/);
   assert.doesNotMatch(appbar, /GraphServerUrlParametersButton/);
+  assert.doesNotMatch(read("src/canvas/top/appbar.tsx"), /defaultValue/);
 });
 
 test("personal graph-server session snapshots project Hydra mappings directly from EntryPoint RDF in the gs graph", () => {
@@ -55,5 +58,7 @@ test("personal graph-server session snapshots project Hydra mappings directly fr
   assert.doesNotMatch(source, /#courtesy-directory|directoryJson|urlParametersByUrl|parseGraphServerDirectory/);
   const snapshot = read("src/lib/client-digest-session.ts");
   assert.match(snapshot, /validServerUrlParameters/);
+  assert.doesNotMatch(source, /defaultValue|SCHEMA_DEFAULT_VALUE/);
+  assert.doesNotMatch(snapshot, /defaultValue/);
   assert.match(snapshot, /validServerUrlParameters/);
 });

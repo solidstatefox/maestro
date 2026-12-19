@@ -9,7 +9,7 @@ test("browser graph assets use stable archive URLs and HTTP ETag revalidation",(
  assert.match(source,/fetch\("\/graph\/manifest\.json",\{cache:"no-cache"/);
  assert.match(source,/const url=\x60\/graph\/\$\{sink\.archive\.split\("\/"\)\.map\(encodeURIComponent\)\.join\("\/"\)\}\x60/);
  assert.doesNotMatch(source,/\?v=/);
- assert.match(source,/fetch\(url,\{cache:"default"/);
+ assert.match(source,/fetch\(url,\{cache:"no-cache"/);
  assert.match(source,/actual!==archive\.digest/);
  assert.match(route,/const cacheControl = "public, no-cache, must-revalidate"/);
  assert.match(route,/request\.headers\.get\("if-none-match"\)/);

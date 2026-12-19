@@ -207,7 +207,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       }
       const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/");
       const response=await observeProxyFetch(archiveUrl,{
-        method:"GET",cache:"default",credentials:"same-origin",signal,
+        method:"GET",cache:"no-cache",credentials:"same-origin",signal,
       });
       if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
       const digest=response.headers.get(GRAPH_SEED_DIGEST_HEADER)??"";

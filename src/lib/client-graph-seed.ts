@@ -41,7 +41,7 @@ function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
         const url=`/graph/${sink.archive.split("/").map(encodeURIComponent).join("/")}`;
         const signal=AbortSignal.timeout(30_000);
         let response:Response;
-        try { response=await fetch(url,{cache:"default",credentials:"same-origin",signal}); }
+        try { response=await fetch(url,{cache:"no-cache",credentials:"same-origin",signal}); }
         catch(error) {
           throw new Error(`Graph archive request failed for ${url}: ${error instanceof Error?error.name+": "+error.message:String(error)}`,{cause:error});
         }

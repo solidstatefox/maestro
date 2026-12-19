@@ -5,6 +5,7 @@ import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-pe
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, GRAPH_SEED_DIGEST_HEADER, resolveGraph } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
+import { clientRdfInsert, parseClientRdf } from "@/lib/client-rdf-ingest";
 
 
 export const ODS_BRIEFCASE_STATUS_EVENT = "maestro:ods-briefcase-status";
@@ -165,12 +166,18 @@ export type GraphSeedProvisioningResult = {
 /** Provision seven sinks against the published digest manifest. Normal
  * reconciliation may skip verified current archives; a forced retry bypasses
  * that digest shortcut and fetches/replaces every archive. */
+/** Provision the published graph archives directly into their named graphs.
+ * The existing ODS/WebDAV implementation above remains available for other
+ * workflows, but this seed path deliberately diverts before any Briefcase/DAV
+ * operation: archive bytes are fetched, decompressed, parsed, then sent to the
+ * authenticated SPARQL Update endpoint. */
 export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal?:AbortSignal,options:{force?:boolean}={}):Promise<GraphSeedProvisioningResult>{
-  const force=options.force===true;
+  void options; // Every run verifies and synchronizes the archive directly; no DAV digest marker is consulted.
   reportOdsStatus("checking");
   try{
+    if(!signal)throw new Error("Graph seed provisioning requires its XState cancellation signal.");
     const manifestResponse=await observeProxyFetch("/graph/manifest.json",{
-      method:"GET",cache:force?"no-store":"no-cache",credentials:"same-origin",signal,
+      method:"GET",cache:"no-cache",credentials:"same-origin",signal,
     });
     if(!manifestResponse.ok)throw new Error(`Graph seed manifest request failed: HTTP ${manifestResponse.status}`);
     const manifestEtag=manifestResponse.headers.get("ETag")??"";
@@ -186,163 +193,66 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       graphRevisions[sink.graph]=archive.digest.slice(7);
     }
     const base=graphForPrefix(session.graphPrefix);
-    const username=session.username;
-    if(typeof username!=="string"||!username)throw new Error("An authenticated Personal GS username is required.");
-    const home=`${ODS_BRIEFCASE_HOME_PATH}/${encodeURIComponent(username)}`;
-    const paths=createBriefcasePathFactory(home);
-    for(const sink of GRAPH_SEED_SINKS){
-      signal?.throwIfAborted();
-      const folder=paths.sinkFolder(sink.folder);
-      const collectionPath=paths.collection(folder);
-      // OpenLink's collection.info/create API examples use the collection
-      // path without a trailing slash. briefcase.list and DAV resource paths
-      // retain their normal WebDAV URI forms below.
-      try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:paths.collectionLookup(folder)},signal);}
-      catch(error){
-        if(!isMissingRdfSinkCollection(error))throw error;
-        try{
-          await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:paths.collectionLookup(folder)},signal);
-        }catch(createError){
-          if(!(createError instanceof OdsBriefcaseError)||createError.upstreamStatus!==409)throw createError;
-          // A concurrent provisioner may have created the collection. Confirm
-          // it with the documented collection.info path before accepting 409.
-          try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:paths.collectionLookup(folder)},signal);}
-          catch{throw createError;}
-        }
-      }
-      // Match the Briefcase UI's rdfSink configuration, but read first:
-      // existing collections are commonly created/configured by the user.
-      // Only write properties whose current value differs from the target.
-      // Only configure the two required RDF Sink properties. Some ODS
-      // deployments reject property.get for the optional cartridge properties
-      // with HTTP 405; probing them would prevent an otherwise valid seed load.
-      const rdfSinkProperties=[
-        [WEBDAV_RDF_GRAPH_PROPERTY,resolveGraph(sink.graph,base)],
-        [WEBDAV_RDF_SPONGER_PROPERTY,WEBDAV_RDF_SPONGER_OFF],
-      ] as const;
-      const readProperty=async(name:string):Promise<{xml:string|null;readable:boolean}>=>{
-        try{
-          const result=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name},signal);
-          return {xml:typeof result.xml==="string"?result.xml:null,readable:true};
-        }catch(error){
-          // An absent property is safe to create; a deployment that does not
-          // expose property.get can still accept property.set and seed uploads.
-          if(error instanceof OdsBriefcaseError&&(error.status===405||error.upstreamStatus===405)){
-            console.warn("[Maestro] ODS Briefcase property.get is unsupported; setting RDF Sink property without read/verification.",{
-              path:collectionPath,name,status:error.status,upstreamStatus:error.upstreamStatus,responseSummary:error.responseSummary,
-            });
-            return {xml:null,readable:false};
-          }
-          if(error instanceof OdsBriefcaseError&&
-              (error.status===404||error.upstreamStatus===404)&&
-              (error.davCode===null||["-1","-11"].includes(error.davCode)))return {xml:null,readable:true};
-          if(error instanceof Error&&/(?:\(-11\)|HTTP 404)/i.test(error.message))return {xml:null,readable:true};
-          throw error;
-        }
-      };
-      const propertyValue=(xml:string):string=>{
-        const decoded=xmlDecode(xml);
-        const valueElement=decoded.match(/<(?:[\w.-]+:)?value\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?value\s*>/i);
-        if(valueElement)return xmlDecode(valueElement[1].replace(/<[^>]*>/g,"")).trim();
-        const selfClosingValue=decoded.match(/<(?:[\w.-]+:)?value\b[^>]*\/>/i);
-        if(selfClosingValue)return "";
-        return decoded.replace(/<[^>]*>/g,"").trim();
-      };
-      const existingProperties=await Promise.all(rdfSinkProperties.map(async([name,value])=>({
-        name,value,...await readProperty(name),
-      })));
-      const propertiesToSet=existingProperties.filter(({value,xml,readable})=>
-        !readable||xml===null||propertyValue(xml)!==value);
-      for(const {name,value} of propertiesToSet)
-        await setBriefcaseProperty(session,collectionPath,name,value,signal);
-      // Verify only writes whose preceding read established that property.get
-      // is supported. A 405 is logged by readProperty and must not block seeding.
-      for(const {name,value,readable} of propertiesToSet){
-        if(!readable)continue;
-        const verified=await readProperty(name);
-        if(verified.readable&&(verified.xml===null||propertyValue(verified.xml)!==value))
-          throw new Error(`RDF Sink property ${name} could not be verified for ${folder}.`);
-      }
-    }
+    if(!session.username)throw new Error("An authenticated Personal GS username is required.");
     const changedGraphs:string[]=[];
     const failedSinks:GraphSeedProvisioningResult["failedSinks"]=[];
     for(const sink of GRAPH_SEED_SINKS){
-      signal?.throwIfAborted();
+      signal.throwIfAborted();
       try{
-      const folder=paths.sinkFolder(sink.folder);
-      const collectionPath=paths.collection(folder);
-      const expectedDigest=manifest.archives[sink.archive].digest;
-      let currentDigest="";
-      if(!force){
-        try{
-          const current=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name:"maestro:sha256"},signal);
-          currentDigest=digestFromXml(current.xml);
-        }catch(error){if(!(error instanceof Error)||!/(?:\(-11\)|HTTP 404)/i.test(error.message))throw error;}
-      }
-      // The remote marker is authoritative for the contents of the remote RDF
-      // Sink. If it matches this build and both DAV and RDF checks pass, there
-      // is no reason to request, decompress, or upload the archive at all.
-      if(!force&&currentDigest===expectedDigest){
-        const [existingResources,existingTriples]=await Promise.all([
-          listRdfSinkResources(session,collectionPath,signal),
-          graphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyExistingIngestion"),
-        ]);
-        if(existingResources.length>0&&existingTriples>0){
-          console.info("[Maestro] Graph seed loaded",{
-            graph:sink.graph,sourceFiles:existingResources.length,triples:existingTriples,disposition:"already-current",
-          });
-          continue;
+        const archive=manifest.archives[sink.archive];
+        const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/");
+        const response=await observeProxyFetch(archiveUrl,{
+          method:"GET",cache:"no-cache",credentials:"same-origin",signal,
+        });
+        if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
+        const compressed=new Uint8Array(await response.arrayBuffer());
+        const digestHeader=response.headers.get(GRAPH_SEED_DIGEST_HEADER)??"";
+        const digestBytes=await crypto.subtle.digest("SHA-256",compressed);
+        const actualDigest="sha256:"+Array.from(new Uint8Array(digestBytes),value=>value.toString(16).padStart(2,"0")).join("");
+        if(digestHeader!==archive.digest||actualDigest!==archive.digest)
+          throw new Error(`Graph seed archive digest verification failed for ${sink.graph}: expected ${archive.digest}, response ${digestHeader||"(missing)"}, actual ${actualDigest}.`);
+        // This is the diversion point: unpack the same .tar.gz archive that
+        // previously fed Briefcase resource.store, without touching ODS/WebDAV.
+        const files=extractGraphTarGzip(compressed).filter(file=>
+          !["graphs/graphserver-seed.ttl","eu-data/endpoints.ttl"].includes(file.path));
+        if(!files.length)throw new Error(`Graph archive contains no RDF documents for ${sink.graph}.`);
+        const targetGraph=resolveGraph(sink.graph,base);
+        await updatePersonal(`CLEAR SILENT GRAPH <${targetGraph}>`,signal,undefined,"GraphSeed:ClearGraph",session,"personal-initialization");
+        await waitForGraphTripleCount(session,targetGraph,signal,"GraphSeed:VerifyEmpty",true);
+        let insertedDocuments=0;
+        for(const file of files){
+          signal.throwIfAborted();
+          const extension=file.path.slice(file.path.lastIndexOf(".")).toLowerCase();
+          const document=new TextDecoder("utf-8",{fatal:true}).decode(file.bytes);
+          const triples=await parseClientRdf(document,extension,"https://seed.maestro.invalid/base");
+          if(!triples.length)continue;
+          const update=clientRdfInsert(targetGraph,triples);
+          await updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",session,"personal-initialization");
+          insertedDocuments++;
         }
-      }
-      const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/");
-      const response=await observeProxyFetch(archiveUrl,{
-        method:"GET",cache:force?"no-store":"no-cache",credentials:"same-origin",signal,
-      });
-      if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
-      const digest=response.headers.get(GRAPH_SEED_DIGEST_HEADER)??"";
-      if(digest!==expectedDigest)throw new Error(`Graph seed archive digest does not match the published manifest for ${sink.graph}.`);
-      const files=extractGraphTarGzip(new Uint8Array(await response.arrayBuffer()));
-      // Forced retry deliberately replaces every owned sink, irrespective of
-      // the remote digest marker or cached HTTP response. Ordinary reconciliation
-      // retains the digest-based fast path.
-      await clearRdfSinkFolder(session,collectionPath,signal);
-      const targetGraph=resolveGraph(sink.graph,base);
-      if(!signal)throw new Error("Graph seed provisioning requires its XState cancellation signal before clearing a named graph.");
-      // WebDAV resource deletion does not reliably retract triples already
-      // ingested into Virtuoso. Clear the owned target graph explicitly before
-      // waiting for emptiness and uploading the replacement seed.
-      await updatePersonal(`CLEAR SILENT GRAPH <${targetGraph}>`,signal,undefined,"GraphSeed:ClearGraph",undefined,"personal-initialization");
-      await waitForGraphTripleCount(session,targetGraph,signal,"RdfSink:VerifyEmpty",true);
-      for(const file of files){
-        signal?.throwIfAborted();
-        const content=new TextDecoder("utf-8",{fatal:true}).decode(file.bytes);
-        await callOdsBriefcaseOperation(session,"briefcase.resource.store",{
-          path:paths.resource(folder,file.name),content,type:file.type
-        },signal);
-      }
-      const uploaded=await listRdfSinkResources(session,collectionPath,signal);
-      if(uploaded.length!==files.length)throw new Error(`RDF Sink resource verification failed for ${folder}: expected ${files.length}, found ${uploaded.length}.`);
-      const loadedTriples=await waitForGraphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyIngestion",false);
-      await setBriefcaseProperty(session,collectionPath,"maestro:sha256",digest,signal);
-      const recorded=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name:"maestro:sha256"},signal);
-      if(digestFromXml(recorded.xml)!==digest)throw new Error(`RDF Sink digest could not be verified for ${folder}.`);
-      console.info("[Maestro] Graph seed loaded",{
-        graph:sink.graph,sourceFiles:files.length,triples:loadedTriples,disposition:"uploaded",
-      });
-      changedGraphs.push(sink.graph);
+        if(!insertedDocuments)throw new Error(`No RDF triples were found in the graph archive for ${sink.graph}.`);
+        const loadedTriples=await waitForGraphTripleCount(session,targetGraph,signal,"GraphSeed:VerifyIngestion",false);
+        console.info("[Maestro] Graph seed loaded",{
+          graph:sink.graph,sourceFiles:insertedDocuments,triples:loadedTriples,disposition:"sparql-insert",
+        });
+        changedGraphs.push(sink.graph);
       }catch(error){
-        // Cancellation is authoritative; only ordinary sink failures are isolated.
-        if(signal?.aborted||(error instanceof Error&&error.name==="AbortError"))throw error;
+        if(signal.aborted||(error instanceof Error&&error.name==="AbortError"))throw error;
         const message=error instanceof Error?error.message:String(error);
         failedSinks.push({graph:sink.graph,archive:sink.archive,error:message});
-        console.error("[Maestro] Graph seed sink failed; continuing with remaining sinks.",{graph:sink.graph,archive:sink.archive,error});
+        console.error("[Maestro] Graph seed SPARQL insertion failed; continuing with remaining graphs.",{
+          graph:sink.graph,archive:sink.archive,error,
+        });
       }
     }
     if(failedSinks.length){
-      reportOdsStatus("failed",failedSinks.length+" of "+GRAPH_SEED_SINKS.length+" RDF Sink(s) failed: "+failedSinks.map(item=>item.graph).join(", "));
+      reportOdsStatus("failed",failedSinks.length+" of "+GRAPH_SEED_SINKS.length+" graph seed insertion(s) failed: "+failedSinks.map(item=>item.graph).join(", "));
     }else{
       reportOdsStatus("ready");
     }
     return {changedGraphs,failedSinks,manifestEtag,graphRevisions};
-  }catch(error){reportOdsStatus("failed",error instanceof Error?error.message:String(error));throw error;}
+  }catch(error){
+    reportOdsStatus("failed",error instanceof Error?error.message:String(error));
+    throw error;
+  }
 }

@@ -78,7 +78,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       catch(error){if(!(error instanceof Error)||!/(?:\(-1\)|HTTP 404)/i.test(error.message))throw error;await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:folder},signal);}
       await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:WEBDAV_RDF_GRAPH_PROPERTY,value:resolveGraph(sink.graph,base)},signal);
       await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF},signal);
-      const [gp,sp]=await Promise.all([callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,name:WEBDAV_RDF_GRAPH_PROPERTY},signal),callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,name:WEBDAV_RDF_SPONGER_PROPERTY},signal)]);
+      const [gp,sp]=await Promise.all([callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:WEBDAV_RDF_GRAPH_PROPERTY},signal),callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:WEBDAV_RDF_SPONGER_PROPERTY},signal)]);
       if(!gp.xml?.includes(resolveGraph(sink.graph,base))||!sp.xml?.includes(WEBDAV_RDF_SPONGER_OFF))throw new Error(`RDF Sink properties could not be verified for ${folder}.`);
     }
     const changedGraphs:string[]=[];

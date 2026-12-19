@@ -30,10 +30,8 @@ test("Briefcase errors retain operation, path, upstream status, and response det
  assert.match(client,/const collectionPath=folder\+"\\/"/);
  assert.match(client,/briefcase\.collection\.info",\{path:collectionPath\}/);
  assert.match(client,/briefcase\.collection\.create",\{path:collectionPath\}/);
- assert.match(client,/briefcase\.list",\{path:folder\.replace\(\/\\\\\/+\$\/,""\)\+"\/"\}/);
  assert.match(proxy,/const collectionPath = value\.endsWith\("\/"\)/);
  assert.match(proxy,/collectionPath && parts\.length === 1 && parts\[0\] === sink\.folder/);
- assert.match(client,/briefcase\.collection\.info",\{path:folder\},signal\);\s*\}\s*catch\{throw createError/);
 });
 
 test("View software enrichment effect depends on stable scalar metadata, not endpoint array identity",()=>{

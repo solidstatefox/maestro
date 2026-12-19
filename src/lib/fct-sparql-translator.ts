@@ -224,8 +224,8 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null, serverProfi
   const last = source.slice(start).trim();
   if (!last) fail();
   expressions.push(last);
-    const builder = createSparqlBuilder(serverProfile);
-    return expressions.map(sourceExpression => {
+  const builder = createSparqlBuilder(serverProfile);
+  const parsed=expressions.map(sourceExpression => {
     const explicit = /^(ASC|DESC)\s*\(([\s\S]+)\)$/i.exec(sourceExpression);
     const rawExpression = explicit ? explicit[2].trim() : sourceExpression;
     if (!rawExpression) fail();
@@ -238,12 +238,13 @@ function parseFctSortOrders(root: XmlNode, viewNode: XmlNode | null, serverProfi
       browserLog.error("fct.sort.compile.rejected", { count:referencedIds.length, itemCount:knownNodeIds.size });
       throw new Error("Malformed FCT Query: sort expression references an unknown FCT node ID.");
     }
-    browserLog.info("fct.sort.compile.accepted", { count:referencedIds.length, direction:explicit?explicit[1].toUpperCase():ascending?"ASC":"DESC" });
-    return {
-      expression: termExpr({ kind: "raw-term", value: expression }),
-      direction: explicit ? explicit[1].toUpperCase() as "ASC" | "DESC" : ascending ? "ASC" : "DESC",
-    };
-  }).filter(order => order.direction !== "DESC" || builder.supportsDescendingOrder);
+    const direction=explicit ? explicit[1].toUpperCase() as "ASC"|"DESC" : ascending ? "ASC" : "DESC";
+    browserLog.info("fct.sort.compile.accepted", { count:referencedIds.length, direction });
+    return {expression,direction};
+  });
+  return builder.buildOrderByClause(parsed).map(order=>({
+    expression:termExpr({kind:"raw-term",value:order.expression}),direction:order.direction,
+  }));
 }
 
 /** Parse the bounded, read-only expression fragment carried by kindFilter.
@@ -708,9 +709,9 @@ function searchTerms(searchText: string): SparqlTerm | null {
  * implicit entity-rank order entirely for that builder. */
 function entityRankOrder(term: SparqlTerm, serverProfile?: GraphServerCompilerProfile): SparqlOrder | null {
   const builder = createSparqlBuilder(serverProfile);
-  if (!builder.supportsDescendingOrder) return null;
-  const name = builder.buildResourceRank(term.kind === "variable" ? `?${term.name}` : "?rank").kind === "virtuoso-long-iri-rank" ? "<LONG::IRI_RANK>" : "STR";
-  return { expression: { kind: "function", name, args: [termExpr(term)] }, direction: "DESC" };
+  const source=term.kind==="variable"?`?${term.name}`:"?rank";
+  const order=builder.buildOrderByClause([{expression:source,direction:"DESC",resourceRank:true}])[0];
+  return order?{expression:termExpr({kind:"raw-term",value:order.expression}),direction:order.direction}:null;
 }
 
 function fullTextPatterns(searchText: string, textProperty: string | undefined, exact: boolean, typeFilter: string, rootBinding: string, iriContext: FctIriContext, builder: SparqlBuilder): SparqlPattern[] | null {
@@ -2225,15 +2226,15 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       projections: [
         { expression: termExpr(privateVariable("graph", "g")), as: outputVariable("c1") },
         { expression: { kind: "aggregate", name: "MAX", distinct: false,
-            expression: { kind: "function", name: createSparqlBuilder(serverProfile).buildResourceRank("?rank").kind === "virtuoso-long-iri-rank" ? "<LONG::IRI_RANK>" : "STR", args: [termExpr(target)] } },
+            expression: termExpr({kind:"raw-term",value:createSparqlBuilder(serverProfile).buildOrderByClause([{expression:target.kind==="variable"?`?${target.name}`:"?rank",direction:"DESC",resourceRank:true}])[0]?.expression??"STR(?rank)"}) },
           as: variable("bestRank") },
       ],
       where: [{ kind: "graph", graph: privateVariable("graph", "g"), patterns: discoveryWhere }],
       groupBy: [termExpr(privateVariable("graph", "g"))],
-      orderBy: [
-        { expression: termExpr(variable("bestRank")), direction: "DESC" },
-        { expression: termExpr(privateVariable("graph", "g")), direction: "ASC" },
-      ],
+      orderBy: createSparqlBuilder(serverProfile).buildOrderByClause([
+        {expression:"?bestRank",direction:"DESC"},
+        {expression:"?g",direction:"ASC"},
+      ]).map(order=>({expression:termExpr({kind:"raw-term",value:order.expression}),direction:order.direction})),
       limit: 1,
       offset: 0,
     });

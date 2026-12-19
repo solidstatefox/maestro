@@ -12,7 +12,7 @@ test("Browse Results keeps its canvas while the four Browse sort toggles and all
  const builder=read("src/lib/sparql-builder.ts");
  const catalogue=read("src/lib/sparql-builder-catalogue-store.ts");
  const parser=read("src/lib/client-sparql-builder-catalogue.ts");
- const ttl=read("graph/sparql/builders.ttl");
+ const ttl=read("graph/builder/sparql/builders.ttl");
  const translator=read("src/lib/fct-sparql-translator.ts");
  assert.match(browse,/<BrowseResults/);
  assert.doesNotMatch(browse,/FctBrowseSortToolbar|createBrowseSortToggleDefinitions|setBrowseSort|labelSortExpression|profileSortToggles/);
@@ -24,9 +24,11 @@ test("Browse Results keeps its canvas while the four Browse sort toggles and all
  assert.doesNotMatch(workspace,/setBrowseSort/);
  assert.match(toolbar,/export function FctSortControl/);
  assert.doesNotMatch(toolbar,/FctBrowseSortToolbar|FctSortToggleGroup|SortToggleDefinition|CableCar|LoaderCircle/);
- assert.doesNotMatch(builder,/createBrowseSortToggleDefinitions|SortToggleDefinition|supportsIriRank|IRI_RANK sorting/);
+ assert.doesNotMatch(builder,/createBrowseSortToggleDefinitions|SortToggleDefinition/);
+ assert.match(builder,/buildOrderByClause/);
+ assert.match(builder,/buildSortMetadata/);
  assert.doesNotMatch(catalogue,/SortToggleDefinition|SparqlBuilderSortToggle|SparqlBuilderSortProvider|sortProviders|sortToggles/);
  assert.doesNotMatch(parser,/SortButton|SortWidget|sortProviders|sortToggles/);
  assert.doesNotMatch(ttl,/SortProvider|SortButton|SortWidget|IriRankAscending|IriRankDescending/);
- assert.doesNotMatch(translator,/ROOT_LABEL|rootLabelSort|browse_sort_label|IRI_RANK sorting requires/);
+ assert.doesNotMatch(translator,/ROOT_LABEL|rootLabelSort|browse_sort_label/);
 });

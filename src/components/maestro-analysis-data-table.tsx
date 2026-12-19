@@ -1,17 +1,24 @@
 "use client";
 
-import {useCallback,useEffect,useMemo,useState,isValidElement,type ReactNode,type CSSProperties} from "react";
+import {useCallback,useEffect,useMemo,useState,useSyncExternalStore,isValidElement,type ReactNode,type CSSProperties} from "react";
 import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item,type Theme} from "@glideapps/glide-data-grid";
 import { useMaestroVisualTheme } from "@/components/theme-provider";
 import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar, Letters, Numbers, CalendarClock, Calendar, Clock, Link, Image, HatGlasses } from "lucide-react";
 import { MAESTRO_DATATYPE_ICONS, MONOSPACE_FONT_FAMILY } from "@/constants";
 import { analysisHeaderButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import type { FctSortKind } from "@/lib/fct-sort-kind";
+import {getActiveSparqlBuilderCatalogue,subscribeSparqlBuilderCatalogue} from "@/lib/sparql-builder-catalogue-store";
 
 export type MaestroDataKind="text"|"numeric"|"datetime"|"date"|"time"|"uri"|"image"|"bnode";
 export type MaestroDataColumn={id:string;sortNodeId?:string;sortKind?:FctSortKind;datatypeKind?:MaestroDataKind;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
 export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void;align?:"left"|"center"|"right";termType?:"uri"|"literal"|"bnode";datatype?:string;lang?:string;literal?:boolean};
 export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];cellValues?:MaestroDataCell[];rowStyle?:CSSProperties};
+const SORT_ICON_COMPONENTS:Record<string,typeof ArrowDownAZ>={
+ "arrow-down-a-z":ArrowDownAZ,"arrow-down-z-a":ArrowDownZA,
+ "arrow-down-0-1":ArrowDown01,"arrow-down-1-0":ArrowDown10,
+ "clock-arrow-up":ClockArrowUp,"clock-arrow-down":ClockArrowDown,
+ "calendar-arrow-up":CalendarArrowUp,"calendar-arrow-down":CalendarArrowDown,
+};
 
 function nodeText(node:ReactNode):string{
  if(node===null||node===undefined||typeof node==="boolean")return "";
@@ -105,6 +112,8 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  onSortChange?:(nodeId:string,desc:boolean,kind?:FctSortKind,additive?:boolean,enabled?:boolean)=>void;
  rowMarkerStartIndex?:number;
 }){
+ const sortCatalogue=useSyncExternalStore(subscribeSparqlBuilderCatalogue,getActiveSparqlBuilderCatalogue,()=>null);
+ const sortMetadata=sortCatalogue?.sortMetadata??[];
  const [widths,setWidths]=useState<Record<string,number>>({});
  const [headerScrollOffset,setHeaderScrollOffset]=useState(0);
  const [openSortColumnId,setOpenSortColumnId]=useState<string|null>(null);
@@ -198,13 +207,12 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
      const priority=orderedSorts.findIndex(item=>item.nodeId===column.sortNodeId);
      const active=priority>=0?orderedSorts[priority]:null;
      const kind=column.sortKind??"text";
-     const choices=kind==="numeric"
-       ? [{desc:false,Icon:ArrowDown01,label:"Numeric ascending"},{desc:true,Icon:ArrowDown10,label:"Numeric descending"}]
-       : kind==="time"
-         ? [{desc:false,Icon:ClockArrowUp,label:"Time ascending"},{desc:true,Icon:ClockArrowDown,label:"Time descending"}]
-         : kind==="date"
-           ? [{desc:false,Icon:CalendarArrowUp,label:"Date ascending"},{desc:true,Icon:CalendarArrowDown,label:"Date descending"}]
-           : [{desc:false,Icon:ArrowDownAZ,label:"Text ascending"},{desc:true,Icon:ArrowDownZA,label:"Text descending"}];
+     const sortDefinition=sortMetadata.find(item=>item.kind===kind);
+     const AscIcon=sortDefinition?SORT_ICON_COMPONENTS[sortDefinition.ascendingIcon]:undefined;
+     const DescIcon=sortDefinition?SORT_ICON_COMPONENTS[sortDefinition.descendingIcon]:undefined;
+     const choices=sortDefinition&&AscIcon&&DescIcon
+       ? [{desc:false,Icon:AscIcon,label:sortDefinition.ascendingLabel},{desc:true,Icon:DescIcon,label:sortDefinition.descendingLabel}]
+       : [];
      const activeChoice=choices.find(choice=>choice.desc===active?.desc);
      return <div key={column.id} role="columnheader" aria-label={column.label}
        aria-sort={active?(active.desc?"descending":"ascending"):"none"}

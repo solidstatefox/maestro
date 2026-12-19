@@ -9,7 +9,7 @@
 
 builder:catalogue
     a builder:Catalogue ;
-    builder:catalogueVersion "4" ;
+    builder:catalogueVersion "5" ;
     builder:defaultProfile builder:Sparql11 ;
     builder:unknownCapabilityPolicy builder:UsePortableDefault ;
     builder:capabilityEvidencePolicy builder:PositiveVerifiedEvidenceOnly .
@@ -24,7 +24,7 @@ builder:Sparql11
     schema:brand "unknown" ;
     builder:default true ;
     builder:template builder:TextSearchPortable,
-        builder:IriRankLexical, builder:NoVendorTripleOptions, builder:NoVendorDirectives,
+        builder:IriRankLexical, builder:OrderByPortable, builder:NoVendorTripleOptions, builder:NoVendorDirectives,
         builder:GenericUriLabelPattern, builder:WikibaseLabelServicePattern .
 
 builder:Virtuoso
@@ -34,7 +34,7 @@ builder:Virtuoso
     schema:brand "virtuoso" ;
     schema:softwareVersion "7", "8", "9" ;
     builder:template builder:TextSearchBif,
-        builder:IriRankLong, builder:VirtuosoTripleOptions, builder:VirtuosoDirectives .
+        builder:IriRankLong, builder:OrderByVirtuoso, builder:VirtuosoTripleOptions, builder:VirtuosoDirectives .
 
 builder:GraphDB
     a builder:GSProfile, rdfs:Class ;
@@ -43,7 +43,7 @@ builder:GraphDB
     schema:brand "graphdb" ;
     schema:softwareVersion "8", "9", "10", "11" ;
     builder:template builder:TextSearchPortable,
-        builder:IriRankLexical, builder:NoVendorTripleOptions, builder:NoVendorDirectives .
+        builder:IriRankLexical, builder:OrderByGraphDB, builder:NoVendorTripleOptions, builder:NoVendorDirectives .
 
 builder:TextSearchPortable a builder:Template ;
     builder:method "buildTextSearch" ; builder:operation builder:PortableTextSearch ;
@@ -59,6 +59,37 @@ builder:IriRankLexical a builder:Template ;
 builder:IriRankLong a builder:Template ;
     builder:method "buildResourceRank" ; builder:operation builder:VirtuosoLongIriRank ;
     builder:requiresCapability builder:IriRank ; builder:fallback builder:IriRankLexical .
+
+builder:SortMetadata a rdfs:Class ;
+    rdfs:label "SPARQL sort-button metadata" ;
+    rdfs:comment "Presentation metadata for Maestro sort controls; expressions are compiled by the selected graph-server builder." .
+
+# Shared sort-button metadata, inherited by every graph-server profile.
+builder:SortText a builder:SortMetadata ;
+    builder:sortKind "text" ; rdfs:label "Text" ;
+    builder:ascendingLabel "Text ascending" ; builder:descendingLabel "Text descending" ;
+    builder:ascendingIcon "arrow-down-a-z" ; builder:descendingIcon "arrow-down-z-a" ; builder:sortOrder 1 .
+builder:SortNumeric a builder:SortMetadata ;
+    builder:sortKind "numeric" ; rdfs:label "Numeric" ;
+    builder:ascendingLabel "Numeric ascending" ; builder:descendingLabel "Numeric descending" ;
+    builder:ascendingIcon "arrow-down-0-1" ; builder:descendingIcon "arrow-down-1-0" ; builder:sortOrder 2 .
+builder:SortTime a builder:SortMetadata ;
+    builder:sortKind "time" ; rdfs:label "Time" ;
+    builder:ascendingLabel "Time ascending" ; builder:descendingLabel "Time descending" ;
+    builder:ascendingIcon "clock-arrow-up" ; builder:descendingIcon "clock-arrow-down" ; builder:sortOrder 3 .
+builder:SortDate a builder:SortMetadata ;
+    builder:sortKind "date" ; rdfs:label "Date" ;
+    builder:ascendingLabel "Date ascending" ; builder:descendingLabel "Date descending" ;
+    builder:ascendingIcon "calendar-arrow-up" ; builder:descendingIcon "calendar-arrow-down" ; builder:sortOrder 4 .
+
+builder:OrderByPortable a builder:Template ;
+    builder:method "buildOrderByClause" ; builder:operation builder:PortableOrderBy ;
+    builder:default true .
+builder:OrderByVirtuoso a builder:Template ;
+    builder:method "buildOrderByClause" ; builder:operation builder:VirtuosoOrderBy ;
+    builder:requiresCapability builder:IriRank ; builder:fallback builder:OrderByPortable .
+builder:OrderByGraphDB a builder:Template ;
+    builder:method "buildOrderByClause" ; builder:operation builder:GraphDBOrderBy .
 
 builder:NoVendorTripleOptions a builder:Template ;
     builder:method "buildTripleOptions" ; builder:operation builder:NoVendorTripleOptions ;

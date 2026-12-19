@@ -1,7 +1,7 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
-import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderProfile, type SparqlBuilderTemplate } from "./sparql-builder-catalogue-store";
+import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderProfile, type SparqlBuilderTemplate, type SparqlBuilderSortMetadata } from "./sparql-builder-catalogue-store";
 
 const NS="https://w3id.org/maestro/sparql-builder#";
 const RDF_TYPE="http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -55,15 +55,15 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
  const values=(s:string,p:string)=>objects(s,p).map(t=>t.o);
  const one=(s:string,p:string)=>{const found=values(s,p);if(found.length!==1)throw new Error(`Builder RDF requires exactly one ${p} for ${s}.`);return found[0];};
  const types=(type:string)=>triples.filter(t=>t.p===RDF_TYPE&&t.o===NS+type).map(t=>t.s);
- const methods=new Set(["buildTextSearch","buildResourceRank","buildTripleOptions","buildPrologue","buildUriLabelPattern"]);
- const operations=new Set(["PortableTextSearch","VirtuosoTextSearch","StringIriRank","VirtuosoLongIriRank","NoVendorTripleOptions","VirtuosoInputOptions","NoVendorDirectives","VirtuosoDefinePragmas","GenericUriLabelPattern","WikibaseLabelServicePattern"]);
+ const methods=new Set(["buildTextSearch","buildResourceRank","buildOrderByClause","buildTripleOptions","buildPrologue","buildUriLabelPattern"]);
+ const operations=new Set(["PortableTextSearch","VirtuosoTextSearch","StringIriRank","VirtuosoLongIriRank","PortableOrderBy","VirtuosoOrderBy","GraphDBOrderBy","NoVendorTripleOptions","VirtuosoInputOptions","NoVendorDirectives","VirtuosoDefinePragmas","GenericUriLabelPattern","WikibaseLabelServicePattern"]);
  const capabilities=new Set(["BifContains","BifVector","BifSearchExcerpt","IriRank","InferenceRuleSets","SameAsValues","WikibaseLabelService"]);
  const declaredCapabilities=new Set(types("Capability").map(id=>id.slice(NS.length)));
  const catalogueSubject=NS+"catalogue",version=one(catalogueSubject,NS+"catalogueVersion");
  const defaultProfile=one(catalogueSubject,NS+"defaultProfile");
  const fallbackPolicy=one(catalogueSubject,NS+"unknownCapabilityPolicy");
  const evidencePolicy=one(catalogueSubject,NS+"capabilityEvidencePolicy");
- if(version!=="4"||!types("Catalogue").includes(catalogueSubject)||!types("CapabilityFallbackPolicy").includes(fallbackPolicy)||fallbackPolicy!==NS+"UsePortableDefault"||!types("CapabilityEvidencePolicy").includes(evidencePolicy)||evidencePolicy!==NS+"PositiveVerifiedEvidenceOnly")
+ if(version!=="5"||!types("Catalogue").includes(catalogueSubject)||!types("CapabilityFallbackPolicy").includes(fallbackPolicy)||fallbackPolicy!==NS+"UsePortableDefault"||!types("CapabilityEvidencePolicy").includes(evidencePolicy)||evidencePolicy!==NS+"PositiveVerifiedEvidenceOnly")
   throw new Error("Unsupported or unsafe SPARQL builder catalogue version/policy.");
  const templates:SparqlBuilderTemplate[]=types("Template").map(id=>{
   const method=one(id,NS+"method"),operation=one(id,NS+"operation"),required=values(id,NS+"requiresCapability").map(value=>value.slice(NS.length));
@@ -78,6 +78,19 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
    throw new Error(`Builder template ${id} has an invalid default flag.`);
   return Object.freeze({id,method:method as SparqlBuilderTemplate["method"],operation:operation.slice(NS.length),requiresCapability:Object.freeze(required),...(fallback[0]?{fallback:fallback[0]}:{}),isDefault:defaultValue===true});
  });
+ const sortIcons=new Set(["arrow-down-a-z","arrow-down-z-a","arrow-down-0-1","arrow-down-1-0","clock-arrow-up","clock-arrow-down","calendar-arrow-up","calendar-arrow-down"]);
+ const sortMetadata:SparqlBuilderSortMetadata[]=types("SortMetadata").map(id=>{
+  const kind=one(id,NS+"sortKind"),label=one(id,"http://www.w3.org/2000/01/rdf-schema#label");
+  const ascendingLabel=one(id,NS+"ascendingLabel"),descendingLabel=one(id,NS+"descendingLabel");
+  const ascendingIcon=one(id,NS+"ascendingIcon"),descendingIcon=one(id,NS+"descendingIcon");
+  const order=Number(one(id,NS+"sortOrder"));
+  if(!["text","numeric","time","date"].includes(kind)||!label.trim()||!ascendingLabel.trim()||!descendingLabel.trim()||
+    !sortIcons.has(ascendingIcon)||!sortIcons.has(descendingIcon)||!Number.isInteger(order)||order<0)
+    throw new Error("Builder RDF contains invalid sort-button metadata.");
+  return Object.freeze({kind:kind as SparqlBuilderSortMetadata["kind"],label,ascendingLabel,descendingLabel,ascendingIcon,descendingIcon,order});
+ }).sort((a,b)=>a.order-b.order);
+ if(sortMetadata.length!==4||new Set(sortMetadata.map(item=>item.kind)).size!==4||new Set(sortMetadata.map(item=>item.order)).size!==4)
+  throw new Error("Builder RDF must declare exactly one metadata entry for each supported sort kind.");
  const templateIds=new Set(templates.map(t=>t.id));
  for(const template of templates)if(template.fallback&&!templateIds.has(template.fallback))throw new Error(`Builder template ${template.id} has an unknown fallback.`);
  const subclassPredicate="http://www.w3.org/2000/01/rdf-schema#subClassOf";
@@ -114,7 +127,7 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
  }
  if(!profiles.some(p=>p.id===defaultProfile&&p.brand==="unknown"))throw new Error("Default GSProfile must be the unknown/portable profile.");
  const hydratedProfiles=profiles.map(profile=>Object.freeze({...profile,templates:profileTemplates.get(profile.id)??[]}));
- return Object.freeze({version,defaultProfile,profiles:Object.freeze(hydratedProfiles),templates:Object.freeze(templates),digest});
+ return Object.freeze({version,defaultProfile,profiles:Object.freeze(hydratedProfiles),templates:Object.freeze(templates),sortMetadata:Object.freeze(sortMetadata),digest});
 }
 async function readPersonalCatalogue(signal?:AbortSignal,authority:PersonalTransportAuthority="view"):Promise<CacheRecord>{
  const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph,ctx.session.username??ctx.session.userName??"",ctx.session.authType);

@@ -47,7 +47,7 @@ check(not (ROOT/'graph/graph-registry.json').exists(),
 check(manifest.get('maestro-status-machines.ttl') == 'state-machines' and
       'state-machines' in constants,
       'state machines retain their dedicated canonical graph destination')
-check(manifest.get('sparql/builders.ttl') == 'builder' and
+check(manifest.get('builder/sparql/builders.ttl') == 'builder' and
       'builder' in constants,
       'SPARQL builder definitions retain their dedicated graph destination')
 

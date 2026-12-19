@@ -1,5 +1,5 @@
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
-import { getActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderMethod } from "./sparql-builder-catalogue-store";
+import { getActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderMethod, type SparqlBuilderSortMetadata } from "./sparql-builder-catalogue-store";
 import { isKnownVirtuosoInferenceRuleSet } from "./virtuoso-inference-candidates";
 
 /** Typed, deliberately narrow fragments accepted from the SPARQL compiler.
@@ -11,6 +11,8 @@ export type SparqlResourceRankPlan =
   | { kind: "lexical-string"; variable: string }
   | { kind: "virtuoso-long-iri-rank"; variable: string };
 export type SparqlBuilderDirective = Readonly<{name:string;value:string;raw?:boolean}>;
+export type SparqlBuilderOrderInput = Readonly<{expression:string;direction:"ASC"|"DESC";resourceRank?:boolean}>;
+export type SparqlBuilderOrder = Readonly<{expression:string;direction:"ASC"|"DESC"}>;
 
 export interface SparqlBuilder {
   readonly brand: "virtuoso" | "graphdb" | "unknown";
@@ -21,6 +23,8 @@ export interface SparqlBuilder {
   readonly supportsIriRank: boolean;
   buildTextSearch(text: string, value: string): SparqlTextSearchPlan;
   buildResourceRank(variable: string): SparqlResourceRankPlan;
+  buildSortMetadata(): readonly SparqlBuilderSortMetadata[];
+  buildOrderByClause(orders: readonly SparqlBuilderOrderInput[]): readonly SparqlBuilderOrder[];
   buildSortExpression(expression: string): string;
   buildTripleOptions(attributes: Readonly<Record<string,string>>): readonly SparqlBuilderDirective[];
   buildPrologue(attributes: Readonly<Record<string,string>>, includeSponger?: boolean): readonly SparqlBuilderDirective[];
@@ -101,6 +105,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   const caps=profile?.capabilities;
   const catalogue=getActiveSparqlBuilderCatalogue();
   const rankOperation=catalogueOperation(catalogue,profile,brand,major,"buildResourceRank");
+  const orderByOperation=catalogueOperation(catalogue,profile,brand,major,"buildOrderByClause")??(brand==="graphdb"?"GraphDBOrderBy":"PortableOrderBy");
   const tripleOperation=catalogueOperation(catalogue,profile,brand,major,"buildTripleOptions");
   const prologueOperation=catalogueOperation(catalogue,profile,brand,major,"buildPrologue");
   const uriLabelOperation=catalogueOperation(catalogue,profile,brand,major,"buildUriLabelPattern");
@@ -124,6 +129,26 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
     buildResourceRank(variable:string):SparqlResourceRankPlan {
       const term=safeVariable(variable);
       return iriRank?{kind:"virtuoso-long-iri-rank",variable:term}:{kind:"lexical-string",variable:term};
+    },
+    buildSortMetadata():readonly SparqlBuilderSortMetadata[] {
+      return catalogue?.sortMetadata??[];
+    },
+    buildOrderByClause(orders:readonly SparqlBuilderOrderInput[]):readonly SparqlBuilderOrder[] {
+      const compiled:SparqlBuilderOrder[]=[];
+      for(const order of orders){
+        if(order.direction==="DESC"&&(orderByOperation==="GraphDBOrderBy"||brand==="graphdb"))continue;
+        let expression:string;
+        if(order.resourceRank){
+          const term=safeVariable(order.expression);
+          expression=iriRank?`<LONG::IRI_RANK>(${term})`:`STR(${term})`;
+        }else{
+          if(/<LONG::IRI_RANK>|\\bIRI_RANK\\s*\\(/i.test(order.expression)&&!iriRank)
+            throw new Error("IRI_RANK sorting requires a verified Virtuoso capability.");
+          expression=order.expression;
+        }
+        compiled.push(Object.freeze({expression,direction:order.direction}));
+      }
+      return Object.freeze(compiled);
     },
     buildSortExpression(expression:string):string {
       if(/<LONG::IRI_RANK>|\bIRI_RANK\s*\(/i.test(expression)&&!iriRank)

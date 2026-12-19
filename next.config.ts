@@ -4,7 +4,6 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   outputFileTracingIncludes: {
-    "/proxy/api/graph-seed": ["./graph/**/*.tar.gz", "./graph/digests.json"],
     "/graph/[...path]": ["./graph/**/*.tar.gz", "./graph/digests.json"],
   },
   turbopack: {

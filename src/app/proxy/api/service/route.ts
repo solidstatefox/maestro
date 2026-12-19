@@ -113,7 +113,7 @@ export async function POST(request: Request): Promise<Response> {
       const xml=await upstream.text();
       if(xml.length>1000000)return NextResponse.json({error:"ODS Briefcase response too large."},{status:502});
       if(!upstream.ok || upstream.status>=300)return NextResponse.json({error:`ODS Briefcase HTTP ${upstream.status}`,response:xml.slice(0,20000)},{status:502});
-      if(/<failed(?:\s|>)/i.test(xml) || /<code>\s*[1-9][0-9]*\s*<\/code>/i.test(xml))
+      if(/<failed(?:\s|>)/i.test(xml) || /<code>\s*-[1-9][0-9]*\s*<\/code>/i.test(xml))
         return NextResponse.json({error:"ODS Briefcase controller reported a failure.",response:xml.slice(0,20000)},{status:502});
       return NextResponse.json({xml},{headers:{"Cache-Control":"no-store"}});
     }

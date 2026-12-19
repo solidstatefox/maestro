@@ -40,7 +40,7 @@ test('Value Wand decorates both predicate and exact value while keeping one sele
 });
 
 test('Place formatter selects only current Record subject, supplies native SVG heading and full-width hero', () => {
-  const ttl = source('graph/dbpedia/maestro-dbpedia-policies.ttl');
+  const ttl = source('graph/shacl-policies/dbpedia/maestro-dbpedia-policies.ttl');
   const place = ttl.slice(ttl.indexOf('DbpediaPlaceRecordTemplate'), ttl.indexOf('DbpediaSpeciesRecordTemplate'));
   assert.match(place, /normalize-space\(string\(fct:column\[1\]\)\) = \$recordUri/);
   assert.match(place, /id="dbpedia-place-record-heading-icon"/);

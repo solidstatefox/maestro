@@ -14,6 +14,9 @@ function instantiateBrowserSeed(fetchImpl, personalContext = async () => { throw
   new Function("module","exports",ts.transpileModule(fs.readFileSync("src/constants.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(constants,constants.exports);
   const imports = {
     "../constants":constants.exports,
+    '@/constants':constants.exports,
+    '@/lib/graph-seed-tar': {extractGraphTarGzip:()=>[{name:'seed.ttl',path:'seed.ttl',bytes:new Uint8Array([1]),type:'text/turtle'}]},
+    '@/lib/client-rdf-ingest': {parseClientRdf:async()=>[]},
     '@/lib/constants/graphs': {GRAPH:{}, resolveGraph:()=>''},
     '@/lib/client-personal-sparql': {personalContext, selectPersonal:async()=>[], updatePersonal:async()=>{}},
     '@/lib/status-machine-client': {invalidateClientStatusMachines:()=>{}},
@@ -23,43 +26,39 @@ function instantiateBrowserSeed(fetchImpl, personalContext = async () => { throw
     '@/lib/graph-seed-content-digest': {destinationSeedDigest:async()=>''},
   };
   vm.runInNewContext(code, { module, exports:module.exports, TextEncoder, AbortSignal, Promise, Set, Map,
-    fetch: fetchImpl, require:id=>{if(!(id in imports))throw Error('unexpected '+id);return imports[id];}},
+    fetch: fetchImpl, crypto:{subtle:{digest:async()=>new Uint8Array(32).buffer}}, Uint8Array, TextDecoder, require:id=>{if(!(id in imports))throw Error('unexpected '+id);return imports[id];}},
   {filename:'src/lib/client-graph-seed.ts'});
   return module.exports;
 }
 
-test('[01] browser-local seed assets load on startup before login, and cache is independent of personalContext', async () => {
+test('[01] browser-local seed archives load on startup before login and use browser HTTP revalidation', async () => {
   const calls=[];
-  const digest='a'.repeat(64);
-  const entry={file:'eu-data/provider.ttl',asset:`${digest}.json`,destination:'providers'};
-  const asset={file:entry.file,destination:entry.destination,digest:`sha256:${digest}`,triples:[]};
   const browser=instantiateBrowserSeed(async url=>{
     calls.push(url);
-    return {ok:true,json:async()=> url.endsWith('manifest.json')?[entry]:asset};
+    const bytes=new Uint8Array([1,2,3]);
+    return {ok:true,arrayBuffer:async()=>bytes.buffer,headers:{get:name=>name==='X-Maestro-Graph-Digest'?'sha256:'+'0'.repeat(64):null}};
   });
   await browser.initializeBrowserGraphAssets();
   await browser.initializeBrowserGraphAssets();
-  assert.equal(calls.length,2,'manifest and asset fetched exactly once');
-  assert.deepEqual(calls,['/maestro-seed/manifest.json',`/maestro-seed/${digest}.json`]);
+  const expected=['/graph/builder.tar.gz','/graph/graphs.tar.gz','/graph/ontology/cache.tar.gz',
+    '/graph/otc/transcoders.tar.gz','/graph/shacl/policies.tar.gz','/graph/state-machines.tar.gz','/graph/tensor.tar.gz'];
+  assert.deepEqual(calls,expected,'each graph archive is fetched exactly once');
+  assert.match(seedSource,/fetch\(url,\{cache:"no-cache",credentials:"same-origin",signal\}\)/);
+  assert.match(seedSource,/GRAPH_SEED_DIGEST_HEADER/);
   assert.match(work,/void initializeBrowserGraphAssets\(\)\.catch/);
 });
 
-test('[01] immutable graph-seed fetch timeout is not consumed by CacheStorage lookup',()=>{
-  const loader=seedSource.slice(seedSource.indexOf('async function staticJson'),seedSource.indexOf('\nfunction target'));
-  assert.doesNotMatch(loader,/caches\.open|\.match\(url\)/);
-  assert.match(loader,/fetch\(url,\{cache:immutable\?"force-cache":"no-store",signal\}\)/);
-});
-
-test('[01] browser seed startup failure can retry without poisoning authenticated seed lifecycle', async () => {
+test('[01] graph archive startup failure can retry without poisoning authenticated seed lifecycle', async () => {
   let tries=0;
   const browser=instantiateBrowserSeed(async()=>{
     tries++;
     if(tries===1)throw Error('offline');
-    return {ok:true,json:async()=>[{file:'graphserver-seed.ttl',asset:'a'.repeat(64)+'.json',destination:'SKIP'}]};
+    const bytes=new Uint8Array([1,2,3]);
+    return {ok:true,arrayBuffer:async()=>bytes.buffer,headers:{get:name=>name==='X-Maestro-Graph-Digest'?'sha256:'+'0'.repeat(64):null}};
   });
   await assert.rejects(browser.initializeBrowserGraphAssets(),/offline/);
   await browser.initializeBrowserGraphAssets();
-  assert.equal(tries,2);
+  assert.equal(tries,8,'one failed first request followed by seven archive requests');
 });
 
 test('[02] fresh courtesy server registry fetches list without requiring digest handshake or login',()=>{

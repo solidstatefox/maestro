@@ -51,7 +51,7 @@ test("ODS Briefcase property.set uses the Postman-proven form-urlencoded POST co
   assert.match(route,/Content-Type:"application\/x-www-form-urlencoded"/);
   assert.match(route,/body:form\.toString\(\)/);
   const store=registry.slice(registry.indexOf('"/briefcase.resource.store"'));
-  assert.match(store,/\\{post:/,"resource.store retains its bounded content-body transport");
+  assert.match(store,/\{post:/,"resource.store retains its bounded content-body transport");
 });
 test("ODS authentication is established by the proxy and reuses the returned VSPX session",()=>{
   assert.match(route,/\/ods\/api\/user\.authenticate/);

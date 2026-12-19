@@ -13,7 +13,7 @@ test("Hydra is parsed as augmentation on the existing graph-server EntryPoint me
   assert.match(source, /hasher\.update\(file\)\.update\("\\0"\)\.update\(content\)\.update\("\\0"\)/);
   assert.match(source, /urlParameters: row\.urlParameters/);
   assert.ok(source.includes('dest === GRAPH.GRAPHS || dest === "builder"'));
-  assert.ok(source.includes('file === "url/builder.ttl"'));
+  assert.ok(source.includes('file === "builder/url/builder.ttl"'));
   assert.match(source, /urlParameterBuilder/);
   assert.match(source, /ICU_NS/);
   assert.match(source, /buildGraphServerRequestUrl/);

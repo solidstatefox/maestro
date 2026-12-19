@@ -14,6 +14,13 @@ const logger = pino({
   level: "silent",
   browser: { asObject: false },
 });
+// Provisioning warnings are operationally important and must remain visible
+// even when optional browser diagnostics are disabled.
+const operationalWarningLogger = pino({
+  name: "maestro-browser",
+  level: "warn",
+  browser: { asObject: false },
+});
 let enabled = false;
 let logLevel: BrowserLogLevel = "error";
 let installed = false;
@@ -47,6 +54,13 @@ export function subscribeMaestroBrowserLogging(listener: () => void): () => void
   return () => loggingListeners.delete(listener);
 }
 export function getMaestroBrowserLoggingEnabled(): boolean { return enabled; }
+
+/** Emit a sanitized Pino warning for best-effort operations, independent of diagnostic preferences. */
+export function logMaestroOperationalWarning(event: string, details: unknown = {}): void {
+  const safeEvent = safeMaestroLogMessage(event).replace(/[^a-zA-Z0-9._-]+/g, ".").slice(0, 96);
+  const fields = safeMaestroLogDetails(details);
+  operationalWarningLogger.warn({ component: "maestro-browser", event: safeEvent, ...fields }, safeEvent);
+}
 
 /** Events are stable identifiers; the details allow-list prevents RDF/query leaks. */
 export function logMaestroBrowser(level: BrowserLogLevel, event: string, ...details: unknown[]): void {

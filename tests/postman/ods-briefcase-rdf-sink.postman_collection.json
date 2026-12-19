@@ -215,6 +215,37 @@
       ]
     },
     {
+      "name": "4b — property.set POST (query parameters only; diagnostic)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.property.set?path={{probeCollectionUri}}&name=virt%3Ardf_graph&value={{probeGraph}}",
+        "description": "Diagnostic only: sends property.set as POST with path, name, and value in the URL query string and deliberately no request body. This isolates the HTTP method from form/body parameter encoding. If accepted, it writes virt:rdf_graph on the dedicated Postman probe collection. Captures status, Server and Allow headers, and the full response without gating the following GET comparison."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text().trim();",
+              "const server = pm.response.headers.get('Server') || '(no Server header)';",
+              "const allow = pm.response.headers.get('Allow') || '(no Allow header)';",
+              "console.log('4b — property.set POST query-only diagnostic:', pm.response.code, 'Server:', server, 'Allow:', allow, 'Body:', body);",
+              "pm.test('property.set POST query-only diagnostic response captured (does not gate GET comparison)', () => {",
+              "  pm.expect(pm.response.code, 'HTTP response received').to.be.within(100, 599);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "4 — property.set",
       "request": {
         "method": "GET",

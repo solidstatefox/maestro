@@ -57,3 +57,18 @@ test('RDF MIME types distinguish N-Triples from N-Quads',()=>{
  assert.ok(tar.includes('ext===".nt"?"application/n-triples"'));
  assert.ok(tar.includes('ext===".nq"||ext===".n4"?"application/n-quads"'));
 });
+
+test('each gzip archive is consolidated per graph before 1000-triple INSERT batching',()=>{
+ const sinks=read('src/lib/ods-briefcase-client.ts'),ingest=read('src/lib/client-rdf-ingest.ts');
+ const parseLoop=sinks.indexOf('for(const [fileIndex,file] of files.entries())');
+ const batchLoop=sinks.indexOf('for(const update of clientRdfInsertBatches(targetGraph,graphTriples))');
+ assert.ok(parseLoop>=0&&batchLoop>parseLoop,'all archive documents are parsed before graph INSERT batching');
+ assert.ok(sinks.indexOf('if(!graphTriples.length)',parseLoop)<batchLoop,'empty graph is rejected before insertion');
+ assert.ok(!sinks.includes('clientRdfInsertBatches(targetGraph,triples)'),'no per-file graph INSERT batches');
+ assert.equal((sinks.match(/clientRdfInsertBatches\(targetGraph,graphTriples\)/g)||[]).length,1,'one consolidated batch sequence per graph');
+ assert.ok(ingest.includes('CLIENT_RDF_INSERT_BATCH_SIZE=1000'));
+ assert.ok(ingest.includes('offset+=CLIENT_RDF_INSERT_BATCH_SIZE'));
+ assert.ok(ingest.includes('triples.slice(offset,offset+CLIENT_RDF_INSERT_BATCH_SIZE)'));
+ assert.ok(ingest.includes('crypto.randomUUID()'),'blank nodes retain identity across SPARQL request boundaries via skolem IRIs');
+ assert.ok(sinks.includes('value:`${fileIndex}:${term.value}`'),'blank-node labels are scoped to their source RDF document');
+});

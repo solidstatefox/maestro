@@ -20,15 +20,17 @@ test("Briefcase errors retain operation, path, upstream status, and response det
  assert.match(client,/Briefcase response: \$\{summary\}/);
  assert.match(proxy,/upstreamStatus:upstream\.status/);
  assert.match(client,/createError\.upstreamStatus!==409/);
+ assert.match(client,/error\.status!==404 && error\.upstreamStatus!==404/);
  assert.match(client,/briefcase\.collection\.info",\{path:folder\},signal\);\s*\}\s*catch\{throw createError/);
 });
 
 test("View software enrichment effect depends on stable scalar metadata, not endpoint array identity",()=>{
  const source=readFileSync("src/canvas/utils/workspace-controller.tsx","utf8");
  const start=source.indexOf("const viewSoftwareDataKey");
- const end=source.indexOf("  useEffect(() => {",start+10);
- assert.ok(start>=0&&end>start);
- const effect=source.slice(start,source.indexOf("  useEffect(() => {",end+10));
+ const effectStart=source.indexOf("  useEffect(() => {",start+10);
+ const effectEnd=source.indexOf("  useEffect(() => {",effectStart+10);
+ assert.ok(start>=0&&effectStart>start&&effectEnd>effectStart);
+ const effect=source.slice(effectStart,effectEnd);
  assert.match(effect,/\[viewSoftwareDataKey, setViewServerSoftware\]/);
  assert.doesNotMatch(effect,/\bfctEndpoints\b/);
 });

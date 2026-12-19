@@ -16,10 +16,10 @@ export type OdsBriefcaseOperation =
   | "briefcase.collection.info" | "briefcase.collection.create"
   | "briefcase.property.set" | "briefcase.property.get" | "briefcase.resource.store";
 function briefcaseResponseSummary(value:string):string{
-  const summary=value.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g,"$1")
+  const summary=value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"([\\s\\S]*?)")
     .replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">")
     .replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'")
-    .replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim();
+    .replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
   return summary.slice(0,600);
 }
 export class OdsBriefcaseError extends Error {
@@ -165,7 +165,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:folder},signal);}
       catch(error){
         // Create only when the proxy positively identifies a missing DAV collection.
-        if(!(error instanceof OdsBriefcaseError) || error.status!==404 ||
+        if(!(error instanceof OdsBriefcaseError) || (error.status!==404 && error.upstreamStatus!==404) ||
             (error.davCode!==null && !["-1","-11"].includes(error.davCode)))throw error;
         try{
           await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:folder},signal);

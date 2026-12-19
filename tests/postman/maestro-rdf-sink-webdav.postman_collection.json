@@ -319,15 +319,15 @@
     },
     {
       "name": "05 - End-to-end RDF Sink integration (run in order; destructive only to dedicated test folder)",
-      "description": "Creates a disposable RDF Sink collection, assigns a dedicated graph, uploads Turtle, verifies it through SPARQL, then deletes the uploaded file and collection. Do not change testCollectionPath to a production sink.",
+      "description": "Creates a disposable RDF Sink collection, assigns a dedicated graph, uploads Turtle, verifies the triples through SPARQL, and leaves the .ttl resource in the test collection for manual inspection. On the next run, only the known test Turtle file is removed before the collection is reset. Do not change the dedicated test path to a production sink.",
       "item": [
         {
-          "name": "DELETE - Reset previous empty test collection (safe preflight)",
+          "name": "DELETE - Remove only the previous test Turtle file (safe preflight)",
           "request": {
             "method": "DELETE",
             "header": [],
-            "url": "{{davOrigin}}{{testCollectionPath}}",
-            "description": "Makes the run repeatable if the dedicated test folder remains from an earlier run. Accepts 404 when absent. WebDAV will reject deletion if the folder still contains resources; remove only known test resources first."
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/maestro-webdav-rdf-sink-test.ttl",
+            "description": "Removes only the known Turtle file from the dedicated test collection so the run can recreate it. Accepts 404 when the file is absent. Does not delete other folder contents."
           },
           "event": [
             {
@@ -335,7 +335,27 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Previous test collection absent or removed', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204, 404]); });"
+                  "pm.test('Previous test Turtle file absent or removed', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204, 404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE - Reset previous empty test collection (safe preflight)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/",
+            "description": "Removes the prior dedicated test collection only after the known test Turtle file has been removed. Accepts 404 when absent. If unrelated resources remain, WebDAV should reject deletion; inspect them rather than deleting unknown contents."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Previous test collection absent or empty and removed', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204, 404]); });"
                 ]
               }
             }
@@ -346,7 +366,7 @@
           "request": {
             "method": "MKCOL",
             "header": [],
-            "url": "{{davOrigin}}{{testCollectionPath}}"
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/"
           },
           "description": "Creates the isolated test collection. Expected 201 Created.",
           "event": [
@@ -375,7 +395,7 @@
                 "value": "application/xml, text/xml"
               }
             ],
-            "url": "{{davOrigin}}{{testCollectionPath}}",
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/",
             "body": {
               "mode": "raw",
               "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:propertyupdate xmlns:D=\"DAV:\" xmlns:V=\"http://www.openlinksw.com/virtuoso/webdav/1.0/\">\n  <D:set><D:prop>\n    <V:rdf_graph>{{testGraphUri}}</V:rdf_graph>\n    <V:rdf_sponger>off</V:rdf_sponger>\n  </D:prop></D:set>\n</D:propertyupdate>",
@@ -414,7 +434,7 @@
                 "value": "*/*"
               }
             ],
-            "url": "{{davOrigin}}{{testCollectionPath}}{{testTtlName}}",
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/maestro-webdav-rdf-sink-test.ttl",
             "body": {
               "mode": "raw",
               "raw": "{{testTtlBody}}",
@@ -475,8 +495,9 @@
                   "  const json = pm.response.json();",
                   "  const rows = json.results && json.results.bindings ? json.results.bindings : [];",
                   "  pm.expect(rows.length).to.be.at.least(2);",
-                  "  const values = rows.map(r => [r.s && r.s.value, r.p && r.p.value, r.o && r.o.value].join(' '));",
-                  "  pm.expect(values.some(v => v.includes('urn:maestro:postman:webdav-test:subject') && v.includes('urn:maestro:postman:webdav-test:predicate') && v.includes('WebDAV RDF Sink integration test'))).to.eql(true);",
+                  "  const values = rows.map(r => ({s:r.s && r.s.value, p:r.p && r.p.value, o:r.o && r.o.value}));",
+                  "  pm.expect(values.some(v => v.s === 'urn:maestro:postman:webdav-test:subject' && v.p === 'urn:maestro:postman:webdav-test:predicate' && v.o === 'WebDAV RDF Sink integration test')).to.eql(true);",
+                  "  pm.expect(values.some(v => v.s === 'urn:maestro:postman:webdav-test:subject' && v.p === 'urn:maestro:postman:webdav-test:sequence' && v.o === '1')).to.eql(true);",
                   "});"
                 ]
               }
@@ -484,40 +505,43 @@
           ]
         },
         {
-          "name": "DELETE - Remove uploaded Turtle file",
+          "name": "PROPFIND - Confirm Turtle file remains for manual inspection",
           "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": "{{davOrigin}}{{testCollectionPath}}{{testTtlName}}"
-          },
-          "description": "Deletes the test Turtle resource after the SPARQL verification.",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Turtle resource deleted', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204]); });"
-                ]
+            "method": "PROPFIND",
+            "header": [
+              {
+                "key": "Depth",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/xml, text/xml"
               }
-            }
-          ]
-        },
-        {
-          "name": "DELETE - Remove now-empty test collection",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": "{{davOrigin}}{{testCollectionPath}}"
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:propfind xmlns:D=\"DAV:\"><D:prop><D:displayname/><D:resourcetype/><D:getcontentlength/><D:getcontenttype/></D:prop></D:propfind>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/",
+            "description": "Final verification only. Confirms the uploaded Turtle resource is still listed in the dedicated test collection; the run deliberately does not delete it."
           },
-          "description": "Deletes the disposable test collection after its test resource has been removed.",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Test collection deleted', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204]); });"
+                  "pm.test('Final collection listing returned 207', function () { pm.response.to.have.status(207); });",
+                  "pm.test('Uploaded Turtle file remains in the collection', function () { pm.expect(pm.response.text()).to.include('maestro-webdav-rdf-sink-test.ttl'); });"
                 ]
               }
             }

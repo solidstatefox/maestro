@@ -48,7 +48,6 @@ export async function GET(
         ETag: etag,
         [GRAPH_SEED_DIGEST_HEADER]: archive.digest,
         "Cache-Control": "public, no-cache, must-revalidate",
-        Vary: "If-None-Match",
       } });
 
     const bytes = await readFile(resolve(graphDirectory, sink.archive));
@@ -63,7 +62,6 @@ export async function GET(
       "Content-Type": "application/gzip",
       "Content-Disposition": 'attachment; filename="' + sink.archive.split("/").pop() + '"',
       "Content-Length": String(bytes.byteLength),
-      Vary: "If-None-Match",
     } });
   } catch (error) {
     return NextResponse.json({

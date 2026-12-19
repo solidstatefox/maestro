@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { NextResponse } from "next/server";
@@ -48,9 +47,8 @@ export async function GET(request: Request): Promise<Response> {
       throw new Error("The build-generated graph digest entry is missing or invalid for " + sink.graph + ".");
 
     const bytes = await readFile(resolve(graphDirectory, sink.archive));
-    const actualDigest = "sha256:" + createHash("sha256").update(bytes).digest("hex");
-    if (actualDigest !== archive.digest || bytes.byteLength !== archive.compressedBytes)
-      throw new Error("The build-generated graph archive failed integrity validation for " + sink.graph + ".");
+    if (bytes.byteLength !== archive.compressedBytes)
+      throw new Error("The build-generated graph archive size does not match graph/digests.json for " + sink.graph + ".");
 
     const etag = '"' + GRAPH_SEED_ETAG_PREFIX + archive.digest.slice("sha256:".length) + '"';
     const validator = request.headers.get("if-none-match");

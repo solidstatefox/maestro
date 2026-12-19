@@ -61,7 +61,7 @@ def source_groups() -> dict[str, list[tuple[str, Path]]]:
     return groups
 
 
-def build_archive(entries: list[tuple[str, Path]]) -> tuple[bytes, int]:
+def build_archive(entries: list[tuple[str, Path]]) -> bytes:
     buffer = io.BytesIO()
     with gzip.GzipFile(fileobj=buffer, mode="wb", filename="", mtime=0, compresslevel=9) as compressed:
         with tarfile.open(fileobj=compressed, mode="w", format=tarfile.USTAR_FORMAT) as archive:
@@ -86,7 +86,7 @@ def build_archive(entries: list[tuple[str, Path]]) -> tuple[bytes, int]:
             extracted = archive.extractfile(member)
             if extracted is None or extracted.read() != source.read_bytes():
                 raise RuntimeError("Archive byte verification failed for " + name)
-    return data, len(data)  # The uncompressed tar size is recorded below by reading gzip.
+    return data
 
 
 def main() -> None:
@@ -95,7 +95,7 @@ def main() -> None:
 
     for graph, filename in SINKS.items():
         entries = groups[graph]
-        data, _ = build_archive(entries)
+        data = build_archive(entries)
         with gzip.GzipFile(fileobj=io.BytesIO(data), mode="rb") as stream:
             uncompressed_bytes = len(stream.read())
         target = GRAPH_ROOT / filename

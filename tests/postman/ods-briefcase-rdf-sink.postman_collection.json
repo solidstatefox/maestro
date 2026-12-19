@@ -209,13 +209,15 @@
             "type": "text/javascript",
             "exec": [
               "const body = pm.response.text();",
-              "console.log(\"4 — property.set\" + ':', pm.response.code, body);",
-              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
-              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+              "console.log('4 — property.set:', pm.response.code, body);",
+              "pm.test('property.set returns HTTP success', () => pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299));",
+              "pm.test('property.set has no ODS controller error', () => pm.expect(body).not.to.match(/<failed>|<error\\\\b|Error ODS\\\\d+|ODS405/i));",
+              "if (pm.response.code < 200 || pm.response.code >= 300 || /<failed>|<error\\\\b|Error ODS\\\\d+|ODS405/i.test(body)) pm.execution.setNextRequest(null);"
             ]
           }
         }
-      ]
+      ],
+      "description": "Sets the RDF graph property using the same application/x-www-form-urlencoded POST transport as Maestro's original Postman probe."
     },
     {
       "name": "5 — property.get",
@@ -237,13 +239,17 @@
             "type": "text/javascript",
             "exec": [
               "const body = pm.response.text();",
-              "console.log(\"5 — property.get\" + ':', pm.response.code, body);",
-              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
-              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+              "const expectedGraph = pm.environment.get('probeGraph') || pm.collectionVariables.get('probeGraph');",
+              "console.log('5 — property.get:', pm.response.code, body);",
+              "pm.test('property.get returns HTTP success', () => pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299));",
+              "pm.test('property.get returns the graph URI set by property.set', () => { pm.expect(expectedGraph, 'probeGraph environment value').to.be.a('string').and.not.empty; pm.expect(body).to.include(expectedGraph); });",
+              "pm.test('property.get has no ODS controller error', () => pm.expect(body).not.to.match(/<failed>|<error\\\\b|Error ODS\\\\d+|ODS405/i));",
+              "if (pm.response.code < 200 || pm.response.code >= 300 || !expectedGraph || !body.includes(expectedGraph) || /<failed>|<error\\\\b|Error ODS\\\\d+|ODS405/i.test(body)) pm.execution.setNextRequest(null);"
             ]
           }
         }
-      ]
+      ],
+      "description": "Reads the property back and asserts that it contains the exact graph URI supplied to property.set."
     },
     {
       "name": "6 — resource.store",

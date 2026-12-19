@@ -1,7 +1,7 @@
 "use client";
 /** Build-time RDF archives are static files. At login the browser owns the
  * graph import sequence and talks to the graph server using SPARQL Update.
- * The Next.js host never reads graph/ at request time or seeds user accounts. */
+ * Next.js serves only the prebuilt archive bytes; the browser parses RDF and imports it. */
 import { SPARQL_UPDATE_MAX_BYTES, GRAPH_SEED_SINKS, GRAPH_SEED_DIGEST_HEADER } from "../constants";
 import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal, type PersonalRows } from "@/lib/client-personal-sparql";

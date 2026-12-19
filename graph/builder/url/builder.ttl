@@ -25,3 +25,4 @@ url:WikidataQueryTimeout
     icu:useGrouping false ;
     icu:maximumFractionDigits 3 ;
     rdfs:comment "Formats the numeric Sheet timeout in seconds for the Wikidata timeout URL parameter, producing values such as 23s."@en .
+ 

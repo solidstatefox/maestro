@@ -9,16 +9,18 @@ test('authenticated reconciliation provisions RDF Sinks in parallel, then hydrat
  assert.ok(start>=0&&end>start,'reconciliation sequence must be present');
  const sequence=source.slice(start,end);
  const join=sequence.indexOf('const [seedState,completeBindings,refreshedKinds,entries]=await Promise.all([');
+ const joinEnd=sequence.indexOf(']);',join);
  const provision=sequence.indexOf('provisionGraphSeedSinks(session,attempt.signal)');
  const bootstrap=sequence.indexOf('refreshAuthBootstrap(session,attempt.signal,{apply:false})');
  const kinds=sequence.indexOf('loadMaestroKinds(attempt.signal,"personal-initialization",{apply:false})');
  const servers=sequence.indexOf('listPersonalGraphServers(attempt.signal,"personal-initialization")');
  const catalogue=sequence.indexOf('await hydrateSparqlBuilderCatalogue(attempt.signal)');
- assert.ok(join>=0,'parallel reconciliation group must be explicit');
+ assert.ok(join>=0&&joinEnd>join,'parallel reconciliation group must have a join point');
  for(const [name,index] of Object.entries({provision,bootstrap,kinds,servers})){
   assert.ok(index>join, name+' must be an operand of the parallel reconciliation group');
   assert.ok(index<catalogue, name+' must complete before catalogue hydration');
  }
+ assert.ok(catalogue>joinEnd,'catalogue hydration must occur after the parallel group joins');
  assert.ok(catalogue>provision&&catalogue>bootstrap&&catalogue>kinds&&catalogue>servers,
   'builder catalogue hydration must follow the parallel-group join');
  assert.ok(sequence.indexOf('if(seedState.changedGraphs.length)')<catalogue,

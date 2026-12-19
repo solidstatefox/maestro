@@ -211,11 +211,12 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       // Match the Briefcase UI's rdfSink configuration, but read first:
       // existing collections are commonly created/configured by the user.
       // Only write properties whose current value differs from the target.
+      // Only configure the two required RDF Sink properties. Some ODS
+      // deployments reject property.get for the optional cartridge properties
+      // with HTTP 405; probing them would prevent an otherwise valid seed load.
       const rdfSinkProperties=[
         [WEBDAV_RDF_GRAPH_PROPERTY,resolveGraph(sink.graph,base)],
         [WEBDAV_RDF_SPONGER_PROPERTY,WEBDAV_RDF_SPONGER_OFF],
-        ["virt:rdf_cartridges",""],
-        ["virt:rdf_metaCartridges",""],
       ] as const;
       const readProperty=async(name:string):Promise<string|null>=>{
         try{

@@ -18,3 +18,4 @@
 
 <gttp://ggg.maestro.ecosys/query#history> rdfs:label "Maestro history"@en .
 <gttp://ggg.maestro.ecosys/query#bookmarks> rdfs:label "Maestro bookmarks"@en .
+ 

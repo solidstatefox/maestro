@@ -138,7 +138,7 @@ export function createAuthenticationActions(deps: AuthenticationActionDependenci
       await deps.personalInitialization.run(`retry|${key}`,async attempt=>{
         deps.setPersonalPoliciesReady(false);
         deps.setPersonalPoliciesSeedError("");
-        return restoreUserSession(deps,attempt);
+        return restoreUserSession(deps,attempt,true);
       });
     },
   };
@@ -152,13 +152,13 @@ type AuthenticationLifecycleDependencies = Pick<ReturnType<typeof useAuthenticat
 > & {setPersonalSparqlEndpoint:Dispatch<SetStateAction<string>>;setManagedEndpoints:Dispatch<SetStateAction<EndpointOption[]>>};
 
 /** One restoration path for URL load and Connect. Existing XState observes the session. */
-export async function restoreUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization):Promise<boolean> {
-  try{return await withSessionInitializationLock(attempt.signal,()=>initializeUserSession(deps,attempt));}catch(error){
+export async function restoreUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization,forceSeedRefresh=false):Promise<boolean> {
+  try{return await withSessionInitializationLock(attempt.signal,()=>initializeUserSession(deps,attempt,false,forceSeedRefresh));}catch(error){
     if(!attempt.signal.aborted){deps.setAuthRestoreComplete(true);deps.setPersonalPoliciesSeedError(error instanceof Error?error.message:"Personal store initialization failed.");}
     throw error;
   }
 }
-async function initializeUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization,closeLoginDialog=false):Promise<boolean> {
+async function initializeUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization,closeLoginDialog=false,forceSeedRefresh=false):Promise<boolean> {
   const session=await restoreDigestSession(attempt.signal);
   if(attempt.signal.aborted)return false;
   if(!session){deps.setPersonalPoliciesCached?.(false);deps.setAuthRestoreComplete(true);return false;}
@@ -228,7 +228,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     // concurrently. Catalogue hydration depends on the builder RDF being present,
     // so it runs only after this parallel group has completed.
     const [seedState,completeBindings,refreshedKinds,entries]=await Promise.all([
-      provisionGraphSeedSinks(session,attempt.signal).catch(error=>{
+      provisionGraphSeedSinks(session,attempt.signal,{force:forceSeedRefresh}).catch(error=>{
         // RDF Sink provisioning is entirely optional for loading. Any failure,
         // including a provisioning request interrupted by cancellation, must
         // not make the independent session reconciliation wait fail.

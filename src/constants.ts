@@ -50,13 +50,13 @@ export function resolveGraph(key: GraphKey, base: string): string {
 
 /** Seven independently provisioned RDF Sink destinations and their deterministic archive names. */
 export const GRAPH_SEED_SINKS = [
-  { graph: GRAPH.BUILDER, folder: "maestro-builder-rdf-sink", archive: "builder.nq.gz" },
-  { graph: GRAPH.GRAPHS, folder: "maestro-graphs-rdf-sink", archive: "graphs.nq.gz" },
-  { graph: GRAPH.ONTOLOGY_CACHE, folder: "maestro-ontology-cache-rdf-sink", archive: "ontology-cache.nq.gz" },
-  { graph: GRAPH.OTC_TRANSCODERS, folder: "maestro-otc-transcoders-rdf-sink", archive: "otc-transcoders.nq.gz" },
-  { graph: GRAPH.SHACL_POLICIES, folder: "maestro-shacl-policies-rdf-sink", archive: "shacl-policies.nq.gz" },
-  { graph: GRAPH.STATE_MACHINES, folder: "maestro-state-machines-rdf-sink", archive: "state-machines.nq.gz" },
-  { graph: GRAPH.TENSOR, folder: "maestro-tensor-rdf-sink", archive: "tensor.nq.gz" },
+  { graph: GRAPH.BUILDER, folder: "maestro-builder-rdf-sink", archive: "builder.tar.gz" },
+  { graph: GRAPH.GRAPHS, folder: "maestro-graphs-rdf-sink", archive: "graphs.tar.gz" },
+  { graph: GRAPH.ONTOLOGY_CACHE, folder: "maestro-ontology-cache-rdf-sink", archive: "ontology-cache.tar.gz" },
+  { graph: GRAPH.OTC_TRANSCODERS, folder: "maestro-otc-transcoders-rdf-sink", archive: "otc-transcoders.tar.gz" },
+  { graph: GRAPH.SHACL_POLICIES, folder: "maestro-shacl-policies-rdf-sink", archive: "shacl-policies.tar.gz" },
+  { graph: GRAPH.STATE_MACHINES, folder: "maestro-state-machines-rdf-sink", archive: "state-machines.tar.gz" },
+  { graph: GRAPH.TENSOR, folder: "maestro-tensor-rdf-sink", archive: "tensor.tar.gz" },
 ] as const;
 export type GraphSeedGraphKey = typeof GRAPH_SEED_SINKS[number]["graph"];
 

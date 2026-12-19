@@ -53,7 +53,8 @@ export async function POST(request: Request): Promise<Response> {
         if (parts.some(part => !part || part === "." || part === "..")) return false;
         return GRAPH_SEED_SINKS.some(sink =>
           (parts.length === 1 && parts[0] === sink.folder) ||
-          (allowResource && parts.length === 2 && parts[0] === sink.folder && parts[1] === sink.archive));
+          (allowResource && parts.length === 2 && parts[0] === sink.folder &&
+            /^[A-Za-z0-9_.-]+\\.(?:ttl|nt|n3|trig|nq|n4|rdf|rdfs|owl|xml)$/i.test(parts[1])));
       };
       const allowed:Record<string,readonly string[]> = {
         "briefcase.collection.info":["path"],

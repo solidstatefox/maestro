@@ -11,7 +11,7 @@ import {ConfirmAction} from '@/components/ui/confirm-action';
 import {Tooltip,TooltipContent,TooltipTrigger} from '@/components/ui/tooltip';
 import {IncompleteWidgetIndicator} from "@/canvas/utils/incomplete-widget";
 import {ErrorDetails} from '@/components/ui/error-details';
-import {mutatePersonalGraph,deleteTensorGraphs,addPersonalSubgraph,readPersonalGraphs} from '@/lib/client-personal-graph-manager';
+import {mutatePersonalGraph,deleteTensorGraphs,addPersonalSubgraph,readPersonalGraphs,bootstrapPersonalGraphIndex} from '@/lib/client-personal-graph-manager';
 import type {PersonalContext} from '@/lib/client-personal-sparql';
 import {personalGraphTree,graphAddressTree,graphServerTree,tensorGraphCounts,graphSubtreeTargets,graphStatisticKeys,branchGraphIds,setSubtreeExpanded,type PersonalGraphCount,type PersonalGraphNode,type GraphStatistics} from '@/lib/personal-graph-tree';
 import {indexGraph,subgraphIri} from '@/lib/personal-graph-index';
@@ -65,7 +65,12 @@ function Manager({signal,scope,navigation}:{signal:AbortSignal;scope:MaestroQuer
  const refresh=async(measure=false,root='')=>{
   if(lock.current||signal.aborted)return;lock.current=true;setBusy(true);setInventoryValid(false);setError('');setActiveTarget(root);setAnytime("");
   try{
+   let inventoryComplete=true;const report=(message:string)=>{inventoryComplete=false;if(!signal.aborted){setAnytime(previous=>[previous,message].filter(Boolean).join("\n"));}};
    if(!endpoint)throw new Error('Select a graph server.');const c=await graphServerInventoryContext(endpoint,signal,scope);signal.throwIfAborted();
+   // Full VoID/catalog maintenance runs only after an explicit Refresh VoID
+   // action (or an explicitly requested subtree refresh).
+   if(measure&&c.personal)await bootstrapPersonalGraphIndex(c.personal,signal,scope,report);
+   signal.throwIfAborted();
    const sameScope=ctx?.endpoint===c.endpoint&&ctx?.personal?.base===c.personal?.base;
    if(!sameScope){setGraphs([]);setNodeErrors(new Map());setClosed(new Set());}
    setContext(c);if(!root&&c.personal)setActiveTarget(c.personal.base);
@@ -73,7 +78,6 @@ function Manager({signal,scope,navigation}:{signal:AbortSignal;scope:MaestroQuer
    // metadata has no replacement value, but never carry over another server.
    const old=new Map((sameScope&&!c.personal?graphs:[]).map(row=>[row.iri,row]));
    const retain=(rows:PersonalGraphCount[])=>rows.map(row=>{const prior=old.get(row.iri);if(!prior||prior.incomplete)return row;const next={...row};for(const key of graphStatisticKeys){if(next[key]==null&&prior[key]!=null)next[key]=prior[key];}if(!next.incomplete)for(const key of ['subjects','predicates','objects'] as const){if(next.count!==null&&next[key]!=null&&next[key]>next.count)next[key]=null;}return next;});
-   let inventoryComplete=true;const report=(message:string)=>{inventoryComplete=false;if(!signal.aborted){setAnytime(previous=>[previous,message].filter(Boolean).join("\n"));}};
    let rows=retain(await readGraphServerInventory(c,signal,scope,measure,page=>{if(!signal.aborted)setGraphs(retain(page));},report));signal.throwIfAborted();setGraphs(rows);setInventoryValid(inventoryComplete);
    const known=new Set(rows.map(row=>row.iri));setNodeErrors(previous=>new Map([...previous].filter(([iri])=>known.has(iri))));
    if(measure&&(!c.personal||inventoryComplete)){
@@ -116,7 +120,9 @@ function Manager({signal,scope,navigation}:{signal:AbortSignal;scope:MaestroQuer
  const add=()=>{if(!parent||!proposed)return;const p=parent,s=suffix;setParent(null);void run(c=>addPersonalSubgraph(c,p,s,signal,scope));};
  const confirm=()=>{if(!action)return;const a=action;void run(async c=>{if(a.kind==='all')return deleteTensorGraphs(c,signal,scope);const latest=await readPersonalGraphs(c,signal,scope);if(!latest.some(g=>g.iri===a.iri))throw new Error('The graph is no longer registered.');return mutatePersonalGraph(c,a.iri,a.kind,signal,scope);});};
  return <section className="min-h-0 flex-1 space-y-3 overflow-auto p-4" aria-label="Graph Manager" data-maestro-graph-manager="true">
-  <header className="flex items-center justify-between gap-2"><div><h2 className="font-semibold">Graph Manager</h2>{ctx&&<p className="text-xs text-muted-foreground break-all">{ctx.endpoint} · {personal?'Personal':'Read-only'}</p>}{busy&&!inventoryValid&&<p role="status" className="text-xs text-muted-foreground">Loading inventory · {graphs.length.toLocaleString()} graphs loaded</p>}</div></header>
+  <header className="flex items-center justify-between gap-2"><div><h2 className="font-semibold">Graph Manager</h2>{ctx&&<p className="text-xs text-muted-foreground break-all">{ctx.endpoint} · {personal?'Personal':'Read-only'}</p>}{busy&&!inventoryValid&&<p role="status" className="text-xs text-muted-foreground">Loading inventory · {graphs.length.toLocaleString()} graphs loaded</p>}</div>
+    {personal&&<Button type="button" size="sm" variant="outline" disabled={busy||signal.aborted} onClick={()=>void refresh(true)} aria-label="Refresh Personal Graph Index and VoID statistics"><RefreshCw className={busy?"size-4 animate-spin motion-reduce:animate-none":"size-4"}/>Refresh VoID</Button>}
+   </header>
   {personal&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><div><h3 className="font-medium">Tensor Results</h3><p className="text-sm tabular-nums">{(inventoryValid||!!anytime)?(tensorTotal===null?'Unknown total':`${countText(tensorTotal)} triples`):busy?"Reading…":"Unavailable"}</p></div>{tensor.length>0&&inventoryValid&&<Button variant="destructive" disabled={busy} onClick={()=>setAction({kind:'all'})}><Trash2/>Clear All</Button>}</div>}
   {error&&<ErrorDetails prefix="Graph Manager" error={error} onRetry={()=>void refresh(true)}/>}
   {ctx?.notice&&<p className="text-xs text-muted-foreground">{ctx.notice}</p>}

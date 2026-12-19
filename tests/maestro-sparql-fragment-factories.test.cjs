@@ -120,7 +120,7 @@ test('proxy accepts portable SPARQL 1.1 autocomplete without weakening bounded q
  const route=read('src/app/proxy/api/sparql/route.ts');
  assert.match(route,/const mergedPortableAutocomplete = mergedAutocompleteShape/);
  assert.match(route,/mergedRankedAutocomplete \|\| mergedPortableAutocomplete/);
- assert.match(route,/!\\/\\bbif:\\|LONG::IRI_RANK\\/i\.test\(query\)/);
+ assert.ok(route.includes("!/\\bbif:|LONG::IRI_RANK/i.test(query)"));
  assert.match(route,/candidateLimits\.length !== 1/);
 });
 

@@ -5,7 +5,7 @@ import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-pe
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, GRAPH_SEED_DIGEST_HEADER, resolveGraph } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
-import { clientRdfInsertBatches, parseClientRdf } from "@/lib/client-rdf-ingest";
+import { clientRdfInsertBatches, parseClientRdf, type ClientRdfTriple } from "@/lib/client-rdf-ingest";
 
 
 export const ODS_BRIEFCASE_STATUS_EVENT = "maestro:ods-briefcase-status";
@@ -220,19 +220,29 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         await updatePersonal(`CLEAR SILENT GRAPH <${targetGraph}>`,signal,undefined,"GraphSeed:ClearGraph",session,"personal-initialization");
         await waitForGraphTripleCount(session,targetGraph,signal,"GraphSeed:VerifyEmpty",true);
         let insertedDocuments=0;
-        for(const file of files){
+        const graphTriples:ClientRdfTriple[]=[];
+        for(const [fileIndex,file] of files.entries()){
           signal.throwIfAborted();
           const extension=file.path.slice(file.path.lastIndexOf(".")).toLowerCase();
           const document=new TextDecoder("utf-8",{fatal:true}).decode(file.bytes);
           const triples=await parseClientRdf(document,extension,"https://seed.maestro.invalid/base");
           if(!triples.length)continue;
-          for(const update of clientRdfInsertBatches(targetGraph,triples)){
-            signal.throwIfAborted();
-            await updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",session,"personal-initialization");
+          // Blank-node labels are document-scoped in RDF. Prefix them before
+          // combining files so equal parser labels in separate files stay distinct.
+          for(const triple of triples){
+            const scope=(term:ClientRdfTriple["subject"]):ClientRdfTriple["subject"]=>
+              term.termType==="BlankNode"?{...term,value:`${fileIndex}:${term.value}`}:term;
+            graphTriples.push({subject:scope(triple.subject),predicate:triple.predicate,object:scope(triple.object)});
           }
           insertedDocuments++;
         }
-        if(!insertedDocuments)throw new Error(`No RDF triples were found in the graph archive for ${sink.graph}.`);
+        if(!graphTriples.length)throw new Error(`No RDF triples were found in the graph archive for ${sink.graph}.`);
+        // One consolidated graph ingestion: every source document is parsed
+        // first, then the complete graph is inserted in 1,000-triple batches.
+        for(const update of clientRdfInsertBatches(targetGraph,graphTriples)){
+          signal.throwIfAborted();
+          await updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",session,"personal-initialization");
+        }
         const loadedTriples=await waitForGraphTripleCount(session,targetGraph,signal,"GraphSeed:VerifyIngestion",false);
         console.info("[Maestro] Graph seed loaded",{
           graph:sink.graph,sourceFiles:insertedDocuments,triples:loadedTriples,disposition:"sparql-insert",

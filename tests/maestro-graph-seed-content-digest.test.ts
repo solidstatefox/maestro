@@ -41,7 +41,7 @@ test("login commits the archive digest to WebDAV only after verified RDF Sink in
   const curator = readFileSync("src/lib/client-policy-approvals.ts", "utf8");
   assert.match(compiler, /const digest=`sha256:\$\{createHash\('sha256'\)\.update\(source,'utf8'\)\.digest\('hex'\)\}`/);
   assert.match(sinks, /GRAPH_SEED_DIGEST_HEADER/);
-  assert.match(sinks, /WEBDAV_RDF_SINK_DIGEST_PROPERTY/);
+  assert.ok(sinks.includes('property:"maestro:sha256"'));
   assert.match(sinks, /RdfSink:VerifyIngestion/);
   assert.ok(sinks.indexOf('RdfSink:VerifyIngestion') < sinks.indexOf('property:"maestro:sha256",value:digest'));
   assert.match(sinks, /briefcase\.property\.set/);

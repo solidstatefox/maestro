@@ -218,7 +218,10 @@ export async function ensureDigestSession(input:{username:string;graphStore:stri
         input.graphStore.trim()===existing.graphStore && input.graphPrefix.trim()===existing.graphPrefix){
       const {DigestClient}=await import("digest-fetch");
       const verifier=new DigestClient(username,input.password,{algorithm:"MD5"} as never);
-      if(verifier.computeHash(username,"SPARQL",input.password).toLowerCase()===existing.ha1){
+      if(!input.password)throw new Error("Reconnect to Personal GS and enter your password to enable ODS Briefcase for this saved session.");
+      if(verifier.computeHash(username,"SPARQL",input.password).toLowerCase()!==existing.ha1)
+        throw new Error("The supplied password does not match the saved Personal GS session. ODS Briefcase credentials were not changed.");
+      {
         const hashBytes=await globalThis.crypto.subtle.digest("SHA-1",new TextEncoder().encode(username+input.password));
         const odsPasswordHash=Array.from(new Uint8Array(hashBytes),byte=>byte.toString(16).padStart(2,"0")).join("");
         await sessionTransaction("readwrite",signal,tx=>new Promise<void>((resolve,reject)=>{

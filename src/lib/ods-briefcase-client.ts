@@ -5,7 +5,7 @@ import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-pe
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, GRAPH_SEED_DIGEST_HEADER, resolveGraph } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
-import { clientRdfInsert, parseClientRdf } from "@/lib/client-rdf-ingest";
+import { clientRdfInsertBatches, parseClientRdf } from "@/lib/client-rdf-ingest";
 
 
 export const ODS_BRIEFCASE_STATUS_EVENT = "maestro:ods-briefcase-status";
@@ -226,8 +226,10 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           const document=new TextDecoder("utf-8",{fatal:true}).decode(file.bytes);
           const triples=await parseClientRdf(document,extension,"https://seed.maestro.invalid/base");
           if(!triples.length)continue;
-          const update=clientRdfInsert(targetGraph,triples);
-          await updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",session,"personal-initialization");
+          for(const update of clientRdfInsertBatches(targetGraph,triples)){
+            signal.throwIfAborted();
+            await updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",session,"personal-initialization");
+          }
           insertedDocuments++;
         }
         if(!insertedDocuments)throw new Error(`No RDF triples were found in the graph archive for ${sink.graph}.`);

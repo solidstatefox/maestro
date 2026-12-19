@@ -68,7 +68,7 @@ else:
     print('SKIP graph archive byte validation (predev or prebuild generation has not run)')
 
 seed=read('src/lib/client-graph-seed.ts')
-check('personalContext()' in seed and 'updatePersonal(' in seed and 'cache:"no-cache"' in seed and '"/graph/"' in seed,
+check('personalContext()' in seed and 'updatePersonal(' in seed and 'cache:"no-cache"' in seed and '`/graph/`' in seed,
       'graph seed module uses ETag-cached archive delivery and authenticated SPARQL transport')
 check('seedPersonalGraphs(attempt.signal,seedPlan,"personal-initialization"' in read('src/canvas/controllers/authentication.ts') and
       'await hydrateSparqlBuilderCatalogue(' in read('src/canvas/controllers/authentication.ts') and

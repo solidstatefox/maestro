@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Virtuoso ODS Briefcase — Maestro endpoint coverage",
-    "description": "Self-contained ODS Briefcase protocol probe. Authenticates through ODS user.authenticate, captures the returned VSPX session ID, and automatically attaches sid and realm to subsequent Briefcase requests. No HTTP Digest or manually supplied Authorization header is used. The first mutating request creates its own dedicated probe collection; the run stops on authentication or collection-creation failure. Run the collection in order; mutations are confined to the dedicated Postman probe collection.",
+    "description": "Self-contained ODS Briefcase protocol probe. Authenticates through ODS user.authenticate, captures the returned VSPX session ID, and automatically attaches sid and realm to subsequent Briefcase requests. No HTTP Digest or manually supplied Authorization header is used. The dedicated probe collection may already exist: collection.create treats ODS's explicit 'already exists' response as success and continues. Other authentication or collection-creation failures stop the run. Mutations are confined to the dedicated Postman probe collection.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -88,7 +88,7 @@
           }
         ],
         "url": "{{baseUrl}}/ods/api/briefcase.collection.create?path={{probeCollection}}",
-        "description": "Creates the dedicated probe collection at {{probeCollection}}. Do not create it manually. The test fails and stops the collection run on HTTP errors or ODS error responses, so downstream path errors do not obscure the creation failure."
+        "description": "Creates the dedicated probe collection at {{probeCollection}}. If it already exists, treats that specific ODS response as an acceptable pre-existing collection and continues with the remaining requests. Other creation failures stop the run."
       },
       "event": [
         {
@@ -98,13 +98,18 @@
             "exec": [
               "const body = pm.response.text();",
               "console.log('1 — collection.create:', pm.response.code, body);",
-              "const failed = pm.response.code < 200 || pm.response.code >= 300 || /<failed>|Error ODS\\d+|Forbidden: insufficient user permissions|Invalid path/i.test(body);",
-              "pm.test('collection.create succeeds', () => {",
-              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
-              "  pm.expect(body, 'ODS response body').not.to.match(/<failed>|Error ODS\\d+|Forbidden: insufficient user permissions|Invalid path/i);",
+              "const alreadyExists = /already exists/i.test(body);",
+              "const httpSuccess = pm.response.code >= 200 && pm.response.code < 300;",
+              "const odsFailure = /<failed>|Error ODS\\\\d+|Forbidden: insufficient user permissions|Invalid path/i.test(body);",
+              "const failed = (!httpSuccess && !alreadyExists) || (odsFailure && !alreadyExists);",
+              "pm.test('collection.create succeeds or probe collection already exists', () => {",
+              "  pm.expect(httpSuccess || alreadyExists, 'Expected HTTP success or ODS already-exists response').to.equal(true);",
+              "  if (!alreadyExists) pm.expect(body, 'ODS response body').not.to.match(/<failed>|Error ODS\\\\d+|Forbidden: insufficient user permissions|Invalid path/i);",
               "});",
-              "if (failed) {",
-              "  console.error('STOPPING: collection.create failed. Later requests require this collection and would produce misleading invalid-path errors.');",
+              "if (alreadyExists) {",
+              "  console.log('Probe collection already exists; continuing with the existing collection.');",
+              "} else if (failed) {",
+              "  console.error('STOPPING: collection.create failed for a reason other than an existing collection.');",
               "  pm.execution.setNextRequest(null);",
               "}"
             ]

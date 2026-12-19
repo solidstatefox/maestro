@@ -44,6 +44,7 @@ import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { AuthType, clearPersonalAuthSession, graphForPrefix } from "@/lib/personal-auth";
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
+import { ODS_BRIEFCASE_STATUS_EVENT } from "@/lib/ods-briefcase-client";
 
 import { Button } from "@/components/ui/button";
 import { noteMaestroClipboardCopy } from "@/lib/recent-clipboard";
@@ -222,6 +223,16 @@ function briefcaseUrlFromGraphPrefix(prefix: string): string {
 }
 
 export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
+  const [odsBriefcaseStatus,setOdsBriefcaseStatus]=useState<{status:"checking"|"ready"|"failed";message:string}>({status:"checking",message:""});
+  useEffect(()=>{
+    const onStatus=(event:Event)=>{
+      const detail=(event as CustomEvent<{status:"checking"|"ready"|"failed";message?:string}>).detail;
+      if(detail && ["checking","ready","failed"].includes(detail.status))
+        setOdsBriefcaseStatus({status:detail.status,message:detail.message??""});
+    };
+    window.addEventListener(ODS_BRIEFCASE_STATUS_EVENT,onStatus);
+    return()=>window.removeEventListener(ODS_BRIEFCASE_STATUS_EVENT,onStatus);
+  },[]);
   const pendingApprovalSnapshot=useSyncExternalStore(pendingApprovalController.subscribe,
     pendingApprovalController.getSnapshot,pendingApprovalController.getSnapshot);
   const pendingBadge=selectPendingApprovalBadge(pendingApprovalSnapshot);
@@ -1278,6 +1289,10 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                 </p>
                 <p className="text-[11px] text-muted-foreground">
                   Briefcase URL: <span className="font-mono break-all">{briefcaseUrlFromGraphPrefix(loginGraphPrefix) || "Not configured"}</span>
+                  <span className="ml-2 inline-flex items-center gap-1" role="status" aria-label={`RDF Sink provisioning ${odsBriefcaseStatus.status}`}>
+                    <span className={`size-2 rounded-full ${odsBriefcaseStatus.status==="ready"?"bg-emerald-500":odsBriefcaseStatus.status==="failed"?"bg-destructive":"bg-amber-500"}`}/>
+                    <span>{odsBriefcaseStatus.status==="ready"?"RDF Sinks ready":odsBriefcaseStatus.status==="failed"?"RDF Sink setup failed":"Checking RDF Sinks"}</span>
+                  </span>
                 </p>
               </div>
 

@@ -7,6 +7,11 @@ import { graphForPrefix } from "@/lib/personal-auth";
 
 /** ODS password_hash is derived and persisted with the authenticated session;
  * it is distinct from SPARQL Digest HA1 and the original password is discarded. */
+export const ODS_BRIEFCASE_STATUS_EVENT = "maestro:ods-briefcase-status";
+function reportOdsStatus(status:"checking"|"ready"|"failed",message=""):void{
+  if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent(ODS_BRIEFCASE_STATUS_EVENT,{detail:{status,message}}));
+}
+
 export type OdsBriefcaseOperation =
   | "briefcase.collection.create"
   | "briefcase.property.set"
@@ -32,6 +37,8 @@ export async function callOdsBriefcaseOperation<T=unknown>(
  * Existing collections are inspected first; each sink is bound to its canonical graph
  * and Sponger is disabled so uploaded seed files are not externally reprocessed. */
 export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal?:AbortSignal):Promise<void>{
+  reportOdsStatus("checking");
+  try {
   const base=graphForPrefix(session.graphPrefix);
   const home=`${ODS_BRIEFCASE_HOME_PATH}/${encodeURIComponent(session.username)}`;
   for(const sink of GRAPH_SEED_SINKS){
@@ -49,4 +56,6 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       path,property:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF
     },signal);
   }
+  reportOdsStatus("ready");
+  } catch(error) { reportOdsStatus("failed",error instanceof Error?error.message:String(error)); throw error; }
 }

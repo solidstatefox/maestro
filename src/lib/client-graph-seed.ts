@@ -20,9 +20,9 @@ let browserAssets:Promise<Array<{entry:Entry;asset:Asset}>>|null=null;
 function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
   if(browserAssets)return browserAssets;
   browserAssets=(async()=>{
-    // Revalidate the small manifest, then fetch archives by immutable content
-    // revision. Unversioned no-cache archive requests would re-download every
-    // seed on each page load even when the archive bytes had not changed.
+    // Revalidate the manifest and request each archive at its stable file URL.
+    // Cache-Control: no-cache plus ETag lets the browser issue If-None-Match and
+    // reuse its cached bytes when the file has not changed.
     const manifestResponse=await fetch("/graph/manifest.json",{cache:"no-cache",credentials:"same-origin",signal:AbortSignal.timeout(15_000)});
     if(!manifestResponse.ok)throw new Error(`Graph seed manifest request failed (HTTP ${manifestResponse.status}).`);
     const manifest=await manifestResponse.json() as GraphSeedDigestManifest;
@@ -38,7 +38,7 @@ function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
         const archive=manifest.archives[sink.archive];
         if(!archive||archive.graph!==sink.graph||archive.file!==sink.archive||!/^sha256:[a-f0-9]{64}$/.test(archive.digest))
           throw new Error(`Graph seed manifest entry is missing or invalid for ${sink.graph}.`);
-        const url=`/graph/${sink.archive.split("/").map(encodeURIComponent).join("/")}?v=${archive.digest.slice(7)}`;
+        const url=`/graph/${sink.archive.split("/").map(encodeURIComponent).join("/")}`;
         const signal=AbortSignal.timeout(30_000);
         let response:Response;
         try { response=await fetch(url,{cache:"default",credentials:"same-origin",signal}); }

@@ -3,12 +3,18 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const {readFileSync}=require("node:fs");
 
-test("browser graph assets use manifest digests and immutable archive URLs",()=>{
+test("browser graph assets use stable archive URLs and HTTP ETag revalidation",()=>{
  const source=readFileSync("src/lib/client-graph-seed.ts","utf8");
+ const route=readFileSync("src/app/graph/[...path]/route.ts","utf8");
  assert.match(source,/fetch\("\/graph\/manifest\.json",\{cache:"no-cache"/);
- assert.match(source,/\?v=\$\{archive\.digest\.slice\(7\)\}/);
+ assert.match(source,/const url=\x60\/graph\/\$\{sink\.archive\.split\("\/"\)\.map\(encodeURIComponent\)\.join\("\/"\)\}\x60/);
+ assert.doesNotMatch(source,/\?v=/);
  assert.match(source,/fetch\(url,\{cache:"default"/);
  assert.match(source,/actual!==archive\.digest/);
+ assert.match(route,/const cacheControl = "public, no-cache, must-revalidate"/);
+ assert.match(route,/request\.headers\.get\("if-none-match"\)/);
+ assert.match(route,/status: 304/);
+ assert.doesNotMatch(route,/requestedRevision|searchParams\.get\("v"\)/);
 });
 
 test("Briefcase errors retain operation, path, upstream status, and response detail",()=>{
@@ -21,6 +27,12 @@ test("Briefcase errors retain operation, path, upstream status, and response det
  assert.match(proxy,/upstreamStatus:upstream\.status/);
  assert.match(client,/createError\.upstreamStatus!==409/);
  assert.match(client,/error\.status!==404 && error\.upstreamStatus!==404/);
+ assert.match(client,/const collectionPath=folder\+"\\/"/);
+ assert.match(client,/briefcase\.collection\.info",\{path:collectionPath\}/);
+ assert.match(client,/briefcase\.collection\.create",\{path:collectionPath\}/);
+ assert.match(client,/briefcase\.list",\{path:folder\.replace\(\/\\\\\/+\$\/,""\)\+"\/"\}/);
+ assert.match(proxy,/const collectionPath = value\.endsWith\("\/"\)/);
+ assert.match(proxy,/collectionPath && parts\.length === 1 && parts\[0\] === sink\.folder/);
  assert.match(client,/briefcase\.collection\.info",\{path:folder\},signal\);\s*\}\s*catch\{throw createError/);
 });
 

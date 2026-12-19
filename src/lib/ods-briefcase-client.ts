@@ -77,7 +77,8 @@ function listedResourcePaths(xml:string,folder:string):string[]{
   return [...new Set(paths)];
 }
 async function listRdfSinkResources(session:PersonalAuthSession,folder:string,signal?:AbortSignal):Promise<string[]>{
-  const listing=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.list",{path:folder},signal);
+  // ODS Briefcase identifies DAV collections by their trailing slash.
+  const listing=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.list",{path:folder.replace(/\/+$/,"")+"/"},signal);
   const xml=listing.xml??"";
   if(!xml)throw new Error("ODS Briefcase returned no RDF Sink listing.");
   return listedResourcePaths(xml,folder);
@@ -135,7 +136,7 @@ export type GraphSeedProvisioningResult = {
 
 /** Provision seven sinks against the published digest manifest. A matching
  * verified Briefcase digest skips archive retrieval entirely. Changed archives
- * use digest-versioned URLs, which the browser may cache as immutable bytes. */
+ * are fetched from stable file URLs and validated against the manifest digest. */
 export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal?:AbortSignal):Promise<GraphSeedProvisioningResult>{
   reportOdsStatus("checking");
   try{
@@ -162,25 +163,26 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
     for(const sink of GRAPH_SEED_SINKS){
       signal?.throwIfAborted();
       const folder=`${home}/${sink.folder}`;
-      try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:folder},signal);}
+      const collectionPath=folder+"/";
+      try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:collectionPath},signal);}
       catch(error){
         // Create only when the proxy positively identifies a missing DAV collection.
         if(!(error instanceof OdsBriefcaseError) || (error.status!==404 && error.upstreamStatus!==404) ||
             (error.davCode!==null && !["-1","-11"].includes(error.davCode)))throw error;
         try{
-          await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:folder},signal);
+          await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:collectionPath},signal);
         }catch(createError){
           if(!(createError instanceof OdsBriefcaseError)||createError.upstreamStatus!==409)throw createError;
           // Another tab/session may have created the collection after our
           // collection.info check. Accept 409 only after confirming the DAV
           // collection now exists; otherwise preserve the original failure.
-          try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:folder},signal);}
+          try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:collectionPath},signal);}
           catch{throw createError;}
         }
       }
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:WEBDAV_RDF_GRAPH_PROPERTY,value:resolveGraph(sink.graph,base)},signal);
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF},signal);
-      const [gp,sp]=await Promise.all([callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:WEBDAV_RDF_GRAPH_PROPERTY},signal),callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:WEBDAV_RDF_SPONGER_PROPERTY},signal)]);
+      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:collectionPath,property:WEBDAV_RDF_GRAPH_PROPERTY,value:resolveGraph(sink.graph,base)},signal);
+      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:collectionPath,property:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF},signal);
+      const [gp,sp]=await Promise.all([callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,property:WEBDAV_RDF_GRAPH_PROPERTY},signal),callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,property:WEBDAV_RDF_SPONGER_PROPERTY},signal)]);
       if(!gp.xml?.includes(resolveGraph(sink.graph,base))||!sp.xml?.includes(WEBDAV_RDF_SPONGER_OFF))throw new Error(`RDF Sink properties could not be verified for ${folder}.`);
     }
     const changedGraphs:string[]=[];
@@ -203,7 +205,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         ]);
         if(existingResources.length>0&&existingTriples>0)continue;
       }
-      const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/")+"?v="+expectedDigest.slice(7);
+      const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/");
       const response=await observeProxyFetch(archiveUrl,{
         method:"GET",cache:"default",credentials:"same-origin",signal,
       });

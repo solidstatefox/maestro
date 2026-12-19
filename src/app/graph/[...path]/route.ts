@@ -22,8 +22,8 @@ function matchesIfNoneMatch(header: string | null, etag: string): boolean {
   });
 }
 
-/** Public same-origin delivery for deterministic build-generated graph archives.
- * The small manifest is revalidated; digest-versioned archives are immutable. */
+/** Public same-origin delivery for deterministic build-generated graph files.
+ * Both manifest and archives use stable URLs and standard HTTP ETag revalidation. */
 export async function GET(
   request: Request,
   context: { params: Promise<{ path: string[] }> },
@@ -61,14 +61,7 @@ export async function GET(
       throw new Error("The build-generated graph digest entry is missing or invalid for " + sink.graph + ".");
 
     const etag = '"' + GRAPH_SEED_ETAG_PREFIX + archive.digest.slice("sha256:".length) + '"';
-    const requestedRevision = new URL(request.url).searchParams.get("v");
-    if (requestedRevision !== null && requestedRevision !== archive.digest.slice("sha256:".length))
-      return NextResponse.json({ error: "Graph archive revision does not match the published manifest." }, {
-        status: 409, headers: { "Cache-Control": "no-store" },
-      });
-    const cacheControl = requestedRevision === null
-      ? "public, no-cache, must-revalidate"
-      : "public, max-age=31536000, immutable";
+    const cacheControl = "public, no-cache, must-revalidate";
     if (matchesIfNoneMatch(request.headers.get("if-none-match"), etag))
       return new Response(null, { status: 304, headers: {
         ETag: etag,

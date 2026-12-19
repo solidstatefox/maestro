@@ -49,11 +49,16 @@ export async function POST(request: Request): Promise<Response> {
       const home = ODS_BRIEFCASE_HOME_PATH + "/" + encodeURIComponent(record.username);
       const validPath = (value: unknown, allowResource: boolean, rdfResourceOnly=false): value is string => {
         if (typeof value !== "string" || !value.startsWith(home + "/") || value.includes("\\") || /[\x00-\x1f]/.test(value)) return false;
-        const parts = value.slice(home.length + 1).split("/");
+        // ODS Briefcase follows WebDAV collection URI syntax: collection paths
+        // end in "/"; resource paths do not. Do not silently normalize either.
+        const collectionPath = value.endsWith("/");
+        const relativePath = value.slice(home.length + 1);
+        const parts = relativePath.split("/");
+        if (collectionPath) parts.pop();
         if (parts.some(part => !part || part === "." || part === "..")) return false;
         return GRAPH_SEED_SINKS.some(sink =>
-          (parts.length === 1 && parts[0] === sink.folder) ||
-          (allowResource && parts.length === 2 && parts[0] === sink.folder &&
+          (collectionPath && parts.length === 1 && parts[0] === sink.folder) ||
+          (!collectionPath && allowResource && parts.length === 2 && parts[0] === sink.folder &&
             /^[A-Za-z0-9_.-]{1,180}$/.test(parts[1]) &&
             (!rdfResourceOnly || /\.(?:ttl|nt|n3|trig|nq|n4|rdf|rdfs|owl|xml)$/i.test(parts[1]))));
       };

@@ -24,7 +24,7 @@ type Parameter = {
 type OpenApiOperation = {
   operationId: string;
   parameters?: Parameter[];
-  requestBody?: {required: boolean; content: {"application/json" | "application/x-www-form-urlencoded": {schema: {type: "object"}}}};
+  requestBody?: {required: boolean; content: Partial<Record<"application/json" | "application/x-www-form-urlencoded", {schema: {type: "object"}}>>};
   responses: Record<string, {description: string;headers?:Record<string,{schema:{type:"string"}}>}>;
   security?: Array<Record<string, never[]>>;
   "x-maestro-max-request-bytes"?: number;

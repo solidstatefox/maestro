@@ -22,17 +22,6 @@ const MUI_PROVIDER=`${MUI_NS}Provider`;
 const RDF_TYPE="http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const enc=(value:string)=>value.replace(/[\u0000-\u0020<>"{}|^\x60\\]/g,char=>"\\u"+char.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0"));
 const iri=(value:string)=>"<"+enc(value)+">";
-function literal(term:Term):string {
-  const value=term.value.replace(/[\\"\n\r\t\u0000-\u001f\u007f]/g,char=>{
-    switch(char){case "\\":return "\\\\";case '"':return '\\"';case "\n":return "\\n";case "\r":return "\\r";case "\t":return "\\t";
-      default:return "\\u"+char.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0");}
-  });
-  if(term.language)return "\""+value+"\"@"+term.language;
-  const datatype=term.datatype?.value;
-  if(datatype&&datatype!=="http://www.w3.org/2001/XMLSchema#string"&&datatype!==(RDF_TYPE.slice(0,RDF_TYPE.lastIndexOf("#")+1)+"langString"))
-    return "\""+value+"\"^^"+iri(datatype);
-  return "\""+value+"\"";
-}
 async function sha256(data:Uint8Array):Promise<string>{
   const bytes=new Uint8Array(data);
   const hash=await crypto.subtle.digest("SHA-256",bytes.buffer);
@@ -102,62 +91,6 @@ function target(base:string,destination:string):string {
   return resolveGraph(destination as GraphKey,base);
 }
 
-/** Static RDF is a browser resource, not an authenticated graph write.
- * Hydrate it once on page load, independently of the personal session. A
- * failed fetch is retriable and never blocks public browsing or login. */
-let browserAssets:Promise<Array<{entry:Entry;asset:Asset}>>|null=null;
-function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
-  if(browserAssets)return browserAssets;
-  browserAssets=(async()=>{
-    let manifest:Entry[];
-    try {
-      manifest=await staticJson<Entry[]>(`${PREFIX}manifest.json`,AbortSignal.timeout(30_000));
-    } catch(error) {
-      throw new Error(`Static graph-seed manifest request failed before any graph-server request: ${error instanceof Error ? error.name+": "+error.message : String(error)}`,{cause:error});
-    }
-    if(!Array.isArray(manifest)||!manifest.length)throw new Error("No static graph-seed manifest entries.");
-    const entries=manifest.filter(entry=>!["graphserver-seed.ttl","eu-data/endpoints.ttl"].includes(entry.file));
-    const assets:Array<{entry:Entry;asset:Asset}>=new Array(entries.length);
-    let cursor=0;
-    const worker=async()=>{
-      for(;;){
-        const index=cursor++;
-        if(index>=entries.length)return;
-        const entry=entries[index];
-        if(!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+$/.test(entry.file)||
-          !/^[a-f0-9]{64}\.json$/.test(entry.asset))throw new Error("Unsafe static graph-seed entry.");
-        let asset:Asset;
-        try {
-          asset=await staticJson<Asset>(`${PREFIX}${entry.asset}`,AbortSignal.timeout(30_000));
-        } catch(error) {
-          throw new Error(`Static graph-seed asset request failed for ${entry.file} (${PREFIX}${entry.asset}) before any graph-server request: ${error instanceof Error ? error.name+": "+error.message : String(error)}`,{cause:error});
-        }
-        if(asset.file!==entry.file||asset.destination!==entry.destination||
-          !/^sha256:[0-9a-f]{64}$/.test(asset.digest)||!Array.isArray(asset.triples))
-          throw new Error(`Invalid graph-seed asset for ${entry.file}.`);
-        assets[index]={entry,asset};
-      }
-    };
-    await Promise.all(Array.from({length:Math.min(4,entries.length)},()=>worker()));
-    if(typeof caches!=="undefined")void caches.open("maestro-rdf-assets-v2").then(async cache=>{
-      const live=new Set(entries.map(entry=>`${PREFIX}${entry.asset}`));
-      for(const request of await cache.keys())if(!live.has(new URL(request.url).pathname))await cache.delete(request);
-    }).catch(()=>{});
-    return assets;
-  })().catch(error=>{browserAssets=null;throw error;});
-  return browserAssets;
-}
-/** May run before authentication: no personalContext, SPARQL or credentials. */
-export async function initializeBrowserGraphAssets():Promise<void>{await browserGraphAssets();}
-
-/** Shared already-loaded asset snapshot. Blank node labels are scoped to their source document. */
-export async function readBrowserSeedTriples(destination:GraphKey,signal?:AbortSignal):Promise<Triple[]> {
-  const assets=await browserGraphAssets(); signal?.throwIfAborted();
-  return assets.filter(({entry})=>entry.destination===destination).flatMap(({entry,asset})=>{
-    const copy=(t:Term):Term=>({...t,value:t.termType==="BlankNode"?`${entry.file}:${t.value}`:t.value,...(t.datatype?{datatype:{...t.datatype}}:{})});
-    return asset.triples.map(t=>({subject:copy(t.subject),predicate:copy(t.predicate),object:copy(t.object)}));
-  });
-}
 const seedPredicate=`${MUI_NS}seedDigest`;
 type Document={entry:Entry;graph:string;triples:Triple[];digest:string};
 export type SeedPlan={base:string;documents:Document[];desired:Map<string,string>;revision:string;query:string};

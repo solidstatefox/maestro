@@ -57,21 +57,19 @@ test("ODS authentication is established by the proxy and reuses the returned VSP
   assert.match(route,/user_name:username,password_hash:passwordHash/);
   assert.match(route,/<sid>/);
   assert.match(route,/<realm>/);
-  assert.match(route,/record\.odsSid&&record\.odsRealm/);
+  assert.match(route,/readOdsSessionCookie\(request,record\.username\)/);
   assert.match(route,/isRejectedOdsSession\(upstream\.status,xml\)/);
   assert.match(route,/authenticateOdsSession\(graphEndpoint\.origin,record\.username,suppliedHash,request\.signal\)/);
   assert.match(route,/new URLSearchParams\(sessionFields\)/);
-  assert.match(route,/x-maestro-ods-session/);
+  assert.match(route,/HttpOnly; Secure; SameSite=Lax/);
+  assert.match(route,/Set-Cookie/);
   assert.doesNotMatch(route,/form\.set\("sid"/);
 });
 
-test("ODS session state is persisted separately from the Digest identity and nonce",()=>{
+test("ODS session state stays in an HttpOnly proxy cookie, separate from the Digest record",()=>{
   const record=fs.readFileSync("src/lib/digest-session-record.ts","utf8");
-  const sessions=fs.readFileSync("src/lib/client-digest-session.ts","utf8");
-  assert.match(record,/export type OdsSessionState = \{ odsSid\?: string; odsRealm\?: string \}/);
-  assert.match(record,/ods\.odsSid !== undefined/);
-  assert.match(record,/ods\.odsRealm !== undefined/);
-  assert.match(sessions,/export async function rememberOdsSession/);
-  assert.match(client,/rememberOdsSession\(session,\{sid:ods\.sid,realm:ods\.realm\}\)/);
-  assert.match(client,/x-maestro-ods-session/);
+  assert.doesNotMatch(record,/odsSid|odsRealm/);
+  assert.doesNotMatch(client,/rememberOdsSession|x-maestro-ods-session/);
+  assert.match(route,/maestro_ods_session/);
+  assert.match(route,/Path=\/proxy\/api\/service; HttpOnly; Secure; SameSite=Lax/);
 });

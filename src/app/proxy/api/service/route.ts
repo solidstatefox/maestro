@@ -67,7 +67,17 @@ export async function POST(request: Request): Promise<Response> {
     if (!params || typeof params !== "object" || Array.isArray(params))
       return NextResponse.json({ error: "Invalid service parameters" }, { status: 400 });
     const entries = Object.entries(params);
-    if (entries.length > 16 || entries.some(([name, value]) => !operation.parameters.includes(name) || typeof value !== "string" || value.length > 250 || /[\x00-\x1f]/.test(value)))
+    // ODS Briefcase POST fields live in the OpenAPI requestBody, not
+    // operation.parameters (which describes query parameters). Its dedicated
+    // handler below validates the body against per-operation allowlists and
+    // field-specific limits. Preserve generic validation for every other service.
+    const isOdsBriefcase = operation.serviceKey === "odsBriefcase";
+    if (entries.length > 16 || entries.some(([name, value]) =>
+      (!isOdsBriefcase && !operation.parameters.includes(name)) ||
+      typeof value !== "string" ||
+      (!isOdsBriefcase && (value.length > 250 || /[\x00-\x1f]/.test(value))) ||
+      (isOdsBriefcase && name !== "content" && /[\x00-\x1f]/.test(value))
+    ))
       return NextResponse.json({ error: "Parameters do not match the OpenAPI operation" }, { status: 400 });
     // ODS Briefcase uses the same-origin OpenAPI proxy. Its upstream origin
     // is derived from the authenticated Personal Graph Store, never caller input.

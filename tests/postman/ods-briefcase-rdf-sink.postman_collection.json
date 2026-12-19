@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Virtuoso ODS Briefcase — Maestro endpoint coverage",
-    "description": "Direct tests for every ODS Briefcase controller currently exercised by Maestro: collection.create, collection.info, list, property.set, property.get, resource.store, and resource.delete. Uses collection-level HTTP Digest. Sends no sid, user_name, or password_hash so the test isolates the HTTP Digest layer. Run in order. Mutations are confined to a dedicated Postman probe collection.",
+    "description": "Self-contained ODS Briefcase protocol probe. The collection creates its own dedicated probe collection at probeCollection; no manual folder setup is required. The first request is fail-fast: if creation is rejected, the run stops immediately and preserves the first ODS/HTTP error instead of generating misleading downstream invalid-path failures. Uses collection-level HTTP Digest and sends no sid, user_name, or password_hash. Run in order; mutations are confined to the dedicated Postman probe collection.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -66,7 +66,7 @@
           }
         ],
         "url": "{{baseUrl}}/ods/api/briefcase.collection.create?path={{probeCollection}}",
-        "description": "Creates a dedicated probe collection. Maestro invokes this controller using GET; permissions is optional."
+        "description": "Creates the dedicated probe collection at {{probeCollection}}. Do not create it manually. The test fails and stops the collection run on HTTP errors or ODS error responses, so downstream path errors do not obscure the creation failure."
       },
       "event": [
         {
@@ -75,10 +75,16 @@
             "type": "text/javascript",
             "exec": [
               "const body = pm.response.text();",
-              "console.log(\"1 — collection.create\" + ':', pm.response.code, body);",
-              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
-              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');",
-              "pm.test('No ODS sid placeholder', () => pm.expect(pm.request.url.toString()).not.to.include('PASTE_THE_ACTUAL_COOKIE_SID_HERE'));"
+              "console.log('1 — collection.create:', pm.response.code, body);",
+              "const failed = pm.response.code < 200 || pm.response.code >= 300 || /<failed>|Error ODS\\d+|Forbidden: insufficient user permissions|Invalid path/i.test(body);",
+              "pm.test('collection.create succeeds', () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS response body').not.to.match(/<failed>|Error ODS\\d+|Forbidden: insufficient user permissions|Invalid path/i);",
+              "});",
+              "if (failed) {",
+              "  console.error('STOPPING: collection.create failed. Later requests require this collection and would produce misleading invalid-path errors.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
             ]
           }
         }

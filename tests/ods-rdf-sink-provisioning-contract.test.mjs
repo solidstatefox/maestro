@@ -36,3 +36,16 @@ test("RDF Sink property writes reproduce Briefcase's remove-before-set behavior"
   assert.ok(route.includes('"briefcase.property.remove":["path","name"]'));
   assert.ok(registry.includes('"/briefcase.property.remove"'));
 });
+
+test("ODS Briefcase controllers use the documented GET transport except resource.store",()=>{
+  for(const operation of [
+    "briefcase.list","briefcase.resource.delete","briefcase.collection.info",
+    "briefcase.collection.create","briefcase.property.remove","briefcase.property.set","briefcase.property.get",
+  ]){
+    const entry=registry.slice(registry.indexOf('"/'+operation+'"'));
+    assert.match(entry,/\{get:/,operation+" must be GET");
+  }
+  const store=registry.slice(registry.indexOf('"/briefcase.resource.store"'));
+  assert.match(store,/\{post:/,"resource.store retains its bounded content-body transport");
+  assert.match(route,/method:"GET"/);
+});

@@ -2,7 +2,7 @@
 /** Build-time RDF archives are static files. At login the browser owns the
  * graph import sequence and talks to the graph server using SPARQL Update.
  * The Next.js host never reads graph/ at request time or seeds user accounts. */
-import { SPARQL_UPDATE_MAX_BYTES } from "../constants";
+import { SPARQL_UPDATE_MAX_BYTES, GRAPH_SEED_SINKS, GRAPH_SEED_DIGEST_HEADER } from "../constants";
 import { GRAPH, resolveGraph, type GraphKey } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal, type PersonalRows } from "@/lib/client-personal-sparql";
 import { invalidateClientStatusMachines } from "@/lib/status-machine-client";
@@ -10,20 +10,21 @@ import { createBlankNodeLabelAllocator } from "@/lib/bnode";
 import { MUI_NS } from "@/lib/personal-status-vocabulary";
 import { graphForPrefix } from "@/lib/personal-auth";
 import { destinationSeedDigest } from "@/lib/graph-seed-content-digest";
+import { extractGraphTarGzip } from "@/lib/graph-seed-tar";
+import { parseClientRdf } from "@/lib/client-rdf-ingest";
 
 import type { SeedTerm as Term, SeedTriple as Triple } from "./seed-rdf-types";
 export type { SeedTerm, SeedTriple } from "./seed-rdf-types";
 type Asset = {file:string; destination:string; digest:string; triples:Triple[]};
-type Entry = {file:string;asset:string;destination:string};
-const PREFIX="/maestro-seed/";
+type Entry = {file:string;destination:string};
 const BASE_PLACEHOLDER="https://seed.maestro.invalid/base";
 const MUI_PROVIDER=`${MUI_NS}Provider`;
 const RDF_TYPE="http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
-const enc=(value:string)=>value.replace(/[\u0000-\u0020<>"{}|^`\\]/g,char=>`\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")}`);
+const enc=(value:string)=>value.replace(/[\\u0000-\\u0020<>"{}|^`\\\\]/g,char=>`\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")}`);
 const iri=(value:string)=>`<${enc(value)}>`;
 function literal(term:Term):string {
-  const value=term.value.replace(/[\\"\n\r\t\u0000-\u001f\u007f]/g,char=>{
-    switch(char){case "\\":return "\\\\";case '"':return '\\"';case "\n":return "\\n";case "\r":return "\\r";case "\t":return "\\t";
+  const value=term.value.replace(/[\\\"\\n\\r\\t\\u0000-\\u001f\\u007f]/g,char=>{
+    switch(char){case "\\\\":return "\\\\\\\\"";case '"':return '\\\"';case "\\n":return "\\n";case "\\r":return "\\r";case "\\t":return "\\t";
       default:return `\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")}`;}
   });
   if(term.language)return `"${value}"@${term.language}`;
@@ -32,18 +33,66 @@ function literal(term:Term):string {
     return `"${value}"^^${iri(datatype)}`;
   return `"${value}"`;
 }
-async function staticJson<T>(url:string,signal?:AbortSignal):Promise<T> {
-  // The browser HTTP cache handles immutable content-addressed assets. Do not
-  // put CacheStorage.open()/match() ahead of fetch: those APIs are not
-  // AbortSignal-aware, so a slow cache lookup can consume the fetch timeout
-  // and make a healthy local static asset look like a network timeout.
-  const immutable=/\/\/[a-f0-9]{64}\.json$/.test(url);
-  signal?.throwIfAborted();
-  const response=await fetch(url,{cache:immutable?"force-cache":"no-store",signal});
-  if(!response.ok)throw new Error(`Missing static graph-seed asset ${url} (HTTP ${response.status}). Run prebuild.`);
-  const result=await response.json() as T;
-  signal?.throwIfAborted();
-  return result;
+async function sha256(data:Uint8Array):Promise<string>{
+  const bytes=new Uint8Array(data);
+  const hash=await crypto.subtle.digest("SHA-256",bytes.buffer);
+  return "sha256:"+Array.from(new Uint8Array(hash),value=>value.toString(16).padStart(2,"0")).join("");
+}
+/** Fetch build-generated archives as ordinary same-origin files. cache:no-cache
+ * lets the browser revalidate its HTTP cache with the archive's ETag; unchanged
+ * archives return 304 and reuse the cached body without transferring the gzip. */
+let browserAssets:Promise<Array<{entry:Entry;asset:Asset}>>|null=null;
+function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
+  if(browserAssets)return browserAssets;
+  browserAssets=(async()=>{
+    const loaded:Array<{entry:Entry;asset:Asset}>=[];
+    let cursor=0;
+    const worker=async()=>{
+      for(;;){
+        const index=cursor++;
+        if(index>=GRAPH_SEED_SINKS.length)return;
+        const sink=GRAPH_SEED_SINKS[index];
+        const url=`/graph/${sink.archive.split("/").map(encodeURIComponent).join("/")}`;
+        const signal=AbortSignal.timeout(30_000);
+        let response:Response;
+        try { response=await fetch(url,{cache:"no-cache",credentials:"same-origin",signal}); }
+        catch(error) {
+          throw new Error(`Graph archive request failed for ${url}: ${error instanceof Error?error.name+": "+error.message:String(error)}`,{cause:error});
+        }
+        if(!response.ok)throw new Error(`Missing graph archive ${url} (HTTP ${response.status}). Run predev or prebuild.`);
+        const compressed=new Uint8Array(await response.arrayBuffer());
+        const expected=response.headers.get(GRAPH_SEED_DIGEST_HEADER);
+        const actual=await sha256(compressed);
+        if(!expected||expected!==actual)throw new Error(`Graph archive digest verification failed for ${url}.`);
+        const files=extractGraphTarGzip(compressed);
+        for(const file of files){
+          if(["graphs/graphserver-seed.ttl","eu-data/endpoints.ttl"].includes(file.path))continue;
+          const extension=file.path.slice(file.path.lastIndexOf(".")).toLowerCase();
+          const content=new TextDecoder("utf-8",{fatal:true}).decode(file.bytes);
+          const triples=await parseClientRdf(content,extension,BASE_PLACEHOLDER);
+          const digest=await sha256(file.bytes);
+          const entry:Entry={file:file.path,destination:sink.graph};
+          const asset:Asset={file:file.path,destination:sink.graph,digest,triples};
+          loaded.push({entry,asset});
+        }
+      }
+    };
+    await Promise.all(Array.from({length:Math.min(3,GRAPH_SEED_SINKS.length)},()=>worker()));
+    if(!loaded.length)throw new Error("No RDF resources were loaded from the graph archives.");
+    return loaded;
+  })().catch(error=>{browserAssets=null;throw error;});
+  return browserAssets;
+}
+/** May run before authentication: no personalContext, SPARQL or credentials. */
+export async function initializeBrowserGraphAssets():Promise<void>{await browserGraphAssets();}
+
+/** Shared already-loaded asset snapshot. Blank node labels are scoped to their source document. */
+export async function readBrowserSeedTriples(destination:GraphKey,signal?:AbortSignal):Promise<Triple[]> {
+  const assets=await browserGraphAssets(); signal?.throwIfAborted();
+  return assets.filter(({entry})=>entry.destination===destination).flatMap(({entry,asset})=>{
+    const copy=(t:Term):Term=>({...t,value:t.termType==="BlankNode"?`${entry.file}:${t.value}`:t.value,...(t.datatype?{datatype:{...t.datatype}}:{})});
+    return asset.triples.map(t=>({subject:copy(t.subject),predicate:copy(t.predicate),object:copy(t.object)}));
+  });
 }
 function target(base:string,destination:string):string {
   // Asset destinations are stable graph registry keys; an absolute IRI is

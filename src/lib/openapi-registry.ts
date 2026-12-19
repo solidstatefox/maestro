@@ -62,13 +62,16 @@ const specifications: Record<string, OpenApiDocument> = {
     openapi:"3.1.0",info:{title:"ODS Briefcase Controllers",version:"1"},
     servers:[{url:"https://ods.invalid"}],
     paths:{
-      "/briefcase.list":{post:{operationId:"briefcase.list",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"List RDF Sink folder resources"}}}},
-      "/briefcase.resource.delete":{post:{operationId:"briefcase.resource.delete",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Delete one RDF Sink resource"}}}},
-      "/briefcase.collection.info":{post:{operationId:"briefcase.collection.info",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Read Briefcase collection metadata"}}}},
-      "/briefcase.collection.create":{post:{operationId:"briefcase.collection.create",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Create a Briefcase collection"}}}},
-      "/briefcase.property.remove":{post:{operationId:"briefcase.property.remove",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Remove a Briefcase DAV property before setting it"}}}},
-      "/briefcase.property.set":{post:{operationId:"briefcase.property.set",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Set a Briefcase DAV property"}}}},
-      "/briefcase.property.get":{post:{operationId:"briefcase.property.get",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Read a Briefcase DAV property"}}}},
+      // ODS __soap_http controllers are invoked as GET query operations;
+      // POST form bodies receive HTTP 405 from the ODS API dispatcher.
+      "/briefcase.list":get("briefcase.list",["path"]),
+      "/briefcase.resource.delete":get("briefcase.resource.delete",["path"]),
+      "/briefcase.collection.info":get("briefcase.collection.info",["path"]),
+      "/briefcase.collection.create":get("briefcase.collection.create",["path","permissions"]),
+      "/briefcase.property.remove":get("briefcase.property.remove",["path","name"]),
+      "/briefcase.property.set":get("briefcase.property.set",["path","name","value"]),
+      "/briefcase.property.get":get("briefcase.property.get",["path","name"]),
+      // Keep resource.store on POST for its potentially multi-megabyte content body.
       "/briefcase.resource.store":{post:{operationId:"briefcase.resource.store",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Store a Briefcase resource"}}}},
     },
   },

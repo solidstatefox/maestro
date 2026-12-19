@@ -51,40 +51,13 @@
       "name": "1 — GET briefcase.property.set",
       "request": {
         "method": "GET",
-        "auth": {
-          "type": "noauth"
-        },
         "header": [
           {
             "key": "Accept",
             "value": "application/xml,text/xml"
           }
         ],
-        "url": {
-          "raw": "{{baseUrl}}/ods/api/briefcase.property.set?path={{briefcasePath}}&name={{probeProperty}}&value={{probeValue}}",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "ods",
-            "api",
-            "briefcase.property.set"
-          ],
-          "query": [
-            {
-              "key": "path",
-              "value": "{{briefcasePath}}"
-            },
-            {
-              "key": "name",
-              "value": "{{probeProperty}}"
-            },
-            {
-              "key": "value",
-              "value": "{{probeValue}}"
-            }
-          ]
-        },
+        "url": "{{baseUrl}}/ods/api/briefcase.property.set?path={{briefcasePath}}&name={{probeProperty}}&value={{probeValue}}",
         "description": "Tests GET query-string transport. No sid or ODS API credential parameters are sent."
       },
       "event": [
@@ -107,9 +80,6 @@
       "name": "2 — POST briefcase.property.set (form-urlencoded)",
       "request": {
         "method": "POST",
-        "auth": {
-          "type": "noauth"
-        },
         "header": [
           {
             "key": "Accept",
@@ -162,36 +132,13 @@
       "name": "3 — GET briefcase.property.get",
       "request": {
         "method": "GET",
-        "auth": {
-          "type": "noauth"
-        },
         "header": [
           {
             "key": "Accept",
             "value": "application/xml,text/xml"
           }
         ],
-        "url": {
-          "raw": "{{baseUrl}}/ods/api/briefcase.property.get?path={{briefcasePath}}&name={{probeProperty}}",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "ods",
-            "api",
-            "briefcase.property.get"
-          ],
-          "query": [
-            {
-              "key": "path",
-              "value": "{{briefcasePath}}"
-            },
-            {
-              "key": "name",
-              "value": "{{probeProperty}}"
-            }
-          ]
-        },
+        "url": "{{baseUrl}}/ods/api/briefcase.property.get?path={{briefcasePath}}&name={{probeProperty}}",
         "description": "Reads the probe property after the two setter tests. Confirms whether either write actually persisted."
       },
       "event": [

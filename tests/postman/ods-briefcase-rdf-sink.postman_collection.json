@@ -411,6 +411,36 @@
           }
         }
       ]
+    },
+    {
+      "name": "11 — property.set (direct credentials diagnostic)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.property.set?path={{probeCollectionUri}}&name=virt%3Ardf_graph&value={{probeGraph}}&user_name={{ods_username}}&password_hash={{ods_password_hash}}",
+        "description": "Diagnostic only: invokes property.set with the documented name/path/value parameters and direct user_name/password_hash authentication, without sid/realm. The collection pre-request script deliberately skips session query injection for this request."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "console.log('11 — property.set (direct credentials diagnostic):', pm.response.code, body);",
+              "pm.test('direct-credentials diagnostic does not return an ODS failure', () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS response body').not.to.match(/<failed>|<error\\\\b/i);",
+              "});"
+            ]
+          }
+        }
+      ]
     }
   ],
   "event": [
@@ -426,7 +456,7 @@
           "}",
           "const passwordHash = CryptoJS.SHA1(username + password).toString();",
           "pm.collectionVariables.set('ods_password_hash', passwordHash);",
-          "if (pm.info.requestName !== '0 — user.authenticate') {",
+          "if (pm.info.requestName !== '0 — user.authenticate' && pm.info.requestName !== '11 — property.set (direct credentials diagnostic)') {",
           "  const sid = pm.collectionVariables.get('ods_sid');",
           "  const realm = pm.collectionVariables.get('ods_realm') || pm.environment.get('ods_realm') || 'wa';",
           "  if (!sid) throw new Error('ODS session is missing. Run the collection from the beginning so user.authenticate runs first.');",

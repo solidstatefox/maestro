@@ -20,18 +20,18 @@ type Entry = {file:string;destination:string};
 const BASE_PLACEHOLDER="https://seed.maestro.invalid/base";
 const MUI_PROVIDER=`${MUI_NS}Provider`;
 const RDF_TYPE="http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
-const enc=(value:string)=>value.replace(/[\\u0000-\\u0020<>"{}|^`\\\\]/g,char=>`\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")}`);
-const iri=(value:string)=>`<${enc(value)}>`;
+const enc=(value:string)=>value.replace(/[\u0000-\u0020<>"{}|^\x60\\]/g,char=>"\\u"+char.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0"));
+const iri=(value:string)=>"<"+enc(value)+">";
 function literal(term:Term):string {
-  const value=term.value.replace(/[\\\"\\n\\r\\t\\u0000-\\u001f\\u007f]/g,char=>{
-    switch(char){case "\\\\":return "\\\\\\\\"";case '"':return '\\\"';case "\\n":return "\\n";case "\\r":return "\\r";case "\\t":return "\\t";
-      default:return `\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")}`;}
+  const value=term.value.replace(/[\\"\n\r\t\u0000-\u001f\u007f]/g,char=>{
+    switch(char){case "\\":return "\\\\";case '"':return '\\"';case "\n":return "\\n";case "\r":return "\\r";case "\t":return "\\t";
+      default:return "\\u"+char.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0");}
   });
-  if(term.language)return `"${value}"@${term.language}`;
+  if(term.language)return "\""+value+"\"@"+term.language;
   const datatype=term.datatype?.value;
-  if(datatype&&datatype!=="http://www.w3.org/2001/XMLSchema#string"&&datatype!==`${RDF_TYPE.slice(0,RDF_TYPE.lastIndexOf('#')+1)}langString`)
-    return `"${value}"^^${iri(datatype)}`;
-  return `"${value}"`;
+  if(datatype&&datatype!=="http://www.w3.org/2001/XMLSchema#string"&&datatype!==(RDF_TYPE.slice(0,RDF_TYPE.lastIndexOf("#")+1)+"langString"))
+    return "\""+value+"\"^^"+iri(datatype);
+  return "\""+value+"\"";
 }
 async function sha256(data:Uint8Array):Promise<string>{
   const bytes=new Uint8Array(data);

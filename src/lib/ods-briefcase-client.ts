@@ -161,9 +161,9 @@ export type GraphSeedProvisioningResult = {
   graphRevisions:Record<string,string>;
 };
 
-/** Provision seven sinks against the published digest manifest. A matching
- * verified Briefcase digest skips archive retrieval entirely. Changed archives
- * are fetched from stable file URLs and validated against the manifest digest. */
+/** Provision seven sinks against the published digest manifest. Normal
+ * reconciliation may skip verified current archives; a forced retry bypasses
+ * that digest shortcut and fetches/replaces every archive. */
 export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal?:AbortSignal,options:{force?:boolean}={}):Promise<GraphSeedProvisioningResult>{
   const force=options.force===true;
   reportOdsStatus("checking");

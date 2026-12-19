@@ -282,3 +282,23 @@ test('Anytime refresh keeps returned zero and numbers without persisting incompl
  assert.deepEqual(result.statistics,{count:0,subjects:2,predicates:1,objects:3});assert.equal(result.incomplete,true);
  const ui=read('src/canvas/tab/view/personal-graph-manager.tsx');assert.match(ui,/IncompleteWidgetIndicator source="GraphManager"[^\n]*\/>Graph/);assert.doesNotMatch(ui,/~\$\{countText/);
 });
+
+
+test('personal graph index reads are deferred to the approved Graph Manager perspective mount',()=>{
+ const bridge=read('src/lib/maestro-provider-dom.ts');
+ const manager=read('src/canvas/tab/view/personal-graph-manager.tsx');
+ const inventory=read('src/lib/client-graph-server-inventory.ts');
+ assert.match(bridge,/scope\.tab!=="view"\|\|scope\.ribbon!=="perspectives:gttp:\/\/ggg\.maestro\.ui\/provider\/graph-manager"/);
+ assert.match(bridge,/import\("@\/canvas\/tab\/view\/personal-graph-manager"\)/);
+ assert.match(manager,/useEffect\(\(\)=>\{void refresh\(\);\},\[signal\]\)/);
+ assert.match(inventory,/if\(c\.personal\)return readPersonalGraphs\(c\.personal,signal,scope,onIncomplete\)/);
+});
+
+test('personal Tensor registry is read by Resemblance, not Analyze property synset',()=>{
+ const analyze=read('src/canvas/tab/analyze/property-synset.tsx');
+ const registry=read('src/lib/tensor/provider-registry.ts');
+ const resemblance=read('src/canvas/tab/view/resemblance-provider.tsx');
+ assert.doesNotMatch(analyze,/loadTensorRegistry|providerTensorRegistry/);
+ assert.match(registry,/loadTensorRegistry\(signal/);
+ assert.match(resemblance,/providerTensorRegistry\(api,signal/);
+});

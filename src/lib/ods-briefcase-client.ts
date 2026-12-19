@@ -217,7 +217,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           !["graphs/graphserver-seed.ttl","eu-data/endpoints.ttl"].includes(file.path));
         if(!files.length)throw new Error(`Graph archive contains no RDF documents for ${sink.graph}.`);
         const targetGraph=resolveGraph(sink.graph,base);
-        await updatePersonal(`CLEAR SILENT GRAPH <${targetGraph}>`,signal,undefined,"GraphSeed:ClearGraph",session,"personal-initialization",undefined,undefined,undefined,false);
+        await updatePersonal(`CLEAR SILENT GRAPH <${targetGraph}>`,signal,undefined,"GraphSeed:ClearGraph",session,"personal-initialization");
         await waitForGraphTripleCount(session,targetGraph,signal,"GraphSeed:VerifyEmpty",true);
         let insertedDocuments=0;
         for(const file of files){
@@ -227,7 +227,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           const triples=await parseClientRdf(document,extension,"https://seed.maestro.invalid/base");
           if(!triples.length)continue;
           const update=clientRdfInsert(targetGraph,triples);
-          await updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",session,"personal-initialization",undefined,undefined,undefined,false);
+          await updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",session,"personal-initialization");
           insertedDocuments++;
         }
         if(!insertedDocuments)throw new Error(`No RDF triples were found in the graph archive for ${sink.graph}.`);

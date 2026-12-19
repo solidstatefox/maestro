@@ -1,6 +1,7 @@
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { Buffer } from "node:buffer";
 import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH } from "@/constants";
+import { digestEndpoint } from "@/lib/digest-session-record";
 import { NextResponse } from "next/server";
 import { resolveOpenApiOperation } from "@/lib/openapi-registry";
 import { validateOpenAiChatPayload } from "@/lib/openai-chat-completions";
@@ -78,7 +79,8 @@ export async function POST(request: Request): Promise<Response> {
           (operation.operationId === "briefcase.property.set" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.property))) ||
           (operation.operationId === "briefcase.property.get" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.property))))
         return NextResponse.json({error:"ODS parameters do not match the registered Briefcase operation."},{status:400});
-      const endpoint=new URL("/ods/api/"+operation.operationId,record.graphStore);
+      const graphEndpoint = new URL(digestEndpoint(record));
+      const endpoint = new URL("/ods/api/" + operation.operationId, graphEndpoint.origin);
       endpoint.search=""; endpoint.hash="";
       const form = new FormData();
       form.set("user_name", record.username);

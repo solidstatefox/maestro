@@ -8,3 +8,4 @@
 <gttp://ggg.openlink.sw/nlp/transcoder#ChatGPTTopicExtractor-widget> schema:author "ChatGPT (GPT-6)" .
 <gttp://ggg.openlink.sw/nlp/transcoder#ChatGPTUserSentimentExtractor> schema:author "ChatGPT (GPT-6)" .
 <gttp://ggg.openlink.sw/nlp/transcoder#ChatGPTUserSentimentExtractor-widget> schema:author "ChatGPT (GPT-6)" .
+ 

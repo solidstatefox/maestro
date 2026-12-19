@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -8,7 +8,6 @@ const read = (name) => readFileSync(resolve(root,name), 'utf8');
 test('API proxy surface is limited to three reviewed routes; graph archives use the public file route', () => {
   const scan = (dir) => readdirSync(resolve(root,dir),{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?scan(`${dir}/${entry.name}`):entry.name==='route.ts'?[`${dir}/${entry.name}`]:[]);
   assert.deepEqual(scan('src/app').sort(), ['src/app/graph/[...path]/route.ts','src/app/proxy/api/fct/route.ts','src/app/proxy/api/service/route.ts','src/app/proxy/api/sparql/route.ts'].sort());
-  assert.equal(existsSync(resolve(root,'src/app/proxy/api/graph-seed/route.ts')),false,'the retired authenticated graph archive proxy must not return');
 });
 test('Service transport resolves only registered OpenAPI operation IDs', () => {
   const route=read('src/app/proxy/api/service/route.ts');

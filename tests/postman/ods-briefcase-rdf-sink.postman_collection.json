@@ -381,6 +381,36 @@
           }
         }
       ]
+    },
+    {
+      "name": "10 — property.set (property parameter diagnostic)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.property.set?path={{probeCollectionUri}}&property=virt%3Ardf_graph&value={{probeGraph}}",
+        "description": "Diagnostic only: tests the Briefcase property.set parameter name documented in the Briefcase Programmer's Guide (property rather than name). Uses the same probe collection and graph as requests 4 and 9; does not modify either existing request."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "console.log('10 — property.set (property parameter diagnostic):', pm.response.code, body);",
+              "pm.test('property parameter diagnostic returns HTTP success', () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS response body').not.to.match(/<failed>|<error\\\\b/i);",
+              "});"
+            ]
+          }
+        }
+      ]
     }
   ],
   "event": [

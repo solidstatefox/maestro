@@ -23,6 +23,9 @@ test('authenticated reconciliation provisions RDF Sinks in parallel, then hydrat
  assert.ok(catalogue>joinEnd,'catalogue hydration must occur after the parallel group joins');
  assert.ok(catalogue>provision&&catalogue>bootstrap&&catalogue>kinds&&catalogue>servers,
   'builder catalogue hydration must follow the parallel-group join');
+ const abortGuard=sequence.indexOf('if(attempt.signal.aborted)return false;',joinEnd);
+ assert.ok(abortGuard>joinEnd&&abortGuard<catalogue,
+  'cancelled reconciliation must stop after the parallel join and before catalogue hydration');
  assert.ok(sequence.indexOf('if(seedState.changedGraphs.length)')<catalogue,
   'seed synchronization result must be observed before catalogue hydration');
 });

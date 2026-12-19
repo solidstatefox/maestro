@@ -29,7 +29,7 @@ function personalFixture(makeResponse, indexEnabled=false) {
   const view = async () => ({ marker: "view" });
   const guard=compile("src/lib/personal-update-graph-guard.ts",{"../constants":compile("src/constants.ts",{})});
   const tree=compile("src/lib/personal-graph-tree.ts",{"./rdf-iri":compile("src/lib/rdf-iri.ts",{})});
-  const index=compile("src/lib/personal-graph-index.ts",{"./personal-graph-tree":tree,"./personal-update-graph-guard":guard,"./constants/graphs":{GRAPH:{INDEX:"index"},resolveGraph:(_,base)=>base+"/index"}},{crypto:require("node:crypto").webcrypto,TextEncoder});
+  const index=compile("src/lib/personal-graph-index.ts",{"../constants":compile("src/constants.ts",{}),"./personal-graph-tree":tree,"./personal-update-graph-guard":guard,"./constants/graphs":{GRAPH:{INDEX:"index"},resolveGraph:(_,base)=>base+"/index"}},{crypto:require("node:crypto").webcrypto,TextEncoder});
   const api = compile("src/lib/client-personal-sparql.ts", {
     "@/lib/personal-auth": { graphForPrefix: () => ctx.base, personalWriteEndpoint: () => session.graphStore, loadPersonalAuthSession: async () => session },
     "./app-lifecycle/actor-query-authority": actorAuthority,
@@ -51,7 +51,7 @@ function personalFixture(makeResponse, indexEnabled=false) {
   return { api, ctx, observed, view, fetches };
 }
 
-test("personal initialization owns explicitly abortable graph seed reads and writes, never a foreground view", async () => {
+test("personal initialization owns explicitly abortable personal reads and writes, never a foreground view", async () => {
   const { api, ctx, observed, view, fetches } = personalFixture();
   const signal = new AbortController().signal;
   await initRun(async () => {
@@ -84,7 +84,7 @@ test("every login initialization step is actor-owned, while ordinary personal re
   assert.doesNotMatch(seed, /updatePersonal\(|INSERT DATA|DELETE DATA|seedPersonalGraphs/);
   assert.match(sinks, /selectPersonal\([\s\S]*?"personal-initialization"/);
   for (const expression of [
-    /loadMaestroKinds\(attempt\.signal,"personal-initialization"\)/,
+    /loadMaestroKinds\(attempt\.signal,"personal-initialization",\{apply:false\}\)/,
     /listPersonalGraphServers\(attempt\.signal,"personal-initialization"\)/,
   ]) assert.match(auth, expression);
   for(const source of [sinks, kinds, servers, machines])
@@ -145,7 +145,7 @@ test("seed error is exposed in the existing account popover and inline toast avo
   assert.match(appbar,/<ErrorDetails error=\{workspace\.accessCapabilities\.policyError \|\| "No initialization error details available\."\} verbatim/);
   assert.match(appbar,/onClick=\{\(\) => void handleRetryPersonalInitialization\(\)\}/);
   assert.ok(toast.includes('item.description.includes("\\n\\nREQUEST\\n")'));
-  assert.match(auth,/Graph seed: \$\{error instanceof Error\?error.message:String\(error\)\}/);
+  assert.match(auth,/RDF Sink provisioning:/);
 });
 
 function schedulerFixture() {

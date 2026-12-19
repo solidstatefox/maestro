@@ -113,7 +113,7 @@ test('RDF URL builders resolve Sheet timeout sources and ICU NumberFormat for bo
   assert.equal(mapping.quantityUnit,'http://qudt.org/vocab/unit/SEC');
   assert.equal(mapping.maximumFractionDigits,3);
   assert.equal('defaultValue' in mapping,false);
-  const standardMapping=readFileSync('graph/wikidata-url-parameters.ttl','utf8');
+  const standardMapping=readFileSync('graph/graphs/wikidata-url-parameters.ttl','utf8');
   const scholarlyMapping=readFileSync('graph/wikidata-scholarly-url-parameters.ttl','utf8');
   const runtime=readFileSync('src/lib/personal-sparql.ts','utf8');
   assert.doesNotMatch(standardMapping,/schema:defaultValue/);

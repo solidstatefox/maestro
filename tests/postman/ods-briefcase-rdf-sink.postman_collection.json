@@ -38,11 +38,11 @@
         "header": [
           {
             "key": "Accept",
-            "value": "text/plain"
+            "value": "application/xml,text/xml,text/plain"
           }
         ],
         "url": "{{baseUrl}}/ods/api/user.authenticate?user_name={{ods_username}}&password_hash={{ods_password_hash}}",
-        "description": "Authenticates the ODS account using SHA-1(username + password). The collection pre-request script computes the hash; the test captures the returned session ID for all subsequent requests."
+        "description": "Authenticates the ODS account using SHA-1(username + password). The response may be a plain-text SID or a userSession XML document. The test extracts sid and realm from either response format."
       },
       "event": [
         {
@@ -51,18 +51,25 @@
             "type": "text/javascript",
             "exec": [
               "const body = pm.response.text().trim();",
-              "console.log('0 — user.authenticate:', pm.response.code, body ? '[response received]' : '[empty response]');",
-              "const validSid = /^[a-f0-9]{32}$/i.test(body);",
+              "console.log('0 — user.authenticate:', pm.response.code, body);",
+              "const sidMatch = body.match(/<sid>\\s*([a-f0-9]{32})\\s*<\\/sid>/i);",
+              "const realmMatch = body.match(/<realm>\\s*([^<\\s]+)\\s*<\\/realm>/i);",
+              "const plainSid = body.match(/^([a-f0-9]{32})$/i);",
+              "const sid = sidMatch ? sidMatch[1] : (plainSid ? plainSid[1] : null);",
+              "const realm = realmMatch ? realmMatch[1] : 'wa';",
+              "const failed = pm.response.code < 200 || pm.response.code >= 300 || /<failed>|<error\\b/i.test(body) || !sid;",
               "pm.test('ODS authentication returns a session ID', () => {",
               "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
-              "  pm.expect(validSid, 'Expected a 32-character hexadecimal ODS session ID').to.equal(true);",
+              "  pm.expect(sid, 'Expected a 32-character SID in plain-text or userSession XML response').to.match(/^[a-f0-9]{32}$/i);",
               "});",
-              "if (validSid) {",
-              "  pm.collectionVariables.set('ods_sid', body);",
-              "  console.log('ODS session captured for subsequent requests.');",
+              "if (!failed) {",
+              "  pm.collectionVariables.set('ods_sid', sid);",
+              "  pm.collectionVariables.set('ods_realm', realm);",
+              "  console.log('ODS session captured; realm:', realm);",
               "} else {",
               "  pm.collectionVariables.unset('ods_sid');",
-              "  console.error('STOPPING: ODS authentication failed; inspect the response and verify the environment credentials.');",
+              "  pm.collectionVariables.unset('ods_realm');",
+              "  console.error('STOPPING: ODS authentication failed or returned an unrecognized response.');",
               "  pm.execution.setNextRequest(null);",
               "}"
             ]
@@ -357,7 +364,7 @@
           "pm.collectionVariables.set('ods_password_hash', passwordHash);",
           "if (pm.info.requestName !== '0 — user.authenticate') {",
           "  const sid = pm.collectionVariables.get('ods_sid');",
-          "  const realm = pm.environment.get('ods_realm') || 'wa';",
+          "  const realm = pm.collectionVariables.get('ods_realm') || pm.environment.get('ods_realm') || 'wa';",
           "  if (!sid) throw new Error('ODS session is missing. Run the collection from the beginning so user.authenticate runs first.');",
           "  pm.request.url.query.remove('sid');",
           "  pm.request.url.query.remove('realm');",

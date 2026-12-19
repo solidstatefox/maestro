@@ -51,9 +51,9 @@ export function resolveGraph(key: GraphKey, base: string): string {
 export const GRAPH_SEED_SINKS = [
   { graph: GRAPH.BUILDER, folder: "maestro-builder-rdf-sink", archive: "builder.tar.gz" },
   { graph: GRAPH.GRAPHS, folder: "maestro-graphs-rdf-sink", archive: "graphs.tar.gz" },
-  { graph: GRAPH.ONTOLOGY_CACHE, folder: "maestro-ontology-cache-rdf-sink", archive: "ontology-cache.tar.gz" },
-  { graph: GRAPH.OTC_TRANSCODERS, folder: "maestro-otc-transcoders-rdf-sink", archive: "otc-transcoders.tar.gz" },
-  { graph: GRAPH.SHACL_POLICIES, folder: "maestro-shacl-policies-rdf-sink", archive: "shacl-policies.tar.gz" },
+  { graph: GRAPH.ONTOLOGY_CACHE, folder: "maestro-ontology-cache-rdf-sink", archive: "ontology/cache.tar.gz" },
+  { graph: GRAPH.OTC_TRANSCODERS, folder: "maestro-otc-transcoders-rdf-sink", archive: "otc/transcoders.tar.gz" },
+  { graph: GRAPH.SHACL_POLICIES, folder: "maestro-shacl-policies-rdf-sink", archive: "shacl/policies.tar.gz" },
   { graph: GRAPH.STATE_MACHINES, folder: "maestro-state-machines-rdf-sink", archive: "state-machines.tar.gz" },
   { graph: GRAPH.TENSOR, folder: "maestro-tensor-rdf-sink", archive: "tensor.tar.gz" },
 ] as const;

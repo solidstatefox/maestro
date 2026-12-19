@@ -51,3 +51,27 @@ test("ODS Briefcase reads use GET, while property.set uses form-encoded POST",()
   assert.match(store,/\{post:/,"resource.store retains its bounded content-body transport");
   assert.match(route,/method:"GET"/);
 });
+
+test("ODS authentication is established by the proxy and reuses the returned VSPX session",()=>{
+  assert.match(route,/\/ods\/api\/user\.authenticate/);
+  assert.match(route,/user_name:username,password_hash:passwordHash/);
+  assert.match(route,/<sid>/);
+  assert.match(route,/<realm>/);
+  assert.match(route,/record\.odsSid&&record\.odsRealm/);
+  assert.match(route,/isRejectedOdsSession\(upstream\.status,xml\)/);
+  assert.match(route,/authenticateOdsSession\(graphEndpoint\.origin,record\.username,suppliedHash,request\.signal\)/);
+  assert.match(route,/new URLSearchParams\(sessionFields\)/);
+  assert.match(route,/x-maestro-ods-session/);
+  assert.doesNotMatch(route,/form\.set\("sid"/);
+});
+
+test("ODS session state is persisted separately from the Digest identity and nonce",()=>{
+  const record=fs.readFileSync("src/lib/digest-session-record.ts","utf8");
+  const sessions=fs.readFileSync("src/lib/client-digest-session.ts","utf8");
+  assert.match(record,/export type OdsSessionState = \{ odsSid\?: string; odsRealm\?: string \}/);
+  assert.match(record,/ods\.odsSid !== undefined/);
+  assert.match(record,/ods\.odsRealm !== undefined/);
+  assert.match(sessions,/export async function rememberOdsSession/);
+  assert.match(client,/rememberOdsSession\(session,\{sid:ods\.sid,realm:ods\.realm\}\)/);
+  assert.match(client,/x-maestro-ods-session/);
+});

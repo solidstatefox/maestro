@@ -26,7 +26,7 @@ test("Briefcase errors retain operation, path, upstream status, and response det
  assert.match(client,/Briefcase response: \$\{summary\}/);
  assert.match(proxy,/upstreamStatus:upstream\.status/);
  assert.ok(client.includes("createError.upstreamStatus!==409"));
- assert.ok(client.includes("return error.upstreamStatus===409&&/\\bODS409\\s+Invalid path\\b/i"));
+ assert.ok(client.includes(String.raw`return error.upstreamStatus===409&&/\bODS409\s+Invalid path\b/i`));
  assert.ok(client.includes("if(!isMissingRdfSinkCollection(error))throw error;"));
  assert.ok(client.includes('"briefcase.collection.info",{path:folder},signal'));
  assert.ok(client.includes('"briefcase.collection.create",{path:folder},signal'));

@@ -41,15 +41,15 @@ test("ODS Briefcase property.set uses the Postman-proven form-urlencoded POST co
     "briefcase.collection.create","briefcase.property.get",
   ]){
     const entry=registry.slice(registry.indexOf('"/'+operation+'"'));
-    assert.match(entry,/\\{get:/,operation+" must remain GET");
+    assert.match(entry,/\{get:/,operation+" must remain GET");
   }
   const setter=registry.slice(registry.indexOf('"/briefcase.property.set"'));
-  assert.match(setter,/\\{post:/,"property.set must be POST");
-  assert.match(setter,/application\\/x-www-form-urlencoded/,"property.set must declare form-urlencoded");
-  assert.match(route,/operation\\.operationId==="briefcase\\.property\\.set"/);
+  assert.match(setter,/\{post:/,"property.set must be POST");
+  assert.match(setter,/application\/x-www-form-urlencoded/,"property.set must declare form-urlencoded");
+  assert.match(route,/operation\.operationId==="briefcase\.property\.set"/);
   assert.match(route,/method:"POST"/);
-  assert.match(route,/Content-Type:"application\\/x-www-form-urlencoded"/);
-  assert.match(route,/body:form\\.toString\\(\\)/);
+  assert.match(route,/Content-Type:"application\/x-www-form-urlencoded"/);
+  assert.match(route,/body:form\.toString\(\)/);
   const store=registry.slice(registry.indexOf('"/briefcase.resource.store"'));
   assert.match(store,/\\{post:/,"resource.store retains its bounded content-body transport");
 });

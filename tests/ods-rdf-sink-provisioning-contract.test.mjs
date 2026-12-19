@@ -35,22 +35,24 @@ test("RDF Sink property writes use DAV_PROP_SET directly without remove",()=>{
   assert.ok(client.includes('await setBriefcaseProperty(session,collectionPath,name,value,signal)'));
 });
 
-test("ODS Briefcase property operations use GET query parameters",()=>{
+test("ODS Briefcase property.set uses the Postman-proven form-urlencoded POST contract",()=>{
   for(const operation of [
     "briefcase.list","briefcase.resource.delete","briefcase.collection.info",
     "briefcase.collection.create","briefcase.property.get",
   ]){
     const entry=registry.slice(registry.indexOf('"/'+operation+'"'));
-    assert.match(entry,/\{get:/,operation+" must be GET");
+    assert.match(entry,/\\{get:/,operation+" must remain GET");
   }
   const setter=registry.slice(registry.indexOf('"/briefcase.property.set"'));
-  assert.match(setter,/get\("briefcase\.property\.set",\["path","name","value"\]\)/,"property.set must use GET query parameters");
-  assert.doesNotMatch(route,/application\/x-www-form-urlencoded/);
+  assert.match(setter,/post\\(/,"property.set must be POST");
+  assert.match(setter,/application\\/x-www-form-urlencoded/,"property.set must declare form-urlencoded");
+  assert.match(route,/operation\\.operationId==="briefcase\\.property\\.set"/);
+  assert.match(route,/method:"POST"/);
+  assert.match(route,/Content-Type:"application\\/x-www-form-urlencoded"/);
+  assert.match(route,/body:form\\.toString\\(\\)/);
   const store=registry.slice(registry.indexOf('"/briefcase.resource.store"'));
-  assert.match(store,/\{post:/,"resource.store retains its bounded content-body transport");
-  assert.match(route,/method:"GET"/);
+  assert.match(store,/\\{post:/,"resource.store retains its bounded content-body transport");
 });
-
 test("ODS authentication is established by the proxy and reuses the returned VSPX session",()=>{
   assert.match(route,/\/ods\/api\/user\.authenticate/);
   assert.match(route,/user_name:username,password_hash:passwordHash/);

@@ -6,10 +6,11 @@ on:
       - feat/selected-maestro-todos-20261205
     paths:
       - 'graph/**'
-      - 'src/lib/graph-seed-archive.ts'
+      - 'tools/build_graph_seed_archives.py'
+      - 'src/lib/graph-seed-tar.ts'
       - 'src/constants.ts'
       - 'tests/maestro-graph-seed-archives.test.ts'
-      - 'next.config.ts'
+      - 'tests/maestro-graph-seed-tar.test.ts'
       - '.github/workflows/maestro-graph-seed-archive-verification.yml'
 permissions:
   contents: read
@@ -19,11 +20,16 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
       - name: Install exact lockfile dependencies
         run: npm ci
-      - name: Generate and verify seven deterministic graph-directory tar.gz archives and digest manifests
+      - name: Generate and verify seven deterministic graph-directory tar.gz archives
+        run: python tools/build_graph_seed_archives.py
+      - name: Verify TypeScript archive extraction and byte parity
         run: node --import tsx --test tests/maestro-graph-seed-archives.test.ts tests/maestro-graph-seed-tar.test.ts

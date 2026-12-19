@@ -10,6 +10,7 @@ function reportOdsStatus(status:"checking"|"ready"|"failed",message=""):void{
   if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent(ODS_BRIEFCASE_STATUS_EVENT,{detail:{status,message}}));
 }
 export type OdsBriefcaseOperation =
+  | "briefcase.list" | "briefcase.resource.delete"
   | "briefcase.collection.info" | "briefcase.collection.create"
   | "briefcase.property.set" | "briefcase.property.get" | "briefcase.resource.store";
 export async function callOdsBriefcaseOperation<T=unknown>(

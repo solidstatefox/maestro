@@ -63,6 +63,8 @@ test("ODS authentication is established by the proxy and reuses the returned VSP
   assert.match(route,/new URLSearchParams\(sessionFields\)/);
   assert.match(route,/HttpOnly; Secure; SameSite=Lax/);
   assert.match(route,/Set-Cookie/);
+  assert.match(route,/class OdsAuthenticationError/);
+  assert.match(route,/Max-Age=0/);
   assert.doesNotMatch(route,/form\.set\("sid"/);
 });
 

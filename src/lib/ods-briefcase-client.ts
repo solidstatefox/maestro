@@ -273,7 +273,12 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           listRdfSinkResources(session,collectionPath,signal),
           graphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyExistingIngestion"),
         ]);
-        if(existingResources.length>0&&existingTriples>0)continue;
+        if(existingResources.length>0&&existingTriples>0){
+          console.info("[Maestro] Graph seed loaded",{
+            graph:sink.graph,sourceFiles:existingResources.length,triples:existingTriples,disposition:"already-current",
+          });
+          continue;
+        }
       }
       const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/");
       const response=await observeProxyFetch(archiveUrl,{
@@ -296,10 +301,13 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       }
       const uploaded=await listRdfSinkResources(session,collectionPath,signal);
       if(uploaded.length!==files.length)throw new Error(`RDF Sink resource verification failed for ${folder}: expected ${files.length}, found ${uploaded.length}.`);
-      await waitForGraphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyIngestion",false);
+      const loadedTriples=await waitForGraphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyIngestion",false);
       await setBriefcaseProperty(session,collectionPath,"maestro:sha256",digest,signal);
       const recorded=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name:"maestro:sha256"},signal);
       if(digestFromXml(recorded.xml)!==digest)throw new Error(`RDF Sink digest could not be verified for ${folder}.`);
+      console.info("[Maestro] Graph seed loaded",{
+        graph:sink.graph,sourceFiles:files.length,triples:loadedTriples,disposition:"uploaded",
+      });
       changedGraphs.push(sink.graph);
     }
     reportOdsStatus("ready");

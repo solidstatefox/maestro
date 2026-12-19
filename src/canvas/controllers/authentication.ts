@@ -228,8 +228,19 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     // concurrently. Catalogue hydration depends on the builder RDF being present,
     // so it runs only after this parallel group has completed.
     const [seedState,completeBindings,refreshedKinds,entries]=await Promise.all([
-      provisionGraphSeedSinks(session,attempt.signal)
-        .catch(error=>{throw new Error("RDF Sink provisioning: "+(error instanceof Error?error.message:String(error)));}),
+      provisionGraphSeedSinks(session,attempt.signal).catch(error=>{
+        // Provisioning is best-effort: warn and continue with reconciliation
+        // and ingestion. Cancellation/session invalidation remains a hard stop.
+        if(attempt.signal.aborted)throw error;
+        browserLog.warn("session.graph-seed.provisioning.failed",{
+          requestId,errorName:error instanceof Error?error.name:"UnknownError",
+        });
+        return {
+          changedGraphs:[],
+          manifestEtag:saved.snapshot?.seedManifestEtag??"",
+          graphRevisions:saved.snapshot?.seedGraphRevisions??{},
+        };
+      }),
       refreshAuthBootstrap(session,attempt.signal,{apply:false}).catch(error=>{throw new Error("Bootstrap: "+(error instanceof Error?error.message:String(error)));}),
       loadMaestroKinds(attempt.signal,"personal-initialization",{apply:false}).catch(error=>{throw new Error("Kinds: "+(error instanceof Error?error.message:String(error)));}),
       listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error("Personal graph directory: "+(error instanceof Error?error.message:String(error)));}),

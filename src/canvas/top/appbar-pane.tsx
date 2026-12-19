@@ -1291,7 +1291,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                   Briefcase URL: <span className="font-mono break-all">{briefcaseUrlFromGraphPrefix(loginGraphPrefix) || "Not configured"}</span>
                   <span className="ml-2 inline-flex items-center gap-1" role="status" aria-label={`RDF Sink provisioning ${odsBriefcaseStatus.status}`}>
                     <span className={`size-2 rounded-full ${odsBriefcaseStatus.status==="ready"?"bg-emerald-500":odsBriefcaseStatus.status==="failed"?"bg-destructive":"bg-amber-500"}`}/>
-                    <span>{odsBriefcaseStatus.status==="ready"?"RDF Sinks ready":odsBriefcaseStatus.status==="failed"?"RDF Sink setup failed":"Checking RDF Sinks"}</span>
+                    <span>{odsBriefcaseStatus.status==="ready"?"Briefcase bindings ready":odsBriefcaseStatus.status==="failed"?"RDF Sink setup failed":"Checking RDF Sinks"}</span>
                   </span>
                 </p>
               </div>

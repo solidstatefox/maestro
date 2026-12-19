@@ -62,6 +62,7 @@ const specifications: Record<string, OpenApiDocument> = {
     openapi:"3.1.0",info:{title:"ODS Briefcase Controllers",version:"1"},
     servers:[{url:"https://ods.invalid"}],
     paths:{
+      "/briefcase.collection.info":{post:{operationId:"briefcase.collection.info",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Read Briefcase collection metadata"}}}},
       "/briefcase.collection.create":{post:{operationId:"briefcase.collection.create",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Create a Briefcase collection"}}}},
       "/briefcase.property.set":{post:{operationId:"briefcase.property.set",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Set a Briefcase DAV property"}}}},
       "/briefcase.property.get":{post:{operationId:"briefcase.property.get",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Read a Briefcase DAV property"}}}},

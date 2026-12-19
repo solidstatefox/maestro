@@ -44,12 +44,14 @@ export async function POST(request: Request): Promise<Response> {
         return NextResponse.json({error:"Invalid ODS Briefcase request body."},{status:400});
       const values = payload as Record<string,unknown>;
       const allowed:Record<string,readonly string[]> = {
+        "briefcase.collection.info":["path"],
         "briefcase.collection.create":["path","permissions"],
         "briefcase.property.set":["path","property","value"],
         "briefcase.property.get":["path","property"],
         "briefcase.resource.store":["path","content","type","permissions"],
       };
       const required:Record<string,readonly string[]> = {
+        "briefcase.collection.info":["path"],
         "briefcase.collection.create":["path"],
         "briefcase.property.set":["path","property","value"],
         "briefcase.property.get":["path","property"],

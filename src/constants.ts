@@ -58,6 +58,8 @@ export const GRAPH_SEED_SINKS = [
 ] as const;
 export type GraphSeedGraphKey = typeof GRAPH_SEED_SINKS[number]["graph"];
 
+export const ODS_BRIEFCASE_API_PATH = "/ods/api/";
+export const ODS_BRIEFCASE_HOME_PATH = "/DAV/home";
 export const WEBDAV_RDF_GRAPH_PROPERTY = "virt:rdf_graph";
 export const WEBDAV_RDF_SPONGER_PROPERTY = "virt:rdf_sponger";
 export const WEBDAV_RDF_SPONGER_OFF = "off";

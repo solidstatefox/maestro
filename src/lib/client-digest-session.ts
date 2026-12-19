@@ -210,7 +210,33 @@ export async function ensureDigestSession(input:{username:string;graphStore:stri
   signal.throwIfAborted();
   const existing=await readRecord(signal);
   signal.throwIfAborted();
-  if(existing)return;
+  if(existing){
+    // Upgrade sessions created before ODS Briefcase support, but only when
+    // the supplied password independently verifies against the saved SPARQL HA1.
+    const username=input.username.trim();
+    if(!existing.odsPasswordHash && input.password && username===existing.username &&
+        input.graphStore.trim()===existing.graphStore && input.graphPrefix.trim()===existing.graphPrefix){
+      const {DigestClient}=await import("digest-fetch");
+      const verifier=new DigestClient(username,input.password,{algorithm:"MD5"} as never);
+      if(verifier.computeHash(username,"SPARQL",input.password).toLowerCase()===existing.ha1){
+        const hashBytes=await globalThis.crypto.subtle.digest("SHA-1",new TextEncoder().encode(username+input.password));
+        const odsPasswordHash=Array.from(new Uint8Array(hashBytes),byte=>byte.toString(16).padStart(2,"0")).join("");
+        await sessionTransaction("readwrite",signal,tx=>new Promise<void>((resolve,reject)=>{
+          const store=tx.objectStore(DIGEST_SESSION_STORE);
+          const req=store.get(DIGEST_SESSION_KEY);
+          req.onsuccess=()=>{
+            const saved=parseDigestSession(req.result);
+            if(saved && sameIdentity(saved,existing) && !saved.odsPasswordHash)
+              store.put({...req.result,...saved,odsPasswordHash},DIGEST_SESSION_KEY);
+          };
+          tx.oncomplete=()=>resolve();
+          tx.onabort=tx.onerror=event=>reject(transactionFailure("Could not upgrade ODS Briefcase session credentials.",tx,event));
+        }));
+        if(active && sameIdentity(active.record,existing))active.record={...active.record,odsPasswordHash};
+      }
+    }
+    return;
+  }
   if(typeof location==="undefined" || (location.protocol!=="https:" && !["localhost","127.0.0.1","[::1]"].includes(location.hostname)))
     throw new Error("Personal Digest sessions require a secure Maestro origin.");
   const {DigestClient}=await import("digest-fetch");

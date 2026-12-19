@@ -35,7 +35,7 @@ test("RDF Sink property writes use DAV_PROP_SET directly without remove",()=>{
   assert.ok(client.includes('await setBriefcaseProperty(session,collectionPath,name,value,signal)'));
 });
 
-test("ODS Briefcase reads use GET, while property.set uses form-encoded POST",()=>{
+test("ODS Briefcase property operations use GET query parameters",()=>{
   for(const operation of [
     "briefcase.list","briefcase.resource.delete","briefcase.collection.info",
     "briefcase.collection.create","briefcase.property.get",

@@ -174,18 +174,19 @@ export async function POST(request: Request): Promise<Response> {
         odsSession=await authenticateOdsSession(graphEndpoint.origin,record.username,suppliedHash,request.signal);
         ({response:upstream,body:xml}=await send(odsSession));
       }
-      if(xml.length>1000000)return NextResponse.json({error:"ODS Briefcase response too large."},{status:502});
+      const odsCookie=odsSessionCookie(record.username,odsSession);
+      if(xml.length>1000000)return NextResponse.json({error:"ODS Briefcase response too large."},{status:502,headers:{"Set-Cookie":odsCookie}});
       if(!upstream.ok||upstream.status>=300)return NextResponse.json({
         error:`ODS Briefcase upstream HTTP ${upstream.status}`,upstreamStatus:upstream.status,
         response:xml.slice(0,20000),operation:operation.operationId,
-      },{status:502});
+      },{status:502,headers:{"Set-Cookie":odsCookie}});
       const davCodeText=xml.match(/<code>\s*(-[1-9][0-9]*)\s*<\/code>/i)?.[1];
       if(/<failed(?:\s|>)/i.test(xml)||davCodeText)
         return NextResponse.json({
           error:davCodeText?`ODS Briefcase DAV error ${davCodeText}`:"ODS Briefcase controller reported a failure.",
           davCode:davCodeText??null,response:xml.slice(0,20000)
-        },{status:davCodeText==="-1"||davCodeText==="-11"?404:davCodeText==="-12"?401:davCodeText==="-13"?403:502});
-      return NextResponse.json({xml},{headers:{"Cache-Control":"no-store","Set-Cookie":odsSessionCookie(record.username,odsSession)}});
+        },{status:davCodeText==="-1"||davCodeText==="-11"?404:davCodeText==="-12"?401:davCodeText==="-13"?403:502,headers:{"Set-Cookie":odsCookie}});
+      return NextResponse.json({xml},{headers:{"Cache-Control":"no-store","Set-Cookie":odsCookie}});
 
     }
     // A registered local OpenAPI service is handled here; no user-specified

@@ -24,7 +24,7 @@ type Parameter = {
 type OpenApiOperation = {
   operationId: string;
   parameters?: Parameter[];
-  requestBody?: {required: boolean; content: {"application/json": {schema: {type: "object"}}}};
+  requestBody?: {required: boolean; content: {"application/json" | "application/x-www-form-urlencoded": {schema: {type: "object"}}}};
   responses: Record<string, {description: string;headers?:Record<string,{schema:{type:"string"}}>}>;
   security?: Array<Record<string, never[]>>;
   "x-maestro-max-request-bytes"?: number;
@@ -68,7 +68,7 @@ const specifications: Record<string, OpenApiDocument> = {
       "/briefcase.resource.delete":get("briefcase.resource.delete",["path"]),
       "/briefcase.collection.info":get("briefcase.collection.info",["path"]),
       "/briefcase.collection.create":get("briefcase.collection.create",["path","permissions"]),
-      "/briefcase.property.set":get("briefcase.property.set",["path","name","value"]),
+      "/briefcase.property.set":{post:{operationId:"briefcase.property.set",requestBody:{required:true,content:{"application/x-www-form-urlencoded":{schema:{type:"object"}}}},responses:{"200":{description:"Set a Briefcase collection property"}}}},
       "/briefcase.property.get":get("briefcase.property.get",["path","name"]),
       // Keep resource.store on POST for its potentially multi-megabyte content body.
       "/briefcase.resource.store":{post:{operationId:"briefcase.resource.store",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Store a Briefcase resource"}}}},

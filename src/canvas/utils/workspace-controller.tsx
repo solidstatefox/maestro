@@ -306,7 +306,7 @@ export function useWorkspaceController() {
   const uriLabelRevision = useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
   // Browser-local RDF hydration is first and never waits for login. Remote
   // personal-graph seeding remains an independent, authenticated operation.
-  useEffect(() => { void initializeBrowserGraphAssets().catch(error =>
+  useEffect(() => { void initializeBrowserGraphAssets().catch((error: unknown) =>
     browserLog.warn("graph.local-assets.unavailable", error)); }, []);
 
   // Each component retries its own existing cloned FCT query. The Browse URL,

@@ -1,4 +1,6 @@
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
+import { Buffer } from "node:buffer";
+import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH } from "@/constants";
 import { NextResponse } from "next/server";
 import { resolveOpenApiOperation } from "@/lib/openapi-registry";
 import { validateOpenAiChatPayload } from "@/lib/openai-chat-completions";
@@ -18,7 +20,7 @@ export async function POST(request: Request): Promise<Response> {
     const origin = request.headers.get("origin");
     if (origin && origin !== new URL(request.url).origin)
       return NextResponse.json({ error: "Cross-origin service operation is not allowed." }, { status: 403 });
-    if (Number(request.headers.get("content-length") ?? "0") > 650000)
+    if (Number(request.headers.get("content-length") ?? "0") > 10000000)
       return NextResponse.json({ error: "Service request too large" }, { status: 413 });
     const body = await request.json() as { service?: unknown; operationId?: unknown; parameters?: unknown; payload?: unknown };
     const operation = typeof body.service === "string" && typeof body.operationId === "string"
@@ -43,6 +45,15 @@ export async function POST(request: Request): Promise<Response> {
       if (!payload || typeof payload !== "object" || Array.isArray(payload))
         return NextResponse.json({error:"Invalid ODS Briefcase request body."},{status:400});
       const values = payload as Record<string,unknown>;
+      const home = \`\${ODS_BRIEFCASE_HOME_PATH}/\${encodeURIComponent(record.username)}\`;
+      const validPath = (value: unknown, allowResource: boolean): value is string => {
+        if (typeof value !== "string" || !value.startsWith(home + "/") || value.includes("\\") || /[\x00-\x1f]/.test(value)) return false;
+        const parts = value.slice(home.length + 1).split("/");
+        if (parts.some(part => !part || part === "." || part === "..")) return false;
+        return GRAPH_SEED_SINKS.some(sink =>
+          (parts.length === 1 && parts[0] === sink.folder) ||
+          (allowResource && parts.length === 2 && parts[0] === sink.folder && parts[1] === sink.archive));
+      };
       const allowed:Record<string,readonly string[]> = {
         "briefcase.collection.info":["path"],
         "briefcase.collection.create":["path","permissions"],
@@ -58,17 +69,39 @@ export async function POST(request: Request): Promise<Response> {
         "briefcase.resource.store":["path","content"],
       };
       const fields=allowed[operation.operationId]??[];
+      const resourceStore = operation.operationId === "briefcase.resource.store";
+      const allowResource = resourceStore || operation.operationId === "briefcase.property.get" || operation.operationId === "briefcase.property.set";
       if (!fields.length || Object.keys(values).some(key=>!fields.includes(key)) ||
           required[operation.operationId].some(key=>typeof values[key]!=="string" || !(values[key] as string).length) ||
-          Object.values(values).some(value=>typeof value!=="string" || value.length>500000))
+          !validPath(values.path, allowResource) ||
+          Object.entries(values).some(([key,value]) => typeof value !== "string" || value.length > (key === "content" ? 9000000 : 2048)) ||
+          (operation.operationId === "briefcase.property.set" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.property))) ||
+          (operation.operationId === "briefcase.property.get" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.property))))
         return NextResponse.json({error:"ODS parameters do not match the registered Briefcase operation."},{status:400});
       const endpoint=new URL("/ods/api/"+operation.operationId,record.graphStore);
       endpoint.search=""; endpoint.hash="";
-      const form=new URLSearchParams({user_name:record.username,password_hash:suppliedHash});
-      for(const [key,value] of Object.entries(values))form.set(key,value as string);
+      const form = new FormData();
+      form.set("user_name", record.username);
+      form.set("password_hash", suppliedHash);
+      if (resourceStore) {
+        const encoded = values.content as string;
+        if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded))
+          return NextResponse.json({error:"Invalid base64 Briefcase resource content."},{status:400});
+        const bytes = Buffer.from(encoded, "base64");
+        if (!bytes.length || bytes.byteLength > 6500000)
+          return NextResponse.json({error:"Briefcase resource exceeds the upload limit."},{status:413});
+        const mime = typeof values.type === "string" ? values.type : "application/octet-stream";
+        const filename = String(values.path).split("/").pop() || "resource.bin";
+        form.set("path", values.path as string);
+        form.set("content", new Blob([bytes], {type:mime}), filename);
+        if (typeof values.type === "string") form.set("type", values.type);
+        if (typeof values.permissions === "string") form.set("permissions", values.permissions);
+      } else {
+        for (const [key,value] of Object.entries(values)) form.set(key,value as string);
+      }
       const upstream=await fetch(endpoint,{method:"POST",redirect:"manual",cache:"no-store",
-        headers:{"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8","Accept":"application/xml,text/xml"},
-        body:form.toString(),signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])});
+        headers:{"Accept":"application/xml,text/xml"},
+        body:form,signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])});
       const xml=await upstream.text();
       if(xml.length>1000000)return NextResponse.json({error:"ODS Briefcase response too large."},{status:502});
       if(!upstream.ok || upstream.status>=300)return NextResponse.json({error:`ODS Briefcase HTTP ${upstream.status}`,response:xml.slice(0,20000)},{status:502});

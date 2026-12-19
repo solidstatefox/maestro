@@ -2,7 +2,7 @@
 import type { PersonalAuthSession } from "@/lib/personal-auth";
 import { personalRequestHeaders } from "@/lib/client-personal-request";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
-import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, resolveGraph } from "@/constants";
+import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, GRAPH_SEED_DIGEST_HEADER, GRAPH_SEED_ARCHIVE_CONTENT_TYPE, resolveGraph } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
 
 /** ODS password_hash is derived and persisted with the authenticated session;
@@ -13,6 +13,7 @@ function reportOdsStatus(status:"checking"|"ready"|"failed",message=""):void{
 }
 
 export type OdsBriefcaseOperation =
+  | "briefcase.collection.info"
   | "briefcase.collection.create"
   | "briefcase.property.set"
   | "briefcase.property.get"
@@ -21,7 +22,8 @@ export async function callOdsBriefcaseOperation<T=unknown>(
   session:PersonalAuthSession,operation:OdsBriefcaseOperation,
   parameters:Record<string,string>,signal?:AbortSignal
 ):Promise<T>{
-  if(!session.username) throw new Error("An authenticated Personal GS username is required.");
+  const username = session.username;
+  if(typeof username !== "string" || !username) throw new Error("An authenticated Personal GS username is required.");
   const headers=await personalRequestHeaders(session);
   const response=await observeProxyFetch("/proxy/api/service",{
     method:"POST",cache:"no-store",credentials:"same-origin",signal,
@@ -40,7 +42,9 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
   reportOdsStatus("checking");
   try {
   const base=graphForPrefix(session.graphPrefix);
-  const home=`${ODS_BRIEFCASE_HOME_PATH}/${encodeURIComponent(session.username)}`;
+  const username = session.username;
+  if(typeof username !== "string" || !username) throw new Error("An authenticated Personal GS username is required.");
+  const home=`${ODS_BRIEFCASE_HOME_PATH}/${encodeURIComponent(username)}`;
   for(const sink of GRAPH_SEED_SINKS){
     signal?.throwIfAborted();
     const path=`${home}/${sink.folder}`;
@@ -54,6 +58,44 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
     },signal);
     await callOdsBriefcaseOperation(session,"briefcase.property.set",{
       path,property:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF
+    },signal);
+  }
+
+  // Generate each archive on the server, compare its SHA-256 marker in the
+  // matching Briefcase resource, and upload only when the compressed bytes differ.
+  for(const sink of GRAPH_SEED_SINKS){
+    signal?.throwIfAborted();
+    const response = await observeProxyFetch(
+      \`/proxy/api/graph-seed?graph=\${encodeURIComponent(sink.graph)}\`,
+      {method:"GET",cache:"no-store",credentials:"same-origin",signal,
+       headers:await personalRequestHeaders(session)}
+    );
+    if(!response.ok) throw new Error(\`Graph seed archive request failed for \${sink.graph}: HTTP \${response.status}\`);
+    const digest = response.headers.get(GRAPH_SEED_DIGEST_HEADER) ?? "";
+    if(!/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Error(\`Invalid graph seed digest for \${sink.graph}.\`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const resourcePath = \`\${home}/\${sink.folder}/\${sink.archive}\`;
+    let currentDigest = "";
+    try{
+      const current = await callOdsBriefcaseOperation<{xml?:string}>(
+        session,"briefcase.property.get",{path:resourcePath,property:"maestro:sha256"},signal
+      );
+      const match = current.xml?.match(/<(?:value|property_value)[^>]*>\s*(sha256:[a-f0-9]{64})\s*<\/(?:value|property_value)>/i);
+      currentDigest = match?.[1] ?? "";
+    }catch(error){
+      if(!(error instanceof Error) || !/HTTP 404/.test(error.message)) throw error;
+    }
+    if(currentDigest === digest) continue;
+    let binary = "";
+    for(let offset=0;offset<bytes.length;offset+=0x8000){
+      binary += String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
+    }
+    const content = btoa(binary);
+    await callOdsBriefcaseOperation(session,"briefcase.resource.store",{
+      path:resourcePath,content,type:GRAPH_SEED_ARCHIVE_CONTENT_TYPE
+    },signal);
+    await callOdsBriefcaseOperation(session,"briefcase.property.set",{
+      path:resourcePath,property:"maestro:sha256",value:digest
     },signal);
   }
   reportOdsStatus("ready");

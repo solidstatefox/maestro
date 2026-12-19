@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { GRAPH, GRAPH_SEED_SINKS, resolveGraph, type GraphKey, type GraphSeedGraphKey } from "@/constants";
+import { GRAPH, GRAPH_SEED_SINKS, GRAPH_SEED_RUNTIME_DIRECTORY, resolveGraph, type GraphKey, type GraphSeedGraphKey } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
 import { canParseRdfExtension, parseRdfDocument } from "@/lib/rdf-to-sparql";
 
@@ -20,7 +20,7 @@ function readGraphManifest(value: unknown): Record<string, string> {
     throw new Error("graph/manifest.json must map RDF filenames to destination graphs.");
   const result: Record<string, string> = {};
   for (const [filename, rawGraph] of Object.entries(value as Record<string, unknown>)) {
-    if (!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+$/.test(filename) ||
+    if (!/^(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+$/.test(filename) ||
         filename.split("/").some(part => part === "." || part === "..") ||
         filename === "manifest.json" || !RDF_EXTENSION.test(filename))
       throw new Error(`Invalid RDF filename in graph/manifest.json: ${filename}`);
@@ -105,10 +105,38 @@ export async function buildGraphSeedArchives(graphPrefix: string): Promise<Graph
     const target = writers.get(sink.graph)!;
     if (!target.sourceFileCount) throw new Error(`No RDF seed documents are mapped to ${sink.graph}.`);
     const nquads = await new Promise<string>((resolveText, reject) => {
-      target.writer.end((error, value) => error ? reject(error) : resolveText(value));
+      target.writer.end((error, value) => error ? reject(error) : resolveText(value ?? ""));
     });
     result[sink.graph] = canonicalArchive(nquads, target.sourceFileCount, target.quadCount);
   }
+
+  // Vercel Function instances expose /tmp as writable, ephemeral scratch space.
+  // Namespace by authenticated graph prefix; cold instances rebuild these files.
+  const graphPrefixDigest = createHash("sha256").update(graphPrefix).digest("hex");
+  const runtimeDirectory = resolve(GRAPH_SEED_RUNTIME_DIRECTORY, graphPrefixDigest);
+  await mkdir(runtimeDirectory, { recursive: true });
+  const digests: Record<string, string> = {};
+  const artifacts: Record<string, {
+    graph: GraphSeedGraphKey; file: string; digest: string;
+    sourceFileCount: number; quadCount: number; compressedBytes: number; uncompressedBytes: number;
+  }> = {};
+  for (const sink of GRAPH_SEED_SINKS) {
+    const item = result[sink.graph];
+    await writeFile(resolve(runtimeDirectory, sink.archive), item.bytes);
+    digests[sink.archive] = item.digest;
+    artifacts[sink.archive] = {
+      graph: sink.graph, file: sink.archive, digest: item.digest,
+      sourceFileCount: item.sourceFileCount, quadCount: item.quadCount,
+      compressedBytes: item.bytes.byteLength, uncompressedBytes: item.uncompressedBytes,
+    };
+  }
+  const digestManifest = { version: 1, graphPrefixDigest, digests };
+  await writeFile(resolve(runtimeDirectory, "digests.json"),
+    JSON.stringify(digestManifest, null, 2) + "\n", "utf8");
+  const manifest = { ...digestManifest, artifacts };
+  const manifestDigest = createHash("sha256").update(JSON.stringify(manifest)).digest("hex");
+  await writeFile(resolve(runtimeDirectory, "manifest.json"),
+    JSON.stringify({ ...manifest, manifestDigest: "sha256:" + manifestDigest }, null, 2) + "\n", "utf8");
   return result;
 }
 

@@ -5,9 +5,6 @@ import { buildGraphSeedArchives } from "@/lib/graph-seed-archive";
 import { GRAPH_SEED_SINKS, GRAPH_SEED_DIGEST_HEADER, GRAPH_SEED_ETAG_PREFIX } from "@/constants";
 import { proxyLog } from "@/lib/maestro-logger";
 
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-
 function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return true;

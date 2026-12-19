@@ -4,6 +4,8 @@
 export const ICON_STROKE_WIDTH = 1.0;
 export const MONOSPACE_FONT_FAMILY = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace";
 export const SPARQL_UPDATE_MAX_BYTES = 2_000_000;
+/** Writable instance-local scratch directory for generated graph archives and SHA-256 manifests. */
+export const GRAPH_SEED_RUNTIME_DIRECTORY = "/tmp/maestro/graph";
 
 export const GRAPH = {
   STATE_MACHINES: "state-machines", STATUS: "status", SHACL_POLICIES: "shacl-policies",

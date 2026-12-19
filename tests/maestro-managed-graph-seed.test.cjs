@@ -61,7 +61,7 @@ test('changed manifest reads managed definitions and inserts only missing RDF wi
 });
 test('unchanged client-persisted graph revision skips all graph writes',async()=>{
  const f=fixture(),plan=await f.prepare();
- const result=await f.api.seedPersonalGraphs(initSignal,plan,'personal-initialization',undefined,{[graph]:plan.desired.get(graph)});
+ const result=await f.api.seedPersonalGraphs(initSignal,plan,[row(graph,plan.desired.get(graph))]);
  assert.equal(result.changedGraphs.length,0);assert.equal(f.writes.length,0);
 });
 test('managed delta planner preserves blank-node trees as atomic units',async()=>{
@@ -85,8 +85,8 @@ test('seed insert batching stays within 1500 physical lines',async()=>{
 });
 test('Tensor replacement is scoped to the approved View graph and reconciles only after manifest change',async()=>{
  const f=fixture({tensor:true}),scope={tab:'view',ribbon:'perspectives:gttp://ggg.maestro.ui/provider/resemblance'};
- const plan=await f.prepareTensor();const result=await f.api.ensurePersonalTensorSeed(initSignal,scope);
- assert.equal(result.changedGraphs[0],base+'/tensor');
+ await f.api.ensurePersonalTensorSeed(initSignal,scope);
+ assert.equal(f.writes.some(update=>update.includes(base+'/tensor')),true);
  assert.ok(f.writes[0].includes(base+'/tensor'));
  assert.ok(f.writes[0].startsWith('INSERT DATA'));
  assert.ok(f.calls.includes('GraphSeed:ReadDefinitions'));

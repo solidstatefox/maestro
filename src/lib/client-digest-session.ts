@@ -419,3 +419,10 @@ export async function updateSessionSnapshot(session:PersonalAuthSession,change:P
 export async function rememberDigestHttpOutcome(session:PersonalAuthSession,status:number,at:number):Promise<void>{
   await changeSavedSession(session,record=>record.httpOutcome && record.httpOutcome.at>at ? record : {...record,httpOutcome:{status,at}});
 }
+
+/** Persist the ODS application session independently of the SPARQL Digest nonce. */
+export async function rememberOdsSession(session:PersonalAuthSession,ods:{sid:string;realm:string}):Promise<void>{
+  if(!/^[a-f0-9]{32}$/i.test(ods.sid)||!/^[A-Za-z0-9_-]{1,64}$/.test(ods.realm))
+    throw new Error("ODS returned an invalid authenticated session.");
+  await changeSavedSession(session,record=>({...record,odsSid:ods.sid.toLowerCase(),odsRealm:ods.realm}));
+}

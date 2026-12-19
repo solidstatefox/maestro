@@ -157,6 +157,7 @@ type GraphSeedDigestManifest = {
 };
 export type GraphSeedProvisioningResult = {
   changedGraphs:string[];
+  failedSinks:{graph:string;archive:string;error:string}[];
   manifestEtag:string;
   graphRevisions:Record<string,string>;
 };
@@ -264,8 +265,10 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       }
     }
     const changedGraphs:string[]=[];
+    const failedSinks:GraphSeedProvisioningResult["failedSinks"]=[];
     for(const sink of GRAPH_SEED_SINKS){
       signal?.throwIfAborted();
+      try{
       const folder=paths.sinkFolder(sink.folder);
       const collectionPath=paths.collection(folder);
       const expectedDigest=manifest.archives[sink.archive].digest;
@@ -327,8 +330,19 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         graph:sink.graph,sourceFiles:files.length,triples:loadedTriples,disposition:"uploaded",
       });
       changedGraphs.push(sink.graph);
+      }catch(error){
+        // Cancellation is authoritative; only ordinary sink failures are isolated.
+        if(signal?.aborted||(error instanceof Error&&error.name==="AbortError"))throw error;
+        const message=error instanceof Error?error.message:String(error);
+        failedSinks.push({graph:sink.graph,archive:sink.archive,error:message});
+        console.error("[Maestro] Graph seed sink failed; continuing with remaining sinks.",{graph:sink.graph,archive:sink.archive,error});
+      }
     }
-    reportOdsStatus("ready");
-    return {changedGraphs,manifestEtag,graphRevisions};
+    if(failedSinks.length){
+      reportOdsStatus("failed",failedSinks.length+" of "+GRAPH_SEED_SINKS.length+" RDF Sink(s) failed: "+failedSinks.map(item=>item.graph).join(", "));
+    }else{
+      reportOdsStatus("ready");
+    }
+    return {changedGraphs,failedSinks,manifestEtag,graphRevisions};
   }catch(error){reportOdsStatus("failed",error instanceof Error?error.message:String(error));throw error;}
 }

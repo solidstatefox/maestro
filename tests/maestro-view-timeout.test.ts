@@ -114,7 +114,7 @@ test('RDF URL builders resolve Sheet timeout sources and ICU NumberFormat for bo
   assert.equal(mapping.maximumFractionDigits,3);
   assert.equal('defaultValue' in mapping,false);
   const standardMapping=readFileSync('graph/graphs/wikidata-url-parameters.ttl','utf8');
-  const scholarlyMapping=readFileSync('graph/wikidata-scholarly-url-parameters.ttl','utf8');
+  const scholarlyMapping=readFileSync('graph/graphs/wikidata-scholarly-url-parameters.ttl','utf8');
   const runtime=readFileSync('src/lib/personal-sparql.ts','utf8');
   assert.doesNotMatch(standardMapping,/schema:defaultValue/);
   assert.doesNotMatch(scholarlyMapping,/schema:defaultValue/);

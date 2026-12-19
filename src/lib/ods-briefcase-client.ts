@@ -63,40 +63,40 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
 
   // Generate each archive on the server, compare its SHA-256 marker in the
   // matching Briefcase resource, and upload only when the compressed bytes differ.
-  for(const sink of GRAPH_SEED_SINKS){
+  for (const sink of GRAPH_SEED_SINKS) {
     signal?.throwIfAborted();
-    const response = await observeProxyFetch(
-      \`/proxy/api/graph-seed?graph=\${encodeURIComponent(sink.graph)}\`,
-      {method:"GET",cache:"no-store",credentials:"same-origin",signal,
-       headers:await personalRequestHeaders(session)}
-    );
-    if(!response.ok) throw new Error(\`Graph seed archive request failed for \${sink.graph}: HTTP \${response.status}\`);
+    const archiveUrl = "/proxy/api/graph-seed?graph=" + encodeURIComponent(sink.graph);
+    const response = await observeProxyFetch(archiveUrl, {
+      method: "GET", cache: "no-store", credentials: "same-origin", signal,
+      headers: await personalRequestHeaders(session),
+    });
+    if (!response.ok) throw new Error("Graph seed archive request failed for " + sink.graph + ": HTTP " + response.status);
     const digest = response.headers.get(GRAPH_SEED_DIGEST_HEADER) ?? "";
-    if(!/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Error(\`Invalid graph seed digest for \${sink.graph}.\`);
+    if (!/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Error("Invalid graph seed digest for " + sink.graph + ".");
     const bytes = new Uint8Array(await response.arrayBuffer());
-    const resourcePath = \`\${home}/\${sink.folder}/\${sink.archive}\`;
+    const resourcePath = home + "/" + sink.folder + "/" + sink.archive;
     let currentDigest = "";
-    try{
+    try {
       const current = await callOdsBriefcaseOperation<{xml?:string}>(
-        session,"briefcase.property.get",{path:resourcePath,property:"maestro:sha256"},signal
+        session, "briefcase.property.get", {path:resourcePath, property:"maestro:sha256"}, signal
       );
       const match = current.xml?.match(/<(?:value|property_value)[^>]*>\s*(sha256:[a-f0-9]{64})\s*<\/(?:value|property_value)>/i);
       currentDigest = match?.[1] ?? "";
-    }catch(error){
-      if(!(error instanceof Error) || !/HTTP 404/.test(error.message)) throw error;
+    } catch (error) {
+      if (!(error instanceof Error) || !/HTTP 404/.test(error.message)) throw error;
     }
-    if(currentDigest === digest) continue;
+    if (currentDigest === digest) continue;
     let binary = "";
-    for(let offset=0;offset<bytes.length;offset+=0x8000){
-      binary += String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
     }
     const content = btoa(binary);
-    await callOdsBriefcaseOperation(session,"briefcase.resource.store",{
-      path:resourcePath,content,type:GRAPH_SEED_ARCHIVE_CONTENT_TYPE
-    },signal);
-    await callOdsBriefcaseOperation(session,"briefcase.property.set",{
-      path:resourcePath,property:"maestro:sha256",value:digest
-    },signal);
+    await callOdsBriefcaseOperation(session, "briefcase.resource.store", {
+      path:resourcePath, content, type:GRAPH_SEED_ARCHIVE_CONTENT_TYPE
+    }, signal);
+    await callOdsBriefcaseOperation(session, "briefcase.property.set", {
+      path:resourcePath, property:"maestro:sha256", value:digest
+    }, signal);
   }
   reportOdsStatus("ready");
   } catch(error) { reportOdsStatus("failed",error instanceof Error?error.message:String(error)); throw error; }

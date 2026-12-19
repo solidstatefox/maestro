@@ -45,7 +45,7 @@ export async function POST(request: Request): Promise<Response> {
       if (!payload || typeof payload !== "object" || Array.isArray(payload))
         return NextResponse.json({error:"Invalid ODS Briefcase request body."},{status:400});
       const values = payload as Record<string,unknown>;
-      const home = \`\${ODS_BRIEFCASE_HOME_PATH}/\${encodeURIComponent(record.username)}\`;
+      const home = ODS_BRIEFCASE_HOME_PATH + "/" + encodeURIComponent(record.username);
       const validPath = (value: unknown, allowResource: boolean): value is string => {
         if (typeof value !== "string" || !value.startsWith(home + "/") || value.includes("\\") || /[\x00-\x1f]/.test(value)) return false;
         const parts = value.slice(home.length + 1).split("/");
@@ -93,7 +93,7 @@ export async function POST(request: Request): Promise<Response> {
         const mime = typeof values.type === "string" ? values.type : "application/octet-stream";
         const filename = String(values.path).split("/").pop() || "resource.bin";
         form.set("path", values.path as string);
-        form.set("content", new Blob([bytes], {type:mime}), filename);
+        form.set("content", new Blob([new Uint8Array(bytes).buffer as ArrayBuffer], {type:mime}), filename);
         if (typeof values.type === "string") form.set("type", values.type);
         if (typeof values.permissions === "string") form.set("permissions", values.permissions);
       } else {

@@ -25,20 +25,15 @@ test("Briefcase errors retain operation, path, upstream status, and response det
  assert.match(client,/path=\$\{path\}/);
  assert.match(client,/Briefcase response: \$\{summary\}/);
  assert.match(proxy,/upstreamStatus:upstream\.status/);
- assert.match(client,/createError\.upstreamStatus!==409/);
- assert.match(client,/error\\.upstreamStatus===409&&\\/ODS409\\s\\+Invalid path/);
- assert.match(client,/operation!=="briefcase\\.collection\\.info"/);
- assert.match(client,/briefcase\\.collection\\.info",\\{path:folder\\},signal/);
- assert.match(client,/briefcase\\.collection\\.create",\\{path:folder\\},signal/);
- assert.match(proxy,/allowCollectionWithoutSlash = operation\\.operationId === "briefcase\\.collection\\.info"/);
- assert.match(proxy,/!validPath\\(values\\.path, allowResource, resourceStore, allowCollectionWithoutSlash\\)/);
+ assert.match(client,/createError\\.upstreamStatus!==409/);
+ assert.ok(client.includes('error.upstreamStatus===409&&/\\bODS409\\s+Invalid path\\b/i.test(error.responseSummary??"")'));
+ assert.ok(client.includes('if(!isMissingRdfSinkCollection(error))throw error;'));
+ assert.ok(client.includes('"briefcase.collection.info",{path:folder},signal'));
+ assert.ok(client.includes('"briefcase.collection.create",{path:folder},signal'));
+ assert.ok(client.includes('"briefcase.property.set",{path:collectionPath,property:WEBDAV_RDF_GRAPH_PROPERTY'));
  assert.ok(client.includes('briefcase.list",{path:folder.replace(/\\/+$/,"")+"/"},signal)'));
- assert.match(client,/error\.status!==404 && error\.upstreamStatus!==404/);
- assert.match(client,/const collectionPath=folder\+"\\/"/);
- assert.match(client,/briefcase\.collection\.info",\{path:collectionPath\}/);
- assert.match(client,/briefcase\.collection\.create",\{path:collectionPath\}/);
- assert.match(proxy,/const collectionPath = value\.endsWith\("\/"\)/);
- assert.match(proxy,/collectionPath && parts\.length === 1 && parts\[0\] === sink\.folder/);
+ assert.ok(proxy.includes('const allowCollectionWithoutSlash = operation.operationId === "briefcase.collection.info" || operation.operationId === "briefcase.collection.create"'));
+ assert.ok(proxy.includes('!validPath(values.path, allowResource, resourceStore, allowCollectionWithoutSlash)'));
 });
 
 test("View software enrichment effect depends on stable scalar metadata, not endpoint array identity",()=>{

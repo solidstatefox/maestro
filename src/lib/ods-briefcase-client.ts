@@ -36,7 +36,7 @@ function isMissingRdfSinkCollection(error:unknown):boolean{
   if(!(error instanceof OdsBriefcaseError)||error.operation!=="briefcase.collection.info")return false;
   if(error.status===404||error.upstreamStatus===404)
     return error.davCode===null||["-1","-11"].includes(error.davCode);
-  return error.upstreamStatus===409&&/\\bODS409\\s+Invalid path\\b/i.test(error.responseSummary??"");
+  return error.upstreamStatus===409&&/\bODS409\s+Invalid path\b/i.test(error.responseSummary??"");
 }
 export async function callOdsBriefcaseOperation<T=unknown>(
   session:PersonalAuthSession,operation:OdsBriefcaseOperation,parameters:Record<string,string>,signal?:AbortSignal

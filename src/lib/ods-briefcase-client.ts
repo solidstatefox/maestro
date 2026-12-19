@@ -164,11 +164,12 @@ export type GraphSeedProvisioningResult = {
 /** Provision seven sinks against the published digest manifest. A matching
  * verified Briefcase digest skips archive retrieval entirely. Changed archives
  * are fetched from stable file URLs and validated against the manifest digest. */
-export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal?:AbortSignal):Promise<GraphSeedProvisioningResult>{
+export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal?:AbortSignal,options:{force?:boolean}={}):Promise<GraphSeedProvisioningResult>{
+  const force=options.force===true;
   reportOdsStatus("checking");
   try{
     const manifestResponse=await observeProxyFetch("/graph/manifest.json",{
-      method:"GET",cache:"no-cache",credentials:"same-origin",signal,
+      method:"GET",cache:force?"no-store":"no-cache",credentials:"same-origin",signal,
     });
     if(!manifestResponse.ok)throw new Error(`Graph seed manifest request failed: HTTP ${manifestResponse.status}`);
     const manifestEtag=manifestResponse.headers.get("ETag")??"";
@@ -262,14 +263,16 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       const collectionPath=paths.collection(folder);
       const expectedDigest=manifest.archives[sink.archive].digest;
       let currentDigest="";
-      try{
-        const current=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name:"maestro:sha256"},signal);
-        currentDigest=digestFromXml(current.xml);
-      }catch(error){if(!(error instanceof Error)||!/(?:\(-11\)|HTTP 404)/i.test(error.message))throw error;}
+      if(!force){
+        try{
+          const current=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name:"maestro:sha256"},signal);
+          currentDigest=digestFromXml(current.xml);
+        }catch(error){if(!(error instanceof Error)||!/(?:\(-11\)|HTTP 404)/i.test(error.message))throw error;}
+      }
       // The remote marker is authoritative for the contents of the remote RDF
       // Sink. If it matches this build and both DAV and RDF checks pass, there
       // is no reason to request, decompress, or upload the archive at all.
-      if(currentDigest===expectedDigest){
+      if(!force&&currentDigest===expectedDigest){
         const [existingResources,existingTriples]=await Promise.all([
           listRdfSinkResources(session,collectionPath,signal),
           graphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyExistingIngestion"),
@@ -283,14 +286,15 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       }
       const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/");
       const response=await observeProxyFetch(archiveUrl,{
-        method:"GET",cache:"no-cache",credentials:"same-origin",signal,
+        method:"GET",cache:force?"no-store":"no-cache",credentials:"same-origin",signal,
       });
       if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
       const digest=response.headers.get(GRAPH_SEED_DIGEST_HEADER)??"";
       if(digest!==expectedDigest)throw new Error(`Graph seed archive digest does not match the published manifest for ${sink.graph}.`);
       const files=extractGraphTarGzip(new Uint8Array(await response.arrayBuffer()));
-      // Changed graph: clear the whole owned sink, then store each RDF source
-      // as UTF-8 content using the documented Briefcase resource.store contract.
+      // Forced retry deliberately replaces every owned sink, irrespective of
+      // the remote digest marker or cached HTTP response. Ordinary reconciliation
+      // retains the digest-based fast path.
       await clearRdfSinkFolder(session,collectionPath,signal);
       const targetGraph=resolveGraph(sink.graph,base);
       if(!signal)throw new Error("Graph seed provisioning requires its XState cancellation signal before clearing a named graph.");

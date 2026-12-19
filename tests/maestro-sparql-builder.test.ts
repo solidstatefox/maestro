@@ -47,7 +47,7 @@ test("graph registry and builder seed remain connected",()=>{
  for(const template of Object.values(GRAPH_IRI))assert.match(template,/^\{base\}(?:\/|#)/);
  assert.equal(resolveGraph(GRAPH.BUILDER,base),base+"/builder");
  const manifest=JSON.parse(readFileSync(resolve(root,"graph/manifest.json"),"utf8")) as Record<string,string>;
- assert.equal(manifest["sparql/builders.ttl"],"builder");
+ assert.equal(manifest["builder/sparql/builders.ttl"],"builder");
 });
 
 test("builder selects vendor operations from inherited GSProfiles",()=>{

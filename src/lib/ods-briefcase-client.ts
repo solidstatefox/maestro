@@ -219,17 +219,23 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         [WEBDAV_RDF_GRAPH_PROPERTY,resolveGraph(sink.graph,base)],
         [WEBDAV_RDF_SPONGER_PROPERTY,WEBDAV_RDF_SPONGER_OFF],
       ] as const;
-      const readProperty=async(name:string):Promise<string|null>=>{
+      const readProperty=async(name:string):Promise<{xml:string|null;readable:boolean}>=>{
         try{
           const result=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name},signal);
-          return typeof result.xml==="string"?result.xml:null;
+          return {xml:typeof result.xml==="string"?result.xml:null,readable:true};
         }catch(error){
-          // ODS/DAV reports an absent property as DAV -11 or HTTP 404.
-          // Do not hide authentication, method, or other upstream failures.
+          // An absent property is safe to create; a deployment that does not
+          // expose property.get can still accept property.set and seed uploads.
+          if(error instanceof OdsBriefcaseError&&error.status===405){
+            console.warn("[Maestro] ODS Briefcase property.get is unsupported; setting RDF Sink property without read/verification.",{
+              path:collectionPath,name,status:error.status,upstreamStatus:error.upstreamStatus,responseSummary:error.responseSummary,
+            });
+            return {xml:null,readable:false};
+          }
           if(error instanceof OdsBriefcaseError&&
               (error.status===404||error.upstreamStatus===404)&&
-              (error.davCode===null||["-1","-11"].includes(error.davCode)))return null;
-          if(error instanceof Error&&/(?:\(-11\)|HTTP 404)/i.test(error.message))return null;
+              (error.davCode===null||["-1","-11"].includes(error.davCode)))return {xml:null,readable:true};
+          if(error instanceof Error&&/(?:\(-11\)|HTTP 404)/i.test(error.message))return {xml:null,readable:true};
           throw error;
         }
       };
@@ -242,17 +248,18 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         return decoded.replace(/<[^>]*>/g,"").trim();
       };
       const existingProperties=await Promise.all(rdfSinkProperties.map(async([name,value])=>({
-        name,value,xml:await readProperty(name),
+        name,value,...await readProperty(name),
       })));
-      const propertiesToSet=existingProperties.filter(({value,xml})=>
-        xml===null||propertyValue(xml)!==value);
+      const propertiesToSet=existingProperties.filter(({value,xml,readable})=>
+        !readable||xml===null||propertyValue(xml)!==value);
       for(const {name,value} of propertiesToSet)
         await setBriefcaseProperty(session,collectionPath,name,value,signal);
-      // Verify only writes made during this pass. Matching properties were
-      // already read and do not need another DAV round trip.
-      for(const {name,value} of propertiesToSet){
+      // Verify only writes whose preceding read established that property.get
+      // is supported. A 405 is logged by readProperty and must not block seeding.
+      for(const {name,value,readable} of propertiesToSet){
+        if(!readable)continue;
         const verified=await readProperty(name);
-        if(verified===null||propertyValue(verified)!==value)
+        if(verified.readable&&(verified.xml===null||propertyValue(verified.xml)!==value))
           throw new Error(`RDF Sink property ${name} could not be verified for ${folder}.`);
       }
     }

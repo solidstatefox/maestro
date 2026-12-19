@@ -229,6 +229,11 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     const changedGraphs=await provisionGraphSeedSinks(session,attempt.signal)
       .catch(error=>{throw new Error("RDF Sink provisioning: "+(error instanceof Error?error.message:String(error)));});
     if(changedGraphs.length)browserLog.info("session.graph-seed.synchronized",{requestId,changedGraphs});
+    const [completeBindings,refreshedKinds,entries]=await Promise.all([
+      refreshAuthBootstrap(session,attempt.signal,{apply:false}).catch(error=>{throw new Error("Bootstrap: "+(error instanceof Error?error.message:String(error)));}),
+      loadMaestroKinds(attempt.signal,"personal-initialization",{apply:false}).catch(error=>{throw new Error("Kinds: "+(error instanceof Error?error.message:String(error)));}),
+      listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error("Personal graph directory: "+(error instanceof Error?error.message:String(error)));}),
+    ]);
     await hydrateSparqlBuilderCatalogue(attempt.signal)
       .catch(error=>{throw new Error("SPARQL builder catalogue: "+(error instanceof Error?error.message:String(error)));});
     if(attempt.signal.aborted)return false;

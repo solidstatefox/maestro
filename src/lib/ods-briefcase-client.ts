@@ -22,6 +22,19 @@ function briefcaseResponseSummary(value:string):string{
     .replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
   return summary.slice(0,600);
 }
+/** Build canonical ODS Briefcase paths from one authenticated home.
+ * Collection controllers use the slashless collection identifier; DAV
+ * collection/property/list operations use the trailing-slash URI; resources
+ * are addressed as direct children of that canonical collection URI. */
+function createBriefcasePathFactory(home:string){
+  const trimSlashes=(value:string)=>value.replace(/^\\/+|\\/+$/g,"");
+  return {
+    sinkFolder:(folder:string)=>`${trimSlashes(home)}/${trimSlashes(folder)}`,
+    collection:(folder:string)=>`${trimSlashes(folder)}/`,
+    collectionLookup:(folder:string)=>trimSlashes(folder),
+    resource:(folder:string,name:string)=>`${trimSlashes(folder)}/${name}`,
+  };
+}
 export class OdsBriefcaseError extends Error {
   constructor(message:string,readonly status:number,readonly davCode:string|null=null,
     readonly operation?:OdsBriefcaseOperation,readonly path?:string,readonly upstreamStatus?:number,
@@ -73,12 +86,12 @@ function digestFromXml(xml:string|undefined):string{
 
 
 function xmlDecode(value:string):string{return value.replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">");}
-function listedResourcePaths(xml:string,folder:string):string[]{
+function listedResourcePaths(xml:string,collectionPath:string):string[]{
   const paths:string[]=[];
   for(const match of xml.matchAll(/<item\b[^>]*\bpath=["']([^"']+)["'][^>]*>/gi)){
     const path=xmlDecode(match[1]);
-    if(!path.startsWith(folder+"/"))throw new Error("Briefcase listing returned a resource outside the RDF Sink folder.");
-    const relative=path.slice(folder.length+1);
+    if(!path.startsWith(collectionPath))throw new Error("Briefcase listing returned a resource outside the RDF Sink folder.");
+    const relative=path.slice(collectionPath.length);
     if(!relative||relative.includes("/")||relative==="."||relative===".."||/[\\\x00-\x1f]/.test(relative))throw new Error("Briefcase listing returned an invalid RDF Sink resource path.");
     paths.push(path);
   }
@@ -90,26 +103,26 @@ async function listRdfSinkResources(session:PersonalAuthSession,folder:string,si
   const listing=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.list",{path:folder.replace(/\/+$/,"")+"/"},signal);
   const xml=listing.xml??"";
   if(!xml)throw new Error("ODS Briefcase returned no RDF Sink listing.");
-  return listedResourcePaths(xml,folder);
+  return listedResourcePaths(xml,collectionPath);
 }
 /** Maestro exclusively owns each sink: remove every direct resource, without
  * filename filtering, and verify both the DAV folder and target graph are empty. */
 /** Maestro exclusively owns each sink. Briefcase list is bounded, so drain
  * every page by deleting the returned resources until the folder is empty. */
-async function clearRdfSinkFolder(session:PersonalAuthSession,folder:string,signal?:AbortSignal):Promise<void>{
+async function clearRdfSinkFolder(session:PersonalAuthSession,collectionPath:string,signal?:AbortSignal):Promise<void>{
   const deleted=new Set<string>();
   for(let batch=0;batch<1000;batch++){
-    const paths=await listRdfSinkResources(session,folder,signal);
+    const paths=await listRdfSinkResources(session,collectionPath,signal);
     if(!paths.length)return;
     if(paths.some(path=>deleted.has(path)))
-      throw new Error(`RDF Sink resource remained after deletion: ${folder}`);
+      throw new Error(`RDF Sink resource remained after deletion: ${collectionPath}`);
     for(const path of paths){
       signal?.throwIfAborted();
       await callOdsBriefcaseOperation(session,"briefcase.resource.delete",{path},signal);
       deleted.add(path);
     }
   }
-  throw new Error(`RDF Sink folder could not be completely cleared: ${folder}`);
+  throw new Error(`RDF Sink folder could not be completely cleared: ${collectionPath}`);
 }
 async function graphTripleCount(session:PersonalAuthSession,graph:string,signal:AbortSignal|undefined,source:string):Promise<number>{
   const ctx=await personalContext();
@@ -169,23 +182,24 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
     const username=session.username;
     if(typeof username!=="string"||!username)throw new Error("An authenticated Personal GS username is required.");
     const home=`${ODS_BRIEFCASE_HOME_PATH}/${encodeURIComponent(username)}`;
+    const paths=createBriefcasePathFactory(home);
     for(const sink of GRAPH_SEED_SINKS){
       signal?.throwIfAborted();
-      const folder=`${home}/${sink.folder}`;
-      const collectionPath=folder+"/";
+      const folder=paths.sinkFolder(sink.folder);
+      const collectionPath=paths.collection(folder);
       // OpenLink's collection.info/create API examples use the collection
       // path without a trailing slash. briefcase.list and DAV resource paths
       // retain their normal WebDAV URI forms below.
-      try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:folder},signal);}
+      try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:paths.collectionLookup(folder)},signal);}
       catch(error){
         if(!isMissingRdfSinkCollection(error))throw error;
         try{
-          await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:folder},signal);
+          await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:paths.collectionLookup(folder)},signal);
         }catch(createError){
           if(!(createError instanceof OdsBriefcaseError)||createError.upstreamStatus!==409)throw createError;
           // A concurrent provisioner may have created the collection. Confirm
           // it with the documented collection.info path before accepting 409.
-          try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:folder},signal);}
+          try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:paths.collectionLookup(folder)},signal);}
           catch{throw createError;}
         }
       }
@@ -197,11 +211,12 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
     const changedGraphs:string[]=[];
     for(const sink of GRAPH_SEED_SINKS){
       signal?.throwIfAborted();
-      const folder=`${home}/${sink.folder}`;
+      const folder=paths.sinkFolder(sink.folder);
+      const collectionPath=paths.collection(folder);
       const expectedDigest=manifest.archives[sink.archive].digest;
       let currentDigest="";
       try{
-        const current=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder+"/",name:"maestro:sha256"},signal);
+        const current=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name:"maestro:sha256"},signal);
         currentDigest=digestFromXml(current.xml);
       }catch(error){if(!(error instanceof Error)||!/(?:\(-11\)|HTTP 404)/i.test(error.message))throw error;}
       // The remote marker is authoritative for the contents of the remote RDF
@@ -209,7 +224,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       // is no reason to request, decompress, or upload the archive at all.
       if(currentDigest===expectedDigest){
         const [existingResources,existingTriples]=await Promise.all([
-          listRdfSinkResources(session,folder,signal),
+          listRdfSinkResources(session,collectionPath,signal),
           graphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyExistingIngestion"),
         ]);
         if(existingResources.length>0&&existingTriples>0)continue;
@@ -224,20 +239,20 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       const files=extractGraphTarGzip(new Uint8Array(await response.arrayBuffer()));
       // Changed graph: clear the whole owned sink, then store each RDF source
       // as UTF-8 content using the documented Briefcase resource.store contract.
-      await clearRdfSinkFolder(session,folder,signal);
+      await clearRdfSinkFolder(session,collectionPath,signal);
       await waitForGraphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyEmpty",true);
       for(const file of files){
         signal?.throwIfAborted();
         const content=new TextDecoder("utf-8",{fatal:true}).decode(file.bytes);
         await callOdsBriefcaseOperation(session,"briefcase.resource.store",{
-          path:folder+"/"+file.name,content,type:file.type
+          path:paths.resource(folder,file.name),content,type:file.type
         },signal);
       }
-      const uploaded=await listRdfSinkResources(session,folder,signal);
+      const uploaded=await listRdfSinkResources(session,collectionPath,signal);
       if(uploaded.length!==files.length)throw new Error(`RDF Sink resource verification failed for ${folder}: expected ${files.length}, found ${uploaded.length}.`);
       await waitForGraphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyIngestion",false);
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder+"/",name:"maestro:sha256",value:digest},signal);
-      const recorded=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder+"/",name:"maestro:sha256"},signal);
+      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:collectionPath,name:"maestro:sha256",value:digest},signal);
+      const recorded=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name:"maestro:sha256"},signal);
       if(digestFromXml(recorded.xml)!==digest)throw new Error(`RDF Sink digest could not be verified for ${folder}.`);
       changedGraphs.push(sink.graph);
     }

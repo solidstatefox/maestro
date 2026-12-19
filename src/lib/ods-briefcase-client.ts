@@ -1,6 +1,7 @@
 "use client";
 import type { PersonalAuthSession } from "@/lib/personal-auth";
 import { personalRequestHeaders } from "@/lib/client-personal-request";
+import { rememberOdsSession } from "@/lib/client-digest-session";
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, GRAPH_SEED_DIGEST_HEADER, resolveGraph } from "@/constants";
@@ -64,6 +65,16 @@ export async function callOdsBriefcaseOperation<T=unknown>(
   const headers=await personalRequestHeaders(session);
   const response=await observeProxyFetch("/proxy/api/service",{method:"POST",cache:"no-store",credentials:"same-origin",signal,
     headers:{"Content-Type":"application/json",...headers},body:JSON.stringify({service:"odsBriefcase",operationId:operation,payload:parameters})});
+  if(response.ok){
+    const encoded=response.headers.get("x-maestro-ods-session");
+    if(encoded){
+      try{
+        const ods=JSON.parse(decodeURIComponent(encoded)) as {sid?:unknown;realm?:unknown};
+        if(typeof ods.sid!=="string"||typeof ods.realm!=="string")throw new Error("Invalid ODS session response.");
+        await rememberOdsSession(session,{sid:ods.sid,realm:ods.realm});
+      }catch(error){throw new Error("Could not persist the authenticated ODS session.",{cause:error});}
+    }
+  }
   const data=await response.json() as {xml?:string;error?:string;davCode?:string|null;response?:string;upstreamStatus?:number};
   if(!response.ok){
     const path=parameters.path??"(path not supplied)";

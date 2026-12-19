@@ -7,8 +7,8 @@ This guide documents the executable provider pipeline in Maestro, not XSLT in th
 A provider stylesheet is RDF data stored as a literal in a Turtle file under `graph/`. It is not loaded by the Next.js server as a filesystem template.
 
 1. **Declare the provider in Turtle.** The provider points to an input SHACL shape with `mui:accepts`, and to a widget/template with `mui:widget`. The widget contains the XSLT in `mui:templateContent` (or, for supported resources, `rdf:value`).
-2. **Include the Turtle file in `graph/manifest.json`.** Map it to the `shacl-policies` destination. The graph-seed build turns the RDF into content-addressed assets under `public/maestro-seed/`.
-3. **The browser imports the static seed.** `src/lib/client-graph-seed.ts` reads the generated manifest/assets and performs the authenticated graph import at login. The Next.js host does not read `graph/` at request time and does not seed user graphs.
+2. **Include the RDF file in `graph/manifest.json`.** Map it to the appropriate managed destination. The archive build packages each destination into a deterministic `.tar.gz` beneath `graph/`; the public URLs mirror those archive paths, for example `/graph/shacl/policies.tar.gz` and `/graph/ontology/cache.tar.gz`.
+3. **The browser fetches the archives.** `src/lib/client-graph-seed.ts` requests the public `/graph/...` files with `cache: "no-cache"`. The browser HTTP cache revalidates each archive using its SHA-256 ETag, so unchanged archives return `304 Not Modified` without transferring the gzip body. The browser verifies the archive digest, extracts and parses the RDF, then performs the authenticated graph import at login. The Next.js host serves only the build-generated archive bytes; it does not seed user graphs.
 4. **Discovery reads provider declarations from the SHACL/policies graph.** It matches the provider's SHACL input shape to the current facet or FCT population, then applies the independent provider-approval gate.
 5. **The UI mounts an approved provider.** `MaestroProviderHost` registers a foreground/XState-owned mount and installs `window.MaestroProvider`.
 6. **The browser constructs the XML context and runs SaxonJS.** `transformProviderXslt` builds the common `mctx:context`; `transformWithMaestroSaxon` validates and executes the stylesheet in the browser.
@@ -16,7 +16,7 @@ A provider stylesheet is RDF data stored as a literal in a Turtle file under `gr
 
 The main implementation files are:
 
-- [`src/lib/client-graph-seed.ts`](../src/lib/client-graph-seed.ts) and [`graph/manifest.json`](manifest.json) — static RDF packaging and browser graph import.
+- [`src/lib/client-graph-seed.ts`](../src/lib/client-graph-seed.ts) and [`graph/manifest.json`](manifest.json) — graph archive packaging and browser graph import.
 - [`src/lib/client-facet-providers.ts`](../src/lib/client-facet-providers.ts) — Personal facet SHACL discovery and approval.
 - [`src/lib/personal-sparql-reads.ts`](../src/lib/personal-sparql-reads.ts) — Perspective candidate discovery.
 - [`src/lib/maestro-provider-xslt.ts`](../src/lib/maestro-provider-xslt.ts) — common XSLT input envelope.

@@ -60,19 +60,21 @@ export async function GET(
         !/^sha256:[a-f0-9]{64}$/.test(archive.digest))
       throw new Error("The build-generated graph digest entry is missing or invalid for " + sink.graph + ".");
 
-    const etag = '"' + GRAPH_SEED_ETAG_PREFIX + archive.digest.slice("sha256:".length) + '"';
-    const cacheControl = "public, no-cache, must-revalidate";
-    if (matchesIfNoneMatch(request.headers.get("if-none-match"), etag))
-      return new Response(null, { status: 304, headers: {
-        ETag: etag,
-        [GRAPH_SEED_DIGEST_HEADER]: archive.digest,
-        "Cache-Control": cacheControl,
-      } });
-
     const bytes = await readFile(resolve(graphDirectory, sink.archive));
     const actualDigest = "sha256:" + createHash("sha256").update(bytes).digest("hex");
     if (bytes.byteLength !== archive.compressedBytes || actualDigest !== archive.digest)
       throw new Error("The build-generated graph archive does not match graph/digests.json for " + sink.graph + ".");
+
+    // A strong ETag must describe the current representation, not merely a
+    // possibly stale manifest entry. Verify the file before honoring a 304.
+    const etag = '"' + GRAPH_SEED_ETAG_PREFIX + actualDigest.slice("sha256:".length) + '"';
+    const cacheControl = "public, no-cache, must-revalidate";
+    if (matchesIfNoneMatch(request.headers.get("if-none-match"), etag))
+      return new Response(null, { status: 304, headers: {
+        ETag: etag,
+        [GRAPH_SEED_DIGEST_HEADER]: actualDigest,
+        "Cache-Control": cacheControl,
+      } });
 
     return new Response(new Uint8Array(bytes), { status: 200, headers: {
       ETag: etag,

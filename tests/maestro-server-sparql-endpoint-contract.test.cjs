@@ -38,7 +38,7 @@ test("URL parameters are derived from hydrated RDF declarations rather than rout
   const metadata = read("src/lib/personal-sparql.ts");
   const virtuoso = read("graph/graphs/virtuoso-url-parameters.ttl");
   const qlever = read("graph/graphs/wikidata-scholarly-url-parameters.ttl");
-  const builders = read("graph/url/builder.ttl");
+  const builders = read("graph/builder/url/builder.ttl");
 
   assert.match(metadata, /dest === GRAPH\.GRAPHS \|\| dest === "builder"/);
   assert.match(metadata, /file === "url\/builder\.ttl"/);

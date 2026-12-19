@@ -354,6 +354,63 @@
           }
         }
       ]
+    },
+    {
+      "name": "9 — property.set (GET query diagnostic)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml,text/plain"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/ods/api/briefcase.property.set?path={{probeCollectionUri}}&name={{probePropertyName}}&value={{probeGraph}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "ods",
+            "api",
+            "briefcase.property.set"
+          ],
+          "query": [
+            {
+              "key": "path",
+              "value": "{{probeCollectionUri}}",
+              "description": "DAV collection path; must include trailing slash."
+            },
+            {
+              "key": "name",
+              "value": "{{probePropertyName}}",
+              "description": "ODS Briefcase property name."
+            },
+            {
+              "key": "value",
+              "value": "{{probeGraph}}",
+              "description": "Graph IRI to assign."
+            }
+          ]
+        },
+        "description": "Isolated GET/query-string diagnostic for briefcase.property.set. The collection-level pre-request script appends sid and realm. Run after 0 — user.authenticate; this request deliberately remains separate from the existing POST probe so both transports can be compared."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "console.log('9 — property.set (GET query diagnostic):', pm.response.code, body);",
+              "const failed = pm.response.code < 200 || pm.response.code >= 300 || /<failed(?:\\\\s|>)|<error\\\\b|Error ODS\\\\d+|ODS405|SP029/i.test(body);",
+              "pm.test('GET property.set returns HTTP success', () => pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299));",
+              "pm.test('GET property.set has no ODS controller error', () => pm.expect(body).not.to.match(/<failed(?:\\\\s|>)|<error\\\\b|Error ODS\\\\d+|ODS405|SP029/i));",
+              "if (failed) pm.execution.setNextRequest(null);"
+            ]
+          }
+        }
+      ]
     }
   ],
   "event": [

@@ -4,6 +4,7 @@ import fs from "node:fs";
 
 const client=fs.readFileSync("src/lib/ods-briefcase-client.ts","utf8");
 const route=fs.readFileSync("src/app/proxy/api/service/route.ts","utf8");
+const registry=fs.readFileSync("src/lib/openapi-registry.ts","utf8");
 
 test("RDF Sink provisioning writes the four properties used by the Briefcase UI",()=>{
   for(const property of [
@@ -33,5 +34,5 @@ test("RDF Sink property writes reproduce Briefcase's remove-before-set behavior"
   assert.ok(client.includes('!["-1","-11"].includes(error.davCode??"")'));
   assert.ok(client.includes('await setBriefcaseProperty(session,collectionPath,name,value,signal)'));
   assert.ok(route.includes('"briefcase.property.remove":["path","name"]'));
-  assert.ok(reg.includes('"/briefcase.property.remove"'));
+  assert.ok(registry.includes('"/briefcase.property.remove"'));
 });

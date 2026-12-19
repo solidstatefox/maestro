@@ -365,7 +365,7 @@ This is the basic structure for a new Perspective. Replace the example IRIs with
 Then:
 
 1. Add `hello/provider.ttl` to `graph/manifest.json` with destination `"shacl-policies"`.
-2. Run the repository's normal graph-seed prebuild so the generated `public/maestro-seed` manifest/assets include it.
+2. Run the repository's normal graph archive build so the generated `/graph/...` gzip includes it.
 3. Import the updated graph seed to the user's graph using the normal browser graph-seed flow.
 4. Ensure the provider is approved in the policy-approval graph.
 5. Run a query whose actual population contains `https://example.org/Person`; discovery will not offer the Perspective merely because its Turtle file exists.

@@ -1,0 +1,213 @@
+{
+  "info": {
+    "name": "Virtuoso ODS Briefcase — RDF Sink API probe",
+    "description": "Direct protocol probe for demo.openlinksw.com. Uses Postman's HTTP Digest authentication only; deliberately sends no ODS sid, user_name, or password_hash. Run requests in order to compare GET vs form-urlencoded POST and then read the test property.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "digest",
+    "digest": [
+      {
+        "key": "username",
+        "value": "{{digest_username}}",
+        "type": "string"
+      },
+      {
+        "key": "password",
+        "value": "{{digest_password}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://demo.openlinksw.com"
+    },
+    {
+      "key": "briefcasePath",
+      "value": "/DAV/home/acme/maestro-builder-rdf-sink/"
+    },
+    {
+      "key": "digest_username",
+      "value": "acme"
+    },
+    {
+      "key": "digest_password",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "probeProperty",
+      "value": "maestro_postman_probe"
+    },
+    {
+      "key": "probeValue",
+      "value": "postman-probe"
+    }
+  ],
+  "item": [
+    {
+      "name": "1 — GET briefcase.property.set",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/ods/api/briefcase.property.set?path={{briefcasePath}}&name={{probeProperty}}&value={{probeValue}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "ods",
+            "api",
+            "briefcase.property.set"
+          ],
+          "query": [
+            {
+              "key": "path",
+              "value": "{{briefcasePath}}"
+            },
+            {
+              "key": "name",
+              "value": "{{probeProperty}}"
+            },
+            {
+              "key": "value",
+              "value": "{{probeValue}}"
+            }
+          ]
+        },
+        "description": "Tests GET query-string transport. No sid or ODS API credential parameters are sent."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "console.log('GET property.set:', pm.response.code, body);",
+              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
+              "pm.test('No literal sid placeholder was sent', () => pm.expect(pm.request.url.toString()).not.to.include('PASTE_THE_ACTUAL_COOKIE_SID_HERE'));",
+              "if (body.includes('<failed>')) console.warn('ODS returned an application-level failure; inspect the XML body.');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 — POST briefcase.property.set (form-urlencoded)",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/x-www-form-urlencoded"
+          }
+        ],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "path",
+              "value": "{{briefcasePath}}",
+              "type": "text"
+            },
+            {
+              "key": "name",
+              "value": "{{probeProperty}}",
+              "type": "text"
+            },
+            {
+              "key": "value",
+              "value": "postman-post",
+              "type": "text"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/ods/api/briefcase.property.set",
+        "description": "Tests POST form-urlencoded transport. Same Digest authentication, no sid or ODS API credential parameters."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "console.log('POST property.set:', pm.response.code, body);",
+              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
+              "if (body.includes('<failed>')) console.warn('ODS returned an application-level failure; inspect the XML body.');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 — GET briefcase.property.get",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/ods/api/briefcase.property.get?path={{briefcasePath}}&name={{probeProperty}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "ods",
+            "api",
+            "briefcase.property.get"
+          ],
+          "query": [
+            {
+              "key": "path",
+              "value": "{{briefcasePath}}"
+            },
+            {
+              "key": "name",
+              "value": "{{probeProperty}}"
+            }
+          ]
+        },
+        "description": "Reads the probe property after the two setter tests. Confirms whether either write actually persisted."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "console.log('GET property.get:', pm.response.code, body);",
+              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
+              "if (body.includes('<failed>')) console.warn('ODS returned an application-level failure; inspect the XML body.');"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

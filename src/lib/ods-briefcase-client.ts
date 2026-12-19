@@ -25,11 +25,6 @@ export async function callOdsBriefcaseOperation<T=unknown>(
   return data as T;
 }
 import { extractGraphTarGzip } from "@/lib/graph-seed-tar";
-function toBase64(bytes:Uint8Array):string{
-  let binary="";
-  for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
-  return btoa(binary);
-}
 function digestFromXml(xml:string|undefined):string{
   return xml?.match(/<(?:value|property_value)[^>]*>\s*(sha256:[a-f0-9]{64})\s*<\/(?:value|property_value)>/i)?.[1]??"";
 }
@@ -38,14 +33,14 @@ function digestFromXml(xml:string|undefined):string{
 function xmlDecode(value:string):string{return value.replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">");}
 function listedResourcePaths(xml:string,folder:string):string[]{
   const paths:string[]=[];
-  for(const match of xml.matchAll(/<item\\b[^>]*\\bpath=["']([^"']+)["'][^>]*>/gi)){
+  for(const match of xml.matchAll(/<item\b[^>]*\bpath=["']([^"']+)["'][^>]*>/gi)){
     const path=xmlDecode(match[1]);
     if(!path.startsWith(folder+"/"))throw new Error("Briefcase listing returned a resource outside the RDF Sink folder.");
     const relative=path.slice(folder.length+1);
     if(!relative||relative.includes("/")||relative==="."||relative===".."||/[\\\\\\x00-\\x1f]/.test(relative))throw new Error("Briefcase listing returned an invalid RDF Sink resource path.");
-    paths.push(path);
+    if(relative.startsWith("maestro__"))paths.push(path);
   }
-  if(/<item\\b/i.test(xml)&&!paths.length)throw new Error("Could not safely parse the Briefcase RDF Sink listing.");
+  if(/<item\b/i.test(xml)&&!paths.length)throw new Error("Could not safely parse the Briefcase RDF Sink listing.");
   return [...new Set(paths)];
 }
 async function clearRdfSinkFolder(session:PersonalAuthSession,folder:string,signal?:AbortSignal):Promise<void>{
@@ -72,8 +67,8 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       const folder=`${home}/${sink.folder}`;
       try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:folder},signal);}
       catch(error){if(!(error instanceof Error)||!/HTTP 404/.test(error.message))throw error;await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:folder},signal);}
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:WEBDAV_RDF_GRAPH_PROPERTY,value:resolveGraph(sink.graph,base)},signal);
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF},signal);
+      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,name:WEBDAV_RDF_GRAPH_PROPERTY,value:resolveGraph(sink.graph,base)},signal);
+      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,name:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF},signal);
       const [gp,sp]=await Promise.all([callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:WEBDAV_RDF_GRAPH_PROPERTY},signal),callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:WEBDAV_RDF_SPONGER_PROPERTY},signal)]);
       if(!gp.xml?.includes(resolveGraph(sink.graph,base))||!sp.xml?.includes(WEBDAV_RDF_SPONGER_OFF))throw new Error(`RDF Sink properties could not be verified for ${folder}.`);
     }
@@ -83,7 +78,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       const folder=`${home}/${sink.folder}`;
       let currentDigest="";
       try{
-        const current=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:"maestro:sha256"},signal);
+        const current=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,name:"maestro:sha256"},signal);
         currentDigest=digestFromXml(current.xml);
       }catch(error){if(!(error instanceof Error)||!/HTTP 404/.test(error.message))throw error;}
       const headers=new Headers(await personalRequestHeaders(session));
@@ -101,7 +96,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       for(const file of files){
         signal?.throwIfAborted();
         await callOdsBriefcaseOperation(session,"briefcase.resource.store",{
-          path:folder+"/"+file.path.replace(/\//g,"__").replace(/[^A-Za-z0-9_.-]/g,"_"),content:toBase64(file.bytes),type:file.type
+          path:folder+"/maestro__"+file.name,content:new TextDecoder("utf-8",{fatal:true}).decode(file.bytes),type:file.type
         },signal);
       }
       await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:"maestro:sha256",value:digest},signal);

@@ -211,8 +211,8 @@
               "const body = pm.response.text();",
               "console.log('4 — property.set:', pm.response.code, body);",
               "pm.test('property.set returns HTTP success', () => pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299));",
-              "pm.test('property.set has no ODS controller error', () => pm.expect(body).not.to.match(/<failed>|<error\\\\b|Error ODS\\\\d+|ODS405/i));",
-              "if (pm.response.code < 200 || pm.response.code >= 300 || /<failed>|<error\\\\b|Error ODS\\\\d+|ODS405/i.test(body)) pm.execution.setNextRequest(null);"
+              "pm.test('property.set has no ODS controller error', () => pm.expect(body).not.to.match(/<failed>|<error\\b|Error ODS\\\\d+|ODS405/i));",
+              "if (pm.response.code < 200 || pm.response.code >= 300 || /<failed>|<error\\b|Error ODS\\\\d+|ODS405/i.test(body)) pm.execution.setNextRequest(null);"
             ]
           }
         }
@@ -243,8 +243,8 @@
               "console.log('5 — property.get:', pm.response.code, body);",
               "pm.test('property.get returns HTTP success', () => pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299));",
               "pm.test('property.get returns the graph URI set by property.set', () => { pm.expect(expectedGraph, 'probeGraph environment value').to.be.a('string').and.not.empty; pm.expect(body).to.include(expectedGraph); });",
-              "pm.test('property.get has no ODS controller error', () => pm.expect(body).not.to.match(/<failed>|<error\\\\b|Error ODS\\\\d+|ODS405/i));",
-              "if (pm.response.code < 200 || pm.response.code >= 300 || !expectedGraph || !body.includes(expectedGraph) || /<failed>|<error\\\\b|Error ODS\\\\d+|ODS405/i.test(body)) pm.execution.setNextRequest(null);"
+              "pm.test('property.get has no ODS controller error', () => pm.expect(body).not.to.match(/<failed>|<error\\b|Error ODS\\\\d+|ODS405/i));",
+              "if (pm.response.code < 200 || pm.response.code >= 300 || !expectedGraph || !body.includes(expectedGraph) || /<failed>|<error\\b|Error ODS\\\\d+|ODS405/i.test(body)) pm.execution.setNextRequest(null);"
             ]
           }
         }

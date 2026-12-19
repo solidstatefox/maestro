@@ -44,7 +44,7 @@ test("ODS Briefcase property.set uses the Postman-proven form-urlencoded POST co
     assert.match(entry,/\\{get:/,operation+" must remain GET");
   }
   const setter=registry.slice(registry.indexOf('"/briefcase.property.set"'));
-  assert.match(setter,/post\\(/,"property.set must be POST");
+  assert.match(setter,/\\{post:/,"property.set must be POST");
   assert.match(setter,/application\\/x-www-form-urlencoded/,"property.set must declare form-urlencoded");
   assert.match(route,/operation\\.operationId==="briefcase\\.property\\.set"/);
   assert.match(route,/method:"POST"/);

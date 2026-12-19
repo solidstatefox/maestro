@@ -85,7 +85,7 @@ test('History and Status avoid unchanged writes and use operation-owned clocks',
 });
 
 test('Bookmark card uses real Play button and joined shadcn right controls', () => {
-  const rdf=read('graph/maestro-personal-perspectives.ttl');
+  const rdf=read('graph/shacl-policies/maestro-personal-perspectives.ttl');
   const view=read('src/canvas/tab/view/personal-perspectives.tsx');
   assert.match(rdf,/group flex items-start gap-2/);
   assert.match(rdf,/data-perspective-bookmark-actions-slot="true"/);

@@ -322,6 +322,26 @@
       "description": "Creates a disposable RDF Sink collection, assigns a dedicated graph, uploads Turtle, verifies it through SPARQL, then deletes the uploaded file and collection. Do not change testCollectionPath to a production sink.",
       "item": [
         {
+          "name": "DELETE - Reset previous empty test collection (safe preflight)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{davOrigin}}{{testCollectionPath}}",
+            "description": "Makes the run repeatable if the dedicated test folder remains from an earlier run. Accepts 404 when absent. WebDAV will reject deletion if the folder still contains resources; remove only known test resources first."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Previous test collection absent or removed', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204, 404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "MKCOL - Create disposable RDF Sink test collection",
           "request": {
             "method": "MKCOL",

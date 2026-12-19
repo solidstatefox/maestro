@@ -42,14 +42,14 @@ test("Personal facets no longer mount Date or Numeric provider renderers", () =>
 });
 
 test("Tag Cloud policy declares a generic FacetWidget and SHACL paths", () => {
-  const ttl = read("graph/tag-cloud/provider.ttl");
+  const ttl = read("graph/shacl-policies/tag-cloud/provider.ttl");
   assert.match(ttl, /a mui:Provider, mui:FacetProvider/);
   assert.match(ttl, /a mui:FacetWidget/);
   assert.match(ttl, /sh:path/);
   assert.doesNotMatch(ttl, /mui:tagProperty|TagCloudFacetWidget/);
   assert.equal(fs.existsSync(new URL("../graph/numeric/provider.ttl", import.meta.url)), false);
-  const ontology = read("graph/rdfs/maestro-ui-ontology.ttl");
-  const curation = read("graph/maestro-curation-providers.ttl");
+  const ontology = read("graph/ontology-cache/rdfs/maestro-ui-ontology.ttl");
+  const curation = read("graph/shacl-policies/maestro-curation-providers.ttl");
   assert.doesNotMatch(ontology, /DateRangeFacetWidget|NumericRangeFacetWidget|TagCloudFacetWidget|mui:tagProperty/);
   assert.doesNotMatch(curation, /provider\/numeric-range|provider\/temporal-inferred/);
 });

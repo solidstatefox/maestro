@@ -22,6 +22,13 @@ const MUI_PROVIDER=`${MUI_NS}Provider`;
 const RDF_TYPE="http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const enc=(value:string)=>value.replace(/[\u0000-\u0020<>"{}|^\x60\\]/g,char=>"\\u"+char.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0"));
 const iri=(value:string)=>"<"+enc(value)+">";
+const literal=(term:Term):string=>{
+  const value=term.value.replace(/[\\"\n\r\t\u0000-\u001f\u007f]/g,char=>({"\\":"\\\\",'"':'\\"',"\n":"\\n","\r":"\\r","\t":"\\t"} as Record<string,string>)[char]??"\\u"+char.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0"));
+  const language=term.language;
+  const datatype=term.datatype?.value;
+  const suffix=language?"@"+language:datatype&&datatype!=="http://www.w3.org/2001/XMLSchema#string"&&datatype!=="http://www.w3.org/1999/02/22-rdf-syntax-ns#langString"?"^^"+iri(datatype):"";
+  return '"'+value+'"'+suffix;
+};
 async function sha256(data:Uint8Array):Promise<string>{
   const bytes=new Uint8Array(data);
   const hash=await crypto.subtle.digest("SHA-256",bytes.buffer);

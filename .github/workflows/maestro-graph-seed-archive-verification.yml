@@ -1,0 +1,29 @@
+name: Maestro graph seed archive verification
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
+    paths:
+      - 'graph/**'
+      - 'src/lib/graph-seed-archive.ts'
+      - 'src/constants.ts'
+      - 'tests/maestro-graph-seed-archives.test.ts'
+      - 'next.config.ts'
+      - '.github/workflows/maestro-graph-seed-archive-verification.yml'
+permissions:
+  contents: read
+jobs:
+  archive-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install exact lockfile dependencies
+        run: npm ci
+      - name: Generate and verify seven deterministic N-Quads gzip archives and digest manifests
+        run: node --import tsx --test tests/maestro-graph-seed-archives.test.ts

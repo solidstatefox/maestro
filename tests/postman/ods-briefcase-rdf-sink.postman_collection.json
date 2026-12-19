@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Virtuoso ODS Briefcase — RDF Sink API probe",
-    "description": "Direct protocol probe for demo.openlinksw.com. Uses Postman's HTTP Digest authentication only; deliberately sends no ODS sid, user_name, or password_hash. Run requests in order to compare GET vs form-urlencoded POST and then read the test property.",
+    "name": "Virtuoso ODS Briefcase — Maestro endpoint coverage",
+    "description": "Direct tests for every ODS Briefcase controller currently exercised by Maestro: collection.create, collection.info, list, property.set, property.get, resource.store, and resource.delete. Uses collection-level HTTP Digest. Sends no sid, user_name, or password_hash so the test isolates the HTTP Digest layer. Run in order. Mutations are confined to a dedicated Postman probe collection.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -38,17 +38,25 @@
       "type": "secret"
     },
     {
-      "key": "probeProperty",
-      "value": "maestro_postman_probe"
+      "key": "probeCollection",
+      "value": "/DAV/home/acme/maestro-postman-probe"
     },
     {
-      "key": "probeValue",
-      "value": "postman-probe"
+      "key": "probeCollectionUri",
+      "value": "/DAV/home/acme/maestro-postman-probe/"
+    },
+    {
+      "key": "probeResource",
+      "value": "/DAV/home/acme/maestro-postman-probe/probe.ttl"
+    },
+    {
+      "key": "probeGraph",
+      "value": "urn:maestro:postman:probe"
     }
   ],
   "item": [
     {
-      "name": "1 — GET briefcase.property.set",
+      "name": "1 — collection.create",
       "request": {
         "method": "GET",
         "header": [
@@ -57,8 +65,8 @@
             "value": "application/xml,text/xml"
           }
         ],
-        "url": "{{baseUrl}}/ods/api/briefcase.property.set?path={{briefcasePath}}&name={{probeProperty}}&value={{probeValue}}",
-        "description": "Tests GET query-string transport. No sid or ODS API credential parameters are sent."
+        "url": "{{baseUrl}}/ods/api/briefcase.collection.create?path={{probeCollection}}",
+        "description": "Creates a dedicated probe collection. Maestro invokes this controller using GET; permissions is optional."
       },
       "event": [
         {
@@ -67,51 +75,103 @@
             "type": "text/javascript",
             "exec": [
               "const body = pm.response.text();",
-              "console.log('GET property.set:', pm.response.code, body);",
+              "console.log(\"1 — collection.create\" + ':', pm.response.code, body);",
               "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
-              "pm.test('No literal sid placeholder was sent', () => pm.expect(pm.request.url.toString()).not.to.include('PASTE_THE_ACTUAL_COOKIE_SID_HERE'));",
-              "if (body.includes('<failed>')) console.warn('ODS returned an application-level failure; inspect the XML body.');"
+              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');",
+              "pm.test('No ODS sid placeholder', () => pm.expect(pm.request.url.toString()).not.to.include('PASTE_THE_ACTUAL_COOKIE_SID_HERE'));"
             ]
           }
         }
       ]
     },
     {
-      "name": "2 — POST briefcase.property.set (form-urlencoded)",
+      "name": "2 — collection.info",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.collection.info?path={{probeCollection}}",
+        "description": "Checks the slashless collection identifier used by Maestro's collection lookup."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "console.log(\"2 — collection.info\" + ':', pm.response.code, body);",
+              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
+              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 — briefcase.list",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.list?path={{probeCollectionUri}}",
+        "description": "Lists direct resources using the trailing-slash collection URI."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "console.log(\"3 — briefcase.list\" + ':', pm.response.code, body);",
+              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
+              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 — property.set",
       "request": {
         "method": "POST",
         "header": [
           {
             "key": "Accept",
             "value": "application/xml,text/xml"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/x-www-form-urlencoded"
           }
         ],
+        "url": "{{baseUrl}}/ods/api/briefcase.property.set",
         "body": {
           "mode": "urlencoded",
           "urlencoded": [
             {
               "key": "path",
-              "value": "{{briefcasePath}}",
+              "value": "{{probeCollectionUri}}",
               "type": "text"
             },
             {
               "key": "name",
-              "value": "{{probeProperty}}",
+              "value": "virt:rdf_graph",
               "type": "text"
             },
             {
               "key": "value",
-              "value": "postman-post",
+              "value": "{{probeGraph}}",
               "type": "text"
             }
           ]
         },
-        "url": "{{baseUrl}}/ods/api/briefcase.property.set",
-        "description": "Tests POST form-urlencoded transport. Same Digest authentication, no sid or ODS API credential parameters."
+        "description": "Sets the RDF graph property. Maestro uses form-urlencoded POST for this controller."
       },
       "event": [
         {
@@ -120,16 +180,16 @@
             "type": "text/javascript",
             "exec": [
               "const body = pm.response.text();",
-              "console.log('POST property.set:', pm.response.code, body);",
+              "console.log(\"4 — property.set\" + ':', pm.response.code, body);",
               "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
-              "if (body.includes('<failed>')) console.warn('ODS returned an application-level failure; inspect the XML body.');"
+              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
             ]
           }
         }
       ]
     },
     {
-      "name": "3 — GET briefcase.property.get",
+      "name": "5 — property.get",
       "request": {
         "method": "GET",
         "header": [
@@ -138,8 +198,8 @@
             "value": "application/xml,text/xml"
           }
         ],
-        "url": "{{baseUrl}}/ods/api/briefcase.property.get?path={{briefcasePath}}&name={{probeProperty}}",
-        "description": "Reads the probe property after the two setter tests. Confirms whether either write actually persisted."
+        "url": "{{baseUrl}}/ods/api/briefcase.property.get?path={{probeCollectionUri}}&name=virt%3Ardf_graph",
+        "description": "Reads back the RDF graph property."
       },
       "event": [
         {
@@ -148,9 +208,113 @@
             "type": "text/javascript",
             "exec": [
               "const body = pm.response.text();",
-              "console.log('GET property.get:', pm.response.code, body);",
+              "console.log(\"5 — property.get\" + ':', pm.response.code, body);",
               "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
-              "if (body.includes('<failed>')) console.warn('ODS returned an application-level failure; inspect the XML body.');"
+              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 — resource.store",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.resource.store",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "path",
+              "value": "{{probeResource}}",
+              "type": "text"
+            },
+            {
+              "key": "content",
+              "value": "<urn:maestro:postman:s> <urn:maestro:postman:p> <urn:maestro:postman:o> .",
+              "type": "text"
+            },
+            {
+              "key": "type",
+              "value": "text/turtle",
+              "type": "text"
+            }
+          ]
+        },
+        "description": "Stores a tiny Turtle resource in the probe collection. Maestro uses multipart/form-data for resource.store."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "console.log(\"6 — resource.store\" + ':', pm.response.code, body);",
+              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
+              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7 — resource.delete",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.resource.delete?path={{probeResource}}",
+        "description": "Deletes the probe resource. Maestro currently invokes this controller using GET."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "console.log(\"7 — resource.delete\" + ':', pm.response.code, body);",
+              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
+              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8 — collection.info (verify cleanup)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.collection.info?path={{probeCollection}}",
+        "description": "Verifies the probe collection still exists after resource cleanup."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "console.log(\"8 — collection.info (verify cleanup)\" + ':', pm.response.code, body);",
+              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
+              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
             ]
           }
         }

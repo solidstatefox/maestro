@@ -59,7 +59,7 @@ function canonicalArchive(nquads: string, sourceFileCount: number, quadCount: nu
 }
 
 /** Build seven deterministic N-Quads gzip artifacts, one per managed graph. */
-export async function buildGraphSeedArchives(graphPrefix: string): Promise<GraphSeedArchives> {
+async function buildGraphSeedArchivesUncached(graphPrefix: string): Promise<GraphSeedArchives> {
   const root = graphDirectory();
   const manifest = readGraphManifest(JSON.parse(await readFile(manifestPath(), "utf8")));
   const base = graphForPrefix(graphPrefix);
@@ -140,6 +140,22 @@ export async function buildGraphSeedArchives(graphPrefix: string): Promise<Graph
   return result;
 }
 
+/** Reuse immutable per-deployment archive sets across requests in one Function instance. */
+const graphSeedArchiveBuilds = new Map<string, Promise<GraphSeedArchives>>();
+export function buildGraphSeedArchives(graphPrefix: string): Promise<GraphSeedArchives> {
+  const cached = graphSeedArchiveBuilds.get(graphPrefix);
+  if (cached) return cached;
+  const pending = buildGraphSeedArchivesUncached(graphPrefix);
+  graphSeedArchiveBuilds.set(graphPrefix, pending);
+  if (graphSeedArchiveBuilds.size > 4) {
+    const oldest = graphSeedArchiveBuilds.keys().next().value;
+    if (oldest && oldest !== graphPrefix) graphSeedArchiveBuilds.delete(oldest);
+  }
+  void pending.catch(() => {
+    if (graphSeedArchiveBuilds.get(graphPrefix) === pending) graphSeedArchiveBuilds.delete(graphPrefix);
+  });
+  return pending;
+}
 /** Backwards-compatible aggregate artifact for callers not yet migrated to per-graph delivery. */
 export async function buildGraphSeedArchive(graphPrefix: string): Promise<GraphSeedArchive> {
   const archives = await buildGraphSeedArchives(graphPrefix);

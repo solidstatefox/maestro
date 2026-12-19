@@ -218,6 +218,62 @@
       ]
     },
     {
+      "name": "4b — property.set (GET diagnostic)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/ods/api/briefcase.property.set?path={{probeCollectionUri}}&name=virt%3Ardf_graph&value={{probeGraph}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "ods",
+            "api",
+            "briefcase.property.set"
+          ],
+          "query": [
+            {
+              "key": "path",
+              "value": "{{probeCollectionUri}}"
+            },
+            {
+              "key": "name",
+              "value": "virt:rdf_graph"
+            },
+            {
+              "key": "value",
+              "value": "{{probeGraph}}"
+            }
+          ]
+        },
+        "description": "Diagnostic only: repeats the property.set operation using GET query parameters, without changing the existing POST test. The collection-level prerequest script adds the current ODS sid and realm. This writes the same configured probeGraph value to the same probe collection."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "console.log('4b — property.set (GET diagnostic):', pm.response.code, body);",
+              "const succeeded = pm.response.code >= 200 && pm.response.code < 300 && !/<failed>|<error\\\\b/i.test(body);",
+              "pm.test('GET diagnostic property.set succeeds', () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS response body').not.to.match(/<failed>|<error\\\\b/i);",
+              "});",
+              "if (!succeeded) console.warn('GET diagnostic did not set the property; inspect the ODS response.');"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "5 — property.get",
       "request": {
         "method": "GET",

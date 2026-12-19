@@ -45,9 +45,14 @@ async function readCatalog(ctx:PersonalContext,signal:AbortSignal,scope:MaestroQ
   signal.throwIfAborted();return {graphs,bootstrapped,complete};
 }
 async function write(ctx:PersonalContext,statement:string|undefined,signal:AbortSignal,scope:MaestroQueryScope){if(statement)await updatePersonal(statement,signal,undefined,source,ctx.session,'view',scope,true);}
-/** Only the first Graph Manager visit probes the finite registry of known
- * Maestro graph destinations. Normal refreshes read the small index alone with independent witnesses. */
+/** Reading the catalog is read-only. Index bootstrap and VoID measurement are
+ * intentionally user-invoked through the Graph Manager's Refresh VoID action. */
 export async function readPersonalGraphs(ctx:PersonalContext,signal:AbortSignal,scope:MaestroQueryScope,onIncomplete?:(message:string)=>void):Promise<PersonalGraphCount[]>{
+  return (await readCatalog(ctx,signal,scope,onIncomplete)).graphs;
+}
+/** Register known Maestro graph destinations once, only during an explicit
+ * index refresh. This is not part of ordinary personal graph writes or reads. */
+export async function bootstrapPersonalGraphIndex(ctx:PersonalContext,signal:AbortSignal,scope:MaestroQueryScope,onIncomplete?:(message:string)=>void):Promise<PersonalGraphCount[]>{
   const initial=await readCatalog(ctx,signal,scope,onIncomplete);
   if(initial.bootstrapped||!initial.complete)return initial.graphs;
   const candidates=[...new Set([ctx.base,graphServerStatusGraph(ctx.base),...(Object.keys(GRAPH_IRI) as GraphKey[]).map(key=>resolveGraph(key,ctx.base))])].filter(g=>g!==indexGraph(ctx.base));

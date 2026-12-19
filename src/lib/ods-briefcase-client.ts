@@ -1,7 +1,7 @@
 "use client";
 import type { PersonalAuthSession } from "@/lib/personal-auth";
 import { personalRequestHeaders } from "@/lib/client-personal-request";
-import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
+import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, GRAPH_SEED_DIGEST_HEADER, resolveGraph } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
@@ -292,7 +292,13 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       // Changed graph: clear the whole owned sink, then store each RDF source
       // as UTF-8 content using the documented Briefcase resource.store contract.
       await clearRdfSinkFolder(session,collectionPath,signal);
-      await waitForGraphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyEmpty",true);
+      const targetGraph=resolveGraph(sink.graph,base);
+      if(!signal)throw new Error("Graph seed provisioning requires its XState cancellation signal before clearing a named graph.");
+      // WebDAV resource deletion does not reliably retract triples already
+      // ingested into Virtuoso. Clear the owned target graph explicitly before
+      // waiting for emptiness and uploading the replacement seed.
+      await updatePersonal(`CLEAR SILENT GRAPH <${targetGraph}>`,signal,undefined,"GraphSeed:ClearGraph",undefined,"personal-initialization");
+      await waitForGraphTripleCount(session,targetGraph,signal,"RdfSink:VerifyEmpty",true);
       for(const file of files){
         signal?.throwIfAborted();
         const content=new TextDecoder("utf-8",{fatal:true}).decode(file.bytes);

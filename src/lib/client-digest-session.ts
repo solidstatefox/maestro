@@ -214,11 +214,11 @@ export async function ensureDigestSession(input:{username:string;graphStore:stri
     // Upgrade sessions created before ODS Briefcase support, but only when
     // the supplied password independently verifies against the saved SPARQL HA1.
     const username=input.username.trim();
-    if(!existing.odsPasswordHash && input.password && username===existing.username &&
+    if(!existing.odsPasswordHash && username===existing.username &&
         input.graphStore.trim()===existing.graphStore && input.graphPrefix.trim()===existing.graphPrefix){
+      if(!input.password)throw new Error("Reconnect to Personal GS and enter your password to enable ODS Briefcase for this saved session.");
       const {DigestClient}=await import("digest-fetch");
       const verifier=new DigestClient(username,input.password,{algorithm:"MD5"} as never);
-      if(!input.password)throw new Error("Reconnect to Personal GS and enter your password to enable ODS Briefcase for this saved session.");
       if(verifier.computeHash(username,"SPARQL",input.password).toLowerCase()!==existing.ha1)
         throw new Error("The supplied password does not match the saved Personal GS session. ODS Briefcase credentials were not changed.");
       {

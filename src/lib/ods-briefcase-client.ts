@@ -226,7 +226,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         }catch(error){
           // An absent property is safe to create; a deployment that does not
           // expose property.get can still accept property.set and seed uploads.
-          if(error instanceof OdsBriefcaseError&&error.status===405){
+          if(error instanceof OdsBriefcaseError&&(error.status===405||error.upstreamStatus===405)){
             console.warn("[Maestro] ODS Briefcase property.get is unsupported; setting RDF Sink property without read/verification.",{
               path:collectionPath,name,status:error.status,upstreamStatus:error.upstreamStatus,responseSummary:error.responseSummary,
             });

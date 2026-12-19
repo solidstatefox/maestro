@@ -208,23 +208,51 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           catch{throw createError;}
         }
       }
-      // Match the Briefcase UI's rdfSink branch exactly: all four DAV
-      // properties are written, with empty cartridge selections when the
-      // sponger is disabled. These are properties, not a detType value.
+      // Match the Briefcase UI's rdfSink configuration, but read first:
+      // existing collections are commonly created/configured by the user.
+      // Only write properties whose current value differs from the target.
       const rdfSinkProperties=[
         [WEBDAV_RDF_GRAPH_PROPERTY,resolveGraph(sink.graph,base)],
         [WEBDAV_RDF_SPONGER_PROPERTY,WEBDAV_RDF_SPONGER_OFF],
         ["virt:rdf_cartridges",""],
         ["virt:rdf_metaCartridges",""],
       ] as const;
-      for(const [name,value] of rdfSinkProperties)
+      const readProperty=async(name:string):Promise<string|null>=>{
+        try{
+          const result=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name},signal);
+          return typeof result.xml==="string"?result.xml:null;
+        }catch(error){
+          // ODS/DAV reports an absent property as DAV -11 or HTTP 404.
+          // Do not hide authentication, method, or other upstream failures.
+          if(error instanceof OdsBriefcaseError&&
+              (error.status===404||error.upstreamStatus===404)&&
+              (error.davCode===null||["-1","-11"].includes(error.davCode)))return null;
+          if(error instanceof Error&&/(?:\\(-11\\)|HTTP 404)/i.test(error.message))return null;
+          throw error;
+        }
+      };
+      const propertyValue=(xml:string):string=>{
+        const decoded=xmlDecode(xml);
+        const valueElement=decoded.match(/<(?:[\\w.-]+:)?value\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?value\\s*>/i);
+        if(valueElement)return xmlDecode(valueElement[1].replace(/<[^>]*>/g,"")).trim();
+        const selfClosingValue=decoded.match(/<(?:[\\w.-]+:)?value\\b[^>]*\\/>/i);
+        if(selfClosingValue)return "";
+        return decoded.replace(/<[^>]*>/g,"").trim();
+      };
+      const existingProperties=await Promise.all(rdfSinkProperties.map(async([name,value])=>({
+        name,value,xml:await readProperty(name),
+      })));
+      const propertiesToSet=existingProperties.filter(({value,xml})=>
+        xml===null||propertyValue(xml)!==value);
+      for(const {name,value} of propertiesToSet)
         await setBriefcaseProperty(session,collectionPath,name,value,signal);
-      const [gp,sp,cp,mp]=await Promise.all(rdfSinkProperties.map(([name])=>
-        callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name},signal)));
-      if(!gp.xml?.includes(resolveGraph(sink.graph,base))||
-          !sp.xml?.includes(WEBDAV_RDF_SPONGER_OFF)||
-          typeof cp.xml!=="string"||typeof mp.xml!=="string")
-        throw new Error(`RDF Sink properties could not be verified for ${folder}.`);
+      // Verify only writes made during this pass. Matching properties were
+      // already read and do not need another DAV round trip.
+      for(const {name,value} of propertiesToSet){
+        const verified=await readProperty(name);
+        if(verified===null||propertyValue(verified)!==value)
+          throw new Error(`RDF Sink property ${name} could not be verified for ${folder}.`);
+      }
     }
     const changedGraphs:string[]=[];
     for(const sink of GRAPH_SEED_SINKS){

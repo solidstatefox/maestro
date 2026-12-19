@@ -66,7 +66,6 @@ export const WEBDAV_RDF_SPONGER_PROPERTY = "virt:rdf_sponger";
 export const WEBDAV_RDF_SPONGER_OFF = "off";
 export const WEBDAV_RDF_SINK_FOLDER_TYPE = "RDF Upload Folder";
 export const WEBDAV_METHODS = ["OPTIONS", "PROPFIND", "PROPPATCH", "MKCOL", "GET", "HEAD", "PUT", "DELETE", "MOVE", "COPY"] as const;
-export const GRAPH_SEED_ARCHIVE_CONTENT_TYPE = "application/gzip";
 export const GRAPH_SEED_DIGEST_HEADER = "X-Maestro-Graph-Digest";
 export const GRAPH_SEED_ETAG_PREFIX = "sha256-";
 

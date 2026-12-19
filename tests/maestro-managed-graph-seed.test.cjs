@@ -14,19 +14,21 @@ test('the seven managed graph sinks are created and configured using Briefcase p
  assert.ok(sinks.includes('WEBDAV_RDF_SPONGER_OFF'));
  assert.ok(sinks.includes('"briefcase.property.set"'));
  assert.ok(sinks.includes('"briefcase.property.get"'));
- assert.doesNotMatch(sinks,/briefcase\\.collection\\.det\\.configure|PROPPATCH/);
+ assert.doesNotMatch(sinks,/briefcase\.collection\.det\.configure|PROPPATCH/);
 });
 
 test('changed sink contents are fully cleared, then individual RDF resources are uploaded',()=>{
  const sinks=read('src/lib/ods-briefcase-client.ts'),route=read('src/app/proxy/api/service/route.ts');
- assert.ok(sinks.includes('for(const path of await listRdfSinkResources(session,folder,signal))'));
+ assert.ok(sinks.includes('for(let batch=0;batch<1000;batch++)'));
+ assert.ok(sinks.includes('const deleted=new Set<string>()'));
+ assert.ok(sinks.includes('for(const path of paths)'));
  assert.ok(sinks.includes('"briefcase.resource.delete"'));
  assert.ok(sinks.includes('RDF Sink folder was not completely cleared'));
  assert.ok(sinks.includes('path:folder+"/"+file.name,content,type:file.type'));
  assert.ok(sinks.includes('"briefcase.resource.store"'));
  assert.doesNotMatch(sinks,/toBase64|content:toBase64|INSERT DATA|DELETE DATA|CLEAR GRAPH/);
  assert.ok(route.includes('form.set("content", content)'));
- assert.doesNotMatch(route,/Invalid base64 Briefcase|Buffer\\.from\\(encoded|new Blob\\(/);
+ assert.doesNotMatch(route,/Invalid base64 Briefcase|Buffer\.from|new Blob/);
 });
 
 test('DAV folder and target graph are verified before the digest is recorded',()=>{

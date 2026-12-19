@@ -57,7 +57,7 @@ export async function POST(request: Request): Promise<Response> {
             /^[A-Za-z0-9_.-]{1,180}$/.test(parts[1]) &&
             (!rdfResourceOnly || /\.(?:ttl|nt|n3|trig|nq|n4|rdf|rdfs|owl|xml)$/i.test(parts[1]))));
       };
-       const allowed:Record<string,readonly string[]> = {
+      const allowed:Record<string,readonly string[]> = {
         "briefcase.list":["path"],
         "briefcase.resource.delete":["path"],
         "briefcase.collection.info":["path"],
@@ -92,7 +92,7 @@ export async function POST(request: Request): Promise<Response> {
       const form = new FormData();
       form.set("user_name", record.username);
       form.set("password_hash", suppliedHash);
-       if (resourceStore) {
+      if (resourceStore) {
          const content = values.content as string;
          if (!content.length || Buffer.byteLength(content,"utf8") > 6500000)
            return NextResponse.json({error:"Briefcase RDF resource exceeds the upload limit."},{status:413});
@@ -102,7 +102,7 @@ export async function POST(request: Request): Promise<Response> {
          form.set("content", content);
          if (typeof values.type === "string") form.set("type", values.type);
          if (typeof values.permissions === "string") form.set("permissions", values.permissions);
-       } else {
+      } else {
         for (const [key,value] of Object.entries(values)) form.set(key,value as string);
       }
       const upstream=await fetch(endpoint,{method:"POST",redirect:"manual",cache:"no-store",

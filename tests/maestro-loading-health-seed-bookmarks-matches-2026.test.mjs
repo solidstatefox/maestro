@@ -47,7 +47,7 @@ test('login provisions owned RDF Sinks and verifies source-file ingestion before
   assert.ok(sinks.includes('RdfSink:VerifyExistingIngestion'));
   assert.doesNotMatch(sinks,/toBase64|INSERT DATA|DELETE DATA|CLEAR GRAPH/);
   assert.ok(route.includes('form.set("content", content)'));
-  assert.doesNotMatch(route,/Invalid base64 Briefcase|Buffer\.from\(encoded|new Blob\(/);
+  assert.doesNotMatch(route,/Invalid base64 Briefcase|Buffer\.from|new Blob/);
   assert.ok(assets.includes('initializeBrowserGraphAssets'));
   assert.ok(assets.includes('readBrowserSeedTriples'));
   assert.doesNotMatch(assets,/updatePersonal\(|INSERT DATA|DELETE DATA|seedPersonalGraphs|preparePersonalSeed/);

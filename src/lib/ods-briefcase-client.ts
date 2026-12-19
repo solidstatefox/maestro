@@ -56,13 +56,22 @@ async function listRdfSinkResources(session:PersonalAuthSession,folder:string,si
 }
 /** Maestro exclusively owns each sink: remove every direct resource, without
  * filename filtering, and verify both the DAV folder and target graph are empty. */
+/** Maestro exclusively owns each sink. Briefcase list is bounded, so drain
+ * every page by deleting the returned resources until the folder is empty. */
 async function clearRdfSinkFolder(session:PersonalAuthSession,folder:string,signal?:AbortSignal):Promise<void>{
-  for(const path of await listRdfSinkResources(session,folder,signal)){
-    signal?.throwIfAborted();
-    await callOdsBriefcaseOperation(session,"briefcase.resource.delete",{path},signal);
+  const deleted=new Set<string>();
+  for(let batch=0;batch<1000;batch++){
+    const paths=await listRdfSinkResources(session,folder,signal);
+    if(!paths.length)return;
+    if(paths.some(path=>deleted.has(path)))
+      throw new Error(`RDF Sink resource remained after deletion: ${folder}`);
+    for(const path of paths){
+      signal?.throwIfAborted();
+      await callOdsBriefcaseOperation(session,"briefcase.resource.delete",{path},signal);
+      deleted.add(path);
+    }
   }
-  if((await listRdfSinkResources(session,folder,signal)).length)
-    throw new Error(`RDF Sink folder was not completely cleared: ${folder}`);
+  throw new Error(`RDF Sink folder could not be completely cleared: ${folder}`);
 }
 async function graphTripleCount(session:PersonalAuthSession,graph:string,signal:AbortSignal|undefined,source:string):Promise<number>{
   const ctx=await personalContext();

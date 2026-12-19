@@ -104,9 +104,9 @@ test('personal discovery Code Blocks open the authenticated query editor', () =>
 });
 
 test('Wikidata Hydra metadata declares timeout and the shared builder resolves its Sheet source', () => {
-  const main = read('graph/wikidata-url-parameters.ttl');
-  const scholarly = read('graph/wikidata-scholarly-url-parameters.ttl');
-  const builder = read('graph/url/builder.ttl');
+  const main = read('graph/graphs/wikidata-url-parameters.ttl');
+  const scholarly = read('graph/graphs/wikidata-scholarly-url-parameters.ttl');
+  const builder = read('graph/builder/url/builder.ttl');
   const sparql = read('src/lib/personal-sparql.ts');
   for (const ttl of [main, scholarly]) {
     assert.match(ttl, /hydra:template "[^"]*\\{\\?timeout\\}"/);

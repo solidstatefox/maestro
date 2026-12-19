@@ -22,11 +22,14 @@ export async function callOdsBriefcaseOperation<T=unknown>(
     headers:{"Content-Type":"application/json",...headers},body:JSON.stringify({service:"odsBriefcase",operationId:operation,payload:parameters})});
   const data=await response.json() as {xml?:string;error?:string};
   if(!response.ok)throw new Error(data.error??`ODS Briefcase HTTP ${response.status}`);
+  const resultCode=data.xml?.match(/<code>\s*(-?\d+)\s*<\/code>/i)?.[1];
+  if(resultCode!==undefined&&Number(resultCode)<0)throw new Error("ODS Briefcase "+operation+" failed ("+resultCode+"): "+(data.xml?.match(/<message>([\s\S]*?)<\/message>/i)?.[1]??""));
   return data as T;
 }
 import { extractGraphTarGzip } from "@/lib/graph-seed-tar";
 function digestFromXml(xml:string|undefined):string{
-  return xml?.match(/<(?:value|property_value)[^>]*>\s*(sha256:[a-f0-9]{64})\s*<\/(?:value|property_value)>/i)?.[1]??"";
+  const value=xml?.trim()??"";
+  return value.match(/^(sha256:[a-f0-9]{64})$/i)?.[1]??value.match(/<(?:value|property_value)[^>]*>\s*(sha256:[a-f0-9]{64})\s*<\/(?:value|property_value)>/i)?.[1]??"";
 }
 
 
@@ -40,7 +43,6 @@ function listedResourcePaths(xml:string,folder:string):string[]{
     if(!relative||relative.includes("/")||relative==="."||relative===".."||/[\\\\\\x00-\\x1f]/.test(relative))throw new Error("Briefcase listing returned an invalid RDF Sink resource path.");
     if(relative.startsWith("maestro__"))paths.push(path);
   }
-  if(/<item\b/i.test(xml)&&!paths.length)throw new Error("Could not safely parse the Briefcase RDF Sink listing.");
   return [...new Set(paths)];
 }
 async function removeStaleManagedResources(session:PersonalAuthSession,folder:string,expectedNames:ReadonlySet<string>,signal?:AbortSignal):Promise<void>{
@@ -70,7 +72,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       catch(error){if(!(error instanceof Error)||!/HTTP 404/.test(error.message))throw error;await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:folder},signal);}
       await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,name:WEBDAV_RDF_GRAPH_PROPERTY,value:resolveGraph(sink.graph,base)},signal);
       await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,name:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF},signal);
-      const [gp,sp]=await Promise.all([callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:WEBDAV_RDF_GRAPH_PROPERTY},signal),callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:WEBDAV_RDF_SPONGER_PROPERTY},signal)]);
+      const [gp,sp]=await Promise.all([callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,name:WEBDAV_RDF_GRAPH_PROPERTY},signal),callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,name:WEBDAV_RDF_SPONGER_PROPERTY},signal)]);
       if(!gp.xml?.includes(resolveGraph(sink.graph,base))||!sp.xml?.includes(WEBDAV_RDF_SPONGER_OFF))throw new Error(`RDF Sink properties could not be verified for ${folder}.`);
     }
     const changedGraphs:string[]=[];
@@ -93,14 +95,18 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       const files=extractGraphTarGzip(new Uint8Array(await response.arrayBuffer()));
       // Changed graph: RDF Sink ingestion owns graph updates; never issue SPARQL Update.
       
-      await clearRdfSinkFolder(session,folder,signal);
+      const expectedNames=new Set(files.map(file=>"maestro__"+file.name));
+      await removeStaleManagedResources(session,folder,expectedNames,signal);
       for(const file of files){
         signal?.throwIfAborted();
         await callOdsBriefcaseOperation(session,"briefcase.resource.store",{
           path:folder+"/maestro__"+file.name,content:new TextDecoder("utf-8",{fatal:true}).decode(file.bytes),type:file.type
         },signal);
       }
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:"maestro:sha256",value:digest},signal);
+      const after=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.list",{path:folder},signal);
+      const uploaded=new Set(listedResourcePaths(after.xml??"",folder).map(path=>path.slice(folder.length+1)));
+      for(const name of expectedNames)if(!uploaded.has(name))throw new Error("RDF Sink upload was not visible after storage: "+name);
+      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,name:"maestro:sha256",value:digest},signal);
       changedGraphs.push(sink.graph);
     }
     reportOdsStatus("ready");

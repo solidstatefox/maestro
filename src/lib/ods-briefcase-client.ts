@@ -14,7 +14,7 @@ function reportOdsStatus(status:"checking"|"ready"|"failed",message=""):void{
 export type OdsBriefcaseOperation =
   | "briefcase.list" | "briefcase.resource.delete"
   | "briefcase.collection.info" | "briefcase.collection.create"
-  | "briefcase.property.set" | "briefcase.property.get" | "briefcase.resource.store";
+  | "briefcase.property.set" | "briefcase.property.remove" | "briefcase.property.get" | "briefcase.resource.store";
 function briefcaseResponseSummary(value:string):string{
   const summary=value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1")
     .replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">")
@@ -51,6 +51,19 @@ function isMissingRdfSinkCollection(error:unknown):boolean{
   if(error.status===404||error.upstreamStatus===404)
     return error.davCode===null||["-1","-11"].includes(error.davCode);
   return error.upstreamStatus===409&&/\bODS409\s+Invalid path\b/i.test(error.responseSummary??"");
+}
+/** Match ODRIVE.WA.DAV_PROP_SET: remove an existing property before setting it.
+ * The ODS public property.set controller calls DAV_PROP_SET directly and omits
+ * the Briefcase wrapper's DAV_PROP_REMOVE step. Only a missing-property result
+ * is ignored; authorization and other DAV failures remain fatal. */
+async function setBriefcaseProperty(session:PersonalAuthSession,path:string,name:string,value:string,signal?:AbortSignal):Promise<void>{
+  try{
+    await callOdsBriefcaseOperation(session,"briefcase.property.remove",{path,name},signal);
+  }catch(error){
+    if(!(error instanceof OdsBriefcaseError)||error.operation!=="briefcase.property.remove"||
+        !["-1","-11"].includes(error.davCode??""))throw error;
+  }
+  await callOdsBriefcaseOperation(session,"briefcase.property.set",{path,name,value},signal);
 }
 export async function callOdsBriefcaseOperation<T=unknown>(
   session:PersonalAuthSession,operation:OdsBriefcaseOperation,parameters:Record<string,string>,signal?:AbortSignal
@@ -213,7 +226,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         ["virt:rdf_metaCartridges",""],
       ] as const;
       for(const [name,value] of rdfSinkProperties)
-        await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:collectionPath,name,value},signal);
+        await setBriefcaseProperty(session,collectionPath,name,value,signal);
       const [gp,sp,cp,mp]=await Promise.all(rdfSinkProperties.map(([name])=>
         callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name},signal)));
       if(!gp.xml?.includes(resolveGraph(sink.graph,base))||
@@ -264,7 +277,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       const uploaded=await listRdfSinkResources(session,collectionPath,signal);
       if(uploaded.length!==files.length)throw new Error(`RDF Sink resource verification failed for ${folder}: expected ${files.length}, found ${uploaded.length}.`);
       await waitForGraphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyIngestion",false);
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:collectionPath,name:"maestro:sha256",value:digest},signal);
+      await setBriefcaseProperty(session,collectionPath,"maestro:sha256",digest,signal);
       const recorded=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name:"maestro:sha256"},signal);
       if(digestFromXml(recorded.xml)!==digest)throw new Error(`RDF Sink digest could not be verified for ${folder}.`);
       changedGraphs.push(sink.graph);

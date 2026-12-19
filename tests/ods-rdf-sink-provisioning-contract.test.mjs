@@ -24,3 +24,14 @@ test("RDF Sink setup does not try to set a generic detType folder property",()=>
   const setup=client.slice(client.indexOf("const rdfSinkProperties"),client.indexOf("const changedGraphs"));
   assert.doesNotMatch(setup,/detType/);
 });
+
+test("RDF Sink property writes reproduce Briefcase's remove-before-set behavior",()=>{
+  assert.ok(client.includes('async function setBriefcaseProperty'));
+  const removeIndex=client.indexOf('await callOdsBriefcaseOperation(session,"briefcase.property.remove"');
+  const setIndex=client.indexOf('await callOdsBriefcaseOperation(session,"briefcase.property.set"',removeIndex);
+  assert.ok(removeIndex>=0 && setIndex>removeIndex,"remove must precede set");
+  assert.ok(client.includes('!["-1","-11"].includes(error.davCode??"")'));
+  assert.ok(client.includes('await setBriefcaseProperty(session,collectionPath,name,value,signal)'));
+  assert.ok(route.includes('"briefcase.property.remove":["path","name"]'));
+  assert.ok(reg.includes('"/briefcase.property.remove"'));
+});

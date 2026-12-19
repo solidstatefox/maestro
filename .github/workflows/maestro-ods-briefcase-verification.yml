@@ -1,0 +1,24 @@
+name: Maestro ODS Briefcase RDF Sink verification
+
+on:
+  push:
+    branches: [feat/selected-maestro-todos-20261205]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ods-briefcase-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install exact lockfile dependencies
+        run: npm ci
+      - name: Verify Briefcase RDF Sink provisioning contract
+        run: node --test tests/ods-rdf-sink-provisioning-contract.test.mjs

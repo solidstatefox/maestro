@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
+const {webcrypto,createHash} = require('node:crypto');
 const read = file => fs.readFileSync(file, 'utf8');
 const work = read('src/canvas/utils/workspace-controller.tsx');
 const seedSource = read('src/lib/client-graph-seed.ts');
@@ -26,7 +27,7 @@ function instantiateBrowserSeed(fetchImpl, personalContext = async () => { throw
     '@/lib/graph-seed-content-digest': {destinationSeedDigest:async()=>''},
   };
   vm.runInNewContext(code, { module, exports:module.exports, TextEncoder, AbortSignal, Promise, Set, Map,
-    fetch: fetchImpl, crypto:{subtle:{digest:async()=>new Uint8Array(32).buffer}}, Uint8Array, TextDecoder, require:id=>{if(!(id in imports))throw Error('unexpected '+id);return imports[id];}},
+    fetch: fetchImpl, crypto:webcrypto, Uint8Array, TextDecoder, require:id=>{if(!(id in imports))throw Error('unexpected '+id);return imports[id];}},
   {filename:'src/lib/client-graph-seed.ts'});
   return module.exports;
 }
@@ -36,7 +37,7 @@ test('[01] browser-local seed archives load on startup before login and use brow
   const browser=instantiateBrowserSeed(async url=>{
     calls.push(url);
     const bytes=new Uint8Array([1,2,3]);
-    return {ok:true,arrayBuffer:async()=>bytes.buffer,headers:{get:name=>name==='X-Maestro-Graph-Digest'?'sha256:'+'0'.repeat(64):null}};
+    return {ok:true,arrayBuffer:async()=>bytes.buffer,headers:{get:name=>name==='X-Maestro-Graph-Digest'?'sha256:'+createHash('sha256').update(bytes).digest('hex'):null}};
   });
   await browser.initializeBrowserGraphAssets();
   await browser.initializeBrowserGraphAssets();

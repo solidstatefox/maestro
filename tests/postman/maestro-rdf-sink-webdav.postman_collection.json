@@ -1,0 +1,321 @@
+{
+  "info": {
+    "_postman_id": "8f6d0a44-7d5b-4f9d-9c8c-7f0c6e9a4d21",
+    "name": "Maestro RDF Sink WebDAV Tests",
+    "description": "Direct WebDAV protocol probes for Maestro RDF Sink collections. Start with safe discovery/read requests. Mutating requests are explicitly labelled. Credentials are supplied by the paired environment, not committed here.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "basic",
+    "basic": [
+      {
+        "key": "username",
+        "value": "{{davUsername}}",
+        "type": "string"
+      },
+      {
+        "key": "password",
+        "value": "{{davPassword}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "01 - Discover",
+      "item": [
+        {
+          "name": "OPTIONS - Discover allowed methods",
+          "request": {
+            "method": "OPTIONS",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "*/*"
+              }
+            ],
+            "url": "{{davOrigin}}{{sinkPath}}",
+            "description": "Safe capability probe. Inspect Allow and DAV response headers."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('OPTIONS returned 2xx', function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "console.log('Allow:', pm.response.headers.get('Allow'));",
+                  "console.log('DAV:', pm.response.headers.get('DAV'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PROPFIND - Collection properties (Depth 0)",
+          "request": {
+            "method": "PROPFIND",
+            "header": [
+              {
+                "key": "Depth",
+                "value": "0"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/xml, text/xml"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:propfind xmlns:d=\"DAV:\"><d:allprop/></d:propfind>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{davOrigin}}{{sinkPath}}",
+            "description": "Safe read. A normal WebDAV response is 207 Multi-Status."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('PROPFIND returned 207 Multi-Status', function () { pm.expect(pm.response.code).to.eql(207); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PROPFIND - List collection children (Depth 1)",
+          "request": {
+            "method": "PROPFIND",
+            "header": [
+              {
+                "key": "Depth",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/xml, text/xml"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:propfind xmlns:d=\"DAV:\"><d:prop><d:displayname/><d:resourcetype/><d:getcontentlength/><d:getlastmodified/><d:getcontenttype/></d:prop></d:propfind>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{davOrigin}}{{sinkPath}}",
+            "description": "Safe read. Lists direct children and identifies subcollections."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('PROPFIND returned 207 Multi-Status', function () { pm.expect(pm.response.code).to.eql(207); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - RDF Sink property support",
+      "item": [
+        {
+          "name": "PROPFIND - Request RDF Sink properties",
+          "request": {
+            "method": "PROPFIND",
+            "header": [
+              {
+                "key": "Depth",
+                "value": "0"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/xml, text/xml"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:propfind xmlns:d=\"DAV:\" xmlns:virt=\"{{virtNamespace}}\"><d:prop><virt:rdf_graph/><virt:rdf_sponger/></d:prop></d:propfind>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{davOrigin}}{{sinkPath}}",
+            "description": "Tests whether RDF Sink properties are exposed through WebDAV. Replace virtNamespace with the namespace confirmed by server documentation or response XML; do not assume the placeholder."
+          }
+        },
+        {
+          "name": "PROPPATCH - Set RDF Sink properties (MUTATES)",
+          "request": {
+            "method": "PROPPATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/xml, text/xml"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:propertyupdate xmlns:d=\"DAV:\" xmlns:virt=\"{{virtNamespace}}\"><d:set><d:prop><virt:rdf_graph>{{rdfGraphUri}}</virt:rdf_graph><virt:rdf_sponger>off</virt:rdf_sponger></d:prop></d:set></d:propertyupdate>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{davOrigin}}{{sinkPath}}",
+            "description": "Mutates collection properties. Run only after confirming namespace and using a disposable/test RDF Sink collection."
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Resource operations (run in order)",
+      "item": [
+        {
+          "name": "PUT - Upload test resource (MUTATES)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/plain; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{testResourceBody}}"
+            },
+            "url": "{{davOrigin}}{{sinkPath}}{{testResourceName}}",
+            "description": "Creates or replaces only the named probe file."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('PUT succeeded', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201, 204]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET - Download test resource",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "*/*"
+              }
+            ],
+            "url": "{{davOrigin}}{{sinkPath}}{{testResourceName}}",
+            "description": "Reads back the probe uploaded by PUT."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('GET returned uploaded body', function () { pm.response.to.have.status(200); pm.expect(pm.response.text()).to.eql(pm.environment.get('testResourceBody')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE - Remove test resource (MUTATES)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{davOrigin}}{{sinkPath}}{{testResourceName}}",
+            "description": "Deletes only the named probe file."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('DELETE succeeded', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204]); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Disposable collection (optional)",
+      "item": [
+        {
+          "name": "MKCOL - Create disposable test collection (MUTATES)",
+          "request": {
+            "method": "MKCOL",
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/",
+            "description": "Creates a separate disposable collection; does not touch the RDF Sink folders. Common success status: 201."
+          }
+        },
+        {
+          "name": "PROPFIND - Verify disposable collection",
+          "request": {
+            "method": "PROPFIND",
+            "header": [
+              {
+                "key": "Depth",
+                "value": "0"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:propfind xmlns:d=\"DAV:\"><d:allprop/></d:propfind>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/"
+          }
+        }
+      ]
+    }
+  ]
+}

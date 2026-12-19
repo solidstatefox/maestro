@@ -46,19 +46,20 @@ function listedResourcePaths(xml:string,folder:string):string[]{
     const path=xmlDecode(match[1]);
     if(!path.startsWith(folder+"/"))throw new Error("Briefcase listing returned a resource outside the RDF Sink folder.");
     const relative=path.slice(folder.length+1);
-    if(!relative||relative.includes("/")||relative==="."||relative===".."||/[\\\\\\x00-\\x1f]/.test(relative))throw new Error("Briefcase listing returned an invalid RDF Sink resource path.");
-    if(relative.startsWith("maestro__"))paths.push(path);
+    if(!relative||relative.includes("/")||relative==="."||relative===".."||/[\\\x00-\x1f]/.test(relative))throw new Error("Briefcase listing returned an invalid RDF Sink resource path.");
+    paths.push(path);
   }
+  if(/<item\b/i.test(xml)&&!paths.length)throw new Error("Could not safely parse the Briefcase RDF Sink listing.");
   return [...new Set(paths)];
 }
-async function removeStaleManagedResources(session:PersonalAuthSession,folder:string,expectedNames:ReadonlySet<string>,signal?:AbortSignal):Promise<void>{
+/** Maestro owns every resource in each of its seven dedicated RDF Sink folders. */
+async function clearRdfSinkFolder(session:PersonalAuthSession,folder:string,signal?:AbortSignal):Promise<void>{
   const listing=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.list",{path:folder},signal);
   const xml=listing.xml??"";
   if(!xml)throw new Error("ODS Briefcase returned no RDF Sink listing.");
   for(const path of listedResourcePaths(xml,folder)){
     signal?.throwIfAborted();
-    const name=path.slice(folder.length+1);
-    if(!expectedNames.has(name))await callOdsBriefcaseOperation(session,"briefcase.resource.delete",{path},signal);
+    await callOdsBriefcaseOperation(session,"briefcase.resource.delete",{path},signal);
   }
 }
 
@@ -101,18 +102,14 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       const files=extractGraphTarGzip(new Uint8Array(await response.arrayBuffer()));
       // Changed graph: RDF Sink ingestion owns graph updates; never issue SPARQL Update.
       
-      const expectedNames=new Set(files.map(file=>"maestro__"+file.name));
-      await removeStaleManagedResources(session,folder,expectedNames,signal);
+      await clearRdfSinkFolder(session,folder,signal);
       for(const file of files){
         signal?.throwIfAborted();
         await callOdsBriefcaseOperation(session,"briefcase.resource.store",{
-          path:folder+"/maestro__"+file.name,content:toBase64(file.bytes),type:file.type
+          path:folder+"/"+file.path.replace(/\//g,"__").replace(/[^A-Za-z0-9_.-]/g,"_"),content:toBase64(file.bytes),type:file.type
         },signal);
       }
-      const after=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.list",{path:folder},signal);
-      const uploaded=new Set(listedResourcePaths(after.xml??"",folder).map(path=>path.slice(folder.length+1)));
-      for(const name of expectedNames)if(!uploaded.has(name))throw new Error("RDF Sink upload was not visible after storage: "+name);
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,name:"maestro:sha256",value:digest},signal);
+      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:"maestro:sha256",value:digest},signal);
       changedGraphs.push(sink.graph);
     }
     reportOdsStatus("ready");

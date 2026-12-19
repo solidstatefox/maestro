@@ -27,12 +27,13 @@ function briefcaseResponseSummary(value:string):string{
  * collection/property/list operations use the trailing-slash URI; resources
  * are addressed as direct children of that canonical collection URI. */
 function createBriefcasePathFactory(home:string){
-  const trimSlashes=(value:string)=>{let start=0,end=value.length;while(value[start]==="/")start++;while(end>start&&value[end-1]==="/")end--;return value.slice(start,end);};
+  const trimTrailingSlashes=(value:string)=>{let end=value.length;while(end>0&&value[end-1]==="/")end--;return value.slice(0,end);};
+  const trimRelativeSlashes=(value:string)=>{let start=0,end=value.length;while(value[start]==="/")start++;while(end>start&&value[end-1]==="/")end--;return value.slice(start,end);};
   return {
-    sinkFolder:(folder:string)=>`${trimSlashes(home)}/${trimSlashes(folder)}`,
-    collection:(folder:string)=>`${trimSlashes(folder)}/`,
-    collectionLookup:(folder:string)=>trimSlashes(folder),
-    resource:(folder:string,name:string)=>`${trimSlashes(folder)}/${name}`,
+    sinkFolder:(folder:string)=>`${trimTrailingSlashes(home)}/${trimRelativeSlashes(folder)}`,
+    collection:(folder:string)=>`${trimTrailingSlashes(folder)}/`,
+    collectionLookup:(folder:string)=>trimTrailingSlashes(folder),
+    resource:(folder:string,name:string)=>`${trimTrailingSlashes(folder)}/${name}`,
   };
 }
 export class OdsBriefcaseError extends Error {

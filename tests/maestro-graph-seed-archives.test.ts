@@ -1,6 +1,9 @@
 import { test } from "node:test";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import assert from "node:assert/strict";
-import { GRAPH_SEED_SINKS, resolveGraph } from "../src/constants";
+import { GRAPH_SEED_SINKS, GRAPH_SEED_RUNTIME_DIRECTORY, resolveGraph } from "../src/constants";
 import { buildGraphSeedArchives } from "../src/lib/graph-seed-archive";
 import { gunzipSync } from "node:zlib";
 
@@ -22,5 +25,24 @@ test("the graph manifest produces seven deterministic, graph-isolated archives",
     const lines = nquads.trim().split("\n");
     assert.ok(lines.length > 0, sink.graph);
     assert.ok(lines.every(line => line.endsWith(`<${expectedGraph}> .`)), `${sink.graph} archive must contain only its target named graph`);
+  }
+  const prefixDigest = createHash("sha256").update(prefix).digest("hex");
+  const runtimeDirectory = resolve(GRAPH_SEED_RUNTIME_DIRECTORY, prefixDigest);
+  const digestFile = JSON.parse(await readFile(resolve(runtimeDirectory, "digests.json"), "utf8")) as {
+    graphPrefixDigest: string; digests: Record<string,string>;
+  };
+  assert.equal(digestFile.graphPrefixDigest, prefixDigest);
+  for (const sink of GRAPH_SEED_SINKS) {
+    assert.equal(digestFile.digests[sink.archive], first[sink.graph].digest);
+    const persisted = await readFile(resolve(runtimeDirectory, sink.archive));
+    assert.deepEqual(persisted, first[sink.graph].bytes);
+  }
+  const manifest = JSON.parse(await readFile(resolve(runtimeDirectory, "manifest.json"), "utf8")) as {
+    manifestDigest: string; artifacts: Record<string,{digest:string;file:string}>;
+  };
+  assert.match(manifest.manifestDigest, /^sha256:[a-f0-9]{64}$/);
+  for (const sink of GRAPH_SEED_SINKS) {
+    assert.equal(manifest.artifacts[sink.archive].digest, first[sink.graph].digest);
+    assert.equal(manifest.artifacts[sink.archive].file, sink.archive);
   }
 });

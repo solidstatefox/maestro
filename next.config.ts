@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  outputFileTracingIncludes: {
+    "/proxy/api/graph-seed": ["./graph/**/*"],
+  },
   turbopack: {
     resolveAlias: { "node-fetch": { browser: "./src/lib/browser-native-fetch.ts" } },
     rules: {

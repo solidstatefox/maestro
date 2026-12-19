@@ -2059,8 +2059,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
           : [...where, ...alphabetPatterns];
       }
       const indexedPatterns = indexedWhere[0]?.kind === "graph" ? indexedWhere[0].patterns : indexedWhere;
-      // TEXT language eligibility applies to the matched label literal, not
-      // the root resource. Other indexed views continue to filter their focus.
+      // When the root query declares a language-bearing property (for example
+      // rdfs:label), its FCT node ID is the authoritative language value.
+      // Otherwise TEXT views filter the matched indexed literal; other indexed
+      // views continue to filter their focus.
       const rootLanguageProperty = target.kind === "variable" && target.name === rootId
         ? root.children.find((node) => {
           if (node.name !== "property" || !/^[a-z][a-z0-9]*$/.test(node.attributes.id ?? "")) return false;
@@ -2068,9 +2070,11 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
           return predicate?.kind === "iri" && ROOT_LANGUAGE_PREDICATES.has(predicate.value);
         }) ?? null
         : null;
-      const languageValue = view === FCT_VIEW_TYPES.TEXT && searchText
-        ? privateVariable("text_value")
-        : rootLanguageProperty?.attributes.id ? variable(rootLanguageProperty.attributes.id) : target;
+      const languageValue = rootLanguageProperty?.attributes.id
+        ? variable(rootLanguageProperty.attributes.id)
+        : view === FCT_VIEW_TYPES.TEXT && searchText
+          ? privateVariable("text_value")
+          : target;
       const languageFilter = includeLanguageFilter
         ? preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage, view === FCT_VIEW_TYPES.TEXT ? { includeIri: false, includeBlankNode: false, includeLanguageNeutralLiteral: false } : { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "indexed-view-language")
         : [];

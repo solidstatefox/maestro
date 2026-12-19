@@ -189,9 +189,9 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           catch{throw createError;}
         }
       }
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:collectionPath,property:WEBDAV_RDF_GRAPH_PROPERTY,value:resolveGraph(sink.graph,base)},signal);
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:collectionPath,property:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF},signal);
-      const [gp,sp]=await Promise.all([callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,property:WEBDAV_RDF_GRAPH_PROPERTY},signal),callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,property:WEBDAV_RDF_SPONGER_PROPERTY},signal)]);
+      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:collectionPath,name:WEBDAV_RDF_GRAPH_PROPERTY,value:resolveGraph(sink.graph,base)},signal);
+      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:collectionPath,name:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF},signal);
+      const [gp,sp]=await Promise.all([callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name:WEBDAV_RDF_GRAPH_PROPERTY},signal),callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name:WEBDAV_RDF_SPONGER_PROPERTY},signal)]);
       if(!gp.xml?.includes(resolveGraph(sink.graph,base))||!sp.xml?.includes(WEBDAV_RDF_SPONGER_OFF))throw new Error(`RDF Sink properties could not be verified for ${folder}.`);
     }
     const changedGraphs:string[]=[];
@@ -201,7 +201,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       const expectedDigest=manifest.archives[sink.archive].digest;
       let currentDigest="";
       try{
-        const current=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:"maestro:sha256"},signal);
+        const current=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,name:"maestro:sha256"},signal);
         currentDigest=digestFromXml(current.xml);
       }catch(error){if(!(error instanceof Error)||!/(?:\(-11\)|HTTP 404)/i.test(error.message))throw error;}
       // The remote marker is authoritative for the contents of the remote RDF
@@ -236,8 +236,8 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       const uploaded=await listRdfSinkResources(session,folder,signal);
       if(uploaded.length!==files.length)throw new Error(`RDF Sink resource verification failed for ${folder}: expected ${files.length}, found ${uploaded.length}.`);
       await waitForGraphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyIngestion",false);
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:"maestro:sha256",value:digest},signal);
-      const recorded=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:"maestro:sha256"},signal);
+      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,name:"maestro:sha256",value:digest},signal);
+      const recorded=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,name:"maestro:sha256"},signal);
       if(digestFromXml(recorded.xml)!==digest)throw new Error(`RDF Sink digest could not be verified for ${folder}.`);
       changedGraphs.push(sink.graph);
     }

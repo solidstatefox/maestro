@@ -67,8 +67,8 @@ export async function POST(request: Request): Promise<Response> {
         "briefcase.resource.delete":["path"],
         "briefcase.collection.info":["path"],
         "briefcase.collection.create":["path","permissions"],
-        "briefcase.property.set":["path","property","value"],
-        "briefcase.property.get":["path","property"],
+        "briefcase.property.set":["path","name","value"],
+        "briefcase.property.get":["path","name"],
         "briefcase.resource.store":["path","content","type","permissions"],
       };
       const required:Record<string,readonly string[]> = {
@@ -76,8 +76,8 @@ export async function POST(request: Request): Promise<Response> {
         "briefcase.resource.delete":["path"],
         "briefcase.collection.info":["path"],
         "briefcase.collection.create":["path"],
-        "briefcase.property.set":["path","property","value"],
-        "briefcase.property.get":["path","property"],
+        "briefcase.property.set":["path","name","value"],
+        "briefcase.property.get":["path","name"],
         "briefcase.resource.store":["path","content"],
       };
       const fields=allowed[operation.operationId]??[];
@@ -89,8 +89,8 @@ export async function POST(request: Request): Promise<Response> {
           required[operation.operationId].some(key=>typeof values[key]!=="string" || !(values[key] as string).length) ||
           !validPath(values.path, allowResource, resourceStore, allowCollectionWithoutSlash) ||
           Object.entries(values).some(([key,value]) => typeof value !== "string" || value.length > (key === "content" ? 9000000 : 2048)) ||
-          (operation.operationId === "briefcase.property.set" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.property))) ||
-          (operation.operationId === "briefcase.property.get" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.property))))
+          (operation.operationId === "briefcase.property.set" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.name))) ||
+          (operation.operationId === "briefcase.property.get" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.name))))
         return NextResponse.json({error:"ODS parameters do not match the registered Briefcase operation."},{status:400});
       const graphEndpoint = new URL(digestEndpoint(record));
       const endpoint = new URL("/ods/api/" + operation.operationId, graphEndpoint.origin);

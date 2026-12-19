@@ -43,13 +43,14 @@ function listedResourcePaths(xml:string,folder:string):string[]{
   if(/<item\b/i.test(xml)&&!paths.length)throw new Error("Could not safely parse the Briefcase RDF Sink listing.");
   return [...new Set(paths)];
 }
-async function clearRdfSinkFolder(session:PersonalAuthSession,folder:string,signal?:AbortSignal):Promise<void>{
+async function removeStaleManagedResources(session:PersonalAuthSession,folder:string,expectedNames:ReadonlySet<string>,signal?:AbortSignal):Promise<void>{
   const listing=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.list",{path:folder},signal);
   const xml=listing.xml??"";
   if(!xml)throw new Error("ODS Briefcase returned no RDF Sink listing.");
   for(const path of listedResourcePaths(xml,folder)){
     signal?.throwIfAborted();
-    await callOdsBriefcaseOperation(session,"briefcase.resource.delete",{path},signal);
+    const name=path.slice(folder.length+1);
+    if(!expectedNames.has(name))await callOdsBriefcaseOperation(session,"briefcase.resource.delete",{path},signal);
   }
 }
 

@@ -224,18 +224,19 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     if(closeLoginDialog)deps.setLoginDialogOpen(false);
     browserLog.info("session.restore.local-ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,cachedAvailable});
     browserLog.info("session.reconcile.started",{requestId,elapsedMs:Date.now()-lifecycleStarted});
-    // Ensure all seven authenticated ODS RDF Sinks exist and are configured,
-    // then ingest changed RDF resources through Briefcase before catalogue hydration.
-    const changedGraphs=await provisionGraphSeedSinks(session,attempt.signal)
-      .catch(error=>{throw new Error("RDF Sink provisioning: "+(error instanceof Error?error.message:String(error)));});
-    if(changedGraphs.length)browserLog.info("session.graph-seed.synchronized",{requestId,changedGraphs});
+    // Preserve the original reconciliation schedule: refresh all authoritative
+    // session projections and hydrate the SPARQL Builder catalogue together.
     const [completeBindings,refreshedKinds,entries]=await Promise.all([
       refreshAuthBootstrap(session,attempt.signal,{apply:false}).catch(error=>{throw new Error("Bootstrap: "+(error instanceof Error?error.message:String(error)));}),
       loadMaestroKinds(attempt.signal,"personal-initialization",{apply:false}).catch(error=>{throw new Error("Kinds: "+(error instanceof Error?error.message:String(error)));}),
       listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error("Personal graph directory: "+(error instanceof Error?error.message:String(error)));}),
+      hydrateSparqlBuilderCatalogue(attempt.signal).catch(error=>{throw new Error("SPARQL builder catalogue: "+(error instanceof Error?error.message:String(error)));}),
     ]);
-    await hydrateSparqlBuilderCatalogue(attempt.signal)
-      .catch(error=>{throw new Error("SPARQL builder catalogue: "+(error instanceof Error?error.message:String(error)));});
+    // RDF Sink synchronization is additive to the legacy lifecycle; it must not
+    // reorder or serialize the existing refresh/catalogue hydration operations.
+    const changedGraphs=await provisionGraphSeedSinks(session,attempt.signal)
+      .catch(error=>{throw new Error("RDF Sink provisioning: "+(error instanceof Error?error.message:String(error)));});
+    if(changedGraphs.length)browserLog.info("session.graph-seed.synchronized",{requestId,changedGraphs});
     if(attempt.signal.aborted)return false;
     const kinds=Array.isArray(refreshedKinds)?refreshedKinds:currentSessionKinds();
     const priorDigests=cacheHydrationFailed?undefined:saved.snapshot?.listDigests;

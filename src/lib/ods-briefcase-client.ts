@@ -15,8 +15,17 @@ export type OdsBriefcaseOperation =
   | "briefcase.list" | "briefcase.resource.delete"
   | "briefcase.collection.info" | "briefcase.collection.create"
   | "briefcase.property.set" | "briefcase.property.get" | "briefcase.resource.store";
+function briefcaseResponseSummary(value:string):string{
+  const summary=value.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g,"$1")
+    .replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">")
+    .replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'")
+    .replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim();
+  return summary.slice(0,600);
+}
 export class OdsBriefcaseError extends Error {
-  constructor(message:string,readonly status:number,readonly davCode:string|null=null){
+  constructor(message:string,readonly status:number,readonly davCode:string|null=null,
+    readonly operation?:OdsBriefcaseOperation,readonly path?:string,readonly upstreamStatus?:number,
+    readonly responseSummary?:string){
     super(message);this.name="OdsBriefcaseError";
   }
 }
@@ -27,8 +36,20 @@ export async function callOdsBriefcaseOperation<T=unknown>(
   const headers=await personalRequestHeaders(session);
   const response=await observeProxyFetch("/proxy/api/service",{method:"POST",cache:"no-store",credentials:"same-origin",signal,
     headers:{"Content-Type":"application/json",...headers},body:JSON.stringify({service:"odsBriefcase",operationId:operation,payload:parameters})});
-  const data=await response.json() as {xml?:string;error?:string;davCode?:string|null};
-  if(!response.ok)throw new OdsBriefcaseError(data.error??`ODS Briefcase HTTP ${response.status}`,response.status,data.davCode??null);
+  const data=await response.json() as {xml?:string;error?:string;davCode?:string|null;response?:string;upstreamStatus?:number};
+  if(!response.ok){
+    const path=parameters.path??"(path not supplied)";
+    const summary=data.response?briefcaseResponseSummary(data.response):"";
+    const details=[
+      `operation=${operation}`,
+      `path=${path}`,
+      data.upstreamStatus!==undefined?`upstream HTTP ${data.upstreamStatus}`: `proxy HTTP ${response.status}`,
+      data.davCode?`DAV code ${data.davCode}`:"",
+      summary?`Briefcase response: ${summary}`:"",
+    ].filter(Boolean).join("; ");
+    throw new OdsBriefcaseError(`${data.error??"ODS Briefcase request failed"} [${details}]`,
+      response.status,data.davCode??null,operation,path,data.upstreamStatus,summary);
+  }
   const resultCode=data.xml?.match(/<code>\s*(-?\d+)\s*<\/code>/i)?.[1];
   if(resultCode!==undefined&&Number(resultCode)<0)throw new Error("ODS Briefcase "+operation+" failed ("+resultCode+"): "+(data.xml?.match(/<message>([\s\S]*?)<\/message>/i)?.[1]??""));
   return data as T;
@@ -146,7 +167,16 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         // Create only when the proxy positively identifies a missing DAV collection.
         if(!(error instanceof OdsBriefcaseError) || error.status!==404 ||
             (error.davCode!==null && !["-1","-11"].includes(error.davCode)))throw error;
-        await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:folder},signal);
+        try{
+          await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:folder},signal);
+        }catch(createError){
+          if(!(createError instanceof OdsBriefcaseError)||createError.upstreamStatus!==409)throw createError;
+          // Another tab/session may have created the collection after our
+          // collection.info check. Accept 409 only after confirming the DAV
+          // collection now exists; otherwise preserve the original failure.
+          try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:folder},signal);}
+          catch{throw createError;}
+        }
       }
       await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:WEBDAV_RDF_GRAPH_PROPERTY,value:resolveGraph(sink.graph,base)},signal);
       await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF},signal);

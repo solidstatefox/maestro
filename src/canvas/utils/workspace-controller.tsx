@@ -10457,26 +10457,23 @@ useEffect(() => {
   const viewRenderPhase = viewRenderResult.phase;
   const viewSoftwareIds = Array.from(new Set(viewRenderResult.graphRows.filter(row=>row.applicability==="applicable").map(row=>row.endpointId).filter(Boolean)));
   const viewSoftwareKey = JSON.stringify(viewSoftwareIds);
+  const viewSoftwareDataKey = JSON.stringify(viewSoftwareIds.flatMap(id=>{
+    const software=fctEndpoints.find(item=>item.id===id)?.metadata?.software;
+    return software?[{id,product:software.product||"Unknown",version:software.version||""}]:[];
+  }));
   useEffect(() => {
-    const ids = JSON.parse(viewSoftwareKey) as string[];
+    const entries = JSON.parse(viewSoftwareDataKey) as Array<{id:string;product:string;version:string}>;
     setViewServerSoftware(current => {
       let next: typeof current | null = null;
-      for (const id of ids) {
-        const endpoint = fctEndpoints.find(item => item.id === id);
-        const software = endpoint?.metadata?.software;
-        if (!software) continue;
-        const value = { product: software.product || "Unknown", version: software.version || "" };
-        const existing = current[id];
-        if (existing?.product === value.product && existing.version === value.version) continue;
+      for (const entry of entries) {
+        const existing = current[entry.id];
+        if (existing?.product === entry.product && existing.version === entry.version) continue;
         next ??= { ...current };
-        next[id] = value;
+        next[entry.id] = {product:entry.product,version:entry.version};
       }
-      // fctEndpoints can be re-created by the workspace render. Preserve the
-      // state identity when metadata has not changed, otherwise this effect
-      // would schedule another render indefinitely.
       return next ?? current;
     });
-  }, [viewSoftwareKey, fctEndpoints, setViewServerSoftware]);
+  }, [viewSoftwareDataKey, setViewServerSoftware]);
 
   useEffect(() => {
     if (!foregroundCapabilities.perspective) return;

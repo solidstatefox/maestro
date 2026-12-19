@@ -110,7 +110,10 @@ export async function POST(request: Request): Promise<Response> {
         body:form,signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])});
       const xml=await upstream.text();
       if(xml.length>1000000)return NextResponse.json({error:"ODS Briefcase response too large."},{status:502});
-      if(!upstream.ok || upstream.status>=300)return NextResponse.json({error:`ODS Briefcase HTTP ${upstream.status}`,response:xml.slice(0,20000)},{status:502});
+      if(!upstream.ok || upstream.status>=300)return NextResponse.json({
+        error:`ODS Briefcase upstream HTTP ${upstream.status}`,upstreamStatus:upstream.status,
+        response:xml.slice(0,20000),operation:operation.operationId,
+      },{status:502});
       const davCodeText=xml.match(/<code>\s*(-[1-9][0-9]*)\s*<\/code>/i)?.[1];
       if(/<failed(?:\s|>)/i.test(xml) || davCodeText)
         return NextResponse.json({

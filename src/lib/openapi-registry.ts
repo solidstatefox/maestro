@@ -68,8 +68,7 @@ const specifications: Record<string, OpenApiDocument> = {
       "/briefcase.resource.delete":get("briefcase.resource.delete",["path"]),
       "/briefcase.collection.info":get("briefcase.collection.info",["path"]),
       "/briefcase.collection.create":get("briefcase.collection.create",["path","permissions"]),
-      "/briefcase.property.set":{post:{operationId:"briefcase.property.set",parameters:[param("path"),param("name"),param("value")],
-        responses:{"200":{description:"Create or update a DAV property using an ODS form POST"}}}},
+      "/briefcase.property.set":get("briefcase.property.set",["path","name","value"]),
       "/briefcase.property.get":get("briefcase.property.get",["path","name"]),
       // Keep resource.store on POST for its potentially multi-megabyte content body.
       "/briefcase.resource.store":{post:{operationId:"briefcase.resource.store",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Store a Briefcase resource"}}}},

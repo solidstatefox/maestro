@@ -118,13 +118,13 @@ export async function POST(request: Request): Promise<Response> {
       const makeRequest = (odsSession:OdsAuthenticatedSession):RequestInit & {url:URL} => {
         const url=new URL(endpoint);
         const sessionFields={sid:odsSession.sid,realm:odsSession.realm};
+        url.search=new URLSearchParams(sessionFields).toString();
         if(resourceStore){
           const content=values.content as string;
           if(!content.length||Buffer.byteLength(content,"utf8")>6500000)
             throw new Error("Briefcase RDF resource exceeds the upload limit.");
           const form=new FormData();
           form.set("path",values.path as string);form.set("content",content);
-          form.set("sid",sessionFields.sid);form.set("realm",sessionFields.realm);
           if(typeof values.type==="string")form.set("type",values.type);
           if(typeof values.permissions==="string")form.set("permissions",values.permissions);
           return {url,method:"POST",redirect:"manual",cache:"no-store",
@@ -132,13 +132,13 @@ export async function POST(request: Request): Promise<Response> {
             signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])};
         }
         if(operation.operationId==="briefcase.property.set"){
-          const formBody=new URLSearchParams(sessionFields);
+          const formBody=new URLSearchParams();
           for(const [key,value] of Object.entries(values))formBody.set(key,value as string);
           return {url,method:"POST",redirect:"manual",cache:"no-store",
             headers:{Accept:"application/xml,text/xml","Content-Type":"application/x-www-form-urlencoded"},
             body:formBody.toString(),signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])};
         }
-        const query=new URLSearchParams(sessionFields);
+        const query=new URLSearchParams(url.search);
         for(const [key,value] of Object.entries(values))query.set(key,value as string);
         url.search=query.toString();
         return {url,method:"GET",redirect:"manual",cache:"no-store",

@@ -57,6 +57,10 @@ test("ODS Briefcase client sends parameters using the service proxy request cont
   assert.match(client,/operationId:operation,parameters\}\)/);
   assert.doesNotMatch(client,/operationId:operation,payload:parameters/);
   assert.match(route,/const params = body\.parameters \?\? \{\}/);
+  assert.match(route,/const values = params as Record<string,unknown>/,
+    "ODS validation and dispatch must consume the shared top-level parameters object");
+  assert.doesNotMatch(route,/const payload = body\.payload;[\s\S]{0,220}Invalid ODS Briefcase request body/,
+    "ODS Briefcase must not require a separate payload envelope");
 });
 
 test("ODS authentication is established by the proxy and reuses the returned VSPX session",()=>{

@@ -192,7 +192,7 @@ export async function writePersonalObservationOperation(
   false, undefined, undefined, operationClockId);
 }
 
-export async function updatePersonal(update:string,signal:AbortSignal|undefined,bookmarkQueryXml:string|undefined,requestSource:string,expectedSession?:PersonalAuthSession,authority:PersonalTransportAuthority="view",scope?:MaestroQueryScope,diagnostics=false,operationClockId?:string,maintainGraphIndex=true):Promise<void>{
+export async function updatePersonal(update:string,signal:AbortSignal|undefined,bookmarkQueryXml:string|undefined,requestSource:string,expectedSession?:PersonalAuthSession,authority:PersonalTransportAuthority="view",scope?:MaestroQueryScope,diagnostics=false,operationClockId?:string):Promise<void>{
   const ctx=await personalContext();
   const max=personalUpdateLengthLimit(update,resolveGraph(GRAPH.BOOKMARKS,ctx.base));
   const updateBytes=new TextEncoder().encode(update).byteLength;
@@ -206,8 +206,6 @@ export async function updatePersonal(update:string,signal:AbortSignal|undefined,
   signal?.throwIfAborted();
   if((await personalContext()).session!==ctx.session)throw new Error("Personal user session changed.");
   await perform({addr:ctx.addr,update,personalWrite:true,...(bookmarkQueryXml?{bookmarkQueryXml}:{})},signal,requestSource,ctx.session,authority,scope,diagnostics,undefined,undefined,operationClockId);
-  // Startup graph-seed synchronization defers catalog population until Graph Manager is first visited.
-  if(!maintainGraphIndex)return;
   const mutation=indexMutation(ctx.base,update);
   if(mutation){
     try{

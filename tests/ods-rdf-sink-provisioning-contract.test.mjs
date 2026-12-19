@@ -35,15 +35,19 @@ test("RDF Sink property writes use DAV_PROP_SET directly without remove",()=>{
   assert.ok(client.includes('await setBriefcaseProperty(session,collectionPath,name,value,signal)'));
 });
 
-test("ODS Briefcase controllers use the documented GET transport except resource.store",()=>{
+test("ODS Briefcase reads use GET, while property.set uses form-encoded POST",()=>{
   for(const operation of [
     "briefcase.list","briefcase.resource.delete","briefcase.collection.info",
-    "briefcase.collection.create","briefcase.property.remove","briefcase.property.set","briefcase.property.get",
+    "briefcase.collection.create","briefcase.property.get",
   ]){
     const entry=registry.slice(registry.indexOf('"/'+operation+'"'));
-    assert.match(entry,/\{get:/,operation+" must be GET");
+    assert.match(entry,/\\{get:/,operation+" must be GET");
   }
+  const setter=registry.slice(registry.indexOf('"/briefcase.property.set"'));
+  assert.match(setter,/\\{post:/,"property.set must use POST");
+  assert.match(route,/application\\/x-www-form-urlencoded/);
+  assert.match(route,/operation\\.operationId === "briefcase\\.property\\.set"/);
   const store=registry.slice(registry.indexOf('"/briefcase.resource.store"'));
-  assert.match(store,/\{post:/,"resource.store retains its bounded content-body transport");
+  assert.match(store,/\\{post:/,"resource.store retains its bounded content-body transport");
   assert.match(route,/method:"GET"/);
 });

@@ -26,6 +26,7 @@ test("Briefcase errors retain operation, path, upstream status, and response det
  assert.match(client,/Briefcase response: \$\{summary\}/);
  assert.match(proxy,/upstreamStatus:upstream\.status/);
  assert.match(client,/createError\.upstreamStatus!==409/);
+ assert.ok(client.includes('briefcase.list",{path:folder.replace(/\\/+$/,"")+"/"},signal)'));
  assert.match(client,/error\.status!==404 && error\.upstreamStatus!==404/);
  assert.match(client,/const collectionPath=folder\+"\\/"/);
  assert.match(client,/briefcase\.collection\.info",\{path:collectionPath\}/);

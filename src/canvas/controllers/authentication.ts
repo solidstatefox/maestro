@@ -11,7 +11,7 @@ import type { EndpointOption } from "@/canvas/top/appbar";
 import type { FormEvent } from "react";
 import { graphForPrefix, personalWriteEndpoint, type AuthType, type PersonalAuthSession } from "@/lib/personal-auth";
 import { hydrateSparqlBuilderCatalogue, restoreSparqlBuilderCatalogue } from "@/lib/client-sparql-builder-catalogue";
-import { preparePersonalSeed, seedPersonalGraphs } from "@/lib/client-graph-seed";
+import { provisionGraphSeedSinks } from "@/lib/ods-briefcase-client";
 import { loginConnectionMessage } from "@/lib/login-connection-error";
 import { hydratePersonalHttpOutcome } from "@/lib/personal-session-hint";
 import { browserLog } from "@/lib/maestro-client-logging";
@@ -224,19 +224,11 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     if(closeLoginDialog)deps.setLoginDialogOpen(false);
     browserLog.info("session.restore.local-ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,cachedAvailable});
     browserLog.info("session.reconcile.started",{requestId,elapsedMs:Date.now()-lifecycleStarted});
-    // Reconcile the checked-in managed RDF archives before hydrating any
-    // projection that depends on them (especially the SPARQL builder catalogue).
-    const seedPlan=await preparePersonalSeed(session.graphPrefix,attempt.signal)
-      .catch(error=>{throw new Error("Graph seed preparation: "+(error instanceof Error?error.message:String(error)));});
-    const seedPromise=seedPersonalGraphs(attempt.signal,seedPlan)
-      .catch(error=>{throw new Error("Graph seed: "+(error instanceof Error?error.message:String(error)));});
-    const [seed,completeBindings,refreshedKinds,entries]=await Promise.all([
-      seedPromise,
-      refreshAuthBootstrap(session,attempt.signal,{apply:false}).catch(error=>{throw new Error("Bootstrap: "+(error instanceof Error?error.message:String(error)));}),
-      loadMaestroKinds(attempt.signal,"personal-initialization",{apply:false}).catch(error=>{throw new Error("Kinds: "+(error instanceof Error?error.message:String(error)));}),
-      listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error("Personal graph directory: "+(error instanceof Error?error.message:String(error)));}),
-    ]);
-    if(seed.changedGraphs.length)browserLog.info("session.graph-seed.synchronized",{requestId,changedGraphs:seed.changedGraphs});
+    // Ensure all seven authenticated ODS RDF Sinks exist and are configured,
+    // then ingest changed RDF resources through Briefcase before catalogue hydration.
+    const changedGraphs=await provisionGraphSeedSinks(session,attempt.signal)
+      .catch(error=>{throw new Error("RDF Sink provisioning: "+(error instanceof Error?error.message:String(error)));});
+    if(changedGraphs.length)browserLog.info("session.graph-seed.synchronized",{requestId,changedGraphs});
     await hydrateSparqlBuilderCatalogue(attempt.signal)
       .catch(error=>{throw new Error("SPARQL builder catalogue: "+(error instanceof Error?error.message:String(error)));});
     if(attempt.signal.aborted)return false;

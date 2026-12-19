@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { GRAPH_SEED_SINKS, GRAPH_SEED_DIGEST_HEADER, GRAPH_SEED_ETAG_PREFIX } from "@/constants";
 
@@ -41,20 +42,7 @@ export async function GET(
         !/^sha256:[a-f0-9]{64}$/.test(archive.digest))
       throw new Error("The build-generated graph digest entry is missing or invalid for " + sink.graph + ".");
 
-    const bytes = await readFile(resolve(graphDirectory, sink.archive));
-    if (bytes.byteLength !== archive.compressedBytes)
-      throw new Error("The build-generated graph archive size does not match graph/digests.json for " + sink.graph + ".");
-
     const etag = '"' + GRAPH_SEED_ETAG_PREFIX + archive.digest.slice("sha256:".length) + '"';
-    const headers = {
-      ETag: etag,
-      [GRAPH_SEED_DIGEST_HEADER]: archive.digest,
-      "Cache-Control": "public, no-cache, must-revalidate",
-      "Content-Type": "application/gzip",
-      "Content-Disposition": 'attachment; filename="' + sink.archive.split("/").pop() + '"',
-      "Content-Length": String(bytes.byteLength),
-      Vary: "If-None-Match",
-    };
     if (matchesIfNoneMatch(request.headers.get("if-none-match"), etag))
       return new Response(null, { status: 304, headers: {
         ETag: etag,
@@ -62,7 +50,21 @@ export async function GET(
         "Cache-Control": "public, no-cache, must-revalidate",
         Vary: "If-None-Match",
       } });
-    return new Response(new Uint8Array(bytes), { status: 200, headers });
+
+    const bytes = await readFile(resolve(graphDirectory, sink.archive));
+    const actualDigest = "sha256:" + createHash("sha256").update(bytes).digest("hex");
+    if (bytes.byteLength !== archive.compressedBytes || actualDigest !== archive.digest)
+      throw new Error("The build-generated graph archive does not match graph/digests.json for " + sink.graph + ".");
+
+    return new Response(new Uint8Array(bytes), { status: 200, headers: {
+      ETag: etag,
+      [GRAPH_SEED_DIGEST_HEADER]: archive.digest,
+      "Cache-Control": "public, no-cache, must-revalidate",
+      "Content-Type": "application/gzip",
+      "Content-Disposition": 'attachment; filename="' + sink.archive.split("/").pop() + '"',
+      "Content-Length": String(bytes.byteLength),
+      Vary: "If-None-Match",
+    } });
   } catch (error) {
     return NextResponse.json({
       error: error instanceof Error ? error.message : "Could not serve the graph archive.",

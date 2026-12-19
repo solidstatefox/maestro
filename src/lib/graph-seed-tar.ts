@@ -1,5 +1,5 @@
 import { ungzip } from "pako";
-export type ExtractedRdfFile={name:string;bytes:Uint8Array;type:string};
+export type ExtractedRdfFile={name:string;path:string;bytes:Uint8Array;type:string};
 const RDF_EXT=/\.(?:ttl|nt|n3|trig|nq|n4|rdf|rdfs|owl|xml)$/i;
 function flattenedName(path:string):string{
   const parts=path.split("/").filter(Boolean);
@@ -37,7 +37,7 @@ export function extractGraphTarGzip(compressed:Uint8Array):ExtractedRdfFile[]{
       const name=flattenedName(path);
       if(names.has(name))throw new Error("Graph archive contains duplicate flattened resource names.");
       names.add(name);
-      files.push({name,bytes:tar.slice(offset,offset+size),type:contentType(name)});
+      files.push({name,path,bytes:tar.slice(offset,offset+size),type:contentType(name)});
     }
     offset+=Math.ceil(size/512)*512;
   }

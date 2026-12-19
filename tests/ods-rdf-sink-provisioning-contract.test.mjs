@@ -53,6 +53,12 @@ test("ODS Briefcase property.set uses the Postman-proven form-urlencoded POST co
   const store=registry.slice(registry.indexOf('"/briefcase.resource.store"'));
   assert.match(store,/\{post:/,"resource.store retains its bounded content-body transport");
 });
+test("ODS Briefcase client sends parameters using the service proxy request contract",()=>{
+  assert.match(client,/operationId:operation,parameters\}\)/);
+  assert.doesNotMatch(client,/operationId:operation,payload:parameters/);
+  assert.match(route,/const params = body\.parameters \?\? \{\}/);
+});
+
 test("ODS authentication is established by the proxy and reuses the returned VSPX session",()=>{
   assert.match(route,/\/ods\/api\/user\.authenticate/);
   assert.match(route,/user_name:username,password_hash:passwordHash/);

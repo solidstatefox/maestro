@@ -99,7 +99,7 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
 });
 
 test("GSProfile declarations are RDFS classes with explicit subclass inheritance",()=>{
- const ttl=readFileSync(resolve(root,"graph/sparql/builders.ttl"),"utf8");
+ const ttl=readFileSync(resolve(root,"graph/builder/sparql/builders.ttl"),"utf8");
  assert.match(ttl,/builder:GSProfile\s+a rdfs:Class/);
  assert.match(ttl,/builder:Virtuoso\s+a builder:GSProfile, rdfs:Class\s*;\s*rdfs:subClassOf builder:Sparql11/);
  assert.match(ttl,/builder:GraphDB\s+a builder:GSProfile, rdfs:Class\s*;\s*rdfs:subClassOf builder:Sparql11/);

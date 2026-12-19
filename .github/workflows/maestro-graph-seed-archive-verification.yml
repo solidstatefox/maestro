@@ -25,5 +25,5 @@ jobs:
           cache: npm
       - name: Install exact lockfile dependencies
         run: npm ci
-      - name: Generate and verify seven deterministic N-Quads gzip archives and digest manifests
+      - name: Generate and verify seven deterministic graph-directory tar.gz archives and digest manifests
         run: node --import tsx --test tests/maestro-graph-seed-archives.test.ts

@@ -99,7 +99,7 @@ export function getUserGraph(request?: Request): string {
   return graphForPrefix(session?.graphPrefix || DEFAULT_USER_GRAPH);
 }
 
-export const getDataserversGraph = (request?: Request): string => graphForFile("graphserver-seed.ttl", request);
+export const getDataserversGraph = (request?: Request): string => graphForFile("graphs/graphserver-seed.ttl", request);
 /** Legacy personal graph base accessor. Named graph destinations must use GRAPH + resolveGraph. */
 export const getHistoryGraph = (request?: Request): string => getUserGraph(request);
 export const getOntologyGraph = (request?: Request): string => graphForFile("rdfs/maestro-ui-ontology.ttl", request);
@@ -192,7 +192,7 @@ async function courtesySeedFiles(): Promise<{ sources: { file: string; content: 
   const files = Object.entries(getGraphManifest())
     .filter(([file, dest]) => (dest === GRAPH.GRAPHS || dest === "builder") && /\.(?:ttl|n3)$/i.test(file))
     .map(([file]) => file).sort();
-  if (!files.includes("graphserver-seed.ttl")) throw new Error("Missing graph-server courtesy seed list.");
+  if (!files.includes("graphs/graphserver-seed.ttl")) throw new Error("Missing graph-server courtesy seed list.");
   const allSources = await Promise.all(files.map(async file => {
     try {
       return { file, content: await readFile(resolve(getGraphDirectory(), file), "utf8") };

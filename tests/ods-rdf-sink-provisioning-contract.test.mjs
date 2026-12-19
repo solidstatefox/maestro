@@ -26,15 +26,13 @@ test("RDF Sink setup does not try to set a generic detType folder property",()=>
   assert.doesNotMatch(setup,/detType/);
 });
 
-test("RDF Sink property writes reproduce Briefcase's remove-before-set behavior",()=>{
+test("RDF Sink property writes use DAV_PROP_SET directly without remove",()=>{
   assert.ok(client.includes('async function setBriefcaseProperty'));
-  const removeIndex=client.indexOf('await callOdsBriefcaseOperation(session,"briefcase.property.remove"');
-  const setIndex=client.indexOf('await callOdsBriefcaseOperation(session,"briefcase.property.set"',removeIndex);
-  assert.ok(removeIndex>=0 && setIndex>removeIndex,"remove must precede set");
-  assert.ok(client.includes('!["-1","-11"].includes(error.davCode??"")'));
+  assert.match(client,/await callOdsBriefcaseOperation\(session,"briefcase\.property\.set",\{path,name,value\},signal\)/);
+  assert.doesNotMatch(client,/briefcase\.property\.remove/);
+  assert.doesNotMatch(route,/briefcase\.property\.remove/);
+  assert.doesNotMatch(registry,/briefcase\.property\.remove/);
   assert.ok(client.includes('await setBriefcaseProperty(session,collectionPath,name,value,signal)'));
-  assert.ok(route.includes('"briefcase.property.remove":["path","name"]'));
-  assert.ok(registry.includes('"/briefcase.property.remove"'));
 });
 
 test("ODS Briefcase controllers use the documented GET transport except resource.store",()=>{

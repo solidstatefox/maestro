@@ -9,7 +9,26 @@ import { getCourtesyGraphServerDigest, getCourtesyGraphServerSnapshot } from "@/
 import { openProxyQueryTelemetry } from "@/lib/proxy-query-telemetry";
 import { proxyLog } from "@/lib/maestro-logger";
 
-// OTC survey streams use the same approved service transport.
+// OTC survey streams use the same approved service transport.\ntype OdsAuthenticatedSession = {sid:string;realm:string};
+function decodeOdsXml(value:string):string{return value.replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'");}
+async function authenticateOdsSession(origin:string,username:string,passwordHash:string,signal:AbortSignal):Promise<OdsAuthenticatedSession>{
+  const url=new URL("/ods/api/user.authenticate",origin);
+  url.search=new URLSearchParams({user_name:username,password_hash:passwordHash}).toString();
+  const response=await fetch(url,{method:"GET",redirect:"manual",cache:"no-store",
+    headers:{Accept:"application/xml,text/xml,text/plain"},
+    signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])});
+  const body=await response.text();
+  if(!response.ok||response.status>=300)throw new Error(`ODS authentication failed (HTTP ${response.status}).`);
+  const sid=decodeOdsXml(body.match(/<sid>\\s*([\\s\\S]*?)\\s*<\\/sid>/i)?.[1]??"").trim();
+  const realm=decodeOdsXml(body.match(/<realm>\\s*([\\s\\S]*?)\\s*<\\/realm>/i)?.[1]??"").trim();
+  if(!/^[a-f0-9]{32}$/i.test(sid)||!/^[A-Za-z0-9_-]{1,64}$/.test(realm))
+    throw new Error("ODS authentication returned an invalid session response.");
+  return {sid:sid.toLowerCase(),realm};
+}
+function isRejectedOdsSession(status:number,body:string):boolean{
+  return status===401||status===403||/<code>\\s*-12\\s*<\\/code>/i.test(body);
+}
+
 /** OpenAPI-only allowlist router. The SPA selects a registered description
  * and operationId; this route dispatches reviewed operations only. Local
  * protocol metadata is served from build-published files, never graph stores. */
@@ -95,59 +114,65 @@ export async function POST(request: Request): Promise<Response> {
       const graphEndpoint = new URL(digestEndpoint(record));
       const endpoint = new URL("/ods/api/" + operation.operationId, graphEndpoint.origin);
       endpoint.search=""; endpoint.hash="";
-      const form = new FormData();
-      form.set("user_name", record.username);
-      form.set("password_hash", suppliedHash);
-      if (resourceStore) {
-         const content = values.content as string;
-         if (!content.length || Buffer.byteLength(content,"utf8") > 6500000)
-           return NextResponse.json({error:"Briefcase RDF resource exceeds the upload limit."},{status:413});
-         form.set("path", values.path as string);
-         // Briefcase resource.store accepts RDF source in its content string.
-         // Keep source text intact; do not Base64-wrap or Blob-convert it.
-         form.set("content", content);
-         if (typeof values.type === "string") form.set("type", values.type);
-         if (typeof values.permissions === "string") form.set("permissions", values.permissions);
-      } else {
-        for (const [key,value] of Object.entries(values)) form.set(key,value as string);
+      const makeRequest = (odsSession:OdsAuthenticatedSession):RequestInit & {url:URL} => {
+        const url=new URL(endpoint);
+        const sessionFields={sid:odsSession.sid,realm:odsSession.realm};
+        if(resourceStore){
+          const content=values.content as string;
+          if(!content.length||Buffer.byteLength(content,"utf8")>6500000)
+            throw new Error("Briefcase RDF resource exceeds the upload limit.");
+          const form=new FormData();
+          form.set("path",values.path as string);form.set("content",content);
+          form.set("sid",sessionFields.sid);form.set("realm",sessionFields.realm);
+          if(typeof values.type==="string")form.set("type",values.type);
+          if(typeof values.permissions==="string")form.set("permissions",values.permissions);
+          return {url,method:"POST",redirect:"manual",cache:"no-store",
+            headers:{Accept:"application/xml,text/xml"},body:form,
+            signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])};
+        }
+        if(operation.operationId==="briefcase.property.set"){
+          const formBody=new URLSearchParams(sessionFields);
+          for(const [key,value] of Object.entries(values))formBody.set(key,value as string);
+          return {url,method:"POST",redirect:"manual",cache:"no-store",
+            headers:{Accept:"application/xml,text/xml","Content-Type":"application/x-www-form-urlencoded"},
+            body:formBody.toString(),signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])};
+        }
+        const query=new URLSearchParams(sessionFields);
+        for(const [key,value] of Object.entries(values))query.set(key,value as string);
+        url.search=query.toString();
+        return {url,method:"GET",redirect:"manual",cache:"no-store",
+          headers:{Accept:"application/xml,text/xml"},
+          signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])};
+      };
+      let odsSession:OdsAuthenticatedSession=record.odsSid&&record.odsRealm
+        ?{sid:record.odsSid,realm:record.odsRealm}
+        :await authenticateOdsSession(graphEndpoint.origin,record.username,suppliedHash,request.signal);
+      let upstream:Response;
+      let xml:string;
+      const send=async(session:OdsAuthenticatedSession):Promise<{response:Response;body:string}>=>{
+        const init=makeRequest(session);
+        const response=await fetch(init.url,init);
+        return {response,body:await response.text()};
+      };
+      ({response:upstream,body:xml}=await send(odsSession));
+      if(isRejectedOdsSession(upstream.status,xml)){
+        odsSession=await authenticateOdsSession(graphEndpoint.origin,record.username,suppliedHash,request.signal);
+        ({response:upstream,body:xml}=await send(odsSession));
       }
-      const upstream=resourceStore
-        ? await fetch(endpoint,{method:"POST",redirect:"manual",cache:"no-store",
-            headers:{"Accept":"application/xml,text/xml"},body:form,
-            signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])})
-        : operation.operationId === "briefcase.property.set"
-          ? await (async()=>{
-              // ODS Controllers supports form-encoded POST for IUD operations.
-              // Some deployments reject GET mutations with ODS405.
-              const formBody=new URLSearchParams({user_name:record.username,password_hash:suppliedHash});
-              for (const [key,value] of Object.entries(values))formBody.set(key,value as string);
-              return fetch(endpoint,{method:"POST",redirect:"manual",cache:"no-store",
-                headers:{"Accept":"application/xml,text/xml","Content-Type":"application/x-www-form-urlencoded"},
-                body:formBody.toString(),
-                signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])});
-            })()
-          : await (async()=>{
-              // Read-only ODS Briefcase controllers use documented query-string GETs.
-              const query=new URLSearchParams({user_name:record.username,password_hash:suppliedHash});
-              for(const [key,value] of Object.entries(values))query.set(key,value as string);
-              endpoint.search=query.toString();
-              return fetch(endpoint,{method:"GET",redirect:"manual",cache:"no-store",
-                headers:{"Accept":"application/xml,text/xml"},
-                signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])});
-            })();
-      const xml=await upstream.text();
       if(xml.length>1000000)return NextResponse.json({error:"ODS Briefcase response too large."},{status:502});
-      if(!upstream.ok || upstream.status>=300)return NextResponse.json({
+      if(!upstream.ok||upstream.status>=300)return NextResponse.json({
         error:`ODS Briefcase upstream HTTP ${upstream.status}`,upstreamStatus:upstream.status,
         response:xml.slice(0,20000),operation:operation.operationId,
       },{status:502});
-      const davCodeText=xml.match(/<code>\s*(-[1-9][0-9]*)\s*<\/code>/i)?.[1];
-      if(/<failed(?:\s|>)/i.test(xml) || davCodeText)
+      const davCodeText=xml.match(/<code>\\s*(-[1-9][0-9]*)\\s*<\\/code>/i)?.[1];
+      if(/<failed(?:\\s|>)/i.test(xml)||davCodeText)
         return NextResponse.json({
           error:davCodeText?`ODS Briefcase DAV error ${davCodeText}`:"ODS Briefcase controller reported a failure.",
           davCode:davCodeText??null,response:xml.slice(0,20000)
         },{status:davCodeText==="-1"||davCodeText==="-11"?404:davCodeText==="-12"?401:davCodeText==="-13"?403:502});
-      return NextResponse.json({xml},{headers:{"Cache-Control":"no-store"}});
+      const sessionHeader=encodeURIComponent(JSON.stringify(odsSession));
+      return NextResponse.json({xml},{headers:{"Cache-Control":"no-store","x-maestro-ods-session":sessionHeader}});
+
     }
     // A registered local OpenAPI service is handled here; no user-specified
     // destination or credentials are forwarded to a third-party host.

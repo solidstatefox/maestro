@@ -16,7 +16,7 @@ export type OdsBriefcaseOperation =
   | "briefcase.collection.info" | "briefcase.collection.create"
   | "briefcase.property.set" | "briefcase.property.get" | "briefcase.resource.store";
 function briefcaseResponseSummary(value:string):string{
-  const summary=value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"([\\s\\S]*?)")
+  const summary=value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1")
     .replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">")
     .replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'")
     .replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();

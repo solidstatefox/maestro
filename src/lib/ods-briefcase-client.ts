@@ -52,17 +52,9 @@ function isMissingRdfSinkCollection(error:unknown):boolean{
     return error.davCode===null||["-1","-11"].includes(error.davCode);
   return error.upstreamStatus===409&&/\bODS409\s+Invalid path\b/i.test(error.responseSummary??"");
 }
-/** Match ODRIVE.WA.DAV_PROP_SET: remove an existing property before setting it.
- * The ODS public property.set controller calls DAV_PROP_SET directly and omits
- * the Briefcase wrapper's DAV_PROP_REMOVE step. Only a missing-property result
- * is ignored; authorization and other DAV failures remain fatal. */
+/** DAV_PROP_SET creates or updates an existing property; no remove call is needed.
+ * Avoid the separate remove controller, which is not exposed by every ODS deployment. */
 async function setBriefcaseProperty(session:PersonalAuthSession,path:string,name:string,value:string,signal?:AbortSignal):Promise<void>{
-  try{
-    await callOdsBriefcaseOperation(session,"briefcase.property.remove",{path,name},signal);
-  }catch(error){
-    if(!(error instanceof OdsBriefcaseError)||error.operation!=="briefcase.property.remove"||
-        !["-1","-11"].includes(error.davCode??""))throw error;
-  }
   await callOdsBriefcaseOperation(session,"briefcase.property.set",{path,name,value},signal);
 }
 export async function callOdsBriefcaseOperation<T=unknown>(

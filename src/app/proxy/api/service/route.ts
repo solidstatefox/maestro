@@ -11,6 +11,7 @@ import { proxyLog } from "@/lib/maestro-logger";
 
 // OTC survey streams use the same approved service transport.
 type OdsAuthenticatedSession = {sid:string;realm:string};
+class OdsAuthenticationError extends Error{constructor(message:string,readonly status:number=401){super(message);this.name="OdsAuthenticationError";}}
 function decodeOdsXml(value:string):string{return value.replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'");}
 async function authenticateOdsSession(origin:string,username:string,passwordHash:string,signal:AbortSignal):Promise<OdsAuthenticatedSession>{
   const url=new URL("/ods/api/user.authenticate",origin);
@@ -19,11 +20,11 @@ async function authenticateOdsSession(origin:string,username:string,passwordHash
     headers:{Accept:"application/xml,text/xml,text/plain"},
     signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])});
   const body=await response.text();
-  if(!response.ok||response.status>=300)throw new Error(`ODS authentication failed (HTTP ${response.status}).`);
+  if(!response.ok||response.status>=300)throw new OdsAuthenticationError(`ODS authentication failed (HTTP ${response.status}).`,response.status===401||response.status===403?401:502);
   const sid=decodeOdsXml(body.match(/<sid>\s*([\s\S]*?)\s*<\/sid>/i)?.[1]??"").trim();
   const realm=decodeOdsXml(body.match(/<realm>\s*([\s\S]*?)\s*<\/realm>/i)?.[1]??"").trim();
   if(!/^[a-f0-9]{32}$/i.test(sid)||!/^[A-Za-z0-9_-]{1,64}$/.test(realm))
-    throw new Error("ODS authentication returned an invalid session response.");
+    throw new OdsAuthenticationError("ODS authentication returned an invalid session response.",502);
   return {sid:sid.toLowerCase(),realm};
 }
 function isRejectedOdsSession(status:number,body:string):boolean{
@@ -315,6 +316,8 @@ export async function POST(request: Request): Promise<Response> {
     const data: unknown = JSON.parse(text);
     return NextResponse.json(data, { headers: { "Cache-Control": "private, max-age=300" } });
   } catch (error) {
+    if(error instanceof OdsAuthenticationError)return NextResponse.json({error:error.message},{status:error.status,
+      headers:{"Set-Cookie":`${ODS_SESSION_COOKIE}=; Path=/proxy/api/service; HttpOnly; Secure; SameSite=Lax; Max-Age=0`}});
     const requestId = request.headers.get("X-Maestro-Graph-Metadata-Request");
     if (requestId) proxyLog("error", "graph.metadata.proxy.sync.failed", {
       requestId, stage:"proxy.sync.failed",

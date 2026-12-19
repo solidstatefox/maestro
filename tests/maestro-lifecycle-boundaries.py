@@ -23,7 +23,7 @@ root=get('src/canvas/top/breadcrumb-renderers.tsx')
 
 check('seedPersonalGraphs(attempt.signal,seedPlan,"personal-initialization"' in auth and 'setLoginDialogOpen(true)' not in auth,
       'login seeds managed graphs without opening itself')
-check('updatePersonal(update,' in seed and '/maestro-seed/' in seed,
+check('updatePersonal(update,' in seed and 'cache:"no-cache"' in seed and '`/graph/`' in seed,
       'the browser imports precompiled RDF using the existing SPARQL transport')
 check('hasExplicitPersonalUpdateTemplates(structure)' in sparql,
       'personal graph mutation transport is graph-scoped')

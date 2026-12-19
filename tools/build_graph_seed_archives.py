@@ -16,9 +16,9 @@ DIGEST_MANIFEST = GRAPH_ROOT / "digests.json"
 SINKS = {
     "builder": "builder.tar.gz",
     "graphs": "graphs.tar.gz",
-    "ontology-cache": "ontology-cache.tar.gz",
-    "otc-transcoders": "otc-transcoders.tar.gz",
-    "shacl-policies": "shacl-policies.tar.gz",
+    "ontology-cache": "ontology/cache.tar.gz",
+    "otc-transcoders": "otc/transcoders.tar.gz",
+    "shacl-policies": "shacl/policies.tar.gz",
     "state-machines": "state-machines.tar.gz",
     "tensor": "tensor.tar.gz",
 }
@@ -99,6 +99,7 @@ def main() -> None:
         with gzip.GzipFile(fileobj=io.BytesIO(data), mode="rb") as stream:
             uncompressed_bytes = len(stream.read())
         target = GRAPH_ROOT / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         archive_records[filename] = {
             "graph": graph,

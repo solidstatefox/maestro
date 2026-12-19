@@ -217,7 +217,9 @@ export async function ensureDigestSession(input:{username:string;graphStore:stri
   const username=input.username.trim();
   const client=new DigestClient(username,input.password,{algorithm:"MD5"} as never);
   const ha1=client.computeHash(username,"SPARQL",input.password);
-  const identity=parseDigestIdentity({username,graphStore:input.graphStore.trim(),graphPrefix:input.graphPrefix.trim(),ha1});
+  const odsHashBytes=await globalThis.crypto.subtle.digest("SHA-1",new TextEncoder().encode(username+input.password));
+  const odsPasswordHash=Array.from(new Uint8Array(odsHashBytes),byte=>byte.toString(16).padStart(2,"0")).join("");
+  const identity=parseDigestIdentity({username,graphStore:input.graphStore.trim(),graphPrefix:input.graphPrefix.trim(),ha1,odsPasswordHash});
   if(!identity || !input.password)throw new Error("Enter a valid personal graph endpoint, prefix, username and password.");
   signal.throwIfAborted();
   const connectionQuery="ASK {}";

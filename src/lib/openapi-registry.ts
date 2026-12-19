@@ -58,6 +58,16 @@ const specifications: Record<string, OpenApiDocument> = {
         responses:{"200":{description:"Tab-shared SSE stream multiplexing request-scoped query queue telemetry"}}}},
     },
   },
+  odsBriefcase: {
+    openapi:"3.1.0",info:{title:"ODS Briefcase Controllers",version:"1"},
+    servers:[{url:"https://ods.invalid"}],
+    paths:{
+      "/briefcase.collection.create":{post:{operationId:"briefcase.collection.create",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Create a Briefcase collection"}}}},
+      "/briefcase.property.set":{post:{operationId:"briefcase.property.set",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Set a Briefcase DAV property"}}}},
+      "/briefcase.property.get":{post:{operationId:"briefcase.property.get",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Read a Briefcase DAV property"}}}},
+      "/briefcase.resource.store":{post:{operationId:"briefcase.resource.store",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Store a Briefcase resource"}}}},
+    },
+  },
   iteracompute: {
     openapi:"3.1.0",info:{title:"IteraCompute Chat Completions",version:"1"},
     servers:[{url:"https://api.iteracompute.com"}],

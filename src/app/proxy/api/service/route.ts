@@ -30,6 +30,50 @@ export async function POST(request: Request): Promise<Response> {
     const entries = Object.entries(params);
     if (entries.length > 16 || entries.some(([name, value]) => !operation.parameters.includes(name) || typeof value !== "string" || value.length > 250 || /[\x00-\x1f]/.test(value)))
       return NextResponse.json({ error: "Parameters do not match the OpenAPI operation" }, { status: 400 });
+    // ODS Briefcase uses the same-origin OpenAPI proxy. Its upstream origin
+    // is derived from the authenticated Personal Graph Store, never caller input.
+    if (operation.serviceKey === "odsBriefcase") {
+      const { restoredDigestRecord } = await import("@/lib/digest-auth");
+      const record = restoredDigestRecord(request);
+      const suppliedHash = record?.odsPasswordHash ?? "";
+
+      if (!record || !/^[a-f0-9]{40}$/i.test(suppliedHash))
+        return NextResponse.json({error:"Connect to Personal GS with ODS credentials before using Briefcase."},{status:401});
+      const payload = body.payload;
+      if (!payload || typeof payload !== "object" || Array.isArray(payload))
+        return NextResponse.json({error:"Invalid ODS Briefcase request body."},{status:400});
+      const values = payload as Record<string,unknown>;
+      const allowed:Record<string,readonly string[]> = {
+        "briefcase.collection.create":["path","permissions"],
+        "briefcase.property.set":["path","property","value"],
+        "briefcase.property.get":["path","property"],
+        "briefcase.resource.store":["path","content","type","permissions"],
+      };
+      const required:Record<string,readonly string[]> = {
+        "briefcase.collection.create":["path"],
+        "briefcase.property.set":["path","property","value"],
+        "briefcase.property.get":["path","property"],
+        "briefcase.resource.store":["path","content"],
+      };
+      const fields=allowed[operation.operationId]??[];
+      if (!fields.length || Object.keys(values).some(key=>!fields.includes(key)) ||
+          required[operation.operationId].some(key=>typeof values[key]!=="string" || !(values[key] as string).length) ||
+          Object.values(values).some(value=>typeof value!=="string" || value.length>500000))
+        return NextResponse.json({error:"ODS parameters do not match the registered Briefcase operation."},{status:400});
+      const endpoint=new URL("/ods/api/"+operation.operationId,record.graphStore);
+      endpoint.search=""; endpoint.hash="";
+      const form=new URLSearchParams({user_name:record.username,password_hash:suppliedHash});
+      for(const [key,value] of Object.entries(values))form.set(key,value as string);
+      const upstream=await fetch(endpoint,{method:"POST",redirect:"manual",cache:"no-store",
+        headers:{"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8","Accept":"application/xml,text/xml"},
+        body:form.toString(),signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])});
+      const xml=await upstream.text();
+      if(xml.length>1000000)return NextResponse.json({error:"ODS Briefcase response too large."},{status:502});
+      if(!upstream.ok || upstream.status>=300)return NextResponse.json({error:`ODS Briefcase HTTP ${upstream.status}`,response:xml.slice(0,20000)},{status:502});
+      if(/<failed(?:\s|>)/i.test(xml) || /<code>\s*[1-9][0-9]*\s*<\/code>/i.test(xml))
+        return NextResponse.json({error:"ODS Briefcase controller reported a failure.",response:xml.slice(0,20000)},{status:502});
+      return NextResponse.json({xml},{headers:{"Cache-Control":"no-store"}});
+    }
     // A registered local OpenAPI service is handled here; no user-specified
     // destination or credentials are forwarded to a third-party host.
     if (operation.serviceKey === "maestroTransport") {

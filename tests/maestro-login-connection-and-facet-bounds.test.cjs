@@ -17,7 +17,7 @@ const liveSignal=()=>new AbortController().signal;
 test('a missing module with an unreachable Maestro origin reports server availability, not credentials',async()=>{
   let calls=0;
   const message=await loginConnectionMessage(chunkError,liveSignal(),async(url,init)=>{
-    calls++;assert.equal(url,'/maestro-seed/manifest.json');assert.equal(init.method,'HEAD');
+    calls++;assert.equal(url,'/');assert.equal(init.method,'HEAD');
     assert.equal(init.credentials,'omit');assert.equal(init.cache,'no-store');assert.equal(init.body,undefined);
     assert.equal(init.headers,undefined);throw new TypeError('Failed to fetch');
   });

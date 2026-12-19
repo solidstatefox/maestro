@@ -71,7 +71,7 @@ function getGraphManifest(): GraphManifest {
   for (const [filename, rawGraph] of Object.entries(manifest as Record<string, unknown>)) {
     // Manifest keys are paths relative to /graph, not merely basenames.
     // Never let RDF manifests escape the graph directory.
-    if (!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+$/.test(filename) ||
+    if (!/^(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+$/.test(filename) ||
         filename.split("/").some(part => part === "." || part === "..") ||
         filename === "manifest.json") {
       throw new Error(`Invalid RDF filename in graph/manifest.json: ${filename}`);

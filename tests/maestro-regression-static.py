@@ -34,8 +34,9 @@ for file, destination in manifest.items():
     check((ROOT/'graph'/file).is_file() and isinstance(destination, str) and destination,
           f'graph seed source and destination: {file}')
 check(not (ROOT/'graph/kinds/provider.json').exists(), 'no generated Kinds JSON provider')
-check(sorted(str(p.relative_to(ROOT/'graph')) for p in (ROOT/'graph').rglob('*.json'))==['manifest.json'],
-      'RDF seed manifest is the only JSON graph configuration')
+graph_json = sorted(str(p.relative_to(ROOT/'graph')) for p in (ROOT/'graph').rglob('*.json'))
+check(graph_json in (['manifest.json'], ['digests.json','manifest.json']),
+      'RDF source manifest and generated archive digest manifest are the only JSON graph configuration')
 
 # Verify the canonical graph IRI templates are declared in TypeScript.
 constants = read('src/constants.ts')
@@ -50,23 +51,25 @@ check(manifest.get('sparql/builders.ttl') == 'builder' and
       'builder' in constants,
       'SPARQL builder definitions retain their dedicated graph destination')
 
-compiled = ROOT/'public/maestro-seed/manifest.json'
-if compiled.exists():
-    entries = json.loads(compiled.read_text(encoding='utf-8'))
-    current = {e['file']:e['destination'] for e in entries}
-    if current == manifest:
-        for entry in entries:
-            asset=json.loads(read('public/maestro-seed/'+entry['asset']))
-            check(asset['digest']=='sha256:'+sha256((ROOT/'graph'/entry['file']).read_bytes()).hexdigest(),
-                  f'compiled RDF seed digest: {entry["file"]}')
-    else:
-        print('SKIP stale generated RDF seed assets from a prior build; canonical source manifest is verified')
+digest_path = ROOT/'graph/digests.json'
+if digest_path.exists():
+    digest_manifest = json.loads(digest_path.read_text(encoding='utf-8'))
+    archives = digest_manifest.get('archives', {})
+    expected = {
+        'builder.tar.gz','graphs.tar.gz','ontology/cache.tar.gz','otc/transcoders.tar.gz',
+        'shacl/policies.tar.gz','state-machines.tar.gz','tensor.tar.gz'
+    }
+    check(set(archives) == expected, 'generated graph digest manifest lists the seven canonical archive URLs')
+    for name, record in archives.items():
+        archive = ROOT/'graph'/name
+        check(archive.is_file() and record['digest'] == 'sha256:'+sha256(archive.read_bytes()).hexdigest(),
+              f'generated graph archive digest: {name}')
 else:
-    print('SKIP static RDF asset validation (prebuild seed generation has not run)')
+    print('SKIP graph archive byte validation (predev or prebuild generation has not run)')
 
 seed=read('src/lib/client-graph-seed.ts')
-check('personalContext()' in seed and 'updatePersonal(' in seed and '/maestro-seed/' in seed,
-      'graph seed module uses authenticated SPARQL transport')
+check('personalContext()' in seed and 'updatePersonal(' in seed and 'cache:"no-cache"' in seed and '"/graph/"' in seed,
+      'graph seed module uses ETag-cached archive delivery and authenticated SPARQL transport')
 check('seedPersonalGraphs(attempt.signal,seedPlan,"personal-initialization"' in read('src/canvas/controllers/authentication.ts') and
       'await hydrateSparqlBuilderCatalogue(' in read('src/canvas/controllers/authentication.ts') and
       'event.preventDefault()' in read('src/canvas/controllers/authentication.ts'),

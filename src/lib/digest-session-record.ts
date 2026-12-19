@@ -6,10 +6,10 @@ export const DIGEST_SESSION_HEADER = "Authorization";
 export const DIGEST_SESSION_SCHEME = "MaestroDigest ";
 export type DigestSessionIdentity = {
   username: string; graphStore: string; graphPrefix: string; ha1: string; odsPasswordHash?: string;
-  /** ODS VSPX session established by user.authenticate; separate from SPARQL Digest. */
-  odsSid?: string; odsRealm?: string;
 };
-export type DigestSessionRecord = DigestSessionIdentity & {
+/** ODS VSPX session state is independent of the SPARQL Digest identity/nonce. */
+export type OdsSessionState = { odsSid?: string; odsRealm?: string };
+export type DigestSessionRecord = DigestSessionIdentity & OdsSessionState & {
   realm: "SPARQL"; algorithm: "MD5"; qop: "auth";
   nonce: string; cnonce: string; opaque: string | null;
   /** Last reserved nonce count; the next request increments before dispatch. */
@@ -21,9 +21,6 @@ export function parseDigestIdentity(value: unknown): DigestSessionIdentity | nul
   const r = value as Partial<DigestSessionIdentity>;
   if (!token(r.username) || typeof r.ha1 !== "string" || !/^[a-f0-9]{32}$/i.test(r.ha1) ||
       (r.odsPasswordHash !== undefined && (typeof r.odsPasswordHash !== "string" || !/^[a-f0-9]{40}$/i.test(r.odsPasswordHash))) ||
-      (r.odsSid !== undefined && (typeof r.odsSid !== "string" || !/^[a-f0-9]{32}$/i.test(r.odsSid))) ||
-      (r.odsRealm !== undefined && (typeof r.odsRealm !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(r.odsRealm))) ||
-      (r.odsSid !== undefined && r.odsRealm === undefined) ||
       typeof r.graphStore !== "string" || typeof r.graphPrefix !== "string" ||
       !/^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(r.graphPrefix) || r.graphPrefix.length > 4096) return null;
   try {
@@ -31,8 +28,7 @@ export function parseDigestIdentity(value: unknown): DigestSessionIdentity | nul
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash ||
         !/\/sparql\/?$/i.test(url.pathname)) return null;
     return {username:r.username, graphStore:url.toString(), graphPrefix:r.graphPrefix, ha1:r.ha1.toLowerCase(),
-      ...(r.odsPasswordHash ? {odsPasswordHash:r.odsPasswordHash.toLowerCase()} : {}),
-      ...(r.odsSid && r.odsRealm ? {odsSid:r.odsSid.toLowerCase(),odsRealm:r.odsRealm} : {})};
+      ...(r.odsPasswordHash ? {odsPasswordHash:r.odsPasswordHash.toLowerCase()} : {})};
   } catch { return null; }
 }
 export function parseDigestSession(value: unknown): DigestSessionRecord | null {
@@ -42,7 +38,11 @@ export function parseDigestSession(value: unknown): DigestSessionRecord | null {
   if (!token(r.nonce) || !token(r.cnonce) || !(r.opaque === null || r.opaque === "" || token(r.opaque)) ||
       r.realm !== "SPARQL" || r.algorithm !== "MD5" || r.qop !== "auth" ||
       typeof r.nc !== "number" || !Number.isInteger(r.nc) || r.nc < 0 || r.nc >= 0xffffffff) return null;
-  return {...identity, realm:"SPARQL", algorithm:"MD5", qop:"auth", nonce:r.nonce, cnonce:r.cnonce, opaque:r.opaque, nc:r.nc};
+  const ods = r as Partial<OdsSessionState>;
+  if ((ods.odsSid !== undefined && (typeof ods.odsSid !== "string" || !/^[a-f0-9]{32}$/i.test(ods.odsSid))) ||
+      (ods.odsRealm !== undefined && (typeof ods.odsRealm !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(ods.odsRealm))) ||
+      (ods.odsSid !== undefined) !== (ods.odsRealm !== undefined)) return null;
+  return {...identity, ...(ods.odsSid && ods.odsRealm ? {odsSid:ods.odsSid.toLowerCase(),odsRealm:ods.odsRealm} : {}), realm:"SPARQL", algorithm:"MD5", qop:"auth", nonce:r.nonce, cnonce:r.cnonce, opaque:r.opaque, nc:r.nc};
 }
 export function digestEndpoint(record: {graphStore:string}): string {
   const url = new URL(record.graphStore);

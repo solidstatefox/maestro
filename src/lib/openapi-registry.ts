@@ -68,7 +68,6 @@ const specifications: Record<string, OpenApiDocument> = {
       "/briefcase.resource.delete":get("briefcase.resource.delete",["path"]),
       "/briefcase.collection.info":get("briefcase.collection.info",["path"]),
       "/briefcase.collection.create":get("briefcase.collection.create",["path","permissions"]),
-      "/briefcase.property.remove":get("briefcase.property.remove",["path","name"]),
       "/briefcase.property.set":get("briefcase.property.set",["path","name","value"]),
       "/briefcase.property.get":get("briefcase.property.get",["path","name"]),
       // Keep resource.store on POST for its potentially multi-megabyte content body.

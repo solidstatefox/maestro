@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "8f6d0a44-7d5b-4f9d-9c8c-7f0c6e9a4d21",
     "name": "Maestro RDF Sink WebDAV Tests",
-    "description": "Direct WebDAV protocol probes for Maestro RDF Sink collections. Start with safe discovery/read requests. Mutating requests are explicitly labelled. Credentials are supplied by the paired environment, not committed here. Includes an end-to-end disposable RDF Sink test: MKCOL, PROPPATCH, PUT Turtle, SPARQL verification, and DELETE cleanup.",
+    "description": "Direct WebDAV protocol probes for Maestro RDF Sink collections. Start with safe discovery/read requests. Mutating requests are explicitly labelled. Credentials are supplied by the paired environment, not committed here. Includes an end-to-end disposable RDF Sink test: MKCOL, PROPPATCH, PUT Turtle, SPARQL verification, and a final PROPFIND; the uploaded .ttl file is intentionally retained for manual inspection.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {

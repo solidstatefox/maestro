@@ -63,7 +63,7 @@ export async function callOdsBriefcaseOperation<T=unknown>(
   if(typeof session.username!=="string"||!session.username)throw new Error("An authenticated Personal GS username is required.");
   const headers=await personalRequestHeaders(session);
   const response=await observeProxyFetch("/proxy/api/service",{method:"POST",cache:"no-store",credentials:"same-origin",signal,
-    headers:{"Content-Type":"application/json",...headers},body:JSON.stringify({service:"odsBriefcase",operationId:operation,payload:parameters})});
+    headers:{"Content-Type":"application/json",...headers},body:JSON.stringify({service:"odsBriefcase",operationId:operation,parameters})});
   const data=await response.json() as {xml?:string;error?:string;davCode?:string|null;response?:string;upstreamStatus?:number};
   if(!response.ok){
     const path=parameters.path??"(path not supplied)";

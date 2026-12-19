@@ -5,6 +5,7 @@ import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, GRAPH_SEED_DIGEST_HEADER, resolveGraph } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
 
+
 export const ODS_BRIEFCASE_STATUS_EVENT = "maestro:ods-briefcase-status";
 function reportOdsStatus(status:"checking"|"ready"|"failed",message=""):void{
   if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent(ODS_BRIEFCASE_STATUS_EVENT,{detail:{status,message}}));
@@ -25,6 +26,11 @@ export async function callOdsBriefcaseOperation<T=unknown>(
   const resultCode=data.xml?.match(/<code>\s*(-?\d+)\s*<\/code>/i)?.[1];
   if(resultCode!==undefined&&Number(resultCode)<0)throw new Error("ODS Briefcase "+operation+" failed ("+resultCode+"): "+(data.xml?.match(/<message>([\s\S]*?)<\/message>/i)?.[1]??""));
   return data as T;
+}
+function toBase64(bytes:Uint8Array):string{
+  let binary="";
+  for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
+  return btoa(binary);
 }
 import { extractGraphTarGzip } from "@/lib/graph-seed-tar";
 function digestFromXml(xml:string|undefined):string{
@@ -69,9 +75,9 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       signal?.throwIfAborted();
       const folder=`${home}/${sink.folder}`;
       try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:folder},signal);}
-      catch(error){if(!(error instanceof Error)||!/HTTP 404/.test(error.message))throw error;await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:folder},signal);}
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,name:WEBDAV_RDF_GRAPH_PROPERTY,value:resolveGraph(sink.graph,base)},signal);
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,name:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF},signal);
+      catch(error){if(!(error instanceof Error)||!/(?:\(-1\)|HTTP 404)/i.test(error.message))throw error;await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:folder},signal);}
+      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:WEBDAV_RDF_GRAPH_PROPERTY,value:resolveGraph(sink.graph,base)},signal);
+      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF},signal);
       const [gp,sp]=await Promise.all([callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,name:WEBDAV_RDF_GRAPH_PROPERTY},signal),callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,name:WEBDAV_RDF_SPONGER_PROPERTY},signal)]);
       if(!gp.xml?.includes(resolveGraph(sink.graph,base))||!sp.xml?.includes(WEBDAV_RDF_SPONGER_OFF))throw new Error(`RDF Sink properties could not be verified for ${folder}.`);
     }
@@ -81,9 +87,9 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       const folder=`${home}/${sink.folder}`;
       let currentDigest="";
       try{
-        const current=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,name:"maestro:sha256"},signal);
+        const current=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:"maestro:sha256"},signal);
         currentDigest=digestFromXml(current.xml);
-      }catch(error){if(!(error instanceof Error)||!/HTTP 404/.test(error.message))throw error;}
+      }catch(error){if(!(error instanceof Error)||!/(?:\(-11\)|HTTP 404)/i.test(error.message))throw error;}
       const headers=new Headers(await personalRequestHeaders(session));
       if(/^sha256:[a-f0-9]{64}$/.test(currentDigest))headers.set("If-None-Match",`"sha256-${currentDigest.slice(7)}"`);
       const response=await observeProxyFetch("/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/"),
@@ -100,7 +106,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       for(const file of files){
         signal?.throwIfAborted();
         await callOdsBriefcaseOperation(session,"briefcase.resource.store",{
-          path:folder+"/maestro__"+file.name,content:new TextDecoder("utf-8",{fatal:true}).decode(file.bytes),type:file.type
+          path:folder+"/maestro__"+file.name,content:toBase64(file.bytes),type:file.type
         },signal);
       }
       const after=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.list",{path:folder},signal);

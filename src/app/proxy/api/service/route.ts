@@ -9,7 +9,8 @@ import { getCourtesyGraphServerDigest, getCourtesyGraphServerSnapshot } from "@/
 import { openProxyQueryTelemetry } from "@/lib/proxy-query-telemetry";
 import { proxyLog } from "@/lib/maestro-logger";
 
-// OTC survey streams use the same approved service transport.\ntype OdsAuthenticatedSession = {sid:string;realm:string};
+// OTC survey streams use the same approved service transport.
+type OdsAuthenticatedSession = {sid:string;realm:string};
 function decodeOdsXml(value:string):string{return value.replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'");}
 async function authenticateOdsSession(origin:string,username:string,passwordHash:string,signal:AbortSignal):Promise<OdsAuthenticatedSession>{
   const url=new URL("/ods/api/user.authenticate",origin);
@@ -19,14 +20,14 @@ async function authenticateOdsSession(origin:string,username:string,passwordHash
     signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])});
   const body=await response.text();
   if(!response.ok||response.status>=300)throw new Error(`ODS authentication failed (HTTP ${response.status}).`);
-  const sid=decodeOdsXml(body.match(/<sid>\\s*([\\s\\S]*?)\\s*<\\/sid>/i)?.[1]??"").trim();
-  const realm=decodeOdsXml(body.match(/<realm>\\s*([\\s\\S]*?)\\s*<\\/realm>/i)?.[1]??"").trim();
+  const sid=decodeOdsXml(body.match(/<sid>\s*([\s\S]*?)\s*<\/sid>/i)?.[1]??"").trim();
+  const realm=decodeOdsXml(body.match(/<realm>\s*([\s\S]*?)\s*<\/realm>/i)?.[1]??"").trim();
   if(!/^[a-f0-9]{32}$/i.test(sid)||!/^[A-Za-z0-9_-]{1,64}$/.test(realm))
     throw new Error("ODS authentication returned an invalid session response.");
   return {sid:sid.toLowerCase(),realm};
 }
 function isRejectedOdsSession(status:number,body:string):boolean{
-  return status===401||status===403||/<code>\\s*-12\\s*<\\/code>/i.test(body);
+  return status===401||status===403||/<code>\s*-12\s*<\/code>/i.test(body);
 }
 
 /** OpenAPI-only allowlist router. The SPA selects a registered description
@@ -164,8 +165,8 @@ export async function POST(request: Request): Promise<Response> {
         error:`ODS Briefcase upstream HTTP ${upstream.status}`,upstreamStatus:upstream.status,
         response:xml.slice(0,20000),operation:operation.operationId,
       },{status:502});
-      const davCodeText=xml.match(/<code>\\s*(-[1-9][0-9]*)\\s*<\\/code>/i)?.[1];
-      if(/<failed(?:\\s|>)/i.test(xml)||davCodeText)
+      const davCodeText=xml.match(/<code>\s*(-[1-9][0-9]*)\s*<\/code>/i)?.[1];
+      if(/<failed(?:\s|>)/i.test(xml)||davCodeText)
         return NextResponse.json({
           error:davCodeText?`ODS Briefcase DAV error ${davCodeText}`:"ODS Briefcase controller reported a failure.",
           davCode:davCodeText??null,response:xml.slice(0,20000)

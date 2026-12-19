@@ -114,9 +114,20 @@ export async function POST(request: Request): Promise<Response> {
       } else {
         for (const [key,value] of Object.entries(values)) form.set(key,value as string);
       }
-      const upstream=await fetch(endpoint,{method:"POST",redirect:"manual",cache:"no-store",
-        headers:{"Accept":"application/xml,text/xml"},
-        body:form,signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])});
+      const upstream=resourceStore
+        ? await fetch(endpoint,{method:"POST",redirect:"manual",cache:"no-store",
+            headers:{"Accept":"application/xml,text/xml"},body:form,
+            signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])})
+        : await (async()=>{
+            // ODS Briefcase's __soap_http API examples and dispatcher use
+            // query-string GETs. Sending these operations as POST returns 405.
+            const query=new URLSearchParams({user_name:record.username,password_hash:suppliedHash});
+            for(const [key,value] of Object.entries(values))query.set(key,value as string);
+            endpoint.search=query.toString();
+            return fetch(endpoint,{method:"GET",redirect:"manual",cache:"no-store",
+              headers:{"Accept":"application/xml,text/xml"},
+              signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])});
+          })();
       const xml=await upstream.text();
       if(xml.length>1000000)return NextResponse.json({error:"ODS Briefcase response too large."},{status:502});
       if(!upstream.ok || upstream.status>=300)return NextResponse.json({

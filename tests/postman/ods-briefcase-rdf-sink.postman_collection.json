@@ -1,23 +1,8 @@
 {
   "info": {
     "name": "Virtuoso ODS Briefcase — Maestro endpoint coverage",
-    "description": "Self-contained ODS Briefcase protocol probe. The collection creates its own dedicated probe collection at probeCollection; no manual folder setup is required. The first request is fail-fast: if creation is rejected, the run stops immediately and preserves the first ODS/HTTP error instead of generating misleading downstream invalid-path failures. Uses collection-level HTTP Digest and sends no sid, user_name, or password_hash. Run in order; mutations are confined to the dedicated Postman probe collection.",
+    "description": "Self-contained ODS Briefcase protocol probe. Authenticates through ODS user.authenticate, captures the returned VSPX session ID, and automatically attaches sid and realm to subsequent Briefcase requests. No HTTP Digest or manually supplied Authorization header is used. The first mutating request creates its own dedicated probe collection; the run stops on authentication or collection-creation failure. Run the collection in order; mutations are confined to the dedicated Postman probe collection.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
-  },
-  "auth": {
-    "type": "digest",
-    "digest": [
-      {
-        "key": "username",
-        "value": "{{digest_username}}",
-        "type": "string"
-      },
-      {
-        "key": "password",
-        "value": "{{digest_password}}",
-        "type": "string"
-      }
-    ]
   },
   "variable": [
     {
@@ -27,15 +12,6 @@
     {
       "key": "briefcasePath",
       "value": "/DAV/home/acme/maestro-builder-rdf-sink/"
-    },
-    {
-      "key": "digest_username",
-      "value": "acme"
-    },
-    {
-      "key": "digest_password",
-      "value": "",
-      "type": "secret"
     },
     {
       "key": "probeCollection",
@@ -55,6 +31,45 @@
     }
   ],
   "item": [
+    {
+      "name": "0 — user.authenticate",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "text/plain"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/user.authenticate?user_name={{ods_username}}&password_hash={{ods_password_hash}}",
+        "description": "Authenticates the ODS account using SHA-1(username + password). The collection pre-request script computes the hash; the test captures the returned session ID for all subsequent requests."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text().trim();",
+              "console.log('0 — user.authenticate:', pm.response.code, body ? '[response received]' : '[empty response]');",
+              "const validSid = /^[a-f0-9]{32}$/i.test(body);",
+              "pm.test('ODS authentication returns a session ID', () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(validSid, 'Expected a 32-character hexadecimal ODS session ID').to.equal(true);",
+              "});",
+              "if (validSid) {",
+              "  pm.collectionVariables.set('ods_sid', body);",
+              "  console.log('ODS session captured for subsequent requests.');",
+              "} else {",
+              "  pm.collectionVariables.unset('ods_sid');",
+              "  console.error('STOPPING: ODS authentication failed; inspect the response and verify the environment credentials.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
     {
       "name": "1 — collection.create",
       "request": {
@@ -325,6 +340,32 @@
           }
         }
       ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const username = pm.environment.get('ods_username');",
+          "const password = pm.environment.get('ods_password');",
+          "if (!username || !password) {",
+          "  throw new Error('Set ods_username and ods_password in the selected Postman environment before running this collection.');",
+          "}",
+          "const passwordHash = CryptoJS.SHA1(username + password).toString();",
+          "pm.collectionVariables.set('ods_password_hash', passwordHash);",
+          "if (pm.info.requestName !== '0 — user.authenticate') {",
+          "  const sid = pm.collectionVariables.get('ods_sid');",
+          "  const realm = pm.environment.get('ods_realm') || 'wa';",
+          "  if (!sid) throw new Error('ODS session is missing. Run the collection from the beginning so user.authenticate runs first.');",
+          "  pm.request.url.query.remove('sid');",
+          "  pm.request.url.query.remove('realm');",
+          "  pm.request.url.query.add({ key: 'sid', value: sid });",
+          "  pm.request.url.query.add({ key: 'realm', value: realm });",
+          "}"
+        ]
+      }
     }
   ]
 }

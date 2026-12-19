@@ -78,10 +78,9 @@ export async function POST(request: Request): Promise<Response> {
 
       if (!record || !/^[a-f0-9]{40}$/i.test(suppliedHash))
         return NextResponse.json({error:"Connect to Personal GS with ODS credentials before using Briefcase."},{status:401});
-      const payload = body.payload;
-      if (!payload || typeof payload !== "object" || Array.isArray(payload))
-        return NextResponse.json({error:"Invalid ODS Briefcase request body."},{status:400});
-      const values = payload as Record<string,unknown>;
+      // ODS Briefcase parameters are carried in the shared OpenAPI
+      // request envelope's top-level "parameters" field.
+      const values = params as Record<string,unknown>;
       const home = ODS_BRIEFCASE_HOME_PATH + "/" + encodeURIComponent(record.username);
       const validPath = (value: unknown, allowResource: boolean, rdfResourceOnly=false, allowCollectionWithoutSlash=false): value is string => {
         if (typeof value !== "string" || !value.startsWith(home + "/") || value.includes("\\") || /[\x00-\x1f]/.test(value)) return false;

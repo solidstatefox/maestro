@@ -31,6 +31,8 @@ test("Briefcase errors retain operation, path, upstream status, and response det
  assert.ok(client.includes('"briefcase.collection.info",{path:folder},signal'));
  assert.ok(client.includes('"briefcase.collection.create",{path:folder},signal'));
  assert.ok(client.includes('"briefcase.property.set",{path:collectionPath,name:WEBDAV_RDF_GRAPH_PROPERTY'));
+assert.ok(client.includes('"briefcase.property.get",{path:folder+"/",name:"maestro:sha256"'));
+assert.ok(client.includes('"briefcase.property.set",{path:folder+"/",name:"maestro:sha256"'));
  assert.ok(client.includes('"briefcase.list",{path:folder.replace(/\\/+$/,"")+"/"},signal'));
  assert.ok(proxy.includes('const allowCollectionWithoutSlash = operation.operationId === "briefcase.collection.info" || operation.operationId === "briefcase.collection.create"'));
  assert.ok(proxy.includes("!validPath(values.path, allowResource, resourceStore, allowCollectionWithoutSlash)"));

@@ -14,7 +14,7 @@ import { hydrateSparqlBuilderCatalogue, restoreSparqlBuilderCatalogue } from "@/
 import { provisionGraphSeedSinks } from "@/lib/ods-briefcase-client";
 import { loginConnectionMessage } from "@/lib/login-connection-error";
 import { hydratePersonalHttpOutcome } from "@/lib/personal-session-hint";
-import { browserLog } from "@/lib/maestro-client-logging";
+import { browserLog, logMaestroOperationalWarning } from "@/lib/maestro-client-logging";
 
 async function digestRows(rows:readonly unknown[]):Promise<string>{
   if(!globalThis.crypto?.subtle)throw new Error("Web Crypto is required to verify cached policy projections.");
@@ -229,10 +229,10 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     // so it runs only after this parallel group has completed.
     const [seedState,completeBindings,refreshedKinds,entries]=await Promise.all([
       provisionGraphSeedSinks(session,attempt.signal).catch(error=>{
-        // Provisioning is best-effort: warn and continue with reconciliation
-        // and ingestion. Cancellation/session invalidation remains a hard stop.
-        if(attempt.signal.aborted)throw error;
-        browserLog.warn("session.graph-seed.provisioning.failed",{
+        // RDF Sink provisioning is entirely optional for loading. Any failure,
+        // including a provisioning request interrupted by cancellation, must
+        // not make the independent session reconciliation wait fail.
+        logMaestroOperationalWarning("session.graph-seed.provisioning.failed",{
           requestId,errorName:error instanceof Error?error.name:"UnknownError",
         });
         return {

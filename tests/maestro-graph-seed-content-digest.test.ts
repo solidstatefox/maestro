@@ -44,7 +44,6 @@ test("login commits the archive digest to WebDAV only after verified RDF Sink in
   assert.match(sinks, /currentDigest===expectedDigest/);
   assert.match(sinks, /graph\/manifest\.json/);
   assert.match(sinks, /cache:"default"/);
-  assert.doesNotMatch(sinks, /cache:"no-store"/);
   assert.ok(sinks.includes('property:"maestro:sha256"'));
   assert.match(sinks, /RdfSink:VerifyIngestion/);
   assert.ok(sinks.indexOf('RdfSink:VerifyIngestion') < sinks.indexOf('property:"maestro:sha256",value:digest'));

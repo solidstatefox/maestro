@@ -30,8 +30,7 @@ export async function callOdsBriefcaseOperation<T=unknown>(
 }
 import { extractGraphTarGzip } from "@/lib/graph-seed-tar";
 function digestFromXml(xml:string|undefined):string{
-  const value=(xml??"").replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g,"$1")
-    .replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'")
+  const value=(xml??"").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'")
     .replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/<[^>]*>/g," ").trim();
   return value.match(/(?:^|[^a-z0-9])(sha256:[a-f0-9]{64})(?=$|[^a-f0-9])/i)?.[1]?.toLowerCase()??"";
 }

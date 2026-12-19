@@ -22,8 +22,8 @@ function matchesIfNoneMatch(header: string | null, etag: string): boolean {
   });
 }
 
-/** Public, same-origin file delivery for deterministic build-generated graph archives.
- * The browser HTTP cache revalidates ETags; unchanged archives return 304 without a body. */
+/** Public same-origin delivery for deterministic build-generated graph archives.
+ * The small manifest is revalidated; digest-versioned archives are immutable. */
 export async function GET(
   request: Request,
   context: { params: Promise<{ path: string[] }> },

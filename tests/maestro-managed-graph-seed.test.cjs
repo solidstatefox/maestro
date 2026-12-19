@@ -23,7 +23,7 @@ test('changed sink contents are fully cleared, then individual RDF resources are
  assert.ok(sinks.includes('const deleted=new Set<string>()'));
  assert.ok(sinks.includes('for(const path of paths)'));
  assert.ok(sinks.includes('"briefcase.resource.delete"'));
- assert.ok(sinks.includes('RDF Sink folder was not completely cleared'));
+ assert.ok(sinks.includes('RDF Sink folder could not be completely cleared'));
  assert.ok(sinks.includes('path:folder+"/"+file.name,content,type:file.type'));
  assert.ok(sinks.includes('"briefcase.resource.store"'));
  assert.doesNotMatch(sinks,/toBase64|content:toBase64|INSERT DATA|DELETE DATA|CLEAR GRAPH/);

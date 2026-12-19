@@ -29,6 +29,15 @@ export class OdsBriefcaseError extends Error {
     super(message);this.name="OdsBriefcaseError";
   }
 }
+/** ODS maps a missing collection lookup to HTTP 409 / "ODS409 Invalid path"
+ * rather than HTTP 404. Only that exact response from collection.info means
+ * "create this collection"; other conflicts and invalid paths remain errors. */
+function isMissingRdfSinkCollection(error:unknown):boolean{
+  if(!(error instanceof OdsBriefcaseError)||error.operation!=="briefcase.collection.info")return false;
+  if(error.status===404||error.upstreamStatus===404)
+    return error.davCode===null||["-1","-11"].includes(error.davCode);
+  return error.upstreamStatus===409&&/\\bODS409\\s+Invalid path\\b/i.test(error.responseSummary??"");
+}
 export async function callOdsBriefcaseOperation<T=unknown>(
   session:PersonalAuthSession,operation:OdsBriefcaseOperation,parameters:Record<string,string>,signal?:AbortSignal
 ):Promise<T>{
@@ -164,19 +173,19 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       signal?.throwIfAborted();
       const folder=`${home}/${sink.folder}`;
       const collectionPath=folder+"/";
-      try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:collectionPath},signal);}
+      // OpenLink's collection.info/create API examples use the collection
+      // path without a trailing slash. briefcase.list and DAV resource paths
+      // retain their normal WebDAV URI forms below.
+      try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:folder},signal);}
       catch(error){
-        // Create only when the proxy positively identifies a missing DAV collection.
-        if(!(error instanceof OdsBriefcaseError) || (error.status!==404 && error.upstreamStatus!==404) ||
-            (error.davCode!==null && !["-1","-11"].includes(error.davCode)))throw error;
+        if(!isMissingRdfSinkCollection(error))throw error;
         try{
-          await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:collectionPath},signal);
+          await callOdsBriefcaseOperation(session,"briefcase.collection.create",{path:folder},signal);
         }catch(createError){
           if(!(createError instanceof OdsBriefcaseError)||createError.upstreamStatus!==409)throw createError;
-          // Another tab/session may have created the collection after our
-          // collection.info check. Accept 409 only after confirming the DAV
-          // collection now exists; otherwise preserve the original failure.
-          try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:collectionPath},signal);}
+          // A concurrent provisioner may have created the collection. Confirm
+          // it with the documented collection.info path before accepting 409.
+          try{await callOdsBriefcaseOperation(session,"briefcase.collection.info",{path:folder},signal);}
           catch{throw createError;}
         }
       }

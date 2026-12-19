@@ -47,18 +47,18 @@ export async function POST(request: Request): Promise<Response> {
         return NextResponse.json({error:"Invalid ODS Briefcase request body."},{status:400});
       const values = payload as Record<string,unknown>;
       const home = ODS_BRIEFCASE_HOME_PATH + "/" + encodeURIComponent(record.username);
-      const validPath = (value: unknown, allowResource: boolean, rdfResourceOnly=false): value is string => {
+      const validPath = (value: unknown, allowResource: boolean, rdfResourceOnly=false, allowCollectionWithoutSlash=false): value is string => {
         if (typeof value !== "string" || !value.startsWith(home + "/") || value.includes("\\") || /[\x00-\x1f]/.test(value)) return false;
-        // ODS Briefcase follows WebDAV collection URI syntax: collection paths
-        // end in "/"; resource paths do not. Do not silently normalize either.
+        // collection.info/create follow the ODS API's documented path form
+        // (no trailing slash); list/property DAV collection paths use "/".
         const collectionPath = value.endsWith("/");
         const relativePath = value.slice(home.length + 1);
         const parts = relativePath.split("/");
         if (collectionPath) parts.pop();
         if (parts.some(part => !part || part === "." || part === "..")) return false;
         return GRAPH_SEED_SINKS.some(sink =>
-          (collectionPath && parts.length === 1 && parts[0] === sink.folder) ||
-          (!collectionPath && allowResource && parts.length === 2 && parts[0] === sink.folder &&
+          ((collectionPath || allowCollectionWithoutSlash) && parts.length === 1 && parts[0] === sink.folder) ||
+          (!collectionPath && !allowCollectionWithoutSlash && allowResource && parts.length === 2 && parts[0] === sink.folder &&
             /^[A-Za-z0-9_.-]{1,180}$/.test(parts[1]) &&
             (!rdfResourceOnly || /\.(?:ttl|nt|n3|trig|nq|n4|rdf|rdfs|owl|xml)$/i.test(parts[1]))));
       };
@@ -84,9 +84,10 @@ export async function POST(request: Request): Promise<Response> {
       const resourceStore = operation.operationId === "briefcase.resource.store";
       const resourceDelete = operation.operationId === "briefcase.resource.delete";
       const allowResource = resourceStore || resourceDelete || operation.operationId === "briefcase.property.get" || operation.operationId === "briefcase.property.set";
+      const allowCollectionWithoutSlash = operation.operationId === "briefcase.collection.info" || operation.operationId === "briefcase.collection.create";
       if (!fields.length || Object.keys(values).some(key=>!fields.includes(key)) ||
           required[operation.operationId].some(key=>typeof values[key]!=="string" || !(values[key] as string).length) ||
-          !validPath(values.path, allowResource, resourceStore) ||
+          !validPath(values.path, allowResource, resourceStore, allowCollectionWithoutSlash) ||
           Object.entries(values).some(([key,value]) => typeof value !== "string" || value.length > (key === "content" ? 9000000 : 2048)) ||
           (operation.operationId === "briefcase.property.set" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.property))) ||
           (operation.operationId === "briefcase.property.get" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.property))))

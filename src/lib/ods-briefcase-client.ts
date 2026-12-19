@@ -79,7 +79,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
     const requestHeaders = new Headers(await personalRequestHeaders(session));
     if (/^sha256:[a-f0-9]{64}$/.test(currentDigest)) {
       const hex = currentDigest.slice("sha256:".length);
-      requestHeaders.set("If-None-Match", '"sha256-' + hex + '" );
+      requestHeaders.set("If-None-Match", "\\\"sha256-" + hex + "\\\"");
     }
     const response = await observeProxyFetch(
       "/proxy/api/graph-seed?graph=" + encodeURIComponent(sink.graph),

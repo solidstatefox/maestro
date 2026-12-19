@@ -116,5 +116,5 @@ test('Wikidata Hydra metadata declares timeout and the shared builder resolves i
   assert.match(builder, /maestro:source <urn:maestro:component:sheet:timeouts>/);
   assert.match(sparql, /buildGraphServerRequestUrl/);
   assert.match(sparql, /url\\.searchParams\\.set\\(mapping\\.variable, value\\)/);
-  assert.match(read('src/lib/server-sparql-endpoint.ts'), /buildGraphServerRequestUrl\\(input\\.endpoint, input\\.urlParameterTimeoutMs/);
+  assert.match(read('src/lib/server-sparql-endpoint.ts'), /buildGraphServerRequestUrl\(input\.endpoint, input\.urlParameterTimeoutMs/);
 });

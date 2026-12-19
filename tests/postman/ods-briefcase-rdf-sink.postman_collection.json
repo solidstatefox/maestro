@@ -184,6 +184,37 @@
       ]
     },
     {
+      "name": "4 — briefcase.property.list (diagnostic)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.property.list?path={{probeCollectionUri}}",
+        "description": "Diagnostic only: checks whether the live ODS deployment permits the documented property.list GET operation on the same collection. This request does not modify DAV properties. Capture the HTTP status and full XML response, including any ODS405."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text().trim();",
+              "const server = pm.response.headers.get('Server') || '(no Server header)';",
+              "const allow = pm.response.headers.get('Allow') || '(no Allow header)';",
+              "console.log('4 — briefcase.property.list diagnostic:', pm.response.code, 'Server:', server, 'Allow:', allow, 'Body:', body);",
+              "pm.test('property.list diagnostic response captured (does not gate subsequent probes)', () => {",
+              "  pm.expect(pm.response.code, 'HTTP response received').to.be.within(100, 599);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "4 — property.set",
       "request": {
         "method": "GET",

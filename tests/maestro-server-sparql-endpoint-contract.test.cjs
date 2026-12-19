@@ -36,7 +36,7 @@ test("SPARQL, FCT, QLever identity and health probes share one endpoint transact
 
 test("URL parameters are derived from hydrated RDF declarations rather than route-specific mappings", () => {
   const metadata = read("src/lib/personal-sparql.ts");
-  const virtuoso = read("graph/virtuoso-url-parameters.ttl");
+  const virtuoso = read("graph/graphs/virtuoso-url-parameters.ttl");
   const qlever = read("graph/wikidata-scholarly-url-parameters.ttl");
   const builders = read("graph/url/builder.ttl");
 

@@ -33,8 +33,8 @@ test("Briefcase errors retain operation, path, upstream status, and response det
  assert.ok(client.includes("function createBriefcasePathFactory(home:string)"));
  assert.ok(client.includes("trimTrailingSlashes(home)"));
  assert.ok(client.includes("trimRelativeSlashes(folder)"));
- assert.ok(client.includes("collection:(folder:string)=>`${trimSlashes(folder)}/`"));
- assert.ok(client.includes("resource:(folder:string,name:string)=>`${trimSlashes(folder)}/${name}`"));
+ assert.ok(client.includes("collection:(folder:string)=>`${trimTrailingSlashes(folder)}/`"));
+ assert.ok(client.includes("resource:(folder:string,name:string)=>`${trimTrailingSlashes(folder)}/${name}`"));
  assert.ok(client.includes('"briefcase.property.set",{path:collectionPath,name:WEBDAV_RDF_GRAPH_PROPERTY'));
 assert.ok(client.includes('"briefcase.property.get",{path:collectionPath,name:"maestro:sha256"'));
  assert.ok(client.includes('"briefcase.property.set",{path:collectionPath,name:"maestro:sha256"'));

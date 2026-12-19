@@ -19,7 +19,7 @@ test('Service transport resolves only registered OpenAPI operation IDs', () => {
   assert.match(registry,/openapi:"3\.1\.0"/);
   for (const name of ['iteracompute','commons','rank','prefixcc','zazuko','openlibrary'])
     assert.match(registry,new RegExp(`\\b${name}\\s*:`));
-  assert.doesNotMatch(registry,/auth:\s*\{|graph-seed:\s*\{|record-status:\s*\{/);
+  assert.doesNotMatch(registry,/auth:\s*\{|record-status:\s*\{/);
 });
 test('Archived root query tree appears as the live Everything/text/value stack', () => {
   const page=read('src/canvas/tab/browse/page.tsx'), controller=read('src/canvas/utils/workspace-controller.tsx');

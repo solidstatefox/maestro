@@ -59,7 +59,7 @@ test("personal initialization owns explicitly abortable graph seed reads and wri
   assert.equal(fetches.at(-1).transport, observed);
   assert.equal(fetches.at(-1).init.signal, signal);
   assert.equal(JSON.parse(fetches.at(-1).init.body).personalRead, true);
-  await api.updatePersonal("INSERT DATA { GRAPH <urn:g> { <urn:s> <urn:p> <urn:o> . } }", signal, undefined, "GraphSeed:Synchronize", ctx.session, "personal-initialization");
+  await api.updatePersonal("INSERT DATA { GRAPH <urn:g> { <urn:s> <urn:p> <urn:o> . } }", signal, undefined, "PersonalInitialization:TransportGuardTest", ctx.session, "personal-initialization");
   assert.equal(fetches.at(-1).transport, observed);
   assert.equal(JSON.parse(fetches.at(-1).init.body).personalWrite, true);
   }, signal);
@@ -75,16 +75,19 @@ test("personal initialization owns explicitly abortable graph seed reads and wri
 test("every login initialization step is actor-owned, while ordinary personal reads stay foreground-gated", () => {
   const auth = readFileSync("src/canvas/controllers/authentication.ts", "utf8");
   const seed = readFileSync("src/lib/client-graph-seed.ts", "utf8");
+  const sinks = readFileSync("src/lib/ods-briefcase-client.ts", "utf8");
   const bootstrap = readFileSync("src/lib/client-auth-bootstrap.ts", "utf8");
   const kinds = readFileSync("src/lib/client-kinds.ts", "utf8");
   const servers = readFileSync("src/lib/client-personal-graph-servers.ts", "utf8");
   const machines = readFileSync("src/lib/status-machine-client.ts", "utf8");
-  assert.match(auth, /seedPersonalGraphs\(attempt\.signal,seedPlan,"personal-initialization"/);
+  assert.match(auth, /await provisionGraphSeedSinks\(session,attempt.signal\)/);
+  assert.doesNotMatch(seed, /updatePersonal\(|INSERT DATA|DELETE DATA|seedPersonalGraphs/);
+  assert.match(sinks, /selectPersonal\([\s\S]*?"personal-initialization"/);
   for (const expression of [
     /loadMaestroKinds\(attempt\.signal,"personal-initialization"\)/,
     /listPersonalGraphServers\(attempt\.signal,"personal-initialization"\)/,
   ]) assert.match(auth, expression);
-  for(const source of [seed, kinds, servers, machines])
+  for(const source of [sinks, kinds, servers, machines])
     assert.match(source, /"personal-initialization"/, "Initialization authority is explicitly propagated");
   assert.doesNotMatch(auth, /loadClientStatusMachines\(|invalidateClientStatusMachines\(/);
   assert.match(bootstrap, /machineForTarget\(machines,target\)/);
@@ -116,7 +119,7 @@ test("failed seed read exposes the exact request, proxy response and upstream st
 test("seed update shows the actual named graph and safely redacts echoed credentials",async()=>{
   const {api,ctx,fetches}=personalFixture(()=>new Response(JSON.stringify({error:'Permission denied; MaestroDigest private-carrier',details:'Digest username="u", nonce="private-nonce", response="private-response"',ha1:'private-ha1',cookie:'private-cookie',upstream:{endpoint:'https://example.org/sparql-auth',requestBody:'INSERT DATA { GRAPH <urn:g> { <urn:s> <urn:p> <urn:o> . } }',requestHeaders:{'Content-Type':'application/sparql-update'},status:401,responseBody:'[REDACTED]'}}),{status:401}));
   const update="INSERT DATA { GRAPH <urn:personal/tensor> { <urn:s> <urn:p> <urn:o> . } }";
-  await assert.rejects(initRun(signal=>api.updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",ctx.session,"personal-initialization")),error=>{
+  await assert.rejects(initRun(signal=>api.updatePersonal(update,signal,undefined,"PersonalInitialization:TransportGuardTest",ctx.session,"personal-initialization")),error=>{
     assert.ok(error.message.includes(update));assert.ok(error.message.includes("SPARQL UPDATE"));
     assert.ok(error.message.includes("application/sparql-update"));assert.ok(error.message.includes("[REDACTED]"));
     assert.doesNotMatch(error.message,/private-(?:carrier|nonce|response|ha1|cookie)/);return true;
@@ -288,11 +291,11 @@ test('Graph Manager personal-server ASK requires a complete boolean and exact fo
   const f=personalFixture(undefined,true),max=compile("src/constants.ts",{}).SPARQL_UPDATE_MAX_BYTES;
   for(const verb of ["INSERT","DELETE"]){
     const q=`${verb} DATA { GRAPH <urn:personal/index> { <urn:s> <urn:p> "${"é漢".repeat(42000)}" . } }`;
-    await initRun(signal=>f.api.updatePersonal(q,signal,undefined,"GraphSeed:Synchronize",f.ctx.session,"personal-initialization"));
+    await initRun(signal=>f.api.updatePersonal(q,signal,undefined,"PersonalInitialization:TransportGuardTest",f.ctx.session,"personal-initialization"));
     assert.equal(JSON.parse(f.fetches.at(-1).init.body).update,q);
     const count=f.fetches.length;
     const oversized=q.replace("é漢".repeat(42000),"漢".repeat(Math.ceil(max/3)));
-    await assert.rejects(initRun(signal=>f.api.updatePersonal(oversized,signal,undefined,"GraphSeed:Synchronize",f.ctx.session,"personal-initialization")),/UTF-8 bytes/);
+    await assert.rejects(initRun(signal=>f.api.updatePersonal(oversized,signal,undefined,"PersonalInitialization:TransportGuardTest",f.ctx.session,"personal-initialization")),/UTF-8 bytes/);
     assert.equal(f.fetches.length,count);
   }
  });

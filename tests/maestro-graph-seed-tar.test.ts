@@ -32,3 +32,13 @@ test("graph tar extraction rejects unsafe and non-RDF entries",()=>{
   const nonRdf=gzipSync(tar([{path:"notes.txt",content:Buffer.from("x")}]))
   assert.throws(()=>extractGraphTarGzip(nonRdf),/non-RDF/);
 });
+
+test("graph tar extraction assigns RDF-specific N-Triples and N-Quads MIME types",()=>{
+  const compressed=gzipSync(tar([
+    {path:"graphs/source.nt",content:Buffer.from("<urn:s> <urn:p> <urn:o> .")},
+    {path:"graphs/source.nq",content:Buffer.from("<urn:s> <urn:p> <urn:o> <urn:g> .")},
+    {path:"graphs/source.n4",content:Buffer.from("<urn:s> <urn:p> <urn:o> <urn:g> .")}
+  ]));
+  const files=extractGraphTarGzip(compressed);
+  assert.deepEqual(files.map(file=>file.type),["application/n-triples","application/n-quads","application/n-quads"]);
+});

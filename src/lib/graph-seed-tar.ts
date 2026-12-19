@@ -9,7 +9,7 @@ function flattenedName(path:string):string{
 function contentType(name:string):string{
   const ext=name.slice(name.lastIndexOf(".")).toLowerCase();
   return ext===".rdf"||ext===".rdfs"||ext===".owl"||ext===".xml"?"application/rdf+xml":
-    ext===".nt"||ext===".nq"?"application/n-quads":ext===".trig"?"application/trig":
+    ext===".nt"?"application/n-triples":ext===".nq"||ext===".n4"?"application/n-quads":ext===".trig"?"application/trig":
     ext===".n3"?"text/n3":"text/turtle";
 }
 function octal(header:Uint8Array,start:number,length:number):number{

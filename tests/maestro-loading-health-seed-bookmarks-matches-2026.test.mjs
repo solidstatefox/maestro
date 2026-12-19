@@ -31,40 +31,26 @@ test('transport evidence enters isolated XState health actor with stale-probe gu
   assert.match(host,/reportGraphHealthProbe\(status, probeStartedAt\)/);
 });
 
-test('graph seeding preflights immutable manifest assets and only writes changed destination graphs', () => {
-  const seed=read('src/lib/client-graph-seed.ts');
-  // The XState supervisor owns each initialization attempt and its abort
-  // signal. There must be no server-scoped pending seeding Promise that a
-  // replacement attempt can accidentally inherit after cancellation.
-  const personalMachine=read('src/lib/app-lifecycle/personal-initialization-machine.ts');
+test('login provisions owned RDF Sinks and verifies source-file ingestion before digest commit', () => {
+  const assets=read('src/lib/client-graph-seed.ts');
+  const sinks=read('src/lib/ods-briefcase-client.ts');
+  const route=read('src/app/proxy/api/service/route.ts');
   const authentication=read('src/canvas/controllers/authentication.ts');
-  assert.doesNotMatch(seed,/seedInFlight/);
-  assert.match(personalMachine,/initialize: fromPromise\(/);
-  assert.match(personalMachine,/reenter: true/);
-  assert.match(authentication,/deps\.personalInitialization\.run\(/);
-  assert.match(authentication,/seedPersonalGraphs\(attempt\.signal/);
-  assert.match(seed,/const documents:Array/);
-  assert.match(seed,/staticJson<Asset>/);
-  // The login seeder reuses the content SHA-256 already calculated for
-  // curator implementationDigest. Its shared helper hashes the destination
-  // graph's ordered file/content-digest relation, not static asset filenames.
-  const digestHelper=read('src/lib/graph-seed-content-digest.ts');
-  assert.match(seed,/import \{ destinationSeedDigest \} from ["']@\/lib\/graph-seed-content-digest["']/);
-  assert.match(seed,/documents\.push\(\{entry,graph,triples,digest:asset\.digest\}\)/);
-  assert.match(seed,/destinationSeedDigest\(/);
-  assert.match(digestHelper,/assets\.map\(\(\{file, digest\}\)/);
-  assert.match(digestHelper,/crypto\.subtle\.digest\(\s*["']SHA-256["']/);
-  assert.match(digestHelper,/JSON\.stringify\(components\)/);
-  assert.match(seed,/const changed=graphs\.filter\(graph=>appliedGraphRevisions\[graph\]!==plan\.desired\.get\(graph\)\)/);
-  assert.match(seed,/for\(const graph of changed\)/);
-  assert.match(seed,/checkOpenApiSeedManifest/);
-  assert.doesNotMatch(seed,/seedDigestSelect|parseSeedDigests|seedPredicate|GraphSeed:CheckDigests|GraphSeed:VerifyDigests/);
-  assert.doesNotMatch(seed,/CLEAR SILENT GRAPH/);
-  assert.match(seed,/managedSeedDelta/);
-  assert.match(seed,/selectPersonal\(seedDefinitionSelect/);
-  assert.match(seed,/GraphSeed:ReadDefinitions/);
-  assert.match(seed,/managedSeedDelta\(desired,actual\)/);
-  assert.match(seed,/GraphSeed:Synchronize/);
+  assert.match(authentication,/await provisionGraphSeedSinks\(session,attempt.signal\)/);
+  assert.ok(authentication.indexOf('await provisionGraphSeedSinks(session,attempt.signal)')<authentication.indexOf('refreshAuthBootstrap(session,attempt.signal,{apply:false})'));
+  for(const operation of ['briefcase.collection.create','briefcase.property.set','briefcase.property.get','briefcase.list','briefcase.resource.delete','briefcase.resource.store']) assert.ok(sinks.includes(operation),operation);
+  for(const property of ['WEBDAV_RDF_GRAPH_PROPERTY','WEBDAV_RDF_SPONGER_PROPERTY','WEBDAV_RDF_SPONGER_OFF']) assert.ok(sinks.includes(property),property);
+  assert.ok(sinks.includes('for(const path of await listRdfSinkResources(session,folder,signal))'));
+  assert.ok(sinks.includes('path:folder+"/"+file.name,content,type:file.type'));
+  assert.ok(sinks.indexOf('RdfSink:VerifyEmpty')<sinks.indexOf('await callOdsBriefcaseOperation(session,"briefcase.resource.store"'));
+  assert.ok(sinks.indexOf('RdfSink:VerifyIngestion')<sinks.indexOf('property:"maestro:sha256",value:digest'));
+  assert.ok(sinks.includes('RdfSink:VerifyExistingIngestion'));
+  assert.doesNotMatch(sinks,/toBase64|INSERT DATA|DELETE DATA|CLEAR GRAPH/);
+  assert.ok(route.includes('form.set("content", content)'));
+  assert.doesNotMatch(route,/Invalid base64 Briefcase|Buffer\.from\(encoded|new Blob\(/);
+  assert.ok(assets.includes('initializeBrowserGraphAssets'));
+  assert.ok(assets.includes('readBrowserSeedTriples'));
+  assert.doesNotMatch(assets,/updatePersonal\(|INSERT DATA|DELETE DATA|seedPersonalGraphs|preparePersonalSeed/);
 });
 
 test('History and Status avoid unchanged writes and use operation-owned clocks', () => {

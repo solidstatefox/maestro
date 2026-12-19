@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import sourceText from './source-text.cjs';
 const { readSource: read } = sourceText;
-test('the shared XState access selector gates personal features until manifest seeding and verification finish', () => {
+test('the shared XState access selector gates personal features until RDF Sink provisioning and ingestion verification finish', () => {
  const text=read('src/lib/app-lifecycle/access.ts');
  assert.match(text,/policyReady = sessionReady && snapshot\.context\.policyStage === "ready"/);
  assert.match(text,/canUsePersonalStore: policyReady/);

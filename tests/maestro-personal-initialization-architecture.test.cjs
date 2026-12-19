@@ -14,17 +14,19 @@ test('retry keeps the existing Digest carrier; only explicit session change can 
   assert.doesNotMatch(lifecycle,/unsubscribe\(\);controller\.stop\(\);disconnectDigestSession\(\)/);
 });
 
-test('the invoking XState actor restores local cache before concurrent seed and policy reconciliation',()=>{
+test('the invoking XState actor restores local cache before RDF Sink provisioning and policy reconciliation',()=>{
   const src=read('src/canvas/controllers/authentication.ts');
-  assert.ok(src.indexOf('const seedPromise=seedPlan')<src.indexOf('const [seed,completeBindings,refreshedKinds,entries]=await Promise.all([seedPromise,'));
+  assert.ok(src.indexOf('await provisionGraphSeedSinks(session,attempt.signal)')<src.indexOf('const [completeBindings,refreshedKinds,entries]=await Promise.all(['));
   assert.doesNotMatch(src,/invalidateClientStatusMachines\(|loadClientStatusMachines\(/);
   assert.ok(src.indexOf('hydrateAuthBootstrap(session,saved.snapshot.bindings')<src.indexOf('deps.setPersonalPoliciesReady(true)'));
-  assert.ok(src.indexOf('deps.setPersonalPoliciesReady(true)')>src.indexOf('seedPersonalGraphs('));
+  assert.ok(src.indexOf('deps.setPersonalPoliciesReady(true)')>src.indexOf('await provisionGraphSeedSinks(session,attempt.signal)'));
   assert.ok(src.indexOf('await commitSessionSnapshot')<src.indexOf('markAuthBootstrapVerified(session)'));
   assert.ok(src.indexOf('markAuthBootstrapVerified(session)')<src.indexOf('deps.setPersonalPoliciesReady(true)'));
   assert.match(src,/if\(closeLoginDialog\)deps\.setLoginDialogOpen\(false\)/);
-  assert.match(src,/digestRows\(saved\.snapshot\.bindings\)/);
-  assert.match(src,/checkOpenApiSeedManifest\(cacheHydrationFailed\?undefined:saved\.snapshot\?\.seedManifestEtag/);
+  assert.match(src,/digestRows\(completeBindings\)/);
+  assert.match(src,/saved\.snapshot\?\.listDigests/);
+  assert.match(src,/await provisionGraphSeedSinks\(session,attempt.signal\)/);
+  assert.doesNotMatch(src,/preparePersonalSeed|seedPersonalGraphs|checkOpenApiSeedManifest/);
   const bootstrap=read('src/lib/client-auth-bootstrap.ts');
   for(const target of ['Resource','Provider','ClassPolicy','CurationProvider']) assert.match(bootstrap,new RegExp(target));
   assert.match(bootstrap,/machineForTarget\(machines,target\)/);

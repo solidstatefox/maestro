@@ -31,10 +31,11 @@ test('startup and Connect use one IndexedDB user-session restoration path; dialo
   assert.ok(directory >= 0 && directory < controller.indexOf('deps.setPersonalPoliciesReady(true)'));
   assert.match(controller,/handleLoginSubmit: async[\s\S]*?event\.preventDefault\(\)/);
   assert.match(controller,/await ensureDigestSession\([\s\S]*?initializeUserSession\(deps,attempt,true\)/);
-  assert.match(controller,/checkOpenApiSeedManifest\([\s\S]*?await preparePersonalSeed\(/);
+  assert.match(controller,/await provisionGraphSeedSinks\(session,attempt.signal\)/);
+  assert.doesNotMatch(controller,/preparePersonalSeed|seedPersonalGraphs/);
   assert.match(controller,/controller\.run\("restore",attempt=>restoreUserSession\(deps,attempt\)\)/);
   assert.doesNotMatch(controller,/setLoginDialogOpen\(true\)/);
-  assert.ok(controller.indexOf('const seedPromise=seedPlan')<controller.indexOf('const [seed,completeBindings,refreshedKinds,entries]=await Promise.all([seedPromise,'));
+  assert.ok(controller.indexOf('await provisionGraphSeedSinks(session,attempt.signal)')<controller.indexOf('refreshAuthBootstrap(session,attempt.signal,{apply:false})'));
   const ui=source('src/canvas/top/appbar-pane.tsx');
   assert.match(ui,/<form onSubmit=\{handleLoginSubmit\}/);
   assert.match(ui,/onClick=\{\(\) => setLoginDialogOpen\(true\)\}/);
@@ -205,7 +206,7 @@ test('A failed or cancelled Connect never stores a Digest record',async()=>{
 });
 test('URL load and Connect invoke the same restoration and graph hydration routine',async()=>{
   const calls=[];
-  let stored=false, snapshot, changed=false, failed=false, manifestUnchanged=false, actorError;
+  let stored=false, snapshot, changed=false, failed=false, actorError;
   const session={authType:'sparql-auth',graphStore:fixture.graphStore,graphPrefix:fixture.graphPrefix,username:fixture.username,rememberMe:true};
   const initialization={start(){},stop(){},cancel(){},run:async(_scope,execute)=>{
     try{return await execute({signal:new AbortController().signal});}catch(error){actorError=error;return false;}
@@ -220,12 +221,11 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
     '@/lib/status-machine-runtime':{machineForTarget:()=>({})},
     '@/lib/login-connection-error':moduleFrom('src/lib/login-connection-error.ts'),
     '@/lib/client-sparql-builder-catalogue':{restoreSparqlBuilderCatalogue:async()=>null,hydrateSparqlBuilderCatalogue:async()=>{calls.push("builder");}},
-    '@/lib/client-graph-seed':{preparePersonalSeed:async()=>{calls.push('prepare');return {base:fixture.graphPrefix+'/query',documents:[],desired:new Map([['policies','a'.repeat(64)]]),revision:'seed1'};},seedPersonalGraphs:async()=>{calls.push('seed');if(failed)throw Error('seed failed');return {revision:'seed1',changedGraphs:changed?['policies']:[],graphRevisions:{policies:'a'.repeat(64)}};}},
+    '@/lib/ods-briefcase-client':{provisionGraphSeedSinks:async()=>{calls.push('sinks');if(failed)throw Error('sink failed');return changed?['policies']:[];}},
     '@/lib/client-auth-bootstrap':{authBootstrapSelect:()=>bootstrapQuery,hasPerspectiveBootstrap:rows=>rows.some(row=>row.section?.value==='perspective-probe'),hydrateAuthBootstrap:(_session,bindings)=>{calls.push(bindings===bootstrapBindings?'hydrate':'hydrate cached');},markAuthBootstrapVerified:()=>{},refreshAuthBootstrap:async()=>{calls.push('bootstrap');return bootstrapBindings;}},
     '@/lib/client-kinds':{loadMaestroKinds:async()=>{calls.push('kinds');},resetMaestroKinds:()=>{},currentSessionKinds:()=>[{id:'x',pattern:'x'}],restoreSessionKinds:()=>calls.push('restore kinds')},
     '@/lib/personal-auth':{graphForPrefix:p=>`${p}/query`,personalWriteEndpoint:()=>records.digestEndpoint(fixture)},
     '@/lib/personal-session-hint':{hydratePersonalHttpOutcome:()=>{}},
-    '@/lib/service-client':{checkOpenApiSeedManifest:async()=>({notModified:manifestUnchanged,etag:'\"sha256-'+'b'.repeat(64)+'\"'})},
     '@/lib/maestro-client-logging':{browserLog:{info(){},warn(){},error(){}}},
     '@/lib/client-personal-graph-servers':{listPersonalGraphServers:async()=>{calls.push('directory');return [];},asEndpointOption:x=>x},
     '@/lib/graph-server-startup':{rememberPersonalGraphServers:()=>{}},
@@ -241,30 +241,30 @@ test('URL load and Connect invoke the same restoration and graph hydration routi
   calls.length=0;
   const action=controller.createAuthenticationActions({...deps,personalInitialization:initialization});
   await action.handleLoginSubmit({preventDefault(){calls.push('preventDefault');}});
-  assert.deepEqual(calls,['preventDefault','ensure','restore','loading','session','prepare','seed','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready']);
+  assert.deepEqual(calls,['preventDefault','ensure','restore','loading','session','sinks','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready']);
   calls.length=0;
   controller.useAuthenticationSessionLifecycle(deps,initialization);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(calls,['restore','loading','session','hydrate','restore kinds','prepare','seed','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready']);
-  // An old local snapshot is restored first; the manifest handshake then
-  // compares per-graph client revisions before any seed writes.
+  assert.deepEqual(calls,['restore','loading','session','hydrate','restore kinds','sinks','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready']);
+  // Cached UI state is provisional until the authenticated RDF Sinks and
+  // their target graph ingestion have been reconciled.
   snapshot={...snapshot,bindings:bootstrapBindings.slice(0,1)};
   calls.length=0;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
-  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','prepare','seed','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready']);
+  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','sinks','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready']);
   calls.length=0;changed=true;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
-  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','prepare','seed','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready']);
+  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','sinks','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready']);
   calls.length=0;failed=true;
-  await assert.rejects(controller.restoreUserSession(deps,{signal:new AbortController().signal}),/seed failed/);
-  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','prepare','seed','loading']);
+  await assert.rejects(controller.restoreUserSession(deps,{signal:new AbortController().signal}),/sink failed/);
+  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','sinks','loading']);
   calls.length=0;
   await action.handleLoginSubmit({preventDefault(){calls.push('preventDefault');}});
-  assert.match(actorError?.message??'',/Graph seed: seed failed/,'Connect must reject its invoked task, not resolve false');
-  assert.deepEqual(calls,['preventDefault','ensure','restore','loading','session','hydrate cached','restore kinds','prepare','seed','loading']);
-  failed=false;manifestUnchanged=true;calls.length=0;
+  assert.match(actorError?.message??'',/RDF Sink provisioning: sink failed/,'Connect must reject its invoked task, not resolve false');
+  assert.deepEqual(calls,['preventDefault','ensure','restore','loading','session','hydrate cached','restore kinds','sinks','loading']);
+  failed=false;changed=false;calls.length=0;
   await controller.restoreUserSession(deps,{signal:new AbortController().signal});
-  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready'],'unchanged manifest skips seed assets and graph-store reads');
+  assert.deepEqual(calls,['restore','loading','session','hydrate cached','restore kinds','bootstrap','kinds','directory','builder','hydrate','commit','restore kinds','ready'],'unchanged WebDAV sink state is checked before readiness');
 });
 test('installed devfans acquires the initial Digest challenge and generates the first verified nonce count',async()=>{
   const library=await import('digest-fetch');

@@ -68,12 +68,20 @@ else:
     print('SKIP graph archive byte validation (predev or prebuild generation has not run)')
 
 seed=read('src/lib/client-graph-seed.ts')
-check('personalContext()' in seed and 'updatePersonal(' in seed and 'cache:"no-cache"' in seed and '`/graph/`' in seed,
-      'graph seed module uses ETag-cached archive delivery and authenticated SPARQL transport')
-check('seedPersonalGraphs(attempt.signal,seedPlan,"personal-initialization"' in read('src/canvas/controllers/authentication.ts') and
+check('initializeBrowserGraphAssets' in seed and 'readBrowserSeedTriples' in seed and
+      'updatePersonal(' not in seed and 'seedPersonalGraphs' not in seed and 'cache:"no-cache"' in seed,
+      'browser RDF assets remain local-only and contain no personal graph writes')
+sinks=read('src/lib/ods-briefcase-client.ts')
+route=read('src/app/proxy/api/service/route.ts')
+check('briefcase.collection.create' in sinks and 'virt:rdf_graph' in sinks and
+      'briefcase.resource.store' in sinks and 'RdfSink:VerifyIngestion' in sinks and
+      'INSERT DATA' not in sinks and 'DELETE DATA' not in sinks and 'CLEAR GRAPH' not in sinks and
+      'form.set("content", content)' in route and 'Invalid base64 Briefcase' not in route,
+      'personal graphs are configured and ingested through WebDAV RDF Upload Folders')
+check('await provisionGraphSeedSinks(session,attempt.signal)' in read('src/canvas/controllers/authentication.ts') and
       'await hydrateSparqlBuilderCatalogue(' in read('src/canvas/controllers/authentication.ts') and
       'event.preventDefault()' in read('src/canvas/controllers/authentication.ts'),
-      'login seeds and hydrates the builder catalogue before personal readiness')
+      'login provisions RDF Sinks before hydrating the builder catalogue')
 check('SELECT DISTINCT ?provider ?kind ?pattern' in read('src/lib/client-kinds.ts'),
       'Kinds are discovered through provider RDF, not a TypeScript registry')
 check('RIBBON_ENTRY_FROM_BROWSE' in read('src/lib/app-lifecycle/operations.ts'),

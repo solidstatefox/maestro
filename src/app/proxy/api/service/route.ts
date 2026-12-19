@@ -47,16 +47,17 @@ export async function POST(request: Request): Promise<Response> {
         return NextResponse.json({error:"Invalid ODS Briefcase request body."},{status:400});
       const values = payload as Record<string,unknown>;
       const home = ODS_BRIEFCASE_HOME_PATH + "/" + encodeURIComponent(record.username);
-      const validPath = (value: unknown, allowResource: boolean): value is string => {
+      const validPath = (value: unknown, allowResource: boolean, rdfResourceOnly=false): value is string => {
         if (typeof value !== "string" || !value.startsWith(home + "/") || value.includes("\\") || /[\x00-\x1f]/.test(value)) return false;
         const parts = value.slice(home.length + 1).split("/");
         if (parts.some(part => !part || part === "." || part === "..")) return false;
         return GRAPH_SEED_SINKS.some(sink =>
           (parts.length === 1 && parts[0] === sink.folder) ||
           (allowResource && parts.length === 2 && parts[0] === sink.folder &&
-            /^[A-Za-z0-9_.-]+\.(?:ttl|nt|n3|trig|nq|n4|rdf|rdfs|owl|xml)$/i.test(parts[1])));
+            /^[A-Za-z0-9_.-]{1,180}$/.test(parts[1]) &&
+            (!rdfResourceOnly || /\.(?:ttl|nt|n3|trig|nq|n4|rdf|rdfs|owl|xml)$/i.test(parts[1]))));
       };
-      const allowed:Record<string,readonly string[]> = {
+       const allowed:Record<string,readonly string[]> = {
         "briefcase.list":["path"],
         "briefcase.resource.delete":["path"],
         "briefcase.collection.info":["path"],
@@ -80,7 +81,7 @@ export async function POST(request: Request): Promise<Response> {
       const allowResource = resourceStore || resourceDelete || operation.operationId === "briefcase.property.get" || operation.operationId === "briefcase.property.set";
       if (!fields.length || Object.keys(values).some(key=>!fields.includes(key)) ||
           required[operation.operationId].some(key=>typeof values[key]!=="string" || !(values[key] as string).length) ||
-          !validPath(values.path, allowResource) ||
+          !validPath(values.path, allowResource, resourceStore) ||
           Object.entries(values).some(([key,value]) => typeof value !== "string" || value.length > (key === "content" ? 9000000 : 2048)) ||
           (operation.operationId === "briefcase.property.set" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.property))) ||
           (operation.operationId === "briefcase.property.get" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.property))))
@@ -91,20 +92,17 @@ export async function POST(request: Request): Promise<Response> {
       const form = new FormData();
       form.set("user_name", record.username);
       form.set("password_hash", suppliedHash);
-      if (resourceStore) {
-        const encoded = values.content as string;
-        if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded))
-          return NextResponse.json({error:"Invalid base64 Briefcase resource content."},{status:400});
-        const bytes = Buffer.from(encoded, "base64");
-        if (!bytes.length || bytes.byteLength > 6500000)
-          return NextResponse.json({error:"Briefcase resource exceeds the upload limit."},{status:413});
-        const mime = typeof values.type === "string" ? values.type : "application/octet-stream";
-        const filename = String(values.path).split("/").pop() || "resource.bin";
-        form.set("path", values.path as string);
-        form.set("content", new Blob([new Uint8Array(bytes).buffer as ArrayBuffer], {type:mime}), filename);
-        if (typeof values.type === "string") form.set("type", values.type);
-        if (typeof values.permissions === "string") form.set("permissions", values.permissions);
-      } else {
+       if (resourceStore) {
+         const content = values.content as string;
+         if (!content.length || Buffer.byteLength(content,"utf8") > 6500000)
+           return NextResponse.json({error:"Briefcase RDF resource exceeds the upload limit."},{status:413});
+         form.set("path", values.path as string);
+         // Briefcase resource.store accepts RDF source in its content string.
+         // Keep source text intact; do not Base64-wrap or Blob-convert it.
+         form.set("content", content);
+         if (typeof values.type === "string") form.set("type", values.type);
+         if (typeof values.permissions === "string") form.set("permissions", values.permissions);
+       } else {
         for (const [key,value] of Object.entries(values)) form.set(key,value as string);
       }
       const upstream=await fetch(endpoint,{method:"POST",redirect:"manual",cache:"no-store",

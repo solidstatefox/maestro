@@ -1,6 +1,7 @@
 "use client";
 import type { PersonalAuthSession } from "@/lib/personal-auth";
 import { personalRequestHeaders } from "@/lib/client-personal-request";
+import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, GRAPH_SEED_DIGEST_HEADER, resolveGraph } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
@@ -27,11 +28,6 @@ export async function callOdsBriefcaseOperation<T=unknown>(
   if(resultCode!==undefined&&Number(resultCode)<0)throw new Error("ODS Briefcase "+operation+" failed ("+resultCode+"): "+(data.xml?.match(/<message>([\s\S]*?)<\/message>/i)?.[1]??""));
   return data as T;
 }
-function toBase64(bytes:Uint8Array):string{
-  let binary="";
-  for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
-  return btoa(binary);
-}
 import { extractGraphTarGzip } from "@/lib/graph-seed-tar";
 function digestFromXml(xml:string|undefined):string{
   const value=xml?.trim()??"";
@@ -52,14 +48,41 @@ function listedResourcePaths(xml:string,folder:string):string[]{
   if(/<item\b/i.test(xml)&&!paths.length)throw new Error("Could not safely parse the Briefcase RDF Sink listing.");
   return [...new Set(paths)];
 }
-/** Maestro owns every resource in each of its seven dedicated RDF Sink folders. */
-async function clearRdfSinkFolder(session:PersonalAuthSession,folder:string,signal?:AbortSignal):Promise<void>{
+async function listRdfSinkResources(session:PersonalAuthSession,folder:string,signal?:AbortSignal):Promise<string[]>{
   const listing=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.list",{path:folder},signal);
   const xml=listing.xml??"";
   if(!xml)throw new Error("ODS Briefcase returned no RDF Sink listing.");
-  for(const path of listedResourcePaths(xml,folder)){
+  return listedResourcePaths(xml,folder);
+}
+/** Maestro exclusively owns each sink: remove every direct resource, without
+ * filename filtering, and verify both the DAV folder and target graph are empty. */
+async function clearRdfSinkFolder(session:PersonalAuthSession,folder:string,signal?:AbortSignal):Promise<void>{
+  for(const path of await listRdfSinkResources(session,folder,signal)){
     signal?.throwIfAborted();
     await callOdsBriefcaseOperation(session,"briefcase.resource.delete",{path},signal);
+  }
+  if((await listRdfSinkResources(session,folder,signal)).length)
+    throw new Error(`RDF Sink folder was not completely cleared: ${folder}`);
+}
+async function graphTripleCount(session:PersonalAuthSession,graph:string,signal:AbortSignal|undefined,source:string):Promise<number>{
+  const ctx=await personalContext();
+  if(ctx.session.username!==session.username||ctx.session.graphPrefix!==session.graphPrefix)
+    throw new Error("Personal session changed during RDF Sink ingestion.");
+  const rows=await selectPersonal(`SELECT (COUNT(*) AS ?count) WHERE { GRAPH <${graph}> { ?s ?p ?o } }`,ctx,signal,source,"personal-initialization");
+  const count=Number(rows[0]?.count?.value??"0");
+  if(!Number.isSafeInteger(count)||count<0)throw new Error(`Invalid RDF graph count returned for ${graph}.`);
+  return count;
+}
+async function waitForGraphTripleCount(session:PersonalAuthSession,graph:string,signal:AbortSignal|undefined,source:string,empty:boolean):Promise<number>{
+  const deadline=Date.now()+30_000;
+  for(;;){
+    signal?.throwIfAborted();
+    const count=await graphTripleCount(session,graph,signal,source);
+    if(empty?count===0:count>0)return count;
+    if(Date.now()>=deadline)throw new Error(empty
+      ?`RDF Sink graph was not empty after clearing: ${graph}`
+      :`RDF Sink ingestion did not populate graph ${graph} before the verification deadline.`);
+    await new Promise<void>(resolve=>setTimeout(resolve,500));
   }
 }
 
@@ -93,23 +116,39 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       }catch(error){if(!(error instanceof Error)||!/(?:\(-11\)|HTTP 404)/i.test(error.message))throw error;}
       const headers=new Headers(await personalRequestHeaders(session));
       if(/^sha256:[a-f0-9]{64}$/.test(currentDigest))headers.set("If-None-Match",`"sha256-${currentDigest.slice(7)}"`);
-      const response=await observeProxyFetch("/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/"),
+      let response=await observeProxyFetch("/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/"),
         {method:"GET",cache:"no-store",credentials:"same-origin",signal,headers});
-      if(response.status===304)continue;
+      if(response.status===304){
+        const [existingResources,existingTriples]=await Promise.all([
+          listRdfSinkResources(session,folder,signal),
+          graphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyExistingIngestion"),
+        ]);
+        if(existingResources.length>0&&existingTriples>0)continue;
+        headers.delete("If-None-Match");
+        response=await observeProxyFetch("/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/"),
+          {method:"GET",cache:"no-store",credentials:"same-origin",signal,headers});
+      }
       if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
       const digest=response.headers.get(GRAPH_SEED_DIGEST_HEADER)??"";
       if(!/^sha256:[a-f0-9]{64}$/.test(digest))throw new Error(`Invalid graph seed digest for ${sink.graph}.`);
       const files=extractGraphTarGzip(new Uint8Array(await response.arrayBuffer()));
-      // Changed graph: RDF Sink ingestion owns graph updates; never issue SPARQL Update.
-      
+      // Changed graph: clear the whole owned sink, then store each RDF source
+      // as UTF-8 content using the documented Briefcase resource.store contract.
       await clearRdfSinkFolder(session,folder,signal);
+      await waitForGraphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyEmpty",true);
       for(const file of files){
         signal?.throwIfAborted();
+        const content=new TextDecoder("utf-8",{fatal:true}).decode(file.bytes);
         await callOdsBriefcaseOperation(session,"briefcase.resource.store",{
-          path:folder+"/"+file.path.replace(/\//g,"__").replace(/[^A-Za-z0-9_.-]/g,"_"),content:toBase64(file.bytes),type:file.type
+          path:folder+"/"+file.name,content,type:file.type
         },signal);
       }
+      const uploaded=await listRdfSinkResources(session,folder,signal);
+      if(uploaded.length!==files.length)throw new Error(`RDF Sink resource verification failed for ${folder}: expected ${files.length}, found ${uploaded.length}.`);
+      await waitForGraphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyIngestion",false);
       await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:folder,property:"maestro:sha256",value:digest},signal);
+      const recorded=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:"maestro:sha256"},signal);
+      if(digestFromXml(recorded.xml)!==digest)throw new Error(`RDF Sink digest could not be verified for ${folder}.`);
       changedGraphs.push(sink.graph);
     }
     reportOdsStatus("ready");

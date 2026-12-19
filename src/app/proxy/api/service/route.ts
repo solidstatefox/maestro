@@ -29,6 +29,21 @@ async function authenticateOdsSession(origin:string,username:string,passwordHash
 function isRejectedOdsSession(status:number,body:string):boolean{
   return status===401||status===403||/<code>\s*-12\s*<\/code>/i.test(body);
 }
+const ODS_SESSION_COOKIE="maestro_ods_session";
+function readOdsSessionCookie(request:Request,username:string):OdsAuthenticatedSession|null{
+  const raw=request.headers.get("cookie")?.split(";").map(part=>part.trim()).find(part=>part.startsWith(ODS_SESSION_COOKIE+"="))?.slice(ODS_SESSION_COOKIE.length+1);
+  if(!raw)return null;
+  try{
+    const value=JSON.parse(decodeURIComponent(raw)) as {username?:unknown;sid?:unknown;realm?:unknown};
+    if(value.username!==username||typeof value.sid!=="string"||!/^[a-f0-9]{32}$/i.test(value.sid)||
+        typeof value.realm!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(value.realm))return null;
+    return {sid:value.sid.toLowerCase(),realm:value.realm};
+  }catch{return null;}
+}
+function odsSessionCookie(username:string,session:OdsAuthenticatedSession):string{
+  const value=encodeURIComponent(JSON.stringify({username,sid:session.sid,realm:session.realm}));
+  return `${ODS_SESSION_COOKIE}=${value}; Path=/proxy/api/service; HttpOnly; Secure; SameSite=Lax`;
+}
 
 /** OpenAPI-only allowlist router. The SPA selects a registered description
  * and operationId; this route dispatches reviewed operations only. Local
@@ -145,9 +160,8 @@ export async function POST(request: Request): Promise<Response> {
           headers:{Accept:"application/xml,text/xml"},
           signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])};
       };
-      let odsSession:OdsAuthenticatedSession=record.odsSid&&record.odsRealm
-        ?{sid:record.odsSid,realm:record.odsRealm}
-        :await authenticateOdsSession(graphEndpoint.origin,record.username,suppliedHash,request.signal);
+      let odsSession:OdsAuthenticatedSession=readOdsSessionCookie(request,record.username)??
+        await authenticateOdsSession(graphEndpoint.origin,record.username,suppliedHash,request.signal);
       let upstream:Response;
       let xml:string;
       const send=async(session:OdsAuthenticatedSession):Promise<{response:Response;body:string}>=>{
@@ -171,8 +185,7 @@ export async function POST(request: Request): Promise<Response> {
           error:davCodeText?`ODS Briefcase DAV error ${davCodeText}`:"ODS Briefcase controller reported a failure.",
           davCode:davCodeText??null,response:xml.slice(0,20000)
         },{status:davCodeText==="-1"||davCodeText==="-11"?404:davCodeText==="-12"?401:davCodeText==="-13"?403:502});
-      const sessionHeader=encodeURIComponent(JSON.stringify(odsSession));
-      return NextResponse.json({xml},{headers:{"Cache-Control":"no-store","x-maestro-ods-session":sessionHeader}});
+      return NextResponse.json({xml},{headers:{"Cache-Control":"no-store","Set-Cookie":odsSessionCookie(record.username,odsSession)}});
 
     }
     // A registered local OpenAPI service is handled here; no user-specified

@@ -44,9 +44,8 @@ test("ODS Briefcase property operations use GET query parameters",()=>{
     assert.match(entry,/\{get:/,operation+" must be GET");
   }
   const setter=registry.slice(registry.indexOf('"/briefcase.property.set"'));
-  assert.match(setter,/\{post:/,"property.set must use POST");
-  assert.match(route,/application\/x-www-form-urlencoded/);
-  assert.match(route,/operation\.operationId === "briefcase\.property\.set"/);
+  assert.match(setter,/get\("briefcase\.property\.set",\["path","name","value"\]\)/,"property.set must use GET query parameters");
+  assert.doesNotMatch(route,/application\/x-www-form-urlencoded/);
   const store=registry.slice(registry.indexOf('"/briefcase.resource.store"'));
   assert.match(store,/\{post:/,"resource.store retains its bounded content-body transport");
   assert.match(route,/method:"GET"/);

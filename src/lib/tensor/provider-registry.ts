@@ -14,10 +14,8 @@ export function providerTensorRegistry(api:MaestroProviderBrowserApi,signal:Abor
   if(!pending&&retained){pending=Promise.resolve(retained);catalogs.set(signal,pending);}
   if(!pending){
     pending=(async()=>{
-      // Seed RDF is intentionally excluded from login/startup. The first
-      // approved Resemblance or Axis registry request owns this synchronization.
-      const {ensurePersonalTensorSeed}=await import("../client-graph-seed");
-      await ensurePersonalTensorSeed(signal,scope);
+      // The authenticated initialization path provisions the Tensor RDF Sink
+      // together with the other managed graphs. Provider mounting only reads it.
       signal.throwIfAborted();api.getWorkspaceContext(signal);
       const {registry,personalError}=await loadTensorRegistry(signal,{predicateEntryPoints:REMOTE_TENSOR_ENTRY_POINTS},true,scope);
       signal.throwIfAborted();api.getWorkspaceContext(signal);

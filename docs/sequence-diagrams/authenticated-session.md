@@ -50,25 +50,26 @@ sequenceDiagram
             Directory-->>UI: Server entries
         end
         Note over UI,Catalogue: Promise.all join is a dependency barrier.
-        alt Initialization was cancelled
-            UI->>UI: Abort before catalogue hydration
-            UI-->>User: Do not publish readiness
-        else Reconciliation group succeeded
-            UI->>Catalogue: hydrateSparqlBuilderCatalogue(signal)
-            Catalogue-->>UI: Validated authoritative catalogue
-            UI->>UI: Compare list digests and seed graph revisions
-            opt Lists or seed revisions changed
-                UI->>Snapshot: commitSessionSnapshot(...)
-                Snapshot-->>UI: Snapshot persisted
+        alt Any parallel reconciliation operation fails
+            UI->>UI: Catch failure and record initialization error
+            UI-->>User: Keep readiness false; expose retry
+        else Parallel reconciliation group succeeds
+            alt Initialization was cancelled after the join
+                UI->>UI: Abort before catalogue hydration
+                UI-->>User: Do not publish readiness
+            else Initialization remains active
+                UI->>Catalogue: hydrateSparqlBuilderCatalogue(signal)
+                Catalogue-->>UI: Validated authoritative catalogue
+                UI->>UI: Compare list digests and seed graph revisions
+                opt Lists or seed revisions changed
+                    UI->>Snapshot: commitSessionSnapshot(...)
+                    Snapshot-->>UI: Snapshot persisted
+                end
+                UI->>UI: Apply verified bindings and kinds
+                UI->>UI: markAuthBootstrapVerified()
+                UI-->>User: Personal policies ready
             end
-            UI->>UI: Apply verified bindings and kinds
-            UI->>UI: markAuthBootstrapVerified()
-            UI-->>User: Personal policies ready
         end
-    end
-    alt Any reconciliation operation fails
-        UI->>UI: Record initialization error
-        UI-->>User: Keep readiness false; expose retry
     end
 ~~~
 

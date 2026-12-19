@@ -10,3 +10,4 @@ mui:Nodeshape a owl:Class ;
   rdfs:label "Maestro node shape"@en .
 
 mui:InputShape rdfs:subClassOf mui:Nodeshape .
+ 

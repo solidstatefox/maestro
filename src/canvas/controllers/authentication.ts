@@ -237,9 +237,8 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error("Personal graph directory: "+(error instanceof Error?error.message:String(error)));}),
     ]);
     if(seed.changedGraphs.length)browserLog.info("session.graph-seed.synchronized",{requestId,changedGraphs:seed.changedGraphs});
-    const builderCatalogue=await hydrateSparqlBuilderCatalogue(attempt.signal)
+    await hydrateSparqlBuilderCatalogue(attempt.signal)
       .catch(error=>{throw new Error("SPARQL builder catalogue: "+(error instanceof Error?error.message:String(error)));});
-    void builderCatalogue;
     if(attempt.signal.aborted)return false;
     const kinds=Array.isArray(refreshedKinds)?refreshedKinds:currentSessionKinds();
     const priorDigests=cacheHydrationFailed?undefined:saved.snapshot?.listDigests;

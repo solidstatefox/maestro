@@ -135,6 +135,14 @@ export async function POST(request: Request): Promise<Response> {
         const url=new URL(endpoint);
         const sessionFields={sid:odsSession.sid,realm:odsSession.realm};
         url.search=new URLSearchParams(sessionFields).toString();
+        if(operation.operationId==="briefcase.property.set"){
+          const form=new URLSearchParams();
+          for(const [key,value] of Object.entries(values))form.set(key,value as string);
+          return {url,method:"POST",redirect:"manual",cache:"no-store",
+            headers:{Accept:"application/xml,text/xml","Content-Type":"application/x-www-form-urlencoded"},
+            body:form.toString(),
+            signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])};
+        }
         if(resourceStore){
           const content=values.content as string;
           if(!content.length||Buffer.byteLength(content,"utf8")>6500000)

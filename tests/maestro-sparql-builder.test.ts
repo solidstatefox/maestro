@@ -128,6 +128,14 @@ test("TEXT language filtering targets the matched label literal and uses exact l
  assert.match(french,/LANG\(\?a_text_value\) = "fr"/);
 });
 
+test("TEXT language filtering uses the declared root property node ID when present",()=>{
+ const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" id="a" addr="@https://example.test/sparql"><text id="l">mars</text><property iri="rdfs:label" rid="e" id="i"></property><view type="text" limit="10" offset="0" id="h"/></query>`;
+ const english=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
+ assert.match(english,/\?a rdfs:label \?i/);
+ assert.match(english,/LANG\(\?i\) = "en"/);
+ assert.doesNotMatch(english,/LANG\(\?a_text_value\) =/);
+});
+ 
 test("FCT compiler rejects missing root IDs instead of inventing a root variable",()=>{
  const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" addr="https://example.test/sparql"><view type="text" id="c"/></query>`;
  assert.throws(()=>compileFctXmlToSparql(xml),/root Query Tree ID is missing or invalid/);

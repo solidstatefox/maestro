@@ -11,20 +11,22 @@ const root=process.cwd();
 const ns="https://w3id.org/maestro/sparql-builder#";
 const ids=(values:string[])=>values.map(value=>ns+value);
 const catalogue:SparqlBuilderCatalogue={
- version:"5",digest:"test",defaultProfile:ns+"Sparql11",sortMetadata:[
+ version:"6",digest:"test",defaultProfile:ns+"Sparql11",sortMetadata:[
   {kind:"text",label:"Text",ascendingLabel:"Text ascending",descendingLabel:"Text descending",ascendingIcon:"arrow-down-a-z",descendingIcon:"arrow-down-z-a",order:1},
   {kind:"numeric",label:"Numeric",ascendingLabel:"Numeric ascending",descendingLabel:"Numeric descending",ascendingIcon:"arrow-down-0-1",descendingIcon:"arrow-down-1-0",order:2},
   {kind:"time",label:"Time",ascendingLabel:"Time ascending",descendingLabel:"Time descending",ascendingIcon:"clock-arrow-up",descendingIcon:"clock-arrow-down",order:3},
   {kind:"date",label:"Date",ascendingLabel:"Date ascending",descendingLabel:"Date descending",ascendingIcon:"calendar-arrow-up",descendingIcon:"calendar-arrow-down",order:4},
  ],
  profiles:[
-  {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextSearchPortable","IriRankLexical","OrderByPortable","NoVendorTripleOptions","NoVendorDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern"])},
-  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextSearchPortable","TextSearchBif","IriRankLexical","IriRankLong","OrderByPortable","OrderByVirtuoso","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern"])},
-  {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextSearchPortable","IriRankLexical","OrderByPortable","OrderByGraphDB","NoVendorTripleOptions","NoVendorDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern"])},
+  {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextSearchPortable","TextExcerptPortable","IriRankLexical","OrderByPortable","NoVendorTripleOptions","NoVendorDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern"])},
+  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextSearchPortable","TextSearchBif","TextExcerptPortable","TextExcerptBif","IriRankLexical","IriRankLong","OrderByPortable","OrderByVirtuoso","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern"])},
+  {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextSearchPortable","TextExcerptPortable","IriRankLexical","OrderByPortable","OrderByGraphDB","NoVendorTripleOptions","NoVendorDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern"])},
  ],
  templates:[
   ["TextSearchPortable","buildTextSearch","PortableTextSearch",[],undefined,true],
-  ["TextSearchBif","buildTextSearch","VirtuosoTextSearch",["BifContains","BifVector","BifSearchExcerpt"],"TextSearchPortable",false],
+  ["TextSearchBif","buildTextSearch","VirtuosoTextSearch",["BifContains"],"TextSearchPortable",false],
+  ["TextExcerptPortable","buildTextExcerpt","PlainStringExcerpt",[],undefined,true],
+  ["TextExcerptBif","buildTextExcerpt","VirtuosoSearchExcerpt",["BifVector","BifSearchExcerpt"],"TextExcerptPortable",false],
   ["IriRankLexical","buildResourceRank","StringIriRank",[],undefined,true],
   ["IriRankLong","buildResourceRank","VirtuosoLongIriRank",["IriRank"],"IriRankLexical",false],
   ["OrderByPortable","buildOrderByClause","PortableOrderBy",[],undefined,true],
@@ -65,6 +67,7 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   const virtuoso=createSparqlBuilder(virtuosoProfile);
   assert.equal(virtuoso.buildTextSearch("Oxford University","?value").kind,"virtuoso");
   assert.equal(virtuoso.buildTextSearch("Oxford University","?value").excerpt.kind,"virtuoso-search-excerpt");
+  assert.equal(virtuoso.buildTextExcerpt("?value",["OXFORD"]).kind,"virtuoso-search-excerpt");
   assert.equal(virtuoso.buildResourceRank("?resource").kind,"virtuoso-long-iri-rank");
   assert.deepEqual(virtuoso.buildTripleOptions({inference:"RDFS",same_as:"SAME_AS_S_O"}),[
    {name:"input:inference",value:"RDFS"},{name:"input:same-as",value:"SAME_AS_S_O"},
@@ -96,8 +99,10 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   const containsOnly=createSparqlBuilder(profile("Virtuoso","7.2.11",{bifContains:true}));
   const excerptOnly=createSparqlBuilder(profile("Virtuoso","7.2.11",{bifVector:true,bifSearchExcerpt:true}));
   assert.equal(containsOnly.buildTextSearch("Oxford","?value").kind,"virtuoso");
+  assert.equal(containsOnly.buildTextExcerpt("?value",["OXFORD"]).kind,"plain-string");
   assert.equal(containsOnly.buildTextSearch("Oxford","?value").excerpt.kind,"plain-string");
   assert.equal(excerptOnly.buildTextSearch("Oxford","?value").kind,"portable");
+  assert.equal(excerptOnly.buildTextExcerpt("?value",["OXFORD"]).kind,"plain-string");
   assert.equal(missing.buildResourceRank("?resource").kind,"lexical-string");
   const graphdb=createSparqlBuilder(profile("Ontotext GraphDB","11.5.2",{bifContains:true,iriRank:true}));
   assert.equal(graphdb.buildTextSearch("Oxford","?value").kind,"portable");

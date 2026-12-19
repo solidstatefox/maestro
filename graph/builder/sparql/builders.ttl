@@ -9,7 +9,7 @@
 
 builder:catalogue
     a builder:Catalogue ;
-    builder:catalogueVersion "5" ;
+    builder:catalogueVersion "6" ;
     builder:defaultProfile builder:Sparql11 ;
     builder:unknownCapabilityPolicy builder:UsePortableDefault ;
     builder:capabilityEvidencePolicy builder:PositiveVerifiedEvidenceOnly .
@@ -33,7 +33,7 @@ builder:Virtuoso
     schema:name "Virtuoso" ;
     schema:brand "virtuoso" ;
     schema:softwareVersion "7", "8", "9" ;
-    builder:template builder:TextSearchBif,
+    builder:template builder:TextSearchBif, builder:TextExcerptBif,
         builder:IriRankLong, builder:OrderByVirtuoso, builder:VirtuosoTripleOptions, builder:VirtuosoDirectives .
 
 builder:GraphDB
@@ -50,8 +50,16 @@ builder:TextSearchPortable a builder:Template ;
     builder:default true .
 builder:TextSearchBif a builder:Template ;
     builder:method "buildTextSearch" ; builder:operation builder:VirtuosoTextSearch ;
-    builder:requiresCapability builder:BifContains, builder:BifVector, builder:BifSearchExcerpt ;
+    builder:requiresCapability builder:BifContains ;
     builder:fallback builder:TextSearchPortable .
+
+builder:TextExcerptPortable a builder:Template ;
+    builder:method "buildTextExcerpt" ; builder:operation builder:PlainStringExcerpt ;
+    builder:default true .
+builder:TextExcerptBif a builder:Template ;
+    builder:method "buildTextExcerpt" ; builder:operation builder:VirtuosoSearchExcerpt ;
+    builder:requiresCapability builder:BifVector, builder:BifSearchExcerpt ;
+    builder:fallback builder:TextExcerptPortable .
 
 builder:IriRankLexical a builder:Template ;
     builder:method "buildResourceRank" ; builder:operation builder:StringIriRank ;

@@ -2722,11 +2722,18 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const indexedWhere = buildIndexedTextWhere();
     const projections: SparqlProjection[] = [{ expression: termExpr(target), as: outputVariable("c1") }];
     if (searchText && textPatterns) {
-      const textPlan = createSparqlBuilder(serverProfile).buildTextSearch(searchText, "?text_value");
-      const vector: SparqlExpression = { kind: "function", name: "bif:vector", args: textPlan.tokens.map((token) => termExpr(literalTerm(token.toUpperCase()))) };
-      projections.push({ expression: textNode?.attributes.exact === "true" || textPlan.excerpt.kind !== "virtuoso-search-excerpt"
-        ? { kind: "function", name: "STR", args: [termExpr(privateVariable("text_value"))] }
-        : { kind: "function", name: "bif:search_excerpt", args: [vector, termExpr(privateVariable("text_value"))] }, as: outputVariable("c2") });
+      const builder=createSparqlBuilder(serverProfile);
+      const textPlan=builder.buildTextSearch(searchText,"?text_value");
+      const excerptPlan=builder.buildTextExcerpt("?text_value",textPlan.tokens);
+      const excerptExpression: SparqlExpression = excerptPlan.kind==="virtuoso-search-excerpt"
+        ? {kind:"function",name:excerptPlan.functionName,args:[
+            {kind:"function",name:excerptPlan.vectorFunctionName,args:textPlan.tokens.map(token=>termExpr(literalTerm(token.toUpperCase())))},
+            termExpr(privateVariable("text_value")),
+          ]}
+        : {kind:"function",name:"STR",args:[termExpr(privateVariable("text_value"))]};
+      projections.push({expression:textNode?.attributes.exact==="true"
+        ? {kind:"function",name:"STR",args:[termExpr(privateVariable("text_value"))]}
+        : excerptExpression,as:outputVariable("c2")});
       // The root-owned matched predicate is already bound by the indexed text pattern; carry its URI
       // through the existing FCT TEXT row without an extra query.
       projections.push({ expression: termExpr(privateVariable("text_predicate")), as: variable("matchPredicate") });

@@ -4,9 +4,12 @@ import { isKnownVirtuosoInferenceRuleSet } from "./virtuoso-inference-candidates
 
 /** Typed, deliberately narrow fragments accepted from the SPARQL compiler.
  * These are plans for AST construction, never raw SPARQL source strings. */
+export type SparqlTextExcerptPlan =
+  | { kind:"plain-string"; value:string }
+  | { kind:"virtuoso-search-excerpt"; value:string; functionName:"bif:search_excerpt"; vectorFunctionName:"bif:vector" };
 export type SparqlTextSearchPlan =
-  | { kind: "portable"; tokens: readonly string[]; excerpt: { kind: "plain-string"; value: string } }
-  | { kind: "virtuoso"; searchText: string; tokens: readonly string[]; excerpt: { kind: "plain-string" | "virtuoso-search-excerpt"; value: string } };
+  | { kind: "portable"; tokens: readonly string[]; excerpt: SparqlTextExcerptPlan }
+  | { kind: "virtuoso"; searchText: string; tokens: readonly string[]; excerpt: SparqlTextExcerptPlan };
 export type SparqlResourceRankPlan =
   | { kind: "lexical-string"; variable: string }
   | { kind: "virtuoso-long-iri-rank"; variable: string };
@@ -22,6 +25,7 @@ export interface SparqlBuilder {
   /** True only for a version-verified Virtuoso profile with positive IRI_RANK evidence. */
   readonly supportsIriRank: boolean;
   buildTextSearch(text: string, value: string): SparqlTextSearchPlan;
+  buildTextExcerpt(value:string,tokens:readonly string[]):SparqlTextExcerptPlan;
   buildResourceRank(variable: string): SparqlResourceRankPlan;
   buildSortMetadata(): readonly SparqlBuilderSortMetadata[];
   buildOrderByClause(orders: readonly SparqlBuilderOrderInput[]): readonly SparqlBuilderOrder[];
@@ -104,6 +108,8 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   const virtuoso=brand==="virtuoso"&&verifiedVirtuoso(profile,major);
   const caps=profile?.capabilities;
   const catalogue=getActiveSparqlBuilderCatalogue();
+  const textSearchOperation=catalogueOperation(catalogue,profile,brand,major,"buildTextSearch");
+  const textExcerptOperation=catalogueOperation(catalogue,profile,brand,major,"buildTextExcerpt");
   const rankOperation=catalogueOperation(catalogue,profile,brand,major,"buildResourceRank");
   const orderByOperation=catalogueOperation(catalogue,profile,brand,major,"buildOrderByClause")??(brand==="graphdb"?"GraphDBOrderBy":"PortableOrderBy");
   const tripleOperation=catalogueOperation(catalogue,profile,brand,major,"buildTripleOptions");
@@ -112,8 +118,11 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   // Full-text matching and excerpt rendering are independent capabilities.
   // bif:contains alone is sufficient to compile a Virtuoso text search;
   // vector/excerpt support must not disable the core matcher.
-  const bifTextSearch=Boolean(virtuoso&&caps?.bifContains);
-  const virtuosoExcerpt=Boolean(virtuoso&&caps?.bifVector&&caps?.bifSearchExcerpt);
+  const bifTextSearch=catalogue?textSearchOperation==="VirtuosoTextSearch":Boolean(virtuoso&&caps?.bifContains);
+  const virtuosoExcerpt=catalogue?textExcerptOperation==="VirtuosoSearchExcerpt":Boolean(virtuoso&&caps?.bifVector&&caps?.bifSearchExcerpt);
+  const buildTextExcerptPlan=(value:string):SparqlTextExcerptPlan=>virtuosoExcerpt
+    ? {kind:"virtuoso-search-excerpt",value,functionName:"bif:search_excerpt",vectorFunctionName:"bif:vector"}
+    : {kind:"plain-string",value};
   const iriRank=catalogue?rankOperation==="VirtuosoLongIriRank":Boolean(virtuoso&&caps?.iriRank);
   const allowTripleOptions=catalogue?tripleOperation==="VirtuosoInputOptions":virtuoso;
   const allowVendorDirectives=catalogue?prologueOperation==="VirtuosoDefinePragmas":virtuoso;
@@ -121,10 +130,15 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
     brand,majorVersion:major,supportsDescendingOrder:brand!=="graphdb",
     supportsIriRank:Boolean(virtuoso&&iriRank),
     buildTextSearch(text:string,value:string):SparqlTextSearchPlan {
-      const tokens=text.match(/[\p{L}\p{N}_]+/gu)??[];
+      const tokens=text.match(/[\\p{L}\\p{N}_]+/gu)??[];
+      const excerpt=buildTextExcerptPlan(value);
       return bifTextSearch
-        ? {kind:"virtuoso",searchText:text,tokens,excerpt:{kind:virtuosoExcerpt?"virtuoso-search-excerpt":"plain-string",value}}
-        : {kind:"portable",tokens,excerpt:{kind:"plain-string",value}};
+        ? {kind:"virtuoso",searchText:text,tokens,excerpt}
+        : {kind:"portable",tokens,excerpt};
+    },
+    buildTextExcerpt(value:string,tokens:readonly string[]):SparqlTextExcerptPlan {
+      void tokens;
+      return buildTextExcerptPlan(value);
     },
     buildResourceRank(variable:string):SparqlResourceRankPlan {
       const term=safeVariable(variable);

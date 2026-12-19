@@ -147,13 +147,6 @@ export async function POST(request: Request): Promise<Response> {
             headers:{Accept:"application/xml,text/xml"},body:form,
             signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])};
         }
-        if(operation.operationId==="briefcase.property.set"){
-          const formBody=new URLSearchParams();
-          for(const [key,value] of Object.entries(values))formBody.set(key,value as string);
-          return {url,method:"POST",redirect:"manual",cache:"no-store",
-            headers:{Accept:"application/xml,text/xml","Content-Type":"application/x-www-form-urlencoded"},
-            body:formBody.toString(),signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])};
-        }
         const query=new URLSearchParams(url.search);
         for(const [key,value] of Object.entries(values))query.set(key,value as string);
         url.search=query.toString();

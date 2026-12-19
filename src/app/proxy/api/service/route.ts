@@ -30,18 +30,18 @@ function isRejectedOdsSession(status:number,body:string):boolean{
   return status===401||status===403||/<code>\s*-12\s*<\/code>/i.test(body);
 }
 const ODS_SESSION_COOKIE="maestro_ods_session";
-function readOdsSessionCookie(request:Request,username:string):OdsAuthenticatedSession|null{
+function readOdsSessionCookie(request:Request,username:string,origin:string):OdsAuthenticatedSession|null{
   const raw=request.headers.get("cookie")?.split(";").map(part=>part.trim()).find(part=>part.startsWith(ODS_SESSION_COOKIE+"="))?.slice(ODS_SESSION_COOKIE.length+1);
   if(!raw)return null;
   try{
-    const value=JSON.parse(decodeURIComponent(raw)) as {username?:unknown;sid?:unknown;realm?:unknown};
-    if(value.username!==username||typeof value.sid!=="string"||!/^[a-f0-9]{32}$/i.test(value.sid)||
+    const value=JSON.parse(decodeURIComponent(raw)) as {username?:unknown;origin?:unknown;sid?:unknown;realm?:unknown};
+    if(value.username!==username||value.origin!==origin||typeof value.sid!=="string"||!/^[a-f0-9]{32}$/i.test(value.sid)||
         typeof value.realm!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(value.realm))return null;
     return {sid:value.sid.toLowerCase(),realm:value.realm};
   }catch{return null;}
 }
-function odsSessionCookie(username:string,session:OdsAuthenticatedSession):string{
-  const value=encodeURIComponent(JSON.stringify({username,sid:session.sid,realm:session.realm}));
+function odsSessionCookie(username:string,origin:string,session:OdsAuthenticatedSession):string{
+  const value=encodeURIComponent(JSON.stringify({username,origin,sid:session.sid,realm:session.realm}));
   return `${ODS_SESSION_COOKIE}=${value}; Path=/proxy/api/service; HttpOnly; Secure; SameSite=Lax`;
 }
 
@@ -160,7 +160,7 @@ export async function POST(request: Request): Promise<Response> {
           headers:{Accept:"application/xml,text/xml"},
           signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])};
       };
-      let odsSession:OdsAuthenticatedSession=readOdsSessionCookie(request,record.username)??
+      let odsSession:OdsAuthenticatedSession=readOdsSessionCookie(request,record.username,graphEndpoint.origin)??
         await authenticateOdsSession(graphEndpoint.origin,record.username,suppliedHash,request.signal);
       let upstream:Response;
       let xml:string;
@@ -174,7 +174,7 @@ export async function POST(request: Request): Promise<Response> {
         odsSession=await authenticateOdsSession(graphEndpoint.origin,record.username,suppliedHash,request.signal);
         ({response:upstream,body:xml}=await send(odsSession));
       }
-      const odsCookie=odsSessionCookie(record.username,odsSession);
+      const odsCookie=odsSessionCookie(record.username,graphEndpoint.origin,odsSession);
       if(xml.length>1000000)return NextResponse.json({error:"ODS Briefcase response too large."},{status:502,headers:{"Set-Cookie":odsCookie}});
       if(!upstream.ok||upstream.status>=300)return NextResponse.json({
         error:`ODS Briefcase upstream HTTP ${upstream.status}`,upstreamStatus:upstream.status,

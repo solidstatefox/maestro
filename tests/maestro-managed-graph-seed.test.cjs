@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const ts=require('typescript');
-const {webcrypto}=require('node:crypto');
+const {webcrypto,createHash}=require('node:crypto');
 const mui='gttp://ggg.maestro.ecosys/ns/ui#',rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#',sh='http://www.w3.org/ns/shacl#';
 const prefix='https://example.test/home/user',base=prefix+'/query',graph=base+'/shacl/policies';
 const provider='urn:seed:provider',shape='urn:seed:shape',template='urn:seed:template';
@@ -40,9 +40,11 @@ function fixture({failRead=false,failWrite=false,failManagedDelete=false,wrongTe
   '@/lib/personal-status-vocabulary':{MUI_NS:mui},
   '@/lib/personal-auth':{graphForPrefix:p=>p+'/query',loadPersonalAuthSession:async()=>session},
   '@/lib/graph-seed-content-digest':load('src/lib/graph-seed-content-digest.ts'),
+  '@/lib/graph-seed-tar':{extractGraphTarGzip:bytes=>{const sink=load('src/constants.ts').GRAPH_SEED_SINKS[bytes[0]];return sink?.graph===doc.destination?[{name:doc.file.split('/').pop(),path:doc.file,bytes:new TextEncoder().encode('fixture'),type:'text/turtle'}]:[];}},
+  '@/lib/client-rdf-ingest':{parseClientRdf:async()=>doc.triples},
   '@/lib/client-digest-session':{readSessionHydration:async()=>({snapshot:{seedGraphRevisions:{}}}),updateSessionSnapshot:async()=>{}},
   '@/lib/service-client':{checkOpenApiSeedManifest:async()=>({notModified:false,etag:'\"sha256-'+'b'.repeat(64)+'\"'})},
- },{fetch:async url=>{fetches.push(url);if(failAssetTimeoutOnce&&!assetTimedOut&&url.endsWith('a'.repeat(64)+'.json')){assetTimedOut=true;const error=new Error('signal timed out');error.name='TimeoutError';throw error;}return {ok:true,json:async()=>url.endsWith('manifest.json')?[{file:doc.file,destination:doc.destination,asset:'a'.repeat(64)+'.json'}]:doc};}});
+ },{crypto:webcrypto,TextDecoder,fetch:async url=>{fetches.push(url);if(failAssetTimeoutOnce&&!assetTimedOut){assetTimedOut=true;const error=new Error('signal timed out');error.name='TimeoutError';throw error;}const archive=load('src/constants.ts').GRAPH_SEED_SINKS.findIndex(sink=>url.endsWith('/'+sink.archive));const bytes=new Uint8Array([archive]);return {ok:true,arrayBuffer:async()=>bytes.buffer,headers:{get:name=>name==='X-Maestro-Graph-Digest'?'sha256:'+createHash('sha256').update(bytes).digest('hex'):null}};}});
  return {api,calls,writes,fetches,async prepare(){const plan=await api.preparePersonalSeed(prefix);desired=plan.desired.get(graph);return plan;},async prepareTensor(){const plan=await api.preparePersonalTensorSeed(prefix);desired=plan.desired.get(graph);return plan;},invalidations:()=>invalidations};
 }
 

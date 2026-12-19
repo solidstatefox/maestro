@@ -27,7 +27,7 @@ function briefcaseResponseSummary(value:string):string{
  * collection/property/list operations use the trailing-slash URI; resources
  * are addressed as direct children of that canonical collection URI. */
 function createBriefcasePathFactory(home:string){
-  const trimSlashes=(value:string)=>value.replace(/^\\/+|\\/+$/g,"");
+  const trimSlashes=(value:string)=>{let start=0,end=value.length;while(value[start]==="/")start++;while(end>start&&value[end-1]==="/")end--;return value.slice(start,end);};
   return {
     sinkFolder:(folder:string)=>`${trimSlashes(home)}/${trimSlashes(folder)}`,
     collection:(folder:string)=>`${trimSlashes(folder)}/`,

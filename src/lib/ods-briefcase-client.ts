@@ -98,9 +98,8 @@ function listedResourcePaths(xml:string,collectionPath:string):string[]{
   if(/<item\b/i.test(xml)&&!paths.length)throw new Error("Could not safely parse the Briefcase RDF Sink listing.");
   return [...new Set(paths)];
 }
-async function listRdfSinkResources(session:PersonalAuthSession,folder:string,signal?:AbortSignal):Promise<string[]>{
-  // ODS Briefcase identifies DAV collections by their trailing slash.
-  const listing=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.list",{path:folder.replace(/\/+$/,"")+"/"},signal);
+async function listRdfSinkResources(session:PersonalAuthSession,collectionPath:string,signal?:AbortSignal):Promise<string[]>{
+  const listing=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.list",{path:collectionPath},signal);
   const xml=listing.xml??"";
   if(!xml)throw new Error("ODS Briefcase returned no RDF Sink listing.");
   return listedResourcePaths(xml,collectionPath);

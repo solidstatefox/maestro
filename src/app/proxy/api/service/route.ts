@@ -67,7 +67,6 @@ export async function POST(request: Request): Promise<Response> {
         "briefcase.resource.delete":["path"],
         "briefcase.collection.info":["path"],
         "briefcase.collection.create":["path","permissions"],
-        "briefcase.property.remove":["path","name"],
         "briefcase.property.set":["path","name","value"],
         "briefcase.property.get":["path","name"],
         "briefcase.resource.store":["path","content","type","permissions"],
@@ -77,7 +76,6 @@ export async function POST(request: Request): Promise<Response> {
         "briefcase.resource.delete":["path"],
         "briefcase.collection.info":["path"],
         "briefcase.collection.create":["path"],
-        "briefcase.property.remove":["path","name"],
         "briefcase.property.set":["path","name","value"],
         "briefcase.property.get":["path","name"],
         "briefcase.resource.store":["path","content"],
@@ -85,14 +83,13 @@ export async function POST(request: Request): Promise<Response> {
       const fields=allowed[operation.operationId]??[];
       const resourceStore = operation.operationId === "briefcase.resource.store";
       const resourceDelete = operation.operationId === "briefcase.resource.delete";
-      const allowResource = resourceStore || resourceDelete || operation.operationId === "briefcase.property.get" || operation.operationId === "briefcase.property.set" || operation.operationId === "briefcase.property.remove";
+      const allowResource = resourceStore || resourceDelete || operation.operationId === "briefcase.property.get" || operation.operationId === "briefcase.property.set";
       const allowCollectionWithoutSlash = operation.operationId === "briefcase.collection.info" || operation.operationId === "briefcase.collection.create";
       if (!fields.length || Object.keys(values).some(key=>!fields.includes(key)) ||
           required[operation.operationId].some(key=>typeof values[key]!=="string" || !(values[key] as string).length) ||
           !validPath(values.path, allowResource, resourceStore, allowCollectionWithoutSlash) ||
           Object.entries(values).some(([key,value]) => typeof value !== "string" || value.length > (key === "content" ? 9000000 : 2048)) ||
           (operation.operationId === "briefcase.property.set" && !["virt:rdf_graph","virt:rdf_sponger","virt:rdf_cartridges","virt:rdf_metaCartridges","maestro:sha256"].includes(String(values.name))) ||
-          (operation.operationId === "briefcase.property.remove" && !["virt:rdf_graph","virt:rdf_sponger","virt:rdf_cartridges","virt:rdf_metaCartridges","maestro:sha256"].includes(String(values.name))) ||
           (operation.operationId === "briefcase.property.get" && !["virt:rdf_graph","virt:rdf_sponger","virt:rdf_cartridges","virt:rdf_metaCartridges","maestro:sha256"].includes(String(values.name))))
         return NextResponse.json({error:"ODS parameters do not match the registered Briefcase operation."},{status:400});
       const graphEndpoint = new URL(digestEndpoint(record));

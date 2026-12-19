@@ -132,10 +132,17 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "const body = pm.response.text();",
+              "const body = pm.response.text().trim();",
               "console.log(\"2 — collection.info\" + ':', pm.response.code, body);",
-              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
-              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\\\s|>)/i.test(body) && !/<code>\\\\s*-[0-9]+\\\\s*<\\\\/code>/i.test(body) && !/\\\\bODS[0-9]{3,}\\\\b/i.test(body);",
+              "pm.test(\"2 — collection.info returns an ODS success response\", () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\\\s|>)|<code>\\\\s*-[0-9]+\\\\s*<\\\\/code>|\\\\bODS[0-9]{3,}\\\\b/i);",
+              "});",
+              "if (!ok) {",
+              "  console.error('STOPPING: '+\"2 — collection.info\"+' failed; later requests depend on this result.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
             ]
           }
         }
@@ -160,10 +167,17 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "const body = pm.response.text();",
+              "const body = pm.response.text().trim();",
               "console.log(\"3 — briefcase.list\" + ':', pm.response.code, body);",
-              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
-              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\\\s|>)/i.test(body) && !/<code>\\\\s*-[0-9]+\\\\s*<\\\\/code>/i.test(body) && !/\\\\bODS[0-9]{3,}\\\\b/i.test(body);",
+              "pm.test(\"3 — briefcase.list returns an ODS success response\", () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\\\s|>)|<code>\\\\s*-[0-9]+\\\\s*<\\\\/code>|\\\\bODS[0-9]{3,}\\\\b/i);",
+              "});",
+              "if (!ok) {",
+              "  console.error('STOPPING: '+\"3 — briefcase.list\"+' failed; later requests depend on this result.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
             ]
           }
         }
@@ -172,35 +186,15 @@
     {
       "name": "4 — property.set",
       "request": {
-        "method": "POST",
+        "method": "GET",
         "header": [
           {
             "key": "Accept",
             "value": "application/xml,text/xml"
           }
         ],
-        "url": "{{baseUrl}}/ods/api/briefcase.property.set",
-        "body": {
-          "mode": "urlencoded",
-          "urlencoded": [
-            {
-              "key": "path",
-              "value": "{{probeCollectionUri}}",
-              "type": "text"
-            },
-            {
-              "key": "name",
-              "value": "virt:rdf_graph",
-              "type": "text"
-            },
-            {
-              "key": "value",
-              "value": "{{probeGraph}}",
-              "type": "text"
-            }
-          ]
-        },
-        "description": "Sets the RDF graph property. Maestro uses form-urlencoded POST for this controller."
+        "url": "{{baseUrl}}/ods/api/briefcase.property.set?path={{probeCollectionUri}}&name=virt%3Ardf_graph&value={{probeGraph}}",
+        "description": "Sets the RDF graph property using the documented ODS GET query contract (path, name, and value)."
       },
       "event": [
         {
@@ -208,10 +202,17 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "const body = pm.response.text();",
+              "const body = pm.response.text().trim();",
               "console.log(\"4 — property.set\" + ':', pm.response.code, body);",
-              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
-              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\\\s|>)/i.test(body) && !/<code>\\\\s*-[0-9]+\\\\s*<\\\\/code>/i.test(body) && !/\\\\bODS[0-9]{3,}\\\\b/i.test(body);",
+              "pm.test(\"4 — property.set returns an ODS success response\", () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\\\s|>)|<code>\\\\s*-[0-9]+\\\\s*<\\\\/code>|\\\\bODS[0-9]{3,}\\\\b/i);",
+              "});",
+              "if (!ok) {",
+              "  console.error('STOPPING: '+\"4 — property.set\"+' failed; later requests depend on this result.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
             ]
           }
         }
@@ -228,7 +229,7 @@
           }
         ],
         "url": "{{baseUrl}}/ods/api/briefcase.property.get?path={{probeCollectionUri}}&name=virt%3Ardf_graph",
-        "description": "Reads back the RDF graph property."
+        "description": "Reads back the RDF graph property. ODS documents this as GET and returns the property value directly."
       },
       "event": [
         {
@@ -236,10 +237,16 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "const body = pm.response.text();",
-              "console.log(\"5 — property.get\" + ':', pm.response.code, body);",
-              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
-              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+              "const body = pm.response.text().trim();",
+              "const expected = pm.variables.replaceIn('{{probeGraph}}');",
+              "console.log('5 — property.get:', pm.response.code, body, 'expected:', expected);",
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\s|>)/i.test(body) && !/<code>\\s*-[0-9]+\\s*<\\/code>/i.test(body) && body === expected;",
+              "pm.test('property.get returns the value written by property.set', () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\s|>)|<code>\\s*-[0-9]+\\s*<\\/code>/i);",
+              "  pm.expect(body, 'property value').to.eql(expected);",
+              "});",
+              "if (!ok) { console.error('STOPPING: property.get did not return the configured graph URI.'); pm.execution.setNextRequest(null); }"
             ]
           }
         }
@@ -284,10 +291,17 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "const body = pm.response.text();",
+              "const body = pm.response.text().trim();",
               "console.log(\"6 — resource.store\" + ':', pm.response.code, body);",
-              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
-              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\\\s|>)/i.test(body) && !/<code>\\\\s*-[0-9]+\\\\s*<\\\\/code>/i.test(body) && !/\\\\bODS[0-9]{3,}\\\\b/i.test(body);",
+              "pm.test(\"6 — resource.store returns an ODS success response\", () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\\\s|>)|<code>\\\\s*-[0-9]+\\\\s*<\\\\/code>|\\\\bODS[0-9]{3,}\\\\b/i);",
+              "});",
+              "if (!ok) {",
+              "  console.error('STOPPING: '+\"6 — resource.store\"+' failed; later requests depend on this result.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
             ]
           }
         }
@@ -312,10 +326,17 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "const body = pm.response.text();",
+              "const body = pm.response.text().trim();",
               "console.log(\"7 — resource.delete\" + ':', pm.response.code, body);",
-              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
-              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\\\s|>)/i.test(body) && !/<code>\\\\s*-[0-9]+\\\\s*<\\\\/code>/i.test(body) && !/\\\\bODS[0-9]{3,}\\\\b/i.test(body);",
+              "pm.test(\"7 — resource.delete returns an ODS success response\", () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\\\s|>)|<code>\\\\s*-[0-9]+\\\\s*<\\\\/code>|\\\\bODS[0-9]{3,}\\\\b/i);",
+              "});",
+              "if (!ok) {",
+              "  console.error('STOPPING: '+\"7 — resource.delete\"+' failed; later requests depend on this result.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
             ]
           }
         }
@@ -340,10 +361,17 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "const body = pm.response.text();",
+              "const body = pm.response.text().trim();",
               "console.log(\"8 — collection.info (verify cleanup)\" + ':', pm.response.code, body);",
-              "pm.test('HTTP response received', () => pm.expect(pm.response.code).to.be.within(200, 499));",
-              "if (body.includes('<failed>')) console.warn('ODS controller failure; inspect response XML.');"
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\\\s|>)/i.test(body) && !/<code>\\\\s*-[0-9]+\\\\s*<\\\\/code>/i.test(body) && !/\\\\bODS[0-9]{3,}\\\\b/i.test(body);",
+              "pm.test(\"8 — collection.info (verify cleanup) returns an ODS success response\", () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\\\s|>)|<code>\\\\s*-[0-9]+\\\\s*<\\\\/code>|\\\\bODS[0-9]{3,}\\\\b/i);",
+              "});",
+              "if (!ok) {",
+              "  console.error('STOPPING: '+\"8 — collection.info (verify cleanup)\"+' failed; later requests depend on this result.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
             ]
           }
         }

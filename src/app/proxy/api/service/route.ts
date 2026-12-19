@@ -89,8 +89,8 @@ export async function POST(request: Request): Promise<Response> {
           required[operation.operationId].some(key=>typeof values[key]!=="string" || !(values[key] as string).length) ||
           !validPath(values.path, allowResource, resourceStore, allowCollectionWithoutSlash) ||
           Object.entries(values).some(([key,value]) => typeof value !== "string" || value.length > (key === "content" ? 9000000 : 2048)) ||
-          (operation.operationId === "briefcase.property.set" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.name))) ||
-          (operation.operationId === "briefcase.property.get" && !["virt:rdf_graph","virt:rdf_sponger","maestro:sha256"].includes(String(values.name))))
+          (operation.operationId === "briefcase.property.set" && !["virt:rdf_graph","virt:rdf_sponger","virt:rdf_cartridges","virt:rdf_metaCartridges","maestro:sha256"].includes(String(values.name))) ||
+          (operation.operationId === "briefcase.property.get" && !["virt:rdf_graph","virt:rdf_sponger","virt:rdf_cartridges","virt:rdf_metaCartridges","maestro:sha256"].includes(String(values.name))))
         return NextResponse.json({error:"ODS parameters do not match the registered Briefcase operation."},{status:400});
       const graphEndpoint = new URL(digestEndpoint(record));
       const endpoint = new URL("/ods/api/" + operation.operationId, graphEndpoint.origin);

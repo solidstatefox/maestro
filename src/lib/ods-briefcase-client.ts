@@ -203,10 +203,23 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           catch{throw createError;}
         }
       }
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:collectionPath,name:WEBDAV_RDF_GRAPH_PROPERTY,value:resolveGraph(sink.graph,base)},signal);
-      await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:collectionPath,name:WEBDAV_RDF_SPONGER_PROPERTY,value:WEBDAV_RDF_SPONGER_OFF},signal);
-      const [gp,sp]=await Promise.all([callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name:WEBDAV_RDF_GRAPH_PROPERTY},signal),callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name:WEBDAV_RDF_SPONGER_PROPERTY},signal)]);
-      if(!gp.xml?.includes(resolveGraph(sink.graph,base))||!sp.xml?.includes(WEBDAV_RDF_SPONGER_OFF))throw new Error(`RDF Sink properties could not be verified for ${folder}.`);
+      // Match the Briefcase UI's rdfSink branch exactly: all four DAV
+      // properties are written, with empty cartridge selections when the
+      // sponger is disabled. These are properties, not a detType value.
+      const rdfSinkProperties=[
+        [WEBDAV_RDF_GRAPH_PROPERTY,resolveGraph(sink.graph,base)],
+        [WEBDAV_RDF_SPONGER_PROPERTY,WEBDAV_RDF_SPONGER_OFF],
+        ["virt:rdf_cartridges",""],
+        ["virt:rdf_metaCartridges",""],
+      ] as const;
+      for(const [name,value] of rdfSinkProperties)
+        await callOdsBriefcaseOperation(session,"briefcase.property.set",{path:collectionPath,name,value},signal);
+      const [gp,sp,cp,mp]=await Promise.all(rdfSinkProperties.map(([name])=>
+        callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:collectionPath,name},signal)));
+      if(!gp.xml?.includes(resolveGraph(sink.graph,base))||
+          !sp.xml?.includes(WEBDAV_RDF_SPONGER_OFF)||
+          typeof cp.xml!=="string"||typeof mp.xml!=="string")
+        throw new Error(`RDF Sink properties could not be verified for ${folder}.`);
     }
     const changedGraphs:string[]=[];
     for(const sink of GRAPH_SEED_SINKS){

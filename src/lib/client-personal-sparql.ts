@@ -9,7 +9,6 @@ import { GRAPH, resolveGraph } from "@/constants";
 import { inspectPersonalUpdateGraphs, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { getActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
-import { catalogDrop, catalogUpsert, indexMutation, graphCountSelect } from "./personal-graph-index";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { browserLog } from "@/lib/maestro-client-logging";
 /** Personal-store transport observations update the existing graph-server dropdown.
@@ -206,22 +205,6 @@ export async function updatePersonal(update:string,signal:AbortSignal|undefined,
   signal?.throwIfAborted();
   if((await personalContext()).session!==ctx.session)throw new Error("Personal user session changed.");
   await perform({addr:ctx.addr,update,personalWrite:true,...(bookmarkQueryXml?{bookmarkQueryXml}:{})},signal,requestSource,ctx.session,authority,scope,diagnostics,undefined,undefined,operationClockId);
-  const mutation=indexMutation(ctx.base,update);
-  if(mutation){
-    try{
-      signal?.throwIfAborted();
-      // SILENT allows deletion/clearing of metadata-only (physically absent)
-      // graphs. Do not unlink the index entry on a silently failed operation.
-      if(/^\s*(?:CLEAR|DROP)\s+SILENT\b/i.test(update)){
-        await selectPersonal(graphCountSelect(ctx.base,mutation.targets[0]),ctx,signal,`${requestSource}:VerifyEmpty`,authority,scope,rows=>{
-          const n=rows[0]?.n;
-          if(rows.length!==1||!n||!['literal','typed-literal'].includes(n.type??'')||!/^\+?0+$/.test(n.value??'')||n['xml:lang'])throw new Error('Could not verify that the target graph is empty after the operation.');
-        });
-      }
-      const metadata=mutation.mode==='drop'?catalogDrop(ctx.base,mutation.targets[0]):await catalogUpsert(ctx.base,mutation.targets,mutation.mode);
-      if(metadata)await perform({addr:ctx.addr,update:metadata,personalWrite:true},signal,`${requestSource}:GraphIndex`,ctx.session,authority,scope,true,undefined,undefined,operationClockId);
-    }catch(error){throw new Error(`Graph update returned success, but verification or index maintenance did not complete. Refresh or repair its metadata before retrying. ${error instanceof Error?error.message:String(error)}`,{cause:error});}
-  }
 }
 export async function personalExists(pattern:string,ctx:PersonalContext,signal:AbortSignal|undefined,requestSource:string,scope?:MaestroQueryScope,operationClockId?:string):Promise<boolean>{
   const rows=await selectPersonal(`SELECT ?match WHERE { ${pattern} BIND(true AS ?match) } LIMIT 1`,ctx,signal,requestSource,"view",scope,undefined,undefined,operationClockId);

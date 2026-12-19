@@ -57,7 +57,7 @@ test("ODS authentication is established by the proxy and reuses the returned VSP
   assert.match(route,/user_name:username,password_hash:passwordHash/);
   assert.match(route,/<sid>/);
   assert.match(route,/<realm>/);
-  assert.match(route,/readOdsSessionCookie\(request,record\.username\)/);
+  assert.match(route,/readOdsSessionCookie\(request,record\.username,graphEndpoint\.origin\)/);
   assert.match(route,/isRejectedOdsSession\(upstream\.status,xml\)/);
   assert.match(route,/authenticateOdsSession\(graphEndpoint\.origin,record\.username,suppliedHash,request\.signal\)/);
   assert.match(route,/new URLSearchParams\(sessionFields\)/);
@@ -71,5 +71,6 @@ test("ODS session state stays in an HttpOnly proxy cookie, separate from the Dig
   assert.doesNotMatch(record,/odsSid|odsRealm/);
   assert.doesNotMatch(client,/rememberOdsSession|x-maestro-ods-session/);
   assert.match(route,/maestro_ods_session/);
+  assert.match(route,/value\.origin!==origin/);
   assert.match(route,/Path=\/proxy\/api\/service; HttpOnly; Secure; SameSite=Lax/);
 });

@@ -227,15 +227,15 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           if(error instanceof OdsBriefcaseError&&
               (error.status===404||error.upstreamStatus===404)&&
               (error.davCode===null||["-1","-11"].includes(error.davCode)))return null;
-          if(error instanceof Error&&/(?:\\(-11\\)|HTTP 404)/i.test(error.message))return null;
+          if(error instanceof Error&&/(?:\(-11\)|HTTP 404)/i.test(error.message))return null;
           throw error;
         }
       };
       const propertyValue=(xml:string):string=>{
         const decoded=xmlDecode(xml);
-        const valueElement=decoded.match(/<(?:[\\w.-]+:)?value\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w.-]+:)?value\\s*>/i);
+        const valueElement=decoded.match(/<(?:[\w.-]+:)?value\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?value\s*>/i);
         if(valueElement)return xmlDecode(valueElement[1].replace(/<[^>]*>/g,"")).trim();
-        const selfClosingValue=decoded.match(/<(?:[\\w.-]+:)?value\\b[^>]*\\/>/i);
+        const selfClosingValue=decoded.match(/<(?:[\w.-]+:)?value\b[^>]*\/>/i);
         if(selfClosingValue)return "";
         return decoded.replace(/<[^>]*>/g,"").trim();
       };

@@ -23,7 +23,7 @@ builder:Sparql11
     schema:name "SPARQL 1.1 portable profile" ;
     schema:brand "unknown" ;
     builder:default true ;
-    builder:template builder:TextSearchPortable,
+    builder:template builder:TextSearchPortable, builder:TextExcerptPortable,
         builder:IriRankLexical, builder:OrderByPortable, builder:NoVendorTripleOptions, builder:NoVendorDirectives,
         builder:GenericUriLabelPattern, builder:WikibaseLabelServicePattern .
 

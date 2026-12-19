@@ -30,8 +30,10 @@ export async function callOdsBriefcaseOperation<T=unknown>(
 }
 import { extractGraphTarGzip } from "@/lib/graph-seed-tar";
 function digestFromXml(xml:string|undefined):string{
-  const value=xml?.trim()??"";
-  return value.match(/^(sha256:[a-f0-9]{64})$/i)?.[1]??value.match(/<(?:value|property_value)[^>]*>\s*(sha256:[a-f0-9]{64})\s*<\/(?:value|property_value)>/i)?.[1]??"";
+  const value=(xml??"").replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g,"$1")
+    .replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'")
+    .replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/<[^>]*>/g," ").trim();
+  return value.match(/(?:^|[^a-z0-9])(sha256:[a-f0-9]{64})(?=$|[^a-f0-9])/i)?.[1]?.toLowerCase()??"";
 }
 
 
@@ -95,11 +97,38 @@ async function waitForGraphTripleCount(session:PersonalAuthSession,graph:string,
   }
 }
 
-/** Provision seven sinks, then independently reconcile each graph archive.
- * Archives are transport only: each extracted RDF resource is stored separately. */
-export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal?:AbortSignal):Promise<string[]>{
+type GraphSeedDigestManifest = {
+  version:number;
+  archives:Record<string,{graph:string;file:string;digest:string;sourceFileCount:number;compressedBytes:number}>;
+};
+export type GraphSeedProvisioningResult = {
+  changedGraphs:string[];
+  manifestEtag:string;
+  graphRevisions:Record<string,string>;
+};
+
+/** Provision seven sinks against the published digest manifest. A matching
+ * verified Briefcase digest skips archive retrieval entirely. Changed archives
+ * use digest-versioned URLs, which the browser may cache as immutable bytes. */
+export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal?:AbortSignal):Promise<GraphSeedProvisioningResult>{
   reportOdsStatus("checking");
   try{
+    const manifestResponse=await observeProxyFetch("/graph/manifest.json",{
+      method:"GET",cache:"no-cache",credentials:"same-origin",signal,
+    });
+    if(!manifestResponse.ok)throw new Error(`Graph seed manifest request failed: HTTP ${manifestResponse.status}`);
+    const manifestEtag=manifestResponse.headers.get("ETag")??"";
+    if(!/^"sha256-[a-f0-9]{64}"$/.test(manifestEtag))throw new Error("Invalid graph seed manifest ETag.");
+    const manifest=await manifestResponse.json() as GraphSeedDigestManifest;
+    if(manifest.version!==1||!manifest.archives||typeof manifest.archives!=="object")
+      throw new Error("Invalid graph seed digest manifest.");
+    const graphRevisions:Record<string,string>={};
+    for(const sink of GRAPH_SEED_SINKS){
+      const archive=manifest.archives[sink.archive];
+      if(!archive||archive.graph!==sink.graph||archive.file!==sink.archive||!/^sha256:[a-f0-9]{64}$/.test(archive.digest))
+        throw new Error(`Graph seed manifest entry is missing or invalid for ${sink.graph}.`);
+      graphRevisions[sink.graph]=archive.digest.slice(7);
+    }
     const base=graphForPrefix(session.graphPrefix);
     const username=session.username;
     if(typeof username!=="string"||!username)throw new Error("An authenticated Personal GS username is required.");
@@ -118,28 +147,29 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
     for(const sink of GRAPH_SEED_SINKS){
       signal?.throwIfAborted();
       const folder=`${home}/${sink.folder}`;
+      const expectedDigest=manifest.archives[sink.archive].digest;
       let currentDigest="";
       try{
         const current=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.property.get",{path:folder,property:"maestro:sha256"},signal);
         currentDigest=digestFromXml(current.xml);
       }catch(error){if(!(error instanceof Error)||!/(?:\(-11\)|HTTP 404)/i.test(error.message))throw error;}
-      const headers=new Headers(await personalRequestHeaders(session));
-      if(/^sha256:[a-f0-9]{64}$/.test(currentDigest))headers.set("If-None-Match",`"sha256-${currentDigest.slice(7)}"`);
-      let response=await observeProxyFetch("/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/"),
-        {method:"GET",cache:"no-store",credentials:"same-origin",signal,headers});
-      if(response.status===304){
+      // The remote marker is authoritative for the contents of the remote RDF
+      // Sink. If it matches this build and both DAV and RDF checks pass, there
+      // is no reason to request, decompress, or upload the archive at all.
+      if(currentDigest===expectedDigest){
         const [existingResources,existingTriples]=await Promise.all([
           listRdfSinkResources(session,folder,signal),
           graphTripleCount(session,resolveGraph(sink.graph,base),signal,"RdfSink:VerifyExistingIngestion"),
         ]);
         if(existingResources.length>0&&existingTriples>0)continue;
-        headers.delete("If-None-Match");
-        response=await observeProxyFetch("/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/"),
-          {method:"GET",cache:"no-store",credentials:"same-origin",signal,headers});
       }
+      const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/")+"?v="+expectedDigest.slice(7);
+      const response=await observeProxyFetch(archiveUrl,{
+        method:"GET",cache:"default",credentials:"same-origin",signal,
+      });
       if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
       const digest=response.headers.get(GRAPH_SEED_DIGEST_HEADER)??"";
-      if(!/^sha256:[a-f0-9]{64}$/.test(digest))throw new Error(`Invalid graph seed digest for ${sink.graph}.`);
+      if(digest!==expectedDigest)throw new Error(`Graph seed archive digest does not match the published manifest for ${sink.graph}.`);
       const files=extractGraphTarGzip(new Uint8Array(await response.arrayBuffer()));
       // Changed graph: clear the whole owned sink, then store each RDF source
       // as UTF-8 content using the documented Briefcase resource.store contract.
@@ -161,6 +191,6 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       changedGraphs.push(sink.graph);
     }
     reportOdsStatus("ready");
-    return changedGraphs;
+    return {changedGraphs,manifestEtag,graphRevisions};
   }catch(error){reportOdsStatus("failed",error instanceof Error?error.message:String(error));throw error;}
 }

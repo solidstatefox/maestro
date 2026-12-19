@@ -234,9 +234,9 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     ]);
     // RDF Sink synchronization is additive to the legacy lifecycle; it must not
     // reorder or serialize the existing refresh/catalogue hydration operations.
-    const changedGraphs=await provisionGraphSeedSinks(session,attempt.signal)
+    const seedState=await provisionGraphSeedSinks(session,attempt.signal)
       .catch(error=>{throw new Error("RDF Sink provisioning: "+(error instanceof Error?error.message:String(error)));});
-    if(changedGraphs.length)browserLog.info("session.graph-seed.synchronized",{requestId,changedGraphs});
+    if(seedState.changedGraphs.length)browserLog.info("session.graph-seed.synchronized",{requestId,changedGraphs:seedState.changedGraphs});
     if(attempt.signal.aborted)return false;
     const kinds=Array.isArray(refreshedKinds)?refreshedKinds:currentSessionKinds();
     const priorDigests=cacheHydrationFailed?undefined:saved.snapshot?.listDigests;
@@ -250,6 +250,10 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     const kindsChanged=!priorDigests || priorDigests.kinds!==currentListDigests.kinds;
     const serversChanged=!priorDigests || priorDigests.servers!==currentListDigests.servers;
     const changedLists=bindingsChanged||kindsChanged||serversChanged;
+    const priorGraphRevisions=saved.snapshot?.seedGraphRevisions??{};
+    const graphRevisionsChanged=Object.keys(seedState.graphRevisions).some(key=>priorGraphRevisions[key]!==seedState.graphRevisions[key])||
+      Object.keys(priorGraphRevisions).some(key=>!(key in seedState.graphRevisions));
+    const seedStateChanged=saved.snapshot?.seedManifestEtag!==seedState.manifestEtag||graphRevisionsChanged;
     // Even fresh policy projections remain provisional until all sources
     // reconcile and the verified snapshot has been persisted.
     hydrateAuthBootstrap(session,completeBindings,cacheHydrationFailed?undefined:saved.snapshot?.buttons,false);
@@ -258,14 +262,17 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       deps.setManagedEndpoints(projected);
       rememberPersonalGraphServers(session.graphStore,session.username??"",projected);
     }
-    if(changedLists){
-      await commitSessionSnapshot(session,{bindings:completeBindings,kinds,servers:entries,completedAt:Date.now()},attempt.signal);
+    if(changedLists||seedStateChanged){
+      await commitSessionSnapshot(session,{
+        bindings:completeBindings,kinds,servers:entries,completedAt:Date.now(),
+        seedManifestEtag:seedState.manifestEtag,seedGraphRevisions:seedState.graphRevisions,
+      },attempt.signal,{replaceSeedGraphRevisions:true});
     }
     if(attempt.signal.aborted)return false;
     restoreSessionKinds(`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,graphForPrefix(session.graphPrefix),kinds,true);
     markAuthBootstrapVerified(session);
     deps.setPersonalPoliciesReady(true);
-    browserLog.info("session.reconcile.ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,changedLists});
+    browserLog.info("session.reconcile.ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,changedLists,seedStateChanged});
   }catch(error){
     if(attempt.signal.aborted)return false;
     browserLog.error("session.reconcile.failed",{requestId,elapsedMs:Date.now()-lifecycleStarted,errorName:error instanceof Error?error.name:"UnknownError"});

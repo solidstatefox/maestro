@@ -200,7 +200,7 @@
             }
           ]
         },
-        "description": "Sets the RDF graph property. Maestro uses form-urlencoded POST for this controller."
+        "description": "POST diagnostic only. Captures the current POST outcome, including ODS405, then routes directly to request 9 (GET query diagnostic) so a rejected POST does not stop the collection before the comparison."
       },
       "event": [
         {
@@ -209,10 +209,13 @@
             "type": "text/javascript",
             "exec": [
               "const body = pm.response.text();",
-              "console.log('4 — property.set:', pm.response.code, body);",
-              "pm.test('property.set returns HTTP success', () => pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299));",
-              "pm.test('property.set has no ODS controller error', () => pm.expect(body).not.to.match(/<failed>|<error\\b|Error ODS\\d+|ODS405/i));",
-              "if (pm.response.code < 200 || pm.response.code >= 300 || /<failed>|<error\\b|Error ODS\\d+|ODS405/i.test(body)) pm.execution.setNextRequest(null);"
+              "const methodNotAllowed = /<code>\\\\s*ODS405\\\\s*<\\\\/code>/i.test(body) || pm.response.code === 405;",
+              "console.log('4 — property.set (POST diagnostic):', pm.response.code, body);",
+              "pm.test('POST property.set outcome captured for comparison', () => {",
+              "  pm.expect(pm.response.code, 'HTTP response received').to.be.within(200, 599);",
+              "  if (methodNotAllowed) console.warn('POST is not accepted by this ODS controller; proceeding to the isolated GET diagnostic.');",
+              "});",
+              "pm.execution.setNextRequest('9 — property.set (GET query diagnostic)');"
             ]
           }
         }

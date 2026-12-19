@@ -1,0 +1,194 @@
+{
+  "info": {
+    "_postman_id": "a15f5f63-25cc-4e8e-9a76-0c45c69d6f22",
+    "name": "Maestro Existing RDF Sink - Non-destructive Write Test",
+    "description": "Writes one uniquely named Turtle resource into the existing Maestro RDF Sink folder and checks that its triples appear in the Virtuoso quad store. This collection does not create, alter, or delete folders; it does not PROPPATCH properties; it never deletes the uploaded resource. The target path is supplied by the paired environment.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "basic",
+    "basic": [
+      {
+        "key": "username",
+        "value": "{{davUsername}}",
+        "type": "string"
+      },
+      {
+        "key": "password",
+        "value": "{{davPassword}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "01 - Inspect existing RDF Sink (read only)",
+      "item": [
+        {
+          "name": "PROPFIND - Read existing sink properties",
+          "request": {
+            "method": "PROPFIND",
+            "header": [
+              {
+                "key": "Depth",
+                "value": "0"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/xml, text/xml"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:propfind xmlns:D=\"DAV:\" xmlns:V=\"http://www.openlinksw.com/virtuoso/webdav/1.0/\"><D:prop><D:displayname/><D:resourcetype/><V:rdf_graph/><V:rdf_sponger/></D:prop></D:propfind>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{davOrigin}}{{sinkPath}}",
+            "description": "Read-only check of the existing target collection. Inspect the response for virt:rdf_graph and virt:rdf_sponger before proceeding."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Existing sink PROPFIND returned 207', function () { pm.response.to.have.status(207); });",
+                  "console.log('Existing sink properties:', pm.response.text());"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Write one unique Turtle file (no cleanup)",
+      "item": [
+        {
+          "name": "PUT - Upload unique Turtle file to existing RDF Sink (WRITE ONLY)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/turtle; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "*/*"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "@prefix ex: <urn:maestro:postman:rdf-sink-write-test:> .\n@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n\n<urn:maestro:postman:rdf-sink-write-test:20261219> ex:message \"Maestro existing RDF Sink write test\" .\n<urn:maestro:postman:rdf-sink-write-test:20261219> ex:sequence \"20261219\"^^xsd:integer .\n",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            },
+            "url": "{{davOrigin}}{{sinkPath}}maestro-rdf-sink-postman-20261219-2200.ttl",
+            "description": "Creates a new uniquely named Turtle resource in the existing sink. No existing resource is overwritten because the filename is unique. This request does not delete or modify the folder."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Turtle PUT succeeded', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201, 204]); });",
+                  "pm.environment.set('uploadedTtlName', 'maestro-rdf-sink-postman-20261219-2200.ttl');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET - Read back the uploaded Turtle file",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/turtle, */*"
+              }
+            ],
+            "url": "{{davOrigin}}{{sinkPath}}{{uploadedTtlName}}",
+            "description": "Read-only confirmation that the uploaded file is retained in the existing sink."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Uploaded Turtle file can be read back', function () { pm.response.to.have.status(200); pm.expect(pm.response.text()).to.include('Maestro existing RDF Sink write test'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Verify triples in the quad store (read only)",
+      "item": [
+        {
+          "name": "SPARQL - Find the unique test subject in named graphs",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/sparql-query; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/sparql-results+json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "SELECT ?g ?s ?p ?o\nWHERE {\n  GRAPH ?g {\n    <urn:maestro:postman:rdf-sink-write-test:20261219> ?p ?o\n  }\n}\nORDER BY ?g ?p",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            },
+            "url": "{{sparqlEndpoint}}",
+            "description": "Read-only query across named graphs. Returns the actual graph IRI(s) where the unique subject was loaded."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('SPARQL query succeeded', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Both Turtle triples are present in a named graph', function () {",
+                  "  const json = pm.response.json();",
+                  "  const rows = json.results && json.results.bindings ? json.results.bindings : [];",
+                  "  pm.expect(rows.length).to.be.at.least(2);",
+                  "  pm.expect(rows.every(r => r.g && r.g.value)).to.eql(true);",
+                  "  pm.expect(rows.some(r => r.p && r.p.value === 'urn:maestro:postman:rdf-sink-write-test:message' && r.o && r.o.value === 'Maestro existing RDF Sink write test')).to.eql(true);",
+                  "  pm.expect(rows.some(r => r.p && r.p.value === 'urn:maestro:postman:rdf-sink-write-test:sequence' && r.o && r.o.value === '20261219')).to.eql(true);",
+                  "  console.log('Triple graph(s):', [...new Set(rows.map(r => r.g.value))]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

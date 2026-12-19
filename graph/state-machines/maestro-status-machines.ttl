@@ -52,3 +52,4 @@
         mui:transition [ a mui:Transition ; mui:fromState mui:Pending ; mui:trigger mui:Approve ; mui:toState mui:Approved ],
             [ a mui:Transition ; mui:fromState mui:Approved ; mui:trigger mui:RevokeApproval ; mui:toState mui:Pending ; mui:assertState false ]
     ] .
+ 

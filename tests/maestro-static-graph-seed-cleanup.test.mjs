@@ -11,7 +11,7 @@ test('graph archive URLs mirror the project graph directory and build from the c
   for (const path of ['builder.tar.gz','graphs.tar.gz','ontology/cache.tar.gz','otc/transcoders.tar.gz',
     'shacl/policies.tar.gz','state-machines.tar.gz','tensor.tar.gz']) {
     assert.ok(generator.includes(path), 'generator writes ' + path);
-    assert.ok(constants.includes('archive: "' + path + '"'), 'browser and API use ' + path);
+    assert.ok(constants.includes('archive: "' + path + '"'), 'browser and public file route use ' + path);
   }
   assert.match(generator, /SOURCE_MANIFEST\s*=\s*GRAPH_ROOT\s*\/\s*"manifest\.json"/);
   assert.match(packageJson.scripts.predev, /build_graph_seed_archives\.py/);

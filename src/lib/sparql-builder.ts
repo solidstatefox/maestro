@@ -130,7 +130,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
     brand,majorVersion:major,supportsDescendingOrder:brand!=="graphdb",
     supportsIriRank:Boolean(virtuoso&&iriRank),
     buildTextSearch(text:string,value:string):SparqlTextSearchPlan {
-      const tokens=text.match(/[\\p{L}\\p{N}_]+/gu)??[];
+      const tokens=text.match(/[\p{L}\p{N}_]+/gu)??[];
       const excerpt=buildTextExcerptPlan(value);
       return bifTextSearch
         ? {kind:"virtuoso",searchText:text,tokens,excerpt}
@@ -156,7 +156,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
           const term=safeVariable(order.expression);
           expression=iriRank?`<LONG::IRI_RANK>(${term})`:`STR(${term})`;
         }else{
-          if(/<LONG::IRI_RANK>|\\bIRI_RANK\\s*\\(/i.test(order.expression)&&!iriRank)
+          if(/<LONG::IRI_RANK>|\bIRI_RANK\s*\(/i.test(order.expression)&&!iriRank)
             throw new Error("IRI_RANK sorting requires a verified Virtuoso capability.");
           expression=order.expression;
         }

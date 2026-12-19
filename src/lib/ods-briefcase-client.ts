@@ -61,19 +61,10 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
     },signal);
   }
 
-  // Generate each archive on the server, compare its SHA-256 marker in the
-  // matching Briefcase resource, and upload only when the compressed bytes differ.
+  // Compare the stored digest first. If it matches, the archive endpoint
+  // answers 304 and no gzip bytes cross the network.
   for (const sink of GRAPH_SEED_SINKS) {
     signal?.throwIfAborted();
-    const archiveUrl = "/proxy/api/graph-seed?graph=" + encodeURIComponent(sink.graph);
-    const response = await observeProxyFetch(archiveUrl, {
-      method: "GET", cache: "no-store", credentials: "same-origin", signal,
-      headers: await personalRequestHeaders(session),
-    });
-    if (!response.ok) throw new Error("Graph seed archive request failed for " + sink.graph + ": HTTP " + response.status);
-    const digest = response.headers.get(GRAPH_SEED_DIGEST_HEADER) ?? "";
-    if (!/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Error("Invalid graph seed digest for " + sink.graph + ".");
-    const bytes = new Uint8Array(await response.arrayBuffer());
     const resourcePath = home + "/" + sink.folder + "/" + sink.archive;
     let currentDigest = "";
     try {
@@ -85,7 +76,20 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
     } catch (error) {
       if (!(error instanceof Error) || !/HTTP 404/.test(error.message)) throw error;
     }
-    if (currentDigest === digest) continue;
+    const requestHeaders = new Headers(await personalRequestHeaders(session));
+    if (/^sha256:[a-f0-9]{64}$/.test(currentDigest)) {
+      const hex = currentDigest.slice("sha256:".length);
+      requestHeaders.set("If-None-Match", '"sha256-' + hex + '" );
+    }
+    const response = await observeProxyFetch(
+      "/proxy/api/graph-seed?graph=" + encodeURIComponent(sink.graph),
+      {method:"GET",cache:"no-store",credentials:"same-origin",signal,headers:requestHeaders}
+    );
+    if (response.status === 304) continue;
+    if (!response.ok) throw new Error("Graph seed archive request failed for " + sink.graph + ": HTTP " + response.status);
+    const digest = response.headers.get(GRAPH_SEED_DIGEST_HEADER) ?? "";
+    if (!/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Error("Invalid graph seed digest for " + sink.graph + ".");
+    const bytes = new Uint8Array(await response.arrayBuffer());
     let binary = "";
     for (let offset = 0; offset < bytes.length; offset += 0x8000) {
       binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));

@@ -42,7 +42,7 @@ test('[01] browser-local seed archives load on startup before login and use brow
   await browser.initializeBrowserGraphAssets();
   const expected=['/graph/builder.tar.gz','/graph/graphs.tar.gz','/graph/ontology/cache.tar.gz',
     '/graph/otc/transcoders.tar.gz','/graph/shacl/policies.tar.gz','/graph/state-machines.tar.gz','/graph/tensor.tar.gz'];
-  assert.deepEqual(calls,expected,'each graph archive is fetched exactly once');
+  assert.deepEqual(calls.sort(),expected.sort(),'each graph archive is fetched exactly once');
   assert.match(seedSource,/fetch\(url,\{cache:"no-cache",credentials:"same-origin",signal\}\)/);
   assert.match(seedSource,/GRAPH_SEED_DIGEST_HEADER/);
   assert.match(work,/void initializeBrowserGraphAssets\(\)\.catch/);

@@ -34,14 +34,17 @@ test("the dataserver graph retains its endpoint sensitivity", async () => {
   assert.notEqual(first, await destinationSeedDigest(files));
 });
 
-test("the login seeder consumes the same asset.digest as the curator versioning contract", () => {
+test("login commits the archive digest to WebDAV only after verified RDF Sink ingestion", () => {
   const client = readFileSync("src/lib/client-graph-seed.ts", "utf8");
+  const sinks = readFileSync("src/lib/ods-briefcase-client.ts", "utf8");
   const compiler = readFileSync("src/scripts/migration/round5-static-graph-seed.mjs", "utf8");
   const curator = readFileSync("src/lib/client-policy-approvals.ts", "utf8");
   assert.match(compiler, /const digest=`sha256:\$\{createHash\('sha256'\)\.update\(source,'utf8'\)\.digest\('hex'\)\}`/);
-  assert.match(client, /implementationDigest`\},object:\{termType:"Literal",value:asset\.digest\}/);
-  assert.match(client, /documents\.push\(\{entry,graph,triples,digest:asset\.digest\}\)/);
-  assert.match(client, /destinationSeedDigest\(/);
-  assert.doesNotMatch(client, /entries\.find\(x=>x\.file===item\.entry\.file\)\?\.asset/);
+  assert.match(sinks, /GRAPH_SEED_DIGEST_HEADER/);
+  assert.match(sinks, /WEBDAV_RDF_SINK_DIGEST_PROPERTY/);
+  assert.match(sinks, /RdfSink:VerifyIngestion/);
+  assert.ok(sinks.indexOf('RdfSink:VerifyIngestion') < sinks.indexOf('property:"maestro:sha256",value:digest'));
+  assert.match(sinks, /briefcase\.property\.set/);
+  assert.doesNotMatch(client, /destinationSeedDigest|implementationDigest|INSERT DATA|DELETE DATA/);
   assert.match(curator, /implementationDigest> \?currentDigest/);
 });

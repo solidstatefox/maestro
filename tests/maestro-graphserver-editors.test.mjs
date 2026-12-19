@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('only Wikidata Graph Servers override their editor URL, with independent Hydra query mappings', () => {
-  const editors = read('graph/graphserver-editors.ttl');
+  const editors = read('graph/graphs/graphserver-editors.ttl');
   const manifest = JSON.parse(read('graph/manifest.json'));
 
   assert.equal(manifest['graphserver-editors.ttl'], 'graphs');

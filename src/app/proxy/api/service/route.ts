@@ -57,6 +57,8 @@ export async function POST(request: Request): Promise<Response> {
             /^[A-Za-z0-9_.-]+\.(?:ttl|nt|n3|trig|nq|n4|rdf|rdfs|owl|xml)$/i.test(parts[1])));
       };
       const allowed:Record<string,readonly string[]> = {
+        "briefcase.list":["path"],
+        "briefcase.resource.delete":["path"],
         "briefcase.collection.info":["path"],
         "briefcase.collection.create":["path","permissions"],
         "briefcase.property.set":["path","property","value"],
@@ -64,6 +66,8 @@ export async function POST(request: Request): Promise<Response> {
         "briefcase.resource.store":["path","content","type","permissions"],
       };
       const required:Record<string,readonly string[]> = {
+        "briefcase.list":["path"],
+        "briefcase.resource.delete":["path"],
         "briefcase.collection.info":["path"],
         "briefcase.collection.create":["path"],
         "briefcase.property.set":["path","property","value"],
@@ -72,7 +76,8 @@ export async function POST(request: Request): Promise<Response> {
       };
       const fields=allowed[operation.operationId]??[];
       const resourceStore = operation.operationId === "briefcase.resource.store";
-      const allowResource = resourceStore || operation.operationId === "briefcase.property.get" || operation.operationId === "briefcase.property.set";
+      const resourceDelete = operation.operationId === "briefcase.resource.delete";
+      const allowResource = resourceStore || resourceDelete || operation.operationId === "briefcase.property.get" || operation.operationId === "briefcase.property.set";
       if (!fields.length || Object.keys(values).some(key=>!fields.includes(key)) ||
           required[operation.operationId].some(key=>typeof values[key]!=="string" || !(values[key] as string).length) ||
           !validPath(values.path, allowResource) ||

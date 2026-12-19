@@ -1,6 +1,6 @@
 "use client";
 import type { PersonalAuthSession } from "@/lib/personal-auth";
-import { personalRequestHeaders } from "@/lib/client-personal-request";
+import { personalRequestHeaders, personalAuthenticatedFetch, personalAuthenticatedAddr } from "@/lib/client-personal-request";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, GRAPH_SEED_DIGEST_HEADER, resolveGraph } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
@@ -31,6 +31,39 @@ function toBase64(bytes:Uint8Array):string{
 }
 function digestFromXml(xml:string|undefined):string{
   return xml?.match(/<(?:value|property_value)[^>]*>\s*(sha256:[a-f0-9]{64})\s*<\/(?:value|property_value)>/i)?.[1]??"";
+}
+
+
+function xmlDecode(value:string):string{return value.replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">");}
+function listedResourcePaths(xml:string,folder:string):string[]{
+  const paths:string[]=[];
+  for(const match of xml.matchAll(/<item\\b[^>]*\\bpath=["']([^"']+)["'][^>]*>/gi)){
+    const path=xmlDecode(match[1]);
+    if(!path.startsWith(folder+"/"))throw new Error("Briefcase listing returned a resource outside the RDF Sink folder.");
+    const relative=path.slice(folder.length+1);
+    if(!relative||relative.includes("/")||relative==="."||relative===".."||/[\\\\\\x00-\\x1f]/.test(relative))throw new Error("Briefcase listing returned an invalid RDF Sink resource path.");
+    paths.push(path);
+  }
+  if(/<item\\b/i.test(xml)&&!paths.length)throw new Error("Could not safely parse the Briefcase RDF Sink listing.");
+  return [...new Set(paths)];
+}
+async function clearPersonalGraph(session:PersonalAuthSession,graph:string,signal?:AbortSignal):Promise<void>{
+  if(!/^[a-z][a-z\\d+.-]*:[^\\s<>"{}|^\\x60\\\\]+$/i.test(graph))throw new Error("Invalid RDF Sink graph IRI.");
+  const response=await personalAuthenticatedFetch(session,"/proxy/api/sparql",{
+    method:"POST",cache:"no-store",signal,
+    headers:{"Content-Type":"application/json","x-maestro-debug-source":"urn:maestro:graph-seed-sync","x-maestro-debug-component":"ODS Briefcase graph synchronization"},
+    body:JSON.stringify({update:`CLEAR SILENT GRAPH <${graph}>`,addr:personalAuthenticatedAddr(session),personalWrite:true})
+  });
+  if(!response.ok)throw new Error(`Could not clear Personal GS graph ${graph}: HTTP ${response.status}.`);
+}
+async function clearRdfSinkFolder(session:PersonalAuthSession,folder:string,signal?:AbortSignal):Promise<void>{
+  const listing=await callOdsBriefcaseOperation<{xml?:string}>(session,"briefcase.list",{path:folder},signal);
+  const xml=listing.xml??"";
+  if(!xml)throw new Error("ODS Briefcase returned no RDF Sink listing.");
+  for(const path of listedResourcePaths(xml,folder)){
+    signal?.throwIfAborted();
+    await callOdsBriefcaseOperation(session,"briefcase.resource.delete",{path},signal);
+  }
 }
 
 /** Provision seven sinks, then independently reconcile each graph archive.
@@ -67,6 +100,9 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       const digest=response.headers.get(GRAPH_SEED_DIGEST_HEADER)??"";
       if(!/^sha256:[a-f0-9]{64}$/.test(digest))throw new Error(`Invalid graph seed digest for ${sink.graph}.`);
       const files=extractGraphTarGzip(new Uint8Array(await response.arrayBuffer()));
+      // Changed graph: replace its graph and its mapped RDF Sink contents.
+      await clearPersonalGraph(session,resolveGraph(sink.graph,base),signal);
+      await clearRdfSinkFolder(session,folder,signal);
       for(const file of files){
         signal?.throwIfAborted();
         await callOdsBriefcaseOperation(session,"briefcase.resource.store",{

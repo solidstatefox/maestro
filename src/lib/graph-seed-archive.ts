@@ -133,10 +133,10 @@ async function buildGraphSeedArchivesUncached(graphPrefix: string): Promise<Grap
   const digestManifest = { version: 1, graphPrefixDigest, digests };
   await writeFile(resolve(runtimeDirectory, "digests.json"),
     JSON.stringify(digestManifest, null, 2) + "\n", "utf8");
-  const manifest = { ...digestManifest, artifacts };
-  const manifestDigest = createHash("sha256").update(JSON.stringify(manifest)).digest("hex");
+  const runtimeManifest = { ...digestManifest, artifacts };
+  const manifestDigest = createHash("sha256").update(JSON.stringify(runtimeManifest)).digest("hex");
   await writeFile(resolve(runtimeDirectory, "manifest.json"),
-    JSON.stringify({ ...manifest, manifestDigest: "sha256:" + manifestDigest }, null, 2) + "\n", "utf8");
+    JSON.stringify({ ...runtimeManifest, manifestDigest: "sha256:" + manifestDigest }, null, 2) + "\n", "utf8");
   return result;
 }
 

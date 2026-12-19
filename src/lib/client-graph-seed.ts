@@ -369,3 +369,32 @@ export async function seedPersonalGraphs(signal?:AbortSignal,prepared?:SeedPlan,
   signal?.throwIfAborted();
   return {revision:plan.revision,changedGraphs:[...changed]};
 }
+
+
+/** Seed only the Tensor graph when an approved Tensor provider first requests
+ * its registry. Login/startup never runs this provider-owned synchronization. */
+export async function ensurePersonalTensorSeed(
+  signal: AbortSignal,
+  scope?: unknown,
+): Promise<void> {
+  signal.throwIfAborted();
+  const ctx = await personalContext();
+  signal.throwIfAborted();
+  const plan = await preparePersonalSeed(ctx.session.graphPrefix, signal);
+  const graph = resolveGraph(GRAPH.TENSOR, plan.base);
+  const documents = plan.documents.filter(document => document.graph === graph);
+  if (!documents.length) throw new Error("No managed Tensor seed documents are available.");
+  const desiredDigest = await destinationSeedDigest(
+    documents.map(document => ({ file: document.entry.file, digest: document.digest })),
+    "managed-definition-slots-v1",
+  );
+  const desired = new Map([[graph, desiredDigest]]);
+  const revision = await destinationSeedDigest([{ file: graph, digest: desiredDigest }]);
+  const tensorPlan: SeedPlan = {
+    ...plan, documents, desired, revision, query: seedDigestSelect([graph]),
+  };
+  // The provider host has already authorized this scope before requesting
+  // the registry; retain the argument in this boundary for that contract.
+  void scope;
+  await seedPersonalGraphs(signal, tensorPlan);
+}

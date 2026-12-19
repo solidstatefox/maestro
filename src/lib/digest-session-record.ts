@@ -6,6 +6,8 @@ export const DIGEST_SESSION_HEADER = "Authorization";
 export const DIGEST_SESSION_SCHEME = "MaestroDigest ";
 export type DigestSessionIdentity = {
   username: string; graphStore: string; graphPrefix: string; ha1: string; odsPasswordHash?: string;
+  /** ODS VSPX session established by user.authenticate; separate from SPARQL Digest. */
+  odsSid?: string; odsRealm?: string;
 };
 export type DigestSessionRecord = DigestSessionIdentity & {
   realm: "SPARQL"; algorithm: "MD5"; qop: "auth";
@@ -19,13 +21,18 @@ export function parseDigestIdentity(value: unknown): DigestSessionIdentity | nul
   const r = value as Partial<DigestSessionIdentity>;
   if (!token(r.username) || typeof r.ha1 !== "string" || !/^[a-f0-9]{32}$/i.test(r.ha1) ||
       (r.odsPasswordHash !== undefined && (typeof r.odsPasswordHash !== "string" || !/^[a-f0-9]{40}$/i.test(r.odsPasswordHash))) ||
+      (r.odsSid !== undefined && (typeof r.odsSid !== "string" || !/^[a-f0-9]{32}$/i.test(r.odsSid))) ||
+      (r.odsRealm !== undefined && (typeof r.odsRealm !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(r.odsRealm))) ||
+      (r.odsSid !== undefined && r.odsRealm === undefined) ||
       typeof r.graphStore !== "string" || typeof r.graphPrefix !== "string" ||
       !/^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(r.graphPrefix) || r.graphPrefix.length > 4096) return null;
   try {
     const url = new URL(r.graphStore);
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash ||
         !/\/sparql\/?$/i.test(url.pathname)) return null;
-    return {username:r.username, graphStore:url.toString(), graphPrefix:r.graphPrefix, ha1:r.ha1.toLowerCase(), ...(r.odsPasswordHash ? {odsPasswordHash:r.odsPasswordHash.toLowerCase()} : {})};
+    return {username:r.username, graphStore:url.toString(), graphPrefix:r.graphPrefix, ha1:r.ha1.toLowerCase(),
+      ...(r.odsPasswordHash ? {odsPasswordHash:r.odsPasswordHash.toLowerCase()} : {}),
+      ...(r.odsSid && r.odsRealm ? {odsSid:r.odsSid.toLowerCase(),odsRealm:r.odsRealm} : {})};
   } catch { return null; }
 }
 export function parseDigestSession(value: unknown): DigestSessionRecord | null {

@@ -24,10 +24,6 @@
     {
       "key": "probeResource",
       "value": "/DAV/home/acme/maestro-postman-probe/probe.ttl"
-    },
-    {
-      "key": "probeGraph",
-      "value": "urn:maestro:postman:probe"
     }
   ],
   "item": [

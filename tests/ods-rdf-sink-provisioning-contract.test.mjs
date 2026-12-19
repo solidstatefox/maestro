@@ -87,3 +87,13 @@ test("ODS session state stays in an HttpOnly proxy cookie, separate from the Dig
   assert.match(route,/value\.origin!==origin/);
   assert.match(route,/Path=\/proxy\/api\/service; HttpOnly; Secure; SameSite=Lax/);
 });
+test("ODS Briefcase POST bodies bypass query-parameter validation and use operation-specific limits",()=>{
+  assert.ok(route.includes('const isOdsBriefcase = operation.serviceKey === "odsBriefcase"'));
+  assert.ok(route.includes("!isOdsBriefcase && !operation.parameters.includes(name)"));
+  assert.ok(route.includes('name !== "content" && /[\\x00-\\x1f]/.test(value)'));
+  assert.ok(route.includes('key === "content" ? 9000000 : 2048'));
+  assert.ok(route.includes('Buffer.byteLength(content,"utf8")>6500000'));
+  assert.ok(route.includes('"briefcase.property.set":["path","name","value"]'));
+  assert.ok(route.includes('"briefcase.resource.store":["path","content","type","permissions"]'));
+  assert.ok(route.includes("!isOdsBriefcase && (value.length > 250"));
+});

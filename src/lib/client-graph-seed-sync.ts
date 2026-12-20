@@ -12,6 +12,32 @@ function reportGraphSeedSyncStatus(status:"checking"|"ready"|"failed",message=""
   if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent(ODS_BRIEFCASE_STATUS_EVENT,{detail:{status,message}}));
 }
 
+/** Read the destination graph count after a seed update and verify the expected state. */
+async function waitForGraphTripleCount(
+  session:PersonalAuthSession,
+  graph:string,
+  signal:AbortSignal,
+  requestSource:string,
+  expectEmpty:boolean,
+):Promise<number>{
+  signal.throwIfAborted();
+  const ctx=await personalContext();
+  if(ctx.session!==session)throw new Error("Personal user session changed during graph seed provisioning.");
+  const rows=await selectPersonal(
+    `SELECT (COUNT(*) AS ?count) WHERE { GRAPH <${graph}> { ?s ?p ?o } }`,
+    ctx,signal,requestSource,"personal-initialization",
+  );
+  const raw=rows[0]?.count?.value;
+  const count=typeof raw==="string"?Number(raw):NaN;
+  if(!Number.isSafeInteger(count)||count<0)
+    throw new Error(`Personal SPARQL returned an invalid triple count for ${graph}.`);
+  if(expectEmpty?count!==0:count===0)
+    throw new Error(expectEmpty
+      ? `Graph ${graph} was not empty after CLEAR (reported ${count} triples).`
+      : `Graph ${graph} contains no triples after seed ingestion.`);
+  return count;
+}
+
 export type GraphSeedProvisioningResult = {
   changedGraphs:string[];
   failedSinks:{graph:string;archive:string;error:string}[];

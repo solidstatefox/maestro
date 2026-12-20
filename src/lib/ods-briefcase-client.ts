@@ -3,9 +3,10 @@ import type { PersonalAuthSession } from "@/lib/personal-auth";
 import { personalRequestHeaders } from "@/lib/client-personal-request";
 import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
-import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, resolveGraph } from "@/constants";
+import { GRAPH_SEED_SINKS, GRAPH_SEED_ETAG_PREFIX, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, resolveGraph } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
 import { clientRdfInsertBatches, parseClientRdf, type ClientRdfTriple } from "@/lib/client-rdf-ingest";
+import { readGraphSeedEtags, commitGraphSeedEtag } from "@/lib/client-digest-session";
 
 
 export const ODS_BRIEFCASE_STATUS_EVENT = "maestro:ods-briefcase-status";
@@ -149,8 +150,7 @@ export type GraphSeedProvisioningResult = {
   failedSinks:{graph:string;archive:string;error:string}[];
 };
 
-/** Fetch each stable archive URL normally. HTTP ETag revalidation is owned by the browser;
- * Maestro only consumes the resulting representation and synchronizes its RDF graph. */
+/** Revalidate each archive by HTTP ETag; skip RDF writes when its successfully provisioned ETag is unchanged. */
 export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal?:AbortSignal):Promise<GraphSeedProvisioningResult>{
   reportOdsStatus("checking");
   try{
@@ -159,6 +159,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
     if(!session.username)throw new Error("An authenticated Personal GS username is required.");
     const changedGraphs:string[]=[];
     const failedSinks:GraphSeedProvisioningResult["failedSinks"]=[];
+    const provisionedEtags=await readGraphSeedEtags(session);
     for(const sink of GRAPH_SEED_SINKS){
       signal.throwIfAborted();
       try{
@@ -167,6 +168,12 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           method:"GET",cache:"no-cache",credentials:"same-origin",signal,
         });
         if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
+        const etag=response.headers.get("ETag");
+        if(!etag)throw new Error(`Graph seed archive response omitted its ETag for ${sink.graph}; refusing an uncacheable provisioning decision.`);
+        if(provisionedEtags[sink.graph]===etag){
+          console.info("[Maestro] Graph seed unchanged; skipping RDF synchronization.",{graph:sink.graph,etag,disposition:"http-etag-match"});
+          continue;
+        }
         const compressed=new Uint8Array(await response.arrayBuffer());
         // This is the diversion point: unpack the same .tar.gz archive that
         // previously fed Briefcase resource.store, without touching ODS/WebDAV.
@@ -201,6 +208,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           await updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",session,"personal-initialization");
         }
         const loadedTriples=await waitForGraphTripleCount(session,targetGraph,signal,"GraphSeed:VerifyIngestion",false);
+        await commitGraphSeedEtag(session,sink.graph,etag,signal);
         console.info("[Maestro] Graph seed loaded",{
           graph:sink.graph,sourceFiles:insertedDocuments,triples:loadedTriples,disposition:"sparql-insert",
         });

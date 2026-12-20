@@ -228,7 +228,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     // concurrently. Catalogue hydration depends on the builder RDF being present,
     // so it runs only after this parallel group has completed.
     const [seedState,completeBindings,refreshedKinds,entries]=await Promise.all([
-      provisionGraphSeedSinks(session,attempt.signal,{force:forceSeedRefresh}).catch(error=>{
+      provisionGraphSeedSinks(session,attempt.signal,{force:forceSeedRefresh,previousGraphRevisions:saved.snapshot?.seedGraphRevisions??{}}).catch(error=>{
         // RDF Sink provisioning is entirely optional for loading. Any failure,
         // including a provisioning request interrupted by cancellation, must
         // not make the independent session reconciliation wait fail.

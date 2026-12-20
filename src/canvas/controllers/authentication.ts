@@ -138,7 +138,7 @@ export function createAuthenticationActions(deps: AuthenticationActionDependenci
       await deps.personalInitialization.run(`retry|${key}`,async attempt=>{
         deps.setPersonalPoliciesReady(false);
         deps.setPersonalPoliciesSeedError("");
-        return restoreUserSession(deps,attempt,true);
+        return restoreUserSession(deps,attempt);
       });
     },
   };
@@ -152,13 +152,13 @@ type AuthenticationLifecycleDependencies = Pick<ReturnType<typeof useAuthenticat
 > & {setPersonalSparqlEndpoint:Dispatch<SetStateAction<string>>;setManagedEndpoints:Dispatch<SetStateAction<EndpointOption[]>>};
 
 /** One restoration path for URL load and Connect. Existing XState observes the session. */
-export async function restoreUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization,forceSeedRefresh=false):Promise<boolean> {
-  try{return await withSessionInitializationLock(attempt.signal,()=>initializeUserSession(deps,attempt,false,forceSeedRefresh));}catch(error){
+export async function restoreUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization):Promise<boolean> {
+  try{return await withSessionInitializationLock(attempt.signal,()=>initializeUserSession(deps,attempt,false));}catch(error){
     if(!attempt.signal.aborted){deps.setAuthRestoreComplete(true);deps.setPersonalPoliciesSeedError(error instanceof Error?error.message:"Personal store initialization failed.");}
     throw error;
   }
 }
-async function initializeUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization,closeLoginDialog=false,forceSeedRefresh=false):Promise<boolean> {
+async function initializeUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization,closeLoginDialog=false):Promise<boolean> {
   const session=await restoreDigestSession(attempt.signal);
   if(attempt.signal.aborted)return false;
   if(!session){deps.setPersonalPoliciesCached?.(false);deps.setAuthRestoreComplete(true);return false;}
@@ -228,7 +228,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     // concurrently. Catalogue hydration depends on the builder RDF being present,
     // so it runs only after this parallel group has completed.
     const [seedState,completeBindings,refreshedKinds,entries]=await Promise.all([
-      provisionGraphSeedSinks(session,attempt.signal,{force:forceSeedRefresh,previousGraphRevisions:saved.snapshot?.seedGraphRevisions??{}}).catch(error=>{
+      provisionGraphSeedSinks(session,attempt.signal).catch(error=>{
         // RDF Sink provisioning is entirely optional for loading. Any failure,
         // including a provisioning request interrupted by cancellation, must
         // not make the independent session reconciliation wait fail.
@@ -237,8 +237,6 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
         });
         return {
           changedGraphs:[],
-          manifestEtag:saved.snapshot?.seedManifestEtag??"",
-          graphRevisions:saved.snapshot?.seedGraphRevisions??{},
         };
       }),
       refreshAuthBootstrap(session,attempt.signal,{apply:false}).catch(error=>{throw new Error("Bootstrap: "+(error instanceof Error?error.message:String(error)));}),
@@ -262,10 +260,6 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     const kindsChanged=!priorDigests || priorDigests.kinds!==currentListDigests.kinds;
     const serversChanged=!priorDigests || priorDigests.servers!==currentListDigests.servers;
     const changedLists=bindingsChanged||kindsChanged||serversChanged;
-    const priorGraphRevisions=saved.snapshot?.seedGraphRevisions??{};
-    const graphRevisionsChanged=Object.keys(seedState.graphRevisions).some(key=>priorGraphRevisions[key]!==seedState.graphRevisions[key])||
-      Object.keys(priorGraphRevisions).some(key=>!(key in seedState.graphRevisions));
-    const seedStateChanged=saved.snapshot?.seedManifestEtag!==seedState.manifestEtag||graphRevisionsChanged;
     // Even fresh policy projections remain provisional until all sources
     // reconcile and the verified snapshot has been persisted.
     hydrateAuthBootstrap(session,completeBindings,cacheHydrationFailed?undefined:saved.snapshot?.buttons,false);
@@ -274,17 +268,16 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
       deps.setManagedEndpoints(projected);
       rememberPersonalGraphServers(session.graphStore,session.username??"",projected);
     }
-    if(changedLists||seedStateChanged){
+    if(changedLists){
       await commitSessionSnapshot(session,{
         bindings:completeBindings,kinds,servers:entries,completedAt:Date.now(),
-        seedManifestEtag:seedState.manifestEtag,seedGraphRevisions:seedState.graphRevisions,
-      },attempt.signal,{replaceSeedGraphRevisions:true});
+      },attempt.signal);
     }
     if(attempt.signal.aborted)return false;
     restoreSessionKinds(`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,graphForPrefix(session.graphPrefix),kinds,true);
     markAuthBootstrapVerified(session);
     deps.setPersonalPoliciesReady(true);
-    browserLog.info("session.reconcile.ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,changedLists,seedStateChanged});
+    browserLog.info("session.reconcile.ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,changedLists});
   }catch(error){
     if(attempt.signal.aborted)return false;
     browserLog.error("session.reconcile.failed",{requestId,elapsedMs:Date.now()-lifecycleStarted,errorName:error instanceof Error?error.name:"UnknownError"});

@@ -39,7 +39,7 @@ async function withSeedListDigests(snapshot:SessionSnapshot):Promise<SessionSnap
   }};
 }
 type SavedSession = DigestSessionRecord & {generation?:string;
-  snapshot?:SessionSnapshot; httpOutcome?:{status:number;at:number}};
+  snapshot?:SessionSnapshot; httpOutcome?:{status:number;at:number}; seedGraphRevisions?:Record<string,string>};
 const generationOf=(record:SavedSession)=>record.generation??record.cnonce;
 let active: {record:DigestSessionRecord; generation:string; session:PersonalAuthSession; abort:AbortController} | null = null;
 const SESSION_CHANNEL = "maestro-user-session-changed";
@@ -391,6 +391,23 @@ async function changeSavedSession(session:PersonalAuthSession,change:(record:Sav
     tx.oncomplete=()=>{signal?.removeEventListener("abort",abort);resolve();};
     tx.onabort=tx.onerror=event=>{signal?.removeEventListener("abort",abort);reject(transactionFailure("Could not persist personal user session.",tx,event));};
   }));
+}
+/** Per-authenticated-session checkpoint for archives already reconciled into Personal GS. */
+export async function readSeedGraphRevisions(session:PersonalAuthSession):Promise<Record<string,string>>{
+  const current=active;
+  const record=await readRecord();
+  if(!current || current!==active || current.session!==session || !record ||
+      !sameIdentity(record,current.record) || generationOf(record)!==current.generation)
+    throw new Error("Personal user session changed.");
+  const revisions=record.seedGraphRevisions;
+  if(!revisions || typeof revisions!=="object" || Array.isArray(revisions))return {};
+  return Object.fromEntries(Object.entries(revisions).filter(([graph,digest])=>
+    typeof graph==="string" && graph.length>0 && typeof digest==="string" && /^sha256:[a-f0-9]{64}$/.test(digest)));
+}
+export async function commitSeedGraphRevision(session:PersonalAuthSession,graph:string,digest:string,signal:AbortSignal):Promise<void>{
+  if(!graph || !/^sha256:[a-f0-9]{64}$/.test(digest))throw new Error("Invalid graph seed revision.");
+  await changeSavedSession(session,record=>({...record,seedGraphRevisions:{...(record.seedGraphRevisions??{}),[graph]:digest}}),signal);
+  notifySessionChanged("snapshot");
 }
 export async function commitSessionSnapshot(session:PersonalAuthSession,snapshot:SessionSnapshot,signal:AbortSignal):Promise<void>{
   const verified=await withSeedListDigests(snapshot);

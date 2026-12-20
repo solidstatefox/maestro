@@ -117,7 +117,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         changedGraphs.push(sink.graph);
       }catch(error){
         if(signal.aborted||(error instanceof Error&&error.name==="AbortError"))throw error;
-        const message=error instanceof Error?error.message:String(error);
+        const message=error instanceof Error?error.message:(typeof error==="string"?error:JSON.stringify(error)??String(error));
         failedSinks.push({graph:sink.graph,archive:sink.archive,error:message});
         console.error("[Maestro] Graph seed SPARQL insertion failed; continuing with remaining graphs.",{
           graph:sink.graph,archive:sink.archive,error,

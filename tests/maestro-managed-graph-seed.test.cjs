@@ -98,6 +98,12 @@ test('Personal Graph Index and VoID maintenance is explicitly user-invoked',()=>
  assert.ok(manager.slice(bootstrapStart,bootstrapEnd).includes("if(!initial.bootstrapped)"),
   'the bootstrap marker is written once, while graph discovery repeats on demand');
  assert.ok(sheet.includes('Refresh VoID'));
- assert.ok(sheet.includes('onClick={()=>void refresh(true)}'));
- assert.ok(sheet.includes('if(measure&&c.personal)await bootstrapPersonalGraphIndex(c.personal,signal,scope,report)'));
+ assert.ok(sheet.includes("onClick={()=>void refresh(true,'',true)}"));
+ assert.ok(sheet.includes('if(persistIndex&&measure&&c.personal)await bootstrapPersonalGraphIndex(c.personal,signal,scope,report)'));
+ assert.match(sheet,/const refresh=async\(measure=false,root='',persistIndex=false\)/);
+ assert.match(sheet,/refreshGraphServerStatistics\(c,iri,previous,signal,scope,persistIndex\)/);
+ assert.match(manager,/persistIndex=false\):Promise<GraphMeasurement>/);
+ assert.match(manager,/if\(persistIndex&&result\.measured\.length&&!result\.incomplete/);
+ assert.match(manager,/export async function countPersonalGraph[\s\S]*?Counting is read-only/);
+ assert.match(manager,/export async function addPersonalSubgraph[\s\S]*?await countPersonalGraph\(ctx,target,signal,scope\);return target/);
 });

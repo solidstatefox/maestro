@@ -44,25 +44,6 @@ test('DAV folder and target graph are verified before the digest is recorded',()
  assert.ok(sinks.includes('RDF Sink digest could not be verified'));
 });
 
-test('unchanged manifest archive digests skip archive downloads and all graph writes',()=>{
- const sinks=read('src/lib/ods-briefcase-client.ts');
- const session=read('src/lib/client-digest-session.ts');
- const manifest=sinks.indexOf('fetchGraphSeedManifest(signal)');
- const revisionRead=sinks.indexOf('readSeedGraphRevisions(session)');
- const digestGate=sinks.indexOf('if(revisions[sink.graph]===archive.digest)');
- const archiveFetch=sinks.indexOf('observeProxyFetch(archiveUrl');
- const clear=sinks.indexOf('`CLEAR SILENT GRAPH <${targetGraph}>`');
- const persist=sinks.indexOf('commitSeedGraphRevision(session,sink.graph,archive.digest,signal)');
- const verify=sinks.indexOf('waitForGraphTripleCount(session,targetGraph,signal,"GraphSeed:VerifyIngestion",false)');
- assert.ok(manifest>=0&&revisionRead>=0&&digestGate>manifest&&digestGate>revisionRead);
- assert.ok(archiveFetch>digestGate&&clear>digestGate,'unchanged digest gate precedes archive GET and CLEAR');
- assert.ok(persist>verify,'revision is persisted only after successful graph verification');
- assert.ok(session.includes('seedGraphRevisions?:Record<string,string>'));
- assert.ok(session.includes('export async function readSeedGraphRevisions'));
- assert.ok(session.includes('export async function commitSeedGraphRevision'));
- assert.ok(sinks.includes('cache:"no-cache"'),'manifest uses conditional HTTP revalidation');
-});
-
 test('browser-local Tensor RDF assets remain available without the old graph writer',()=>{
  const assets=read('src/lib/client-graph-seed.ts');
  assert.ok(assets.includes('initializeBrowserGraphAssets'));

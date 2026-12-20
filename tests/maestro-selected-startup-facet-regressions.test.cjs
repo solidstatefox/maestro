@@ -32,19 +32,29 @@ function instantiateBrowserSeed(fetchImpl, personalContext = async () => { throw
   return module.exports;
 }
 
-test('[01] browser-local seed archives load on startup before login and use browser HTTP revalidation', async () => {
+test('[01] startup preloads non-Tensor archives; Resemblance loads Tensor on demand', async () => {
   const calls=[];
+  const bytes=new Uint8Array([1,2,3]);
+  const digest='sha256:'+createHash('sha256').update(bytes).digest('hex');
+  const constants={exports:{}};
+  new Function("module","exports",ts.transpileModule(read("src/constants.ts"),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(constants,constants.exports);
+  const manifest={version:1,archives:Object.fromEntries(constants.exports.GRAPH_SEED_SINKS.map(sink=>[sink.archive,{graph:sink.graph,file:sink.archive,digest}]))};
   const browser=instantiateBrowserSeed(async url=>{
     calls.push(url);
-    const bytes=new Uint8Array([1,2,3]);
-    return {ok:true,arrayBuffer:async()=>bytes.buffer,headers:{get:name=>name==='X-Maestro-Graph-Digest'?'sha256:'+createHash('sha256').update(bytes).digest('hex'):null}};
+    if(url==='/graph/manifest.json')return {ok:true,json:async()=>manifest};
+    return {ok:true,arrayBuffer:async()=>bytes.buffer,headers:{get:name=>name==='X-Maestro-Graph-Digest'?digest:null}};
   });
   await browser.initializeBrowserGraphAssets();
   await browser.initializeBrowserGraphAssets();
   const expected=['/graph/builder.tar.gz','/graph/graphs.tar.gz','/graph/ontology/cache.tar.gz',
-    '/graph/otc/transcoders.tar.gz','/graph/shacl/policies.tar.gz','/graph/state-machines.tar.gz','/graph/tensor.tar.gz'];
-  assert.deepEqual(calls.sort(),expected.sort(),'each graph archive is fetched exactly once');
-  assert.match(seedSource,/fetch\(url,\{cache:"no-cache",credentials:"same-origin",signal\}\)/);
+    '/graph/otc/transcoders.tar.gz','/graph/shacl/policies.tar.gz','/graph/state-machines.tar.gz'];
+  assert.deepEqual(calls.filter(url=>url!='/graph/manifest.json').sort(),expected.sort());
+  assert.ok(!calls.includes('/graph/tensor.tar.gz'),'startup does not fetch Tensor');
+  await browser.readBrowserSeedTriples('tensor');
+  await browser.readBrowserSeedTriples('tensor');
+  assert.equal(calls.filter(url=>url==='/graph/tensor.tar.gz').length,1,'Tensor archive fetched once on demand');
+  assert.match(seedSource,/GRAPH_SEED_SINKS\.filter\(sink=>sink\.graph!==GRAPH\.TENSOR\)/);
+  assert.match(seedSource,/browserGraphAssets\(sink\)/);
   assert.match(seedSource,/GRAPH_SEED_DIGEST_HEADER/);
   assert.match(work,/void initializeBrowserGraphAssets\(\)\.catch/);
 });

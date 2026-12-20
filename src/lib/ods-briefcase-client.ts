@@ -1,17 +1,11 @@
 "use client";
 import type { PersonalAuthSession } from "@/lib/personal-auth";
 import { personalRequestHeaders } from "@/lib/client-personal-request";
-import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
-import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, resolveGraph } from "@/constants";
-import { graphForPrefix } from "@/lib/personal-auth";
-import { clientRdfInsertBatches, parseClientRdf, type ClientRdfTriple } from "@/lib/client-rdf-ingest";
+import { ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF } from "@/constants";
 
 
 export const ODS_BRIEFCASE_STATUS_EVENT = "maestro:ods-briefcase-status";
-function reportOdsStatus(status:"checking"|"ready"|"failed",message=""):void{
-  if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent(ODS_BRIEFCASE_STATUS_EVENT,{detail:{status,message}}));
-}
 export type OdsBriefcaseOperation =
   | "briefcase.list" | "briefcase.resource.delete"
   | "briefcase.collection.info" | "briefcase.collection.create"

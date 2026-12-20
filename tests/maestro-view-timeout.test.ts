@@ -156,3 +156,16 @@ test('left-pane Sheet limits cap category recovery and Subjects/Values paginatio
  assert.match(workspace,/sample:\s*"yes"[^\\n]*limit:\s*String\(leftWidgetLimits\.categories\)/);
  assert.doesNotMatch(workspace,/sample:\s*"yes"[^\\n]*limit:\s*"500"/);
 });
+
+test('URIBurner forwards Personal and Graphs Sheet timeout budgets through its Hydra Virtuoso mapping', async () => {
+ const endpoints=await getSeedFctEndpoints();
+ const endpoint=endpoints.find(item=>item.url==='https://linkeddata.uriburner.com/sparql');
+ assert.ok(endpoint?.urlParameters,'URIBurner must expose its Virtuoso timeout mapping');
+ const mapping=endpoint.urlParameters.mappings.find(item=>item.variable==='timeout');
+ assert.ok(mapping);
+ assert.equal(mapping.source,'urn:maestro:component:sheet:timeouts');
+ assert.equal(mapping.sourceUnit,'http://qudt.org/vocab/unit/MilliSEC');
+ assert.equal(mapping.quantityUnit,'http://qudt.org/vocab/unit/MilliSEC');
+ const url=await buildGraphServerRequestUrl(endpoint.url,35000);
+ assert.equal(url.searchParams.get('timeout'),'35000');
+});

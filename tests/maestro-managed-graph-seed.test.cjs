@@ -99,7 +99,7 @@ test('Personal Graph Index and VoID maintenance is explicitly user-invoked',()=>
   'the bootstrap marker is written once, while graph discovery repeats on demand');
  assert.ok(sheet.includes('Refresh VoID'));
  assert.ok(sheet.includes("onClick={()=>void refresh(true,'',true)}"));
- assert.ok(sheet.includes('if(persistIndex&&measure&&c.personal){await bootstrapPersonalGraphIndex(c.personal,signal,scope,report,pendingIndexGraphs);setPendingIndexGraphs([]);}'));
+ assert.ok(sheet.includes('if(persistIndex&&measure&&c.personal){const indexed=await bootstrapPersonalGraphIndex(c.personal,signal,scope,report,pendingIndexGraphs);setPendingIndexGraphs(previous=>previous.filter(target=>!indexed.some(graph=>graph.iri===target)));}'));
  assert.ok(sheet.includes('setPendingIndexGraphs(previous=>previous.includes(target)?previous:[...previous,target])'));
  assert.ok(manager.includes('additionalTargets:readonly string[]=[]'));
  assert.ok(manager.includes('...additionalTargets,ctx.base,graphServerStatusGraph(ctx.base)'));

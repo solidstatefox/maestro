@@ -2383,11 +2383,12 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       limit, offset,
     });
   } else if (graphOnly) {
-    // The Graphs view is the live view's result-set WHERE, evaluated per named
-    // graph. The projected graph is associated with each matching focus item.
-    // Query distinct graph URIs directly, bounded by the Graphs Sheet LIMIT.
-    // Client-side paging is independent of the number of rows requested.
-    const resultPatterns = buildIndexedTextWhere();
+    // Graphs projects the live focus population into named-graph membership.
+    // Display-language eligibility belongs to value projections, not graph
+    // membership; applying it here can change the population and invoke
+    // endpoint-specific label handling. Keep the same unfiltered population
+    // used by automatic graph discovery.
+    const resultPatterns = buildIndexedTextWhere(false);
     const graphWhere: SparqlPattern[] = [{
       kind: "graph", graph: privateVariable("graph", "g"), patterns: resultPatterns,
     }];

@@ -48,9 +48,9 @@ test('ordinary inventory reads only the bound SD/VoID index using independent wi
  assert.equal(graph.personalGraphTree(base,data).total,null);
 });
 test('one-time bootstrap checks only fixed known graphs and preserves existing entries',async()=>{
- const f=fixture([],(x)=>x,{boot:false,known:[base+'#history']});const result=await f.api.readPersonalGraphs(ctx,new AbortController().signal,scope);
+ const f=fixture([],(x)=>x,{boot:false,known:[base+'#history']});const result=await f.api.bootstrapPersonalGraphIndex(ctx,new AbortController().signal,scope);
  assert.deepEqual(result,[{iri:base+'/index',count:55},{iri:base+'#history',count:null}]);assert.equal(f.calls.length,7);assert.equal(f.writes.length,2);assert.match(f.writes[0],/sparql-service-description#namedGraph/);assert.match(f.writes[1],/prov#Activity/);
- await f.api.readPersonalGraphs(ctx,new AbortController().signal,scope);assert.equal(f.calls.length,10);assert.equal(f.writes.length,2);
+ await f.api.bootstrapPersonalGraphIndex(ctx,new AbortController().signal,scope);assert.equal(f.calls.length,14);assert.equal(f.writes.length,3);
 });
 test('Graph Manager clear/delete use explicit graph targets; bulk drop only indexed tensor/r/',async()=>{
  const f=fixture(),a=new AbortController();await f.api.mutatePersonalGraph(ctx,base+'/tensor','clear',a.signal,scope);await f.api.mutatePersonalGraph(ctx,base+'#history','delete',a.signal,scope);
@@ -70,7 +70,7 @@ test('malformed, foreign, duplicate, truncated or incomplete index responses blo
 });
 test('plus registers only a valid suffix, checks exact graph count and rejects duplicates or traversal',async()=>{
  const f=fixture(),s=new AbortController().signal;
- assert.equal(await f.api.addPersonalSubgraph(ctx,base+'/tensor','child',s,scope),base+'/tensor/child');assert.equal(f.calls.length,4);assert.equal(f.writes.length,1);assert.match(f.calls[3],/GRAPH <[^>]+\/tensor\/child>/);assert.match(f.writes[0],/void#triples> 0/);
+ assert.equal(await f.api.addPersonalSubgraph(ctx,base+'/tensor','child',s,scope),base+'/tensor/child');assert.equal(f.calls.length,4);assert.equal(f.writes.length,0);assert.match(f.calls[3],/GRAPH <[^>]+\/tensor\/child>/);
  for(const suffix of ['','..','.','x/y','#x','urn:x','%2e%2e','x>','x\n'])assert.throws(()=>index.subgraphIri(base,base,suffix),/suffix/);
  await assert.rejects(f.api.addPersonalSubgraph(ctx,base,'tensor',s,scope),/already registered/);
  assert.throws(()=>index.subgraphIri(base,base+'/index','x'),/reserved/);

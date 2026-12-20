@@ -189,7 +189,6 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       const archive=manifest.archives[sink.archive];
       if(!archive||archive.graph!==sink.graph||archive.file!==sink.archive||!/^sha256:[a-f0-9]{64}$/.test(archive.digest))
         throw new Error(`Graph seed manifest entry is missing or invalid for ${sink.graph}.`);
-      graphRevisions[sink.graph]=archive.digest.slice(7);
     }
     const base=graphForPrefix(session.graphPrefix);
     if(!session.username)throw new Error("An authenticated Personal GS username is required.");

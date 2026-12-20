@@ -6,7 +6,6 @@ import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, resolveGraph } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
 import { clientRdfInsertBatches, parseClientRdf, type ClientRdfTriple } from "@/lib/client-rdf-ingest";
-import { readGraphSeedEtags, commitGraphSeedEtag } from "@/lib/client-digest-session";
 
 
 export const ODS_BRIEFCASE_STATUS_EVENT = "maestro:ods-briefcase-status";
@@ -159,7 +158,6 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
     if(!session.username)throw new Error("An authenticated Personal GS username is required.");
     const changedGraphs:string[]=[];
     const failedSinks:GraphSeedProvisioningResult["failedSinks"]=[];
-    const provisionedEtags=await readGraphSeedEtags(session);
     for(const sink of GRAPH_SEED_SINKS){
       signal.throwIfAborted();
       try{
@@ -167,19 +165,17 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         const response=await observeProxyFetch(archiveUrl,{
           method:"GET",cache:"no-cache",credentials:"same-origin",signal,
         });
-        // A surfaced 304 is definitive HTTP confirmation that the cached archive is unchanged.
-        // Do not read a body, parse the archive, or mutate the target graph.
-        if(response.status===304){
+        // Fetch exposes a browser-revalidated cached response as HTTP 200,
+        // even when the origin returned 304. The route's marker is merged into
+        // the cached response headers, preserving the origin's HTTP decision.
+        // This is the sole gate: a 304 never reads, parses, clears, or inserts.
+        if(response.status===304||response.headers.get("X-Maestro-Graph-Revalidation")==="not-modified"){
           console.info("[Maestro] Graph seed unchanged; skipping RDF synchronization.",{graph:sink.graph,disposition:"http-not-modified"});
           continue;
         }
         if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
-        const etag=response.headers.get("ETag");
-        if(!etag)throw new Error(`Graph seed archive response omitted its ETag for ${sink.graph}; refusing an uncacheable provisioning decision.`);
-        if(provisionedEtags[sink.graph]===etag){
-          console.info("[Maestro] Graph seed unchanged; skipping RDF synchronization.",{graph:sink.graph,etag,disposition:"http-etag-match"});
-          continue;
-        }
+        if(response.headers.get("X-Maestro-Graph-Revalidation")!=="modified")
+          throw new Error(`Graph seed archive response omitted its HTTP revalidation status for ${sink.graph}; refusing to synchronize an unverified representation.`);
         const compressed=new Uint8Array(await response.arrayBuffer());
         // This is the diversion point: unpack the same .tar.gz archive that
         // previously fed Briefcase resource.store, without touching ODS/WebDAV.
@@ -214,7 +210,6 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           await updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",session,"personal-initialization");
         }
         const loadedTriples=await waitForGraphTripleCount(session,targetGraph,signal,"GraphSeed:VerifyIngestion",false);
-        await commitGraphSeedEtag(session,sink.graph,etag,signal);
         console.info("[Maestro] Graph seed loaded",{
           graph:sink.graph,sourceFiles:insertedDocuments,triples:loadedTriples,disposition:"sparql-insert",
         });

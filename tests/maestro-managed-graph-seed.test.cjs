@@ -111,3 +111,22 @@ test('Personal Graph Index and VoID maintenance is explicitly user-invoked',()=>
  assert.match(manager,/export async function countPersonalGraph[\s\S]*?Counting is read-only/);
  assert.match(manager,/export async function addPersonalSubgraph[\s\S]*?await countPersonalGraph\(ctx,target,signal,scope\);return target/);
 });
+
+test('unchanged graph seed archives skip all graph mutations after HTTP revalidation',()=>{
+ const sinks=read('src/lib/ods-briefcase-client.ts'),session=read('src/lib/client-digest-session.ts');
+ const fetch=sinks.indexOf('cache:"no-cache"');
+ const notModified=sinks.indexOf('if(response.status===304)');
+ const etagMatch=sinks.indexOf('if(provisionedEtags[sink.graph]===etag)');
+ const body=sinks.indexOf('response.arrayBuffer()');
+ const clear=sinks.indexOf('CLEAR SILENT GRAPH');
+ const insert=sinks.indexOf('clientRdfInsertBatches(targetGraph,graphTriples)');
+ const verify=sinks.indexOf('GraphSeed:VerifyIngestion');
+ const persist=sinks.indexOf('commitGraphSeedEtag(session,sink.graph,etag,signal)');
+ assert.ok(fetch>=0&&notModified>fetch,'archive fetch performs HTTP revalidation and handles a surfaced 304');
+ assert.ok(etagMatch>notModified&&body>etagMatch&&clear>body&&insert>clear,'ETag mismatch is required before reading, clearing, or inserting');
+ assert.ok(persist>verify,'the HTTP validator is persisted only after successful graph verification');
+ assert.ok(session.includes('export async function readGraphSeedEtags'));
+ assert.ok(session.includes('export async function commitGraphSeedEtag'));
+ assert.ok(sinks.includes('disposition:"http-not-modified"'));
+ assert.ok(sinks.includes('disposition:"http-etag-match"'));
+});

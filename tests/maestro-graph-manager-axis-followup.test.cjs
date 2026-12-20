@@ -48,9 +48,9 @@ test('ordinary inventory reads only the bound SD/VoID index using independent wi
  assert.equal(graph.personalGraphTree(base,data).total,null);
 });
 test('one-time bootstrap checks only fixed known graphs and preserves existing entries',async()=>{
- const f=fixture([],(x)=>x,{boot:false,known:[base+'#history']});const result=await f.api.bootstrapPersonalGraphIndex(ctx,new AbortController().signal,scope);
- assert.deepEqual(result,[{iri:base+'/index',count:55},{iri:base+'#history',count:null}]);assert.equal(f.calls.length,7);assert.equal(f.writes.length,2);assert.match(f.writes[0],/sparql-service-description#namedGraph/);assert.match(f.writes[1],/prov#Activity/);
- await f.api.bootstrapPersonalGraphIndex(ctx,new AbortController().signal,scope);assert.equal(f.calls.length,14);assert.equal(f.writes.length,3);
+ const pending=base+'/tensor/new',f=fixture([],(x)=>x,{boot:false,known:[base+'#history',pending]});const result=await f.api.bootstrapPersonalGraphIndex(ctx,new AbortController().signal,scope,undefined,[pending]);
+ assert.deepEqual(result,[{iri:base+'/index',count:55},{iri:base+'#history',count:null},{iri:pending,count:null}]);assert.ok(f.calls[3].includes(`<${pending}>`));assert.equal(f.calls.length,7);assert.equal(f.writes.length,2);assert.match(f.writes[0],/sparql-service-description#namedGraph/);assert.match(f.writes[1],/prov#Activity/);
+ await f.api.bootstrapPersonalGraphIndex(ctx,new AbortController().signal,scope,undefined,[pending]);assert.equal(f.calls.length,14);assert.equal(f.writes.length,3);
 });
 test('Graph Manager clear/delete use explicit graph targets; bulk drop only indexed tensor/r/',async()=>{
  const f=fixture(),a=new AbortController();await f.api.mutatePersonalGraph(ctx,base+'/tensor','clear',a.signal,scope);await f.api.mutatePersonalGraph(ctx,base+'#history','delete',a.signal,scope);
@@ -269,6 +269,9 @@ test('authenticated personal fallback displays incomplete statistics without per
  const result=await f.api.refreshPersonalGraphStatistics(ctx,target,{count:null,subjects:3},signal,scope);
  assert.deepEqual(result.statistics,{count:10,subjects:3,predicates:2,objects:6});assert.equal(f.calls.length,5);assert.equal(f.writes.length,0);assert.equal(result.incomplete,true);
  const bad=fixture(rows,x=>x,{statistics:()=>{throw Error('Personal SPARQL query returned an incomplete result.');}});assert.equal((await bad.api.refreshPersonalGraphStatistics(ctx,target,{count:null},signal,scope)).errors.length,5);assert.equal(bad.writes.length,0);
+ const complete=fixture(rows,x=>x,{statistics:()=>[{n:lit(10),ns:lit(6),np:lit(2),no:lit(8)}]});
+ await complete.api.refreshPersonalGraphStatistics(ctx,target,{count:null},signal,scope);assert.equal(complete.writes.length,0);
+ await complete.api.refreshPersonalGraphStatistics(ctx,target,{count:null},signal,scope,true);assert.equal(complete.writes.length,1);assert.match(complete.writes[0],/void#triples> 10/);
 });
 
 test('Graph Manager refresh glyph and header follow shared Maestro styling; Sheet preferences precede panel mount',()=>{

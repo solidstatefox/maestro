@@ -220,15 +220,15 @@ test('[42] transported <a> anchors share the facet ExternalLink icon and inherit
   assert.match(work,/Transported \$\{transportedDirection === "reverse" \? "role" : "property"\}/);
 });
 
-test('[01] graph seed provisioning skips unchanged archive digests before fetching or clearing',()=>{
+test('[01] authenticated graph seed sync relies on browser HTTP revalidation, not a persisted revision ledger',()=>{
   const provisioning=read('src/lib/ods-briefcase-client.ts');
   const auth=read('src/canvas/controllers/authentication.ts');
-  assert.ok(provisioning.includes('previousGraphRevisions?:Record<string,string>'));
-  assert.ok(provisioning.includes('if(!options.force&&options.previousGraphRevisions?.[sink.graph]===revision){'));
-  const skip=provisioning.indexOf('if(!options.force&&options.previousGraphRevisions?.[sink.graph]===revision){');
-  const fetch=provisioning.indexOf('const response=await observeProxyFetch(archiveUrl');
-  const clear=provisioning.indexOf('CLEAR SILENT GRAPH <${targetGraph}>');
-  assert.ok(skip>=0&&skip<fetch&&skip<clear,'digest skip precedes archive fetch and destructive graph update');
-  assert.ok(auth.includes('previousGraphRevisions:saved.snapshot?.seedGraphRevisions??{}'));
-  assert.ok(provisioning.includes('graphRevisions[sink.graph]=revision;'));
+  const session=read('src/lib/client-digest-session.ts');
+  assert.match(provisioning,/cache:"no-cache"/);
+  assert.match(provisioning,/const response=await observeProxyFetch\(archiveUrl/);
+  assert.ok(provisioning.indexOf('const response=await observeProxyFetch(archiveUrl') < provisioning.indexOf('CLEAR SILENT GRAPH'));
+  assert.doesNotMatch(provisioning,/previousGraphRevisions|manifestEtag|graphRevisions|crypto\.subtle|GRAPH_SEED_DIGEST_HEADER/);
+  assert.match(auth,/provisionGraphSeedSinks\(session,attempt\.signal\)/);
+  assert.doesNotMatch(auth,/seedGraphRevisions|seedManifestEtag|forceSeedRefresh/);
+  assert.doesNotMatch(session,/seedGraphRevisions|seedManifestEtag/);
 });

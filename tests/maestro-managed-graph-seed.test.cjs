@@ -112,21 +112,20 @@ test('Personal Graph Index and VoID maintenance is explicitly user-invoked',()=>
  assert.match(manager,/export async function addPersonalSubgraph[\s\S]*?await countPersonalGraph\(ctx,target,signal,scope\);return target/);
 });
 
-test('unchanged graph seed archives skip all graph mutations after HTTP revalidation',()=>{
- const sinks=read('src/lib/ods-briefcase-client.ts'),session=read('src/lib/client-digest-session.ts');
+test('HTTP 304 revalidation is the sole condition that skips graph seed mutations',()=>{
+ const sinks=read('src/lib/ods-briefcase-client.ts');
+ const route=read('src/app/graph/[...path]/route.ts');
  const fetch=sinks.indexOf('cache:"no-cache"');
- const notModified=sinks.indexOf('if(response.status===304)');
- const etagMatch=sinks.indexOf('if(provisionedEtags[sink.graph]===etag)');
+ const notModified=sinks.indexOf('response.status===304||response.headers.get("X-Maestro-Graph-Revalidation")==="not-modified"');
  const body=sinks.indexOf('response.arrayBuffer()');
  const clear=sinks.indexOf('CLEAR SILENT GRAPH');
  const insert=sinks.indexOf('clientRdfInsertBatches(targetGraph,graphTriples)');
- const verify=sinks.indexOf('GraphSeed:VerifyIngestion');
- const persist=sinks.indexOf('commitGraphSeedEtag(session,sink.graph,etag,signal)');
- assert.ok(fetch>=0&&notModified>fetch,'archive fetch performs HTTP revalidation and handles a surfaced 304');
- assert.ok(etagMatch>notModified&&body>etagMatch&&clear>body&&insert>clear,'ETag mismatch is required before reading, clearing, or inserting');
- assert.ok(persist>verify,'the HTTP validator is persisted only after successful graph verification');
- assert.ok(session.includes('export async function readGraphSeedEtags'));
- assert.ok(session.includes('export async function commitGraphSeedEtag'));
- assert.ok(sinks.includes('disposition:"http-not-modified"'));
- assert.ok(sinks.includes('disposition:"http-etag-match"'));
+ assert.ok(fetch>=0&&notModified>fetch,'archive fetch performs standard HTTP revalidation');
+ assert.ok(body>notModified&&clear>body&&insert>clear,'archive body parsing and graph mutations occur only after the 304 skip');
+ assert.ok(route.includes('"X-Maestro-Graph-Revalidation"')===false,'header name is emitted as a literal in the route');
+ assert.ok(route.includes('"X-Maestro-Graph-Revalidation": "not-modified"'),'the route marks origin 304 responses for browser Fetch');
+ assert.ok(route.includes('"X-Maestro-Graph-Revalidation": "modified"'),'the route clears the marker on changed 200 representations');
+ assert.doesNotMatch(sinks,/readGraphSeedEtags|commitGraphSeedEtag|provisionedEtags|http-etag-match/,'there is no second persisted ETag mechanism');
+ const session=read('src/lib/client-digest-session.ts');
+ assert.doesNotMatch(session,/graphSeedEtags|readGraphSeedEtags|commitGraphSeedEtag/,'ETags are not persisted in the Personal GS session');
 });

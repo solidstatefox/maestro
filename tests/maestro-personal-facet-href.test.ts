@@ -189,7 +189,7 @@ test("LIST_COUNT still compiles its original raw-row aggregate and normal groupe
   assert.match(query,/SELECT DISTINCT \(\?a3 AS \?a_out_c1\)\s+\?a/);
   assert.match(query,/GROUP BY/);
   assert.doesNotMatch(query,/ORDER BY/);
-  const listCount=compileFctXmlToSparql(serializeFctQuery(setQueryViewAttributes(ordinary,{type:"list-count",sort:"count","sort-desc":null}))).query;
+  const listCount=compileFctXmlToSparql(serializeFctQuery(setQueryViewAttributes(ordinary,{type:"list-count","sort-desc":null}))).query;
   assert.match(listCount,/COUNT\(\*\) AS \?a_ct/i);
   assert.doesNotMatch(listCount,/COUNT\(DISTINCT/);
 });

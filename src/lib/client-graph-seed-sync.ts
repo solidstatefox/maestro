@@ -29,28 +29,34 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
     for(const sink of GRAPH_SEED_SINKS){
       signal.throwIfAborted();
       try{
+        const targetGraph=resolveGraph(sink.graph,base);
         const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/");
         const response=await observeProxyFetch(archiveUrl,{
           method:"GET",cache:"no-cache",credentials:"same-origin",signal,
         });
-        // Fetch exposes a browser-revalidated cached response as HTTP 200,
-        // even when the origin returned 304. The route's marker is merged into
-        // the cached response headers, preserving the origin's HTTP decision.
-        // This is the sole gate: a 304 never reads, parses, clears, or inserts.
-        if(response.status===304||response.headers.get("X-Maestro-Graph-Revalidation")==="not-modified"){
-          console.info("[Maestro] Graph seed unchanged; skipping RDF synchronization.",{graph:sink.graph,disposition:"http-not-modified"});
+        const etag=response.headers.get("ETag");
+        const etagStorageKey=`maestro:graph-seed-etag:${targetGraph}:${sink.archive}`;
+        let appliedEtag:string|null=null;
+        try{appliedEtag=window.localStorage.getItem(etagStorageKey);}catch{/* Storage may be unavailable; proceed without the optimization. */}
+        // The browser handles If-None-Match and normally exposes a validated
+        // cached representation as HTTP 200. Compare its standard ETag with
+        // the last ETag successfully applied to this destination graph.
+        if(etag&&appliedEtag===etag){
+          console.info("[Maestro] Graph seed unchanged; skipping RDF synchronization.",{graph:sink.graph,disposition:"etag-unchanged"});
           continue;
         }
+        if(response.status===304){
+          if(etag&&appliedEtag===etag)continue;
+          throw new Error(`Graph seed archive returned 304 without a matching locally applied ETag for ${sink.graph}.`);
+        }
         if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
-        if(response.headers.get("X-Maestro-Graph-Revalidation")!=="modified")
-          throw new Error(`Graph seed archive response omitted its HTTP revalidation status for ${sink.graph}; refusing to synchronize an unverified representation.`);
+        if(!etag)throw new Error(`Graph seed archive response omitted its ETag for ${sink.graph}; refusing to synchronize an unverified representation.`);
         const compressed=new Uint8Array(await response.arrayBuffer());
         // This is the diversion point: unpack the same .tar.gz archive that
         // previously fed Briefcase resource.store, without touching ODS/WebDAV.
         const files=extractGraphTarGzip(compressed).filter(file=>
           !["graphs/graphserver-seed.ttl","eu-data/endpoints.ttl"].includes(file.path));
         if(!files.length)throw new Error(`Graph archive contains no RDF documents for ${sink.graph}.`);
-        const targetGraph=resolveGraph(sink.graph,base);
         await updatePersonal(`CLEAR SILENT GRAPH <${targetGraph}>`,signal,undefined,"GraphSeed:ClearGraph",session,"personal-initialization");
         await waitForGraphTripleCount(session,targetGraph,signal,"GraphSeed:VerifyEmpty",true);
         let insertedDocuments=0;
@@ -78,6 +84,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           await updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",session,"personal-initialization");
         }
         const loadedTriples=await waitForGraphTripleCount(session,targetGraph,signal,"GraphSeed:VerifyIngestion",false);
+        try{window.localStorage.setItem(etagStorageKey,etag);}catch{/* A later run can safely repeat provisioning if storage is unavailable. */}
         console.info("[Maestro] Graph seed loaded",{
           graph:sink.graph,sourceFiles:insertedDocuments,triples:loadedTriples,disposition:"sparql-insert",
         });

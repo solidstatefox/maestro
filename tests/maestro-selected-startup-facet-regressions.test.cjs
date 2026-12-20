@@ -1,15 +1,4 @@
-test('[01] graph seed provisioning skips unchanged archive digests before fetching or clearing',()=>{
-  const provisioning=read('src/lib/ods-briefcase-client.ts');
-  const auth=read('src/canvas/controllers/authentication.ts');
-  assert.ok(provisioning.includes('previousGraphRevisions?:Record<string,string>'));
-  assert.ok(provisioning.includes('if(!options.force&&options.previousGraphRevisions?.[sink.graph]===revision){'));
-  const skip=provisioning.indexOf('if(!options.force&&options.previousGraphRevisions?.[sink.graph]===revision){');
-  const fetch=provisioning.indexOf('const response=await observeProxyFetch(archiveUrl');
-  const clear=provisioning.indexOf('CLEAR SILENT GRAPH <${targetGraph}>');
-  assert.ok(skip>=0&&skip<fetch&&skip<clear,'digest skip precedes archive fetch and destructive graph update');
-  assert.ok(auth.includes('previousGraphRevisions:saved.snapshot?.seedGraphRevisions??{}'));
-  assert.ok(provisioning.includes('graphRevisions[sink.graph]=revision;'));
-});
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -229,4 +218,17 @@ test('[42] transported <a> anchors share the facet ExternalLink icon and inherit
   assert.match(work,/node\.name === "a"\s*\? queryTreeRelationshipIconColor\(queryTreePathIndex\.byId\.get\(node\.attributes\.href \?\? ""\)\)/);
   assert.match(work, /queryTreeRelationshipIconColor = [\s\S]*?child\.name === "view"[\s\S]*?"text-emerald-600 dark:text-emerald-400"[\s\S]*?"text-red-600 dark:text-red-400"/);
   assert.match(work,/Transported \$\{transportedDirection === "reverse" \? "role" : "property"\}/);
+});
+
+test('[01] graph seed provisioning skips unchanged archive digests before fetching or clearing',()=>{
+  const provisioning=read('src/lib/ods-briefcase-client.ts');
+  const auth=read('src/canvas/controllers/authentication.ts');
+  assert.ok(provisioning.includes('previousGraphRevisions?:Record<string,string>'));
+  assert.ok(provisioning.includes('if(!options.force&&options.previousGraphRevisions?.[sink.graph]===revision){'));
+  const skip=provisioning.indexOf('if(!options.force&&options.previousGraphRevisions?.[sink.graph]===revision){');
+  const fetch=provisioning.indexOf('const response=await observeProxyFetch(archiveUrl');
+  const clear=provisioning.indexOf('CLEAR SILENT GRAPH <${targetGraph}>');
+  assert.ok(skip>=0&&skip<fetch&&skip<clear,'digest skip precedes archive fetch and destructive graph update');
+  assert.ok(auth.includes('previousGraphRevisions:saved.snapshot?.seedGraphRevisions??{}'));
+  assert.ok(provisioning.includes('graphRevisions[sink.graph]=revision;'));
 });

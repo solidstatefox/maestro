@@ -72,3 +72,25 @@ test('each gzip archive is consolidated per graph before 1000-triple INSERT batc
  assert.ok(ingest.includes('crypto.randomUUID()'),'blank nodes retain identity across SPARQL request boundaries via skolem IRIs');
  assert.ok(sinks.includes('value:`${fileIndex}:${term.value}`'),'blank-node labels are scoped to their source RDF document');
 });
+
+
+test('Personal Graph Index and VoID maintenance is explicitly user-invoked',()=>{
+ const transport=read('src/lib/client-personal-sparql.ts');
+ const manager=read('src/lib/client-personal-graph-manager.ts');
+ const sheet=read('src/canvas/tab/view/personal-graph-manager.tsx');
+ const updateStart=transport.indexOf('export async function updatePersonal(');
+ const updateEnd=transport.indexOf('export async function personalExists',updateStart);
+ assert.ok(updateStart>=0&&updateEnd>updateStart);
+ const updateBody=transport.slice(updateStart,updateEnd);
+ assert.doesNotMatch(updateBody,/indexMutation|catalogUpsert|catalogDrop|GraphIndex/,
+  'ordinary personal graph writes do not invalidate or rewrite VoID metadata');
+ const readStart=manager.indexOf('export async function readPersonalGraphs(');
+ const bootstrapStart=manager.indexOf('export async function bootstrapPersonalGraphIndex(',readStart);
+ assert.ok(readStart>=0&&bootstrapStart>readStart);
+ assert.doesNotMatch(manager.slice(readStart,bootstrapStart),/bootstrapSelect|catalogUpsert|bootstrapMarkerUpdate/,
+  'reading the graph inventory is read-only');
+ assert.ok(manager.includes('export async function bootstrapPersonalGraphIndex('));
+ assert.ok(sheet.includes('Refresh VoID'));
+ assert.ok(sheet.includes('onClick={()=>void refresh(true)}'));
+ assert.ok(sheet.includes('if(measure&&c.personal)await bootstrapPersonalGraphIndex(c.personal,signal,scope,report)'));
+});

@@ -1,0 +1,24 @@
+name: Maestro LIST carrier count verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
+permissions:
+  contents: read
+
+jobs:
+  list-carrier-count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install exact lockfile dependencies
+        run: npm ci
+      - name: Verify compiler-owned LIST membership counts
+        run: node --import tsx --test tests/maestro-personal-facet-counted-population.test.ts tests/maestro-personal-facet-href.test.ts tests/maestro-private-fct-protocol-variables.test.ts tests/maestro-phase1-v021-groupby-contract.test.cjs

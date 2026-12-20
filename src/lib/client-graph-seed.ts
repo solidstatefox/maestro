@@ -1,7 +1,7 @@
 "use client";
 /** Build-time archives remain available to browser-local RDF consumers.
  * Authenticated graph ingestion is handled by ODS Briefcase RDF Sinks. */
-import { GRAPH_SEED_SINKS, GRAPH_SEED_DIGEST_HEADER } from "../constants";
+import { GRAPH, GRAPH_SEED_SINKS, GRAPH_SEED_DIGEST_HEADER } from "../constants";
 import type { GraphKey } from "@/constants";
 import { extractGraphTarGzip } from "@/lib/graph-seed-tar";
 import { parseClientRdf } from "@/lib/client-rdf-ingest";

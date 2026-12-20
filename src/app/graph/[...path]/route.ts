@@ -20,7 +20,7 @@ function isNotModified(request: Request, etag: string, lastModified: string): bo
   if (ifNoneMatch !== null) {
     return ifNoneMatch.split(",").some(value => {
       const candidate = value.trim();
-      return candidate === "*" || candidate.replace(/^W\\//, "") === etag;
+      return candidate === "*" || candidate.replace(/^W\//, "") === etag;
     });
   }
   const ifModifiedSince = request.headers.get("if-modified-since");

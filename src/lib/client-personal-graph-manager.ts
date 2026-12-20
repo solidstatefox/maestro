@@ -50,18 +50,19 @@ async function write(ctx:PersonalContext,statement:string|undefined,signal:Abort
 export async function readPersonalGraphs(ctx:PersonalContext,signal:AbortSignal,scope:MaestroQueryScope,onIncomplete?:(message:string)=>void):Promise<PersonalGraphCount[]>{
   return (await readCatalog(ctx,signal,scope,onIncomplete)).graphs;
 }
-/** Register known Maestro graph destinations once, only during an explicit
- * index refresh. This is not part of ordinary personal graph writes or reads. */
+/** Re-discover known Maestro graph destinations on every explicit refresh.
+ * Graph writes no longer register/invalidate metadata automatically, so this
+ * check must also find seed graphs added after the initial bootstrap. */
 export async function bootstrapPersonalGraphIndex(ctx:PersonalContext,signal:AbortSignal,scope:MaestroQueryScope,onIncomplete?:(message:string)=>void):Promise<PersonalGraphCount[]>{
   const initial=await readCatalog(ctx,signal,scope,onIncomplete);
-  if(initial.bootstrapped||!initial.complete)return initial.graphs;
+  if(!initial.complete)return initial.graphs;
   const candidates=[...new Set([ctx.base,graphServerStatusGraph(ctx.base),...(Object.keys(GRAPH_IRI) as GraphKey[]).map(key=>resolveGraph(key,ctx.base))])].filter(g=>g!==indexGraph(ctx.base));
   const found:string[]=[];
   await selectPersonal(bootstrapSelect(ctx.base,candidates),ctx,signal,source,'view',scope,rows=>{
     for(const row of rows){const g=row.g?.value??'';if(row.g?.type!=='uri'||!candidates.includes(g)||found.includes(g))throw new Error('Invalid known graph bootstrap response.');found.push(g);}
   });
   await write(ctx,await catalogUpsert(ctx.base,[indexGraph(ctx.base),...found],'register'),signal,scope);
-  await write(ctx,bootstrapMarkerUpdate(ctx.base),signal,scope);
+  if(!initial.bootstrapped)await write(ctx,bootstrapMarkerUpdate(ctx.base),signal,scope);
   return (await readCatalog(ctx,signal,scope,onIncomplete)).graphs;
 }
 export async function countPersonalGraph(ctx:PersonalContext,target:string,signal:AbortSignal,scope:MaestroQueryScope){

@@ -1,0 +1,104 @@
+"use client";
+import type { PersonalAuthSession } from "@/lib/personal-auth";
+import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
+import { observeProxyFetch } from "@/lib/proxy-transport-observation";
+import { GRAPH_SEED_SINKS, resolveGraph } from "@/constants";
+import { graphForPrefix } from "@/lib/personal-auth";
+import { clientRdfInsertBatches, parseClientRdf, type ClientRdfTriple } from "@/lib/client-rdf-ingest";
+import { extractGraphTarGzip } from "@/lib/graph-seed-tar";
+
+export const ODS_BRIEFCASE_STATUS_EVENT = "maestro:ods-briefcase-status";
+function reportGraphSeedSyncStatus(status:"checking"|"ready"|"failed",message=""):void{
+  if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent(ODS_BRIEFCASE_STATUS_EVENT,{detail:{status,message}}));
+}
+
+export type GraphSeedProvisioningResult = {
+  changedGraphs:string[];
+  failedSinks:{graph:string;archive:string;error:string}[];
+};
+
+/** Revalidate each archive by HTTP ETag; skip RDF writes when its successfully provisioned ETag is unchanged. */
+export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal?:AbortSignal):Promise<GraphSeedProvisioningResult>{
+  reportGraphSeedSyncStatus("checking");
+  try{
+    if(!signal)throw new Error("Graph seed provisioning requires its XState cancellation signal.");
+    const base=graphForPrefix(session.graphPrefix);
+    if(!session.username)throw new Error("An authenticated Personal GS username is required.");
+    const changedGraphs:string[]=[];
+    const failedSinks:GraphSeedProvisioningResult["failedSinks"]=[];
+    for(const sink of GRAPH_SEED_SINKS){
+      signal.throwIfAborted();
+      try{
+        const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/");
+        const response=await observeProxyFetch(archiveUrl,{
+          method:"GET",cache:"no-cache",credentials:"same-origin",signal,
+        });
+        // Fetch exposes a browser-revalidated cached response as HTTP 200,
+        // even when the origin returned 304. The route's marker is merged into
+        // the cached response headers, preserving the origin's HTTP decision.
+        // This is the sole gate: a 304 never reads, parses, clears, or inserts.
+        if(response.status===304||response.headers.get("X-Maestro-Graph-Revalidation")==="not-modified"){
+          console.info("[Maestro] Graph seed unchanged; skipping RDF synchronization.",{graph:sink.graph,disposition:"http-not-modified"});
+          continue;
+        }
+        if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
+        if(response.headers.get("X-Maestro-Graph-Revalidation")!=="modified")
+          throw new Error(`Graph seed archive response omitted its HTTP revalidation status for ${sink.graph}; refusing to synchronize an unverified representation.`);
+        const compressed=new Uint8Array(await response.arrayBuffer());
+        // This is the diversion point: unpack the same .tar.gz archive that
+        // previously fed Briefcase resource.store, without touching ODS/WebDAV.
+        const files=extractGraphTarGzip(compressed).filter(file=>
+          !["graphs/graphserver-seed.ttl","eu-data/endpoints.ttl"].includes(file.path));
+        if(!files.length)throw new Error(`Graph archive contains no RDF documents for ${sink.graph}.`);
+        const targetGraph=resolveGraph(sink.graph,base);
+        await updatePersonal(`CLEAR SILENT GRAPH <${targetGraph}>`,signal,undefined,"GraphSeed:ClearGraph",session,"personal-initialization");
+        await waitForGraphTripleCount(session,targetGraph,signal,"GraphSeed:VerifyEmpty",true);
+        let insertedDocuments=0;
+        const graphTriples:ClientRdfTriple[]=[];
+        for(const [fileIndex,file] of files.entries()){
+          signal.throwIfAborted();
+          const extension=file.path.slice(file.path.lastIndexOf(".")).toLowerCase();
+          const document=new TextDecoder("utf-8",{fatal:true}).decode(file.bytes);
+          const triples=await parseClientRdf(document,extension,"https://seed.maestro.invalid/base");
+          if(!triples.length)continue;
+          // Blank-node labels are document-scoped in RDF. Prefix them before
+          // combining files so equal parser labels in separate files stay distinct.
+          for(const triple of triples){
+            const scope=(term:ClientRdfTriple["subject"]):ClientRdfTriple["subject"]=>
+              term.termType==="BlankNode"?{...term,value:`${fileIndex}:${term.value}`}:term;
+            graphTriples.push({subject:scope(triple.subject),predicate:triple.predicate,object:scope(triple.object)});
+          }
+          insertedDocuments++;
+        }
+        if(!graphTriples.length)throw new Error(`No RDF triples were found in the graph archive for ${sink.graph}.`);
+        // One consolidated graph ingestion: every source document is parsed
+        // first, then the complete graph is inserted in 1,000-triple batches.
+        for(const update of clientRdfInsertBatches(targetGraph,graphTriples)){
+          signal.throwIfAborted();
+          await updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",session,"personal-initialization");
+        }
+        const loadedTriples=await waitForGraphTripleCount(session,targetGraph,signal,"GraphSeed:VerifyIngestion",false);
+        console.info("[Maestro] Graph seed loaded",{
+          graph:sink.graph,sourceFiles:insertedDocuments,triples:loadedTriples,disposition:"sparql-insert",
+        });
+        changedGraphs.push(sink.graph);
+      }catch(error){
+        if(signal.aborted||(error instanceof Error&&error.name==="AbortError"))throw error;
+        const message=error instanceof Error?error.message:String(error);
+        failedSinks.push({graph:sink.graph,archive:sink.archive,error:message});
+        console.error("[Maestro] Graph seed SPARQL insertion failed; continuing with remaining graphs.",{
+          graph:sink.graph,archive:sink.archive,error,
+        });
+      }
+    }
+    if(failedSinks.length){
+      reportGraphSeedSyncStatus("failed",failedSinks.length+" of "+GRAPH_SEED_SINKS.length+" graph seed insertion(s) failed: "+failedSinks.map(item=>item.graph).join(", "));
+    }else{
+      reportGraphSeedSyncStatus("ready");
+    }
+    return {changedGraphs,failedSinks};
+  }catch(error){
+    reportGraphSeedSyncStatus("failed",error instanceof Error?error.message:String(error));
+    throw error;
+  }
+}

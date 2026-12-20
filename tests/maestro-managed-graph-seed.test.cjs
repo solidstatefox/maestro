@@ -122,7 +122,6 @@ test('HTTP 304 revalidation is the sole condition that skips graph seed mutation
  const insert=sinks.indexOf('clientRdfInsertBatches(targetGraph,graphTriples)');
  assert.ok(fetch>=0&&notModified>fetch,'archive fetch performs standard HTTP revalidation');
  assert.ok(body>notModified&&clear>body&&insert>clear,'archive body parsing and graph mutations occur only after the 304 skip');
- assert.ok(route.includes('"X-Maestro-Graph-Revalidation"')===false,'header name is emitted as a literal in the route');
  assert.ok(route.includes('"X-Maestro-Graph-Revalidation": "not-modified"'),'the route marks origin 304 responses for browser Fetch');
  assert.ok(route.includes('"X-Maestro-Graph-Revalidation": "modified"'),'the route clears the marker on changed 200 representations');
  assert.doesNotMatch(sinks,/readGraphSeedEtags|commitGraphSeedEtag|provisionedEtags|http-etag-match/,'there is no second persisted ETag mechanism');

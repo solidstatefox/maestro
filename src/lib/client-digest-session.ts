@@ -39,7 +39,7 @@ async function withSeedListDigests(snapshot:SessionSnapshot):Promise<SessionSnap
   }};
 }
 type SavedSession = DigestSessionRecord & {generation?:string;
-  snapshot?:SessionSnapshot; httpOutcome?:{status:number;at:number}; graphSeedEtags?:Record<string,string>};
+  snapshot?:SessionSnapshot; httpOutcome?:{status:number;at:number}};
 const generationOf=(record:SavedSession)=>record.generation??record.cnonce;
 let active: {record:DigestSessionRecord; generation:string; session:PersonalAuthSession; abort:AbortController} | null = null;
 const SESSION_CHANNEL = "maestro-user-session-changed";
@@ -391,23 +391,6 @@ async function changeSavedSession(session:PersonalAuthSession,change:(record:Sav
     tx.oncomplete=()=>{signal?.removeEventListener("abort",abort);resolve();};
     tx.onabort=tx.onerror=event=>{signal?.removeEventListener("abort",abort);reject(transactionFailure("Could not persist personal user session.",tx,event));};
   }));
-}
-/** HTTP representation validators for archives successfully reconciled into this authenticated graph. */
-export async function readGraphSeedEtags(session:PersonalAuthSession):Promise<Record<string,string>>{
-  const current=active;
-  const record=await readRecord();
-  if(!current || current!==active || current.session!==session || !record ||
-      !sameIdentity(record,current.record) || generationOf(record)!==current.generation)
-    throw new Error("Personal user session changed.");
-  const etags=record.graphSeedEtags;
-  if(!etags || typeof etags!=="object" || Array.isArray(etags))return {};
-  return Object.fromEntries(Object.entries(etags).filter(([graph,etag])=>
-    typeof graph==="string" && graph.length>0 && typeof etag==="string" && etag.length>0 && etag.length<=512));
-}
-export async function commitGraphSeedEtag(session:PersonalAuthSession,graph:string,etag:string,signal:AbortSignal):Promise<void>{
-  if(!graph || !etag || etag.length>512)throw new Error("Invalid graph seed HTTP validator.");
-  await changeSavedSession(session,record=>({...record,graphSeedEtags:{...(record.graphSeedEtags??{}),[graph]:etag}}),signal);
-  notifySessionChanged("snapshot");
 }
 export async function commitSessionSnapshot(session:PersonalAuthSession,snapshot:SessionSnapshot,signal:AbortSignal):Promise<void>{
   const verified=await withSeedListDigests(snapshot);

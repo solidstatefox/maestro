@@ -22,9 +22,6 @@ function validServerUrlParameters(value: unknown): boolean {
 export type SessionSnapshot = {
   bindings:BootstrapBinding[]; kinds:SessionKind[]; servers:PersonalGraphServer[];
   buttons?:BootstrapButton[]; completedAt:number; seedRevision?:string;
-  /** Build-published manifest validator and per-graph revisions last applied by this browser. */
-  seedManifestEtag?:string;
-  seedGraphRevisions?:Record<string,string>;
   /** SHA-256 of each independently refreshed server-originated seed list. */
   listDigests?: {bindings:string;kinds:string;servers:string};
 };
@@ -373,9 +370,7 @@ export async function readSessionHydration(session:PersonalAuthSession):Promise<
       !Array.isArray(snapshot.servers) || !snapshot.servers.every(row=>typeof row?.uri==="string" && typeof row?.url==="string" && typeof row?.label==="string" && typeof row?.description==="string" && typeof row?.isPersonal==="boolean" && validServerUrlParameters(row?.urlParameters)) ||
       (snapshot.buttons!==undefined && (!Array.isArray(snapshot.buttons) || !snapshot.buttons.every(row=>[row?.uri,row?.action,row?.icon,row?.tooltip,row?.url].every(value=>typeof value==="string")))) ||
       (snapshot.seedRevision!==undefined && (typeof snapshot.seedRevision!=="string" || !/^[a-f0-9]{64}$/.test(snapshot.seedRevision))) ||
-      (snapshot.listDigests!==undefined && (!snapshot.listDigests || typeof snapshot.listDigests!=="object" || Array.isArray(snapshot.listDigests) || ["bindings","kinds","servers"].some(key=>typeof (snapshot.listDigests as unknown as Record<string,unknown>)[key]!=="string" || !/^[a-f0-9]{64}$/.test((snapshot.listDigests as Record<string,unknown>)[key] as string)))) ||
-      (snapshot.seedManifestEtag!==undefined && (typeof snapshot.seedManifestEtag!=="string" || !/^"sha256-[0-9a-f]{64}"$/.test(snapshot.seedManifestEtag))) ||
-      (snapshot.seedGraphRevisions!==undefined && (!snapshot.seedGraphRevisions || typeof snapshot.seedGraphRevisions!=="object" || Array.isArray(snapshot.seedGraphRevisions) || Object.values(snapshot.seedGraphRevisions).some(value=>typeof value!=="string" || !/^[a-f0-9]{64}$/.test(value))))))
+      (snapshot.listDigests!==undefined && (!snapshot.listDigests || typeof snapshot.listDigests!=="object" || Array.isArray(snapshot.listDigests) || ["bindings","kinds","servers"].some(key=>typeof (snapshot.listDigests as unknown as Record<string,unknown>)[key]!=="string" || !/^[a-f0-9]{64}$/.test((snapshot.listDigests as Record<string,unknown>)[key] as string))))))
     return {httpOutcome:record.httpOutcome};
   return {snapshot,httpOutcome:record.httpOutcome};
 }
@@ -397,19 +392,14 @@ async function changeSavedSession(session:PersonalAuthSession,change:(record:Sav
     tx.onabort=tx.onerror=event=>{signal?.removeEventListener("abort",abort);reject(transactionFailure("Could not persist personal user session.",tx,event));};
   }));
 }
-export async function commitSessionSnapshot(session:PersonalAuthSession,snapshot:SessionSnapshot,signal:AbortSignal,options:{replaceSeedGraphRevisions?:boolean}={}):Promise<void>{
-  // A saved seed snapshot is only a comparison baseline. Current lists must
-  // have been re-read before their digests are accepted as the new baseline.
+export async function commitSessionSnapshot(session:PersonalAuthSession,snapshot:SessionSnapshot,signal:AbortSignal):Promise<void>{
   const verified=await withSeedListDigests(snapshot);
   signal.throwIfAborted();
-  await changeSavedSession(session,record=>({
-    ...record,
-    snapshot:{...verified,seedGraphRevisions:options.replaceSeedGraphRevisions?(verified.seedGraphRevisions??{}):{...(record.snapshot?.seedGraphRevisions??{}),...(verified.seedGraphRevisions??{})}},
-  }),signal);
+  await changeSavedSession(session,record=>({...record,snapshot:verified}),signal);
   notifySessionChanged("snapshot");
 }
 /** Explicit successful mutations merge only the affected projection. */
-export async function updateSessionSnapshot(session:PersonalAuthSession,change:Partial<Pick<SessionSnapshot,"buttons"|"servers"|"bindings"|"seedRevision"|"seedManifestEtag"|"seedGraphRevisions">>|((snapshot:SessionSnapshot)=>Partial<Pick<SessionSnapshot,"buttons"|"servers"|"bindings"|"seedRevision"|"seedManifestEtag"|"seedGraphRevisions">>)):Promise<void>{
+export async function updateSessionSnapshot(session:PersonalAuthSession,change:Partial<Pick<SessionSnapshot,"buttons"|"servers"|"bindings"|"seedRevision">>|((snapshot:SessionSnapshot)=>Partial<Pick<SessionSnapshot,"buttons"|"servers"|"bindings"|"seedRevision">>)):Promise<void>{
   await changeSavedSession(session,record=>{
     if(!record.snapshot)throw new Error("Personal session is not initialized.");
     return {...record,snapshot:{...record.snapshot,...(typeof change==="function"?change(record.snapshot):change)}};

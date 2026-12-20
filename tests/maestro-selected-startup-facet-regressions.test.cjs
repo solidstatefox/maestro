@@ -48,7 +48,7 @@ test('[01] startup preloads non-Tensor archives; Resemblance loads Tensor on dem
   await browser.initializeBrowserGraphAssets();
   const expected=['/graph/builder.tar.gz','/graph/graphs.tar.gz','/graph/ontology/cache.tar.gz',
     '/graph/otc/transcoders.tar.gz','/graph/shacl/policies.tar.gz','/graph/state-machines.tar.gz'];
-  assert.deepEqual(calls.filter(url=>url!='/graph/manifest.json').sort(),expected.sort());
+  assert.deepEqual(calls.filter(url=>url!=='/graph/manifest.json').sort(),expected.sort());
   assert.ok(!calls.includes('/graph/tensor.tar.gz'),'startup does not fetch Tensor');
   await browser.readBrowserSeedTriples('tensor');
   await browser.readBrowserSeedTriples('tensor');

@@ -14,12 +14,21 @@ type ArchiveRecord = {
 };
 type DigestManifest = { version: number; archives: Record<string, ArchiveRecord> };
 
-function matchesIfNoneMatch(header: string | null, etag: string): boolean {
-  if (!header) return false;
-  return header.split(",").some(value => {
-    const candidate = value.trim();
-    return candidate === "*" || candidate.replace(/^W\//, "") === etag;
-  });
+function isNotModified(request: Request, etag: string, lastModified: string): boolean {
+  // If-None-Match takes precedence over If-Modified-Since under HTTP semantics.
+  const ifNoneMatch = request.headers.get("if-none-match");
+  if (ifNoneMatch !== null) {
+    return ifNoneMatch.split(",").some(value => {
+      const candidate = value.trim();
+      return candidate === "*" || candidate.replace(/^W\\//, "") === etag;
+    });
+  }
+  const ifModifiedSince = request.headers.get("if-modified-since");
+  if (!ifModifiedSince) return false;
+  const since = Date.parse(ifModifiedSince);
+  const modified = Date.parse(lastModified);
+  return Number.isFinite(since) && Number.isFinite(modified) &&
+    Math.floor(modified / 1000) <= Math.floor(since / 1000);
 }
 
 /** Public same-origin delivery for deterministic build-generated graph files.

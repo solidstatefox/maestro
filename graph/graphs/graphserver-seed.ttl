@@ -4,6 +4,7 @@
 @prefix schema: <https://schema.org/> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix hydra: <http://www.w3.org/ns/hydra/core#> .
 
 # Stable readable resource identifiers:
 #   group:  gttp://ggg.maestro.ecosys/ids/dataservers/<readable-group-id>
@@ -51,6 +52,7 @@
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#uriburner-ub> a schema:EntryPoint ;
     rdfs:label "URIBurner (UB)" ;
     schema:url "linkeddata.uriburner.com" ;
+    hydra:search <gttp://ggg.maestro.ecosys/ids/dataservers/featured#uriburner-search> ;
     dcterms:isPartOf <gttp://ggg.maestro.ecosys/ids/dataservers/featured> ;
     schema:position "2"^^xsd:integer .
 

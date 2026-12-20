@@ -2991,43 +2991,54 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // wrapper resolves the human-readable label; do not call the SQL-only
     // fct_label procedure from inside SPARQL.
     const valueProjection: SparqlProjection = { expression: termExpr(target), as: outputVariable("c1") };
-    // Every ordinary LIST returns a compiler-owned membership count. The
-    // counted resource is the subject scope immediately outside the
-    // relationship carrying <view>; for a root-carried view it is the root
-    // focus. Deduplicate (facet value, carrier resource) pairs before the
-    // outer COUNT so repeated joins never inflate membership.
-    const countCarrier = state.focusParent?.term ?? target;
-    const count = outputVariable("ct");
-    const population: SparqlSelectQuery = {
-      kind: "select", directives: [], distinct: true,
-      projections: [valueProjection, { expression: termExpr(countCarrier) }],
-      where: statusScope(valueLanguageWhere),
-    };
-    const countSource = countCarrier.kind === "variable"
-      ? "COUNT(DISTINCT ?" + countCarrier.name + ")"
-      : "";
-    const normalizeExpression = (source: string) => source.replace(/\s+/g, "").toLowerCase();
-    const orderBy = sortOrders.map(order => {
-      const raw = order.expression.kind === "term" && order.expression.term.kind === "raw-term"
-        ? order.expression.term.value.trim() : "";
-      return {
-        expression: countSource && normalizeExpression(raw) === normalizeExpression(countSource)
-          ? termExpr(count) : order.expression,
-        direction: order.direction,
+    if (view === FCT_VIEW_TYPES.LIST) {
+      // Every ordinary LIST returns a compiler-owned membership count. The
+      // counted resource is the subject scope immediately outside the
+      // relationship carrying <view>; for a root-carried view it is the root
+      // focus. Deduplicate (facet value, carrier resource) pairs before the
+      // outer COUNT so repeated joins never inflate membership.
+      const countCarrier = state.focusParent?.term ?? target;
+      const count = outputVariable("ct");
+      const population: SparqlSelectQuery = {
+        kind: "select", directives: [], distinct: true,
+        projections: [valueProjection, { expression: termExpr(countCarrier) }],
+        where: statusScope(valueLanguageWhere),
       };
-    });
-    query = buildSelectQuery({
-      directives,
-      projections: [
-        { expression: termExpr(outputVariable("c1")) },
-        { expression: { kind: "aggregate", name: "COUNT", distinct: false,
-          expression: termExpr({ kind: "raw-term", value: "*" }) }, as: count },
-      ],
-      where: [{ kind: "subquery", query: population }],
-      groupBy: [termExpr(outputVariable("c1"))],
-      orderBy: orderBy.length ? orderBy : undefined,
-      limit, offset,
-    }, iriContext);
+      const countSource = countCarrier.kind === "variable"
+        ? "COUNT(DISTINCT ?" + countCarrier.name + ")"
+        : "";
+      const normalizeExpression = (source: string) => source.replace(/\s+/g, "").toLowerCase();
+      const orderBy = sortOrders.map(order => {
+        const raw = order.expression.kind === "term" && order.expression.term.kind === "raw-term"
+          ? order.expression.term.value.trim() : "";
+        return {
+          expression: countSource && normalizeExpression(raw) === normalizeExpression(countSource)
+            ? termExpr(count) : order.expression,
+          direction: order.direction,
+        };
+      });
+      query = buildSelectQuery({
+        directives,
+        projections: [
+          { expression: termExpr(outputVariable("c1")) },
+          { expression: { kind: "aggregate", name: "COUNT", distinct: false,
+            expression: termExpr({ kind: "raw-term", value: "*" }) }, as: count },
+        ],
+        where: [{ kind: "subquery", query: population }],
+        groupBy: [termExpr(outputVariable("c1"))],
+        orderBy: orderBy.length ? orderBy : undefined,
+        limit, offset,
+      }, iriContext);
+    } else {
+      // LIST_VALUES uses its own value projection and deliberately has no
+      // membership-count column.
+      query = buildStatusSelect({
+        directives, distinct: true, projections: [valueProjection],
+        where: valueLanguageWhere,
+        orderBy: sortOrders.length ? sortOrders : undefined,
+        limit, offset,
+      });
+    }
   } else {
     query = buildStatusSelect({ directives, distinct: true, projections: [{ expression: termExpr(target), as: outputVariable("c1") }], where: scopedWhere, orderBy: sortOrders.length ? sortOrders : undefined, limit, offset });
   }

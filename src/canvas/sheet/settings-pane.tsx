@@ -141,7 +141,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     ? workspace.fctEndpoints.find(endpoint => endpoint.id === liveGraphServerUrl ||
         graphServerUrlMatches(endpoint.url, liveGraphServerUrl, endpoint.schemeInferred)) ?? null
     : workspace.fctEndpoints.find(endpoint => endpoint.id === workspace.selectedEndpointId) ?? null;
-  const graphMetadataEndpoint = selectedGraphServer?.url?.trim() || liveGraphServerUrl;
+  const graphMetadataEndpoint = liveGraphServerUrl || selectedGraphServer?.url?.trim() || "";
   const { timersEnabled, setTimersEnabled } = useBrowserTimerSettings();
   const { lifecycleDetailsEnabled, setLifecycleDetailsEnabled } = useBrowserLifecycleDetailsSettings();
   const [discoveredGraphMetadata, setDiscoveredGraphMetadata] = useState<GraphServerMetadata | null>(null);

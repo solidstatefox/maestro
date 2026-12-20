@@ -11,6 +11,14 @@ url:ParameterValueBuilder a owl:Class ;
     rdfs:label "URL parameter value builder"@en ;
     rdfs:comment "Declares the source, target unit and formatter used to construct a URL parameter value."@en .
 
+url:VirtuosoQueryTimeout
+    a url:ParameterValueBuilder ;
+    rdfs:label "Virtuoso query timeout builder"@en ;
+    maestro:source <urn:maestro:component:sheet:timeouts> ;
+    maestro:sourceUnit unit:MilliSEC ;
+    qudt:unit unit:MilliSEC ;
+    rdfs:comment "Passes the Sheet timeout to Virtuoso's timeout URL parameter in milliseconds."@en .
+
 url:WikidataQueryTimeout
     a url:ParameterValueBuilder ;
     rdfs:label "Wikidata query timeout builder"@en ;

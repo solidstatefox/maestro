@@ -72,7 +72,6 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
             method:"GET",cache:"no-cache",credentials:"same-origin",signal,
           });
           const etag=response.headers.get("ETag");
-          if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
           if(!etag)throw new Error(`Graph seed archive response omitted its ETag for ${sink.graph}; refusing to synchronize an unverified representation.`);
           const etagStorageKey=`maestro:graph-seed-etag:${targetGraph}:${sink.archive}`;
           let appliedEtag:string|null=null;
@@ -82,6 +81,17 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
             console.info("[Maestro] Graph seed unchanged; skipping RDF synchronization.",{graph:sink.graph,disposition:"etag-unchanged"});
             return;
           }
+          // Browsers normally expose a revalidated cached representation as
+          // 200, but handle a surfaced 304 without attempting to read a body.
+          if(response.status===304){
+            if(await readAppliedMarker(session,stateGraph,subject,signal)===etag){
+              try{window.localStorage.setItem(etagStorageKey,etag);}catch{/* Server marker is authoritative. */}
+              console.info("[Maestro] Graph seed recovered from its server marker; skipping RDF synchronization.",{graph:sink.graph,disposition:"recovered-marker"});
+              return;
+            }
+            throw new Error(`Graph seed archive returned 304 without a matching applied ETag for ${sink.graph}.`);
+          }
+          if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
           // This marker is written in the same INSERT DATA operation as the
           // final RDF batch. If the HTTP response is lost after server commit,
           // Retry can prove the archive was fully applied without re-ingesting.

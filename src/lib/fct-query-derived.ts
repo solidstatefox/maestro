@@ -309,12 +309,9 @@ function findQueryView(nodes: FctQueryNode[]): FctQueryNode | null {
  * Each group's members are then built by createGroupMemberQuery, which clones
  * the source query, binds the heading value to the property and keeps the view
  * on the result resources. */
-/** Personal Properties/Roles and Group By use the explicit count projection.
- * Their ordering is independent: only a supplied sort-asc/sort-desc expression
- * may add ORDER BY. */
-/** @deprecated Retained for the existing Personal Properties/Roles and Group By
- * value-list contract. Do not remove or alter its count/order semantics until a
- * replacement projection is designed and verified across all consumers. */
+/** Personal facet value lists enumerate values without requesting a count
+ * projection or imposing a count-based order. Group By adds its own count
+ * projection in createGroupValuesQuery. */
 export function createPersonalFacetValuesQuery(
   sourceTree: FctQueryTree,
   propertyUri: string,
@@ -333,13 +330,9 @@ export function createPersonalFacetValuesQuery(
   const values = !href && direction === "reverse" && selected?.name === "property-of"
     ? createPersonalRoleValuesQuery(clean, selected)
     : createPropertyWidgetQuery(clean, propertyUri, direction, nodeId, true, href);
-  const countCarrierId = findViewCarrierId(clean);
-  if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Personal facet count requires a canonical focus node ID.");
-  const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
   return setQueryViewAttributes(values, {
     type: FCT_VIEW_TYPES.LIST,
-    "sort-asc": null, "sort-desc": countExpression,
-    "count-expr": countExpression,
+    "sort-asc": null, "sort-desc": null, "count-expr": null,
     limit: String(paging.limit), offset: String(paging.offset),
   });
 }
@@ -369,8 +362,14 @@ export function createGroupValuesQuery(
   }
   const values = createPersonalFacetValuesQuery(sourceTree, option.uri, option.direction, paging,
     option.nodeId, option.anchorId ? option.nodeId : undefined);
-  // Group By consumes the Personal facet count column but has no implicit sort permission.
-  return setQueryViewAttributes(values, { "sort-asc": null, "sort-desc": null });
+  // Group By retains its distinct-resource count projection, but has no
+  // implicit count-based ordering.
+  const countCarrierId = findViewCarrierId(ungroupForMembers(sourceTree));
+  if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Group By count requires a canonical focus node ID.");
+  return setQueryViewAttributes(values, {
+    "sort-asc": null, "sort-desc": null,
+    "count-expr": `COUNT(DISTINCT ?${countCarrierId})`,
+  });
 }
 
 /** Only Result group membership binds a heading to the existing path. The

@@ -131,7 +131,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           await updatePersonal(`CLEAR SILENT GRAPH <${targetGraph}>`,signal,undefined,"GraphSeed:ClearGraph",session,"personal-initialization");
           const updates=clientRdfInsertBatches(targetGraph,graphTriples);
           const finalIndex=updates.length-1;
-          updates[finalIndex]=updates[finalIndex].replace(/\\s*}\\s*$/, ` GRAPH <${stateGraph}> { <${subject}> <${SEED_STATE_PREDICATE}> ${JSON.stringify(etag)} } }`);
+          updates[finalIndex]=updates[finalIndex].replace(/\s*}\s*$/, ` GRAPH <${stateGraph}> { <${subject}> <${SEED_STATE_PREDICATE}> ${JSON.stringify(etag)} } }`);
           for(const update of updates){
             signal.throwIfAborted();
             await updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",session,"personal-initialization");

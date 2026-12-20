@@ -171,8 +171,7 @@ export type GraphSeedProvisioningResult = {
  * workflows, but this seed path deliberately diverts before any Briefcase/DAV
  * operation: archive bytes are fetched, decompressed, parsed, then sent to the
  * authenticated SPARQL Update endpoint. */
-export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal?:AbortSignal,options:{force?:boolean}={}):Promise<GraphSeedProvisioningResult>{
-  void options; // Every run verifies and synchronizes the archive directly; no DAV digest marker is consulted.
+export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal?:AbortSignal,options:{force?:boolean;previousGraphRevisions?:Record<string,string>}={}):Promise<GraphSeedProvisioningResult>{
   reportOdsStatus("checking");
   try{
     if(!signal)throw new Error("Graph seed provisioning requires its XState cancellation signal.");
@@ -200,6 +199,13 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       signal.throwIfAborted();
       try{
         const archive=manifest.archives[sink.archive];
+        const revision=archive.digest.slice(7);
+        // The persisted compressed-archive digest is the per-graph commit marker.
+        // Unchanged graphs must not be fetched, cleared, or reinserted.
+        if(!options.force&&options.previousGraphRevisions?.[sink.graph]===revision){
+          graphRevisions[sink.graph]=revision;
+          continue;
+        }
         const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/");
         const response=await observeProxyFetch(archiveUrl,{
           method:"GET",cache:"no-cache",credentials:"same-origin",signal,
@@ -247,6 +253,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         console.info("[Maestro] Graph seed loaded",{
           graph:sink.graph,sourceFiles:insertedDocuments,triples:loadedTriples,disposition:"sparql-insert",
         });
+        graphRevisions[sink.graph]=revision;
         changedGraphs.push(sink.graph);
       }catch(error){
         if(signal.aborted||(error instanceof Error&&error.name==="AbortError"))throw error;

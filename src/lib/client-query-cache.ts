@@ -156,7 +156,7 @@ export function computeClientCacheKey(url: string, init?: RequestInit): string |
     // The counted LIST projection also changes FCT response semantics; do not
     // replay pre-fix grouped rows under the same XML cache key.
     const predicateTrace = url.includes("/proxy/api/fct") && /<(?:[\w.-]+:)?view\b[^>]*\btype\s*=\s*\\?["'](?:properties-rank|properties-cluster|clusters|properties-synset)\\?["']/i.test(bodyStr);
-    const responseRevision = url.includes("/proxy/api/fct") ? "fct-labels-v5::anytime-v1::counted-population-v1::" + (predicateTrace ? "predicate-query-trace-v1::" : "") : "public-v4::anytime-v1::";
+    const responseRevision = url.includes("/proxy/api/fct") ? "fct-labels-v5::anytime-v1::counted-population-v2::" + (predicateTrace ? "predicate-query-trace-v1::" : "") : "public-v4::anytime-v1::";
     return `POST::${responseRevision}${url}::lang=${language}::timeout=${headers.get("x-maestro-query-timeout-ms") ?? ""}::url-parameter-timeout=${headers.get("x-maestro-url-parameter-timeout-ms") ?? ""}::graph-profile=${headers.get("x-maestro-graph-server-profile") ?? ""}::${bodyStr}`;
   }
   return null;

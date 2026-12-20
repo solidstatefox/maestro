@@ -38,7 +38,7 @@ export function propertyUsageFacetQuery(tree: FctQueryTree, direction: PropertyU
     type: direction === "subject" ? FCT_VIEW_TYPES.LIST_SUBJECTS : FCT_VIEW_TYPES.LIST_OBJECTS,
     limit: String(limit), offset: String(offset), kind: null, kindFilter: null,
     "kind-property": null, "kindFilter-property": null, "kind-role": null, "kindFilter-role": null,
-    "sort-asc": null, "sort-desc": null, "count-expr": null, countAncestor: null,
+    "sort-asc": null, "sort-desc": null, countAncestor: null,
   });
 }
 

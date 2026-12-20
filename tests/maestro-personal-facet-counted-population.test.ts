@@ -23,7 +23,7 @@ const normalize = (s: string) => stripLeadingPrefixes(s).replace(/\s+/g, " ").tr
 
 test("bookmark counted LIST wraps the exact Results population and preserves the c1/ct contract", () => {
   const results = compile(bookmarkXml('type="text"'));
-  const facet = compile(bookmarkXml('type="list" count-expr="COUNT(DISTINCT ?a)" sort-desc="COUNT(DISTINCT ?a)"'));
+  const facet = compile(bookmarkXml('type="list" sort-desc="COUNT(DISTINCT ?a)"'));
   assert.match(normalize(facet.query), /^SELECT \?a_out_c1 \(COUNT\(\*\) AS \?a_out_ct\) WHERE/);
   assert.match(facet.query, /SELECT DISTINCT \(\?f AS \?a_out_c1\)\s+\?a/);
   assert.doesNotMatch(facet.query, /WHERE \{\s*\{\s*PREFIX\s/i, "PREFIX declarations must remain in the outer query prologue.");
@@ -38,7 +38,7 @@ test("bookmark counted LIST wraps the exact Results population and preserves the
 });
 
 test("legacy root ordering is ignored; explicit counted LIST ordering and pagination stay server-side", () => {
-  const { query } = compile(bookmarkXml('type="list" count-expr="COUNT(DISTINCT ?a)" sort-desc="COUNT(DISTINCT ?a)"', "yes", 30));
+  const { query } = compile(bookmarkXml('type="list" sort-desc="COUNT(DISTINCT ?a)"', "yes", 30));
   const body = stripLeadingPrefixes(query);
   assert.match(body, /GROUP BY \(\?a_out_c1\)\nORDER BY DESC \(\?a_out_ct\)\nLIMIT 30\nOFFSET 30$/);
   assert.equal((body.match(/\bLIMIT\b/g) ?? []).length, 1);
@@ -49,10 +49,12 @@ test("the removed view sort attribute is rejected rather than silently stripped"
   assert.throws(() => compile(bookmarkXml('type="list" sort="count"')), /<view sort> is not supported/);
 });
 
-test("ordinary LIST and legacy LIST_COUNT retain their own projection contracts", () => {
+test("ordinary LIST owns a distinct carrier count while TEXT and legacy LIST_COUNT retain their own projections", () => {
   const list = compile(bookmarkXml('type="list"')).query;
   const results = compile(bookmarkXml('type="text"')).query;
-  assert.equal(list, results);
+  assert.match(list, /COUNT\(\*\) AS \?a_out_ct/);
+  assert.doesNotMatch(results, /a_out_ct/);
+  assert.notEqual(list, results);
   const count = compile(bookmarkXml('type="list-count"')).query;
   assert.match(stripLeadingPrefixes(count), /^SELECT \(\?f AS \?a_out_c1\)\s+\(COUNT\(\*\) AS \?a_ct\)/);
   assert.match(count, /GROUP BY \(\?f\)/);
@@ -60,7 +62,7 @@ test("ordinary LIST and legacy LIST_COUNT retain their own projection contracts"
 });
 
 test("federated status conditions belong to the unpaginated distinct population exactly once", () => {
-  const xml = bookmarkXml('type="list" count-expr="COUNT(DISTINCT ?a)" sort-desc="COUNT(DISTINCT ?a)"').replace("</query>", '<status type="uri" addr="urn:test:status@https://example.org/sparql">gttp://ggg.maestro.ecosys/ns/ui#Approved</status></query>');
+  const xml = bookmarkXml('type="list" sort-desc="COUNT(DISTINCT ?a)"').replace("</query>", '<status type="uri" addr="urn:test:status@https://example.org/sparql">gttp://ggg.maestro.ecosys/ns/ui#Approved</status></query>');
   const { query } = compileFctXmlToSparql(xml, undefined, false, false, false, false, {
     liveEndpoint: "http://demo.openlinksw.com/sparql",
     executionEndpoint: "https://example.org/sparql",
@@ -80,10 +82,10 @@ test("federated status conditions belong to the unpaginated distinct population 
 });
 
 test("the corrected FCT result namespace cannot replay pre-fix grouped responses", () => {
-  const body = bookmarkXml('type="list" count-expr="COUNT(DISTINCT ?a)" sort-desc="COUNT(DISTINCT ?a)"').replace(/http:\/\/demo\.openlinksw\.com\/ods\/home\/acme\/query#bookmarks/g, "urn:test:bookmarks");
+  const body = bookmarkXml('type="list" sort-desc="COUNT(DISTINCT ?a)"').replace(/http:\/\/demo\.openlinksw\.com\/ods\/home\/acme\/query#bookmarks/g, "urn:test:bookmarks");
   const key = computeClientCacheKey("/proxy/api/fct", { method: "POST", body });
-  assert.match(key ?? "", /fct-labels-v5::anytime-v1::counted-population-v1::/);
-  assert.match(readFileSync("src/app/proxy/api/fct/route.ts", "utf8"), /fct-response-page-labels-v3-anytime-v1-counted-population-v1-datatype-term-kind-v2/);
+  assert.match(key ?? "", /fct-labels-v5::anytime-v1::counted-population-v2::/);
+  assert.match(readFileSync("src/app/proxy/api/fct/route.ts", "utf8"), /fct-response-page-labels-v3-anytime-v1-counted-population-v2-datatype-term-kind-v2/);
   assert.doesNotMatch(computeClientCacheKey("/proxy/api/sparql", { method: "POST", body: '{"query":"SELECT * WHERE {}"}' }) ?? "", /counted-population/);
 });
 

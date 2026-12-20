@@ -163,7 +163,7 @@
           <xsl:attribute name="id" select="concat('tag-cloud-projection-', encode-for-uri($property))"/>
           <xsl:attribute name="iri" select="$property"/>
           <fct:view>
-            <xsl:copy-of select="$view/@*[not(local-name()=('type','count-expr','sort-asc','sort-desc','countAncestor','kind','kindFilter','kind-property','kindFilter-property','kind-role','kindFilter-role','offset','limit'))]"/>
+            <xsl:copy-of select="$view/@*[not(local-name()=('type','sort-asc','sort-desc','countAncestor','kind','kindFilter','kind-property','kindFilter-property','kind-role','kindFilter-role','offset','limit'))]"/>
             <xsl:attribute name="type">list-count</xsl:attribute>
             <xsl:attribute name="offset">0</xsl:attribute>
             <xsl:attribute name="limit">300</xsl:attribute>

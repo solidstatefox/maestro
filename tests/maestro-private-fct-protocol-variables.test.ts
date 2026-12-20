@@ -240,7 +240,7 @@ test("Categories Group By producer supplies its distinct-focus count expression"
   assert.match(compiled.query, /ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
 });
 
-test("Personal Properties and Roles producers publish explicit focus-count expressions", () => {
+test("Personal Properties and Roles rely on compiler-owned focus counts", () => {
   const makeTree = (name: "property" | "property-of", id: string): FctQueryTree => ({
     name: "query", attributes: { id: "a", addr: "$ALL$@https://example.org/sparql" },
     children: [
@@ -253,12 +253,10 @@ test("Personal Properties and Roles producers publish explicit focus-count expre
     const personal = createPersonalFacetValuesQuery(tree, "urn:facet",
       name === "property" ? "forward" : "reverse", { limit: 20, offset: 0 }, name === "property-of" ? id : undefined);
     const xml = serializeFctQuery(personal);
-    assert.match(xml, /count-expr="COUNT\(DISTINCT \?a\)"/);
-    assert.match(xml, /sort-desc="COUNT\(DISTINCT \?a\)"/);
-    assert.doesNotMatch(xml, /sort="count"|countAncestor=/);
+    assert.doesNotMatch(xml, /sort="count"|countAncestor=|sort-desc=/);
     const compiled = compileFctXmlToSparql(xml);
-    assert.match(compiled.query, /COUNT\(DISTINCT \?a\) AS \?a_out_ct/);
-    assert.match(compiled.query, /ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
+    assert.match(compiled.query, /COUNT\(\*\) AS \?a_out_ct/);
+    assert.match(compiled.query, /SELECT DISTINCT \(\?[pr] AS \?a_out_c1\)\s+\?a/);
     assert.match(compiled.query, /GROUP BY \?[pr]/);
   }
 });

@@ -177,7 +177,7 @@ test("Nested Personal facet count uses its authoritative view carrier rather tha
   assert.equal(groupedView.attributes["sort-desc"],undefined);
   assert.equal(groupedView.attributes.countAncestor,undefined);
   const groupedQuery=compileFctXmlToSparql(serializeFctQuery(grouped)).query;
-  assert.match(groupedQuery,/COUNT(*) AS ?a_out_ct/);
+  assert.match(groupedQuery,/COUNT\(\*\) AS \?a_out_ct/);
   assert.doesNotMatch(groupedQuery,/ORDER BY/);
 });
 

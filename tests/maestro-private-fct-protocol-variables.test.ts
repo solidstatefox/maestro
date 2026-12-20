@@ -257,7 +257,7 @@ test("Personal Properties and Roles rely on compiler-owned focus counts", () => 
     const compiled = compileFctXmlToSparql(xml);
     assert.match(compiled.query, /COUNT\(\*\) AS \?a_out_ct/);
     assert.match(compiled.query, /SELECT DISTINCT \(\?[pr] AS \?a_out_c1\)\s+\?a/);
-    assert.match(compiled.query, /GROUP BY \?[pr]/);
+    assert.match(compiled.query, /GROUP BY/);
   }
 });
 

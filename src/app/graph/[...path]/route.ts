@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { GRAPH_SEED_SINKS, GRAPH_SEED_DIGEST_HEADER, GRAPH_SEED_ETAG_PREFIX } from "@/constants";
+import { GRAPH_SEED_SINKS, GRAPH_SEED_ETAG_PREFIX } from "@/constants";
 
 type ArchiveRecord = {
   graph: string;
@@ -57,9 +57,9 @@ export async function GET(
         "Content-Type": "application/json; charset=utf-8",
       };
       if (isNotModified(request, manifestEtag, manifestLastModified))
-        return new Response(null, { status: 304, headers: { ...headers, "X-Maestro-Graph-Revalidation": "not-modified" } });
+        return new Response(null, { status: 304, headers });
       return new Response(new Uint8Array(manifestBytes), {
-        status: 200, headers: { ...headers, "X-Maestro-Graph-Revalidation": "modified", "Content-Length": String(manifestBytes.byteLength) },
+        status: 200, headers: { ...headers, "Content-Length": String(manifestBytes.byteLength) },
       });
     }
 
@@ -87,17 +87,13 @@ export async function GET(
       return new Response(null, { status: 304, headers: {
         ETag: etag,
         "Last-Modified": archiveLastModified,
-        [GRAPH_SEED_DIGEST_HEADER]: actualDigest,
         "Cache-Control": cacheControl,
-        "X-Maestro-Graph-Revalidation": "not-modified",
       } });
 
     return new Response(new Uint8Array(bytes), { status: 200, headers: {
       ETag: etag,
       "Last-Modified": archiveLastModified,
-      [GRAPH_SEED_DIGEST_HEADER]: archive.digest,
       "Cache-Control": cacheControl,
-      "X-Maestro-Graph-Revalidation": "modified",
       "Content-Type": "application/gzip",
       "Content-Disposition": 'attachment; filename="' + sink.archive.split("/").pop() + '"',
       "Content-Length": String(bytes.byteLength),

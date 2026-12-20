@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -32,7 +32,9 @@ export async function GET(
     const { path } = await context.params;
     const requestedPath = Array.isArray(path) ? path.join("/") : "";
     const graphDirectory = resolve(process.cwd(), "graph");
-    const manifestBytes = await readFile(resolve(graphDirectory, "digests.json"));
+    const manifestPath = resolve(graphDirectory, "digests.json");
+    const [manifestBytes, manifestInfo] = await Promise.all([readFile(manifestPath), stat(manifestPath)]);
+    const manifestLastModified = manifestInfo.mtime.toUTCString();
     const manifest = JSON.parse(manifestBytes.toString("utf8")) as DigestManifest;
 
     // The small manifest is revalidated on startup. Browsers retain its body
@@ -42,9 +44,10 @@ export async function GET(
       const headers = {
         ETag: manifestEtag,
         "Cache-Control": "public, no-cache, must-revalidate",
+        "Last-Modified": manifestLastModified,
         "Content-Type": "application/json; charset=utf-8",
       };
-      if (matchesIfNoneMatch(request.headers.get("if-none-match"), manifestEtag))
+      if (isNotModified(request, manifestEtag, manifestLastModified))
         return new Response(null, { status: 304, headers });
       return new Response(new Uint8Array(manifestBytes), {
         status: 200, headers: { ...headers, "Content-Length": String(manifestBytes.byteLength) },
@@ -60,7 +63,9 @@ export async function GET(
         !/^sha256:[a-f0-9]{64}$/.test(archive.digest))
       throw new Error("The build-generated graph digest entry is missing or invalid for " + sink.graph + ".");
 
-    const bytes = await readFile(resolve(graphDirectory, sink.archive));
+    const archivePath = resolve(graphDirectory, sink.archive);
+    const [bytes, archiveInfo] = await Promise.all([readFile(archivePath), stat(archivePath)]);
+    const archiveLastModified = archiveInfo.mtime.toUTCString();
     const actualDigest = "sha256:" + createHash("sha256").update(bytes).digest("hex");
     if (bytes.byteLength !== archive.compressedBytes || actualDigest !== archive.digest)
       throw new Error("The build-generated graph archive does not match graph/digests.json for " + sink.graph + ".");
@@ -69,15 +74,17 @@ export async function GET(
     // possibly stale manifest entry. Verify the file before honoring a 304.
     const etag = '"' + GRAPH_SEED_ETAG_PREFIX + actualDigest.slice("sha256:".length) + '"';
     const cacheControl = "public, no-cache, must-revalidate";
-    if (matchesIfNoneMatch(request.headers.get("if-none-match"), etag))
+    if (isNotModified(request, etag, archiveLastModified))
       return new Response(null, { status: 304, headers: {
         ETag: etag,
+        "Last-Modified": archiveLastModified,
         [GRAPH_SEED_DIGEST_HEADER]: actualDigest,
         "Cache-Control": cacheControl,
       } });
 
     return new Response(new Uint8Array(bytes), { status: 200, headers: {
       ETag: etag,
+      "Last-Modified": archiveLastModified,
       [GRAPH_SEED_DIGEST_HEADER]: archive.digest,
       "Cache-Control": cacheControl,
       "Content-Type": "application/gzip",

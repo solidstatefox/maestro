@@ -3,7 +3,7 @@ import type { PersonalAuthSession } from "@/lib/personal-auth";
 import { personalRequestHeaders } from "@/lib/client-personal-request";
 import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
-import { GRAPH_SEED_SINKS, GRAPH_SEED_ETAG_PREFIX, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, resolveGraph } from "@/constants";
+import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, resolveGraph } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
 import { clientRdfInsertBatches, parseClientRdf, type ClientRdfTriple } from "@/lib/client-rdf-ingest";
 import { readGraphSeedEtags, commitGraphSeedEtag } from "@/lib/client-digest-session";
@@ -167,6 +167,12 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         const response=await observeProxyFetch(archiveUrl,{
           method:"GET",cache:"no-cache",credentials:"same-origin",signal,
         });
+        // A surfaced 304 is definitive HTTP confirmation that the cached archive is unchanged.
+        // Do not read a body, parse the archive, or mutate the target graph.
+        if(response.status===304){
+          console.info("[Maestro] Graph seed unchanged; skipping RDF synchronization.",{graph:sink.graph,disposition:"http-not-modified"});
+          continue;
+        }
         if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
         const etag=response.headers.get("ETag");
         if(!etag)throw new Error(`Graph seed archive response omitted its ETag for ${sink.graph}; refusing an uncacheable provisioning decision.`);

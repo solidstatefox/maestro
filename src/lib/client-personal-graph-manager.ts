@@ -53,10 +53,11 @@ export async function readPersonalGraphs(ctx:PersonalContext,signal:AbortSignal,
 /** Re-discover known Maestro graph destinations on every explicit refresh.
  * Graph writes no longer register/invalidate metadata automatically, so this
  * check must also find seed graphs added after the initial bootstrap. */
-export async function bootstrapPersonalGraphIndex(ctx:PersonalContext,signal:AbortSignal,scope:MaestroQueryScope,onIncomplete?:(message:string)=>void):Promise<PersonalGraphCount[]>{
+export async function bootstrapPersonalGraphIndex(ctx:PersonalContext,signal:AbortSignal,scope:MaestroQueryScope,onIncomplete?:(message:string)=>void,additionalTargets:readonly string[]=[]):Promise<PersonalGraphCount[]>{
+  for(const target of additionalTargets)if(!isPersonalGraph(ctx.base,target)||target===indexGraph(ctx.base))throw new Error('Invalid additional personal graph target.');
   const initial=await readCatalog(ctx,signal,scope,onIncomplete);
   if(!initial.complete)return initial.graphs;
-  const candidates=[...new Set([ctx.base,graphServerStatusGraph(ctx.base),...(Object.keys(GRAPH_IRI) as GraphKey[]).map(key=>resolveGraph(key,ctx.base))])].filter(g=>g!==indexGraph(ctx.base));
+  const candidates=[...new Set([...additionalTargets,ctx.base,graphServerStatusGraph(ctx.base),...(Object.keys(GRAPH_IRI) as GraphKey[]).map(key=>resolveGraph(key,ctx.base))])].filter(g=>g!==indexGraph(ctx.base));
   const found:string[]=[];
   await selectPersonal(bootstrapSelect(ctx.base,candidates),ctx,signal,source,'view',scope,rows=>{
     for(const row of rows){const g=row.g?.value??'';if(row.g?.type!=='uri'||!candidates.includes(g)||found.includes(g))throw new Error('Invalid known graph bootstrap response.');found.push(g);}

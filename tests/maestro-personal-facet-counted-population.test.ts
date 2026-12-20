@@ -52,8 +52,10 @@ test("the removed view sort attribute is rejected rather than silently stripped"
 test("ordinary LIST owns a distinct carrier count while TEXT and legacy LIST_COUNT retain their own projections", () => {
   const list = compile(bookmarkXml('type="list"')).query;
   const results = compile(bookmarkXml('type="text"')).query;
+  const values = compile(bookmarkXml('type="list-values"')).query;
   assert.match(list, /COUNT\(\*\) AS \?a_out_ct/);
   assert.doesNotMatch(results, /a_out_ct/);
+  assert.doesNotMatch(values, /a_out_ct/);
   assert.notEqual(list, results);
   const count = compile(bookmarkXml('type="list-count"')).query;
   assert.match(stripLeadingPrefixes(count), /^SELECT \(\?f AS \?a_out_c1\)\s+\(COUNT\(\*\) AS \?a_ct\)/);

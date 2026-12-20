@@ -70,9 +70,6 @@ function browserGraphAssets():Promise<Array<{entry:Entry;asset:Asset}>> {
   })().catch(error=>{browserAssets=null;throw error;});
   return browserAssets;
 }
-/** May run before authentication: no personalContext, SPARQL or credentials. */
-export async function initializeBrowserGraphAssets():Promise<void>{await browserGraphAssets();}
-
 /** Shared already-loaded asset snapshot. Blank node labels are scoped to their source document. */
 export async function readBrowserSeedTriples(destination:GraphKey,signal?:AbortSignal):Promise<Triple[]> {
   const assets=await browserGraphAssets(); signal?.throwIfAborted();

@@ -1,3 +1,12 @@
+test('[01] graph seed provisioning skips unchanged archive digests before fetching or clearing',()=>{
+  const provisioning=read('src/lib/ods-briefcase-client.ts');
+  const auth=read('src/canvas/controllers/authentication.ts');
+  assert.match(provisioning,/previousGraphRevisions\\?:Record<string,string>/);
+  assert.match(provisioning,/if\\(!options\\.force&&options\\.previousGraphRevisions\\?\\.\\[sink\\.graph\\]===revision\\)\\{[\\s\\S]*?continue;/);
+  assert.ok(provisioning.indexOf('continue;')<provisioning.indexOf('const response=await observeProxyFetch(archiveUrl'));
+  assert.match(auth,/previousGraphRevisions:saved\\.snapshot\\?\\.seedGraphRevisions\\?\\?\\{\\}/);
+  assert.match(provisioning,/graphRevisions\\[sink\\.graph\\]=revision;\\s*changedGraphs\\.push\\(sink\\.graph\\)/);
+});
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

@@ -90,6 +90,13 @@ test('Personal Graph Index and VoID maintenance is explicitly user-invoked',()=>
  assert.doesNotMatch(manager.slice(readStart,bootstrapStart),/bootstrapSelect|catalogUpsert|bootstrapMarkerUpdate/,
   'reading the graph inventory is read-only');
  assert.ok(manager.includes('export async function bootstrapPersonalGraphIndex('));
+ const bootstrapStart=manager.indexOf('export async function bootstrapPersonalGraphIndex(');
+ const bootstrapEnd=manager.indexOf('export async function countPersonalGraph(',bootstrapStart);
+ assert.ok(bootstrapEnd>bootstrapStart);
+ assert.ok(manager.slice(bootstrapStart,bootstrapEnd).includes('bootstrapSelect'),
+  'each explicit refresh rediscovers newly seeded known graphs');
+ assert.ok(manager.slice(bootstrapStart,bootstrapEnd).includes("if(!initial.bootstrapped)"),
+  'the bootstrap marker is written once, while graph discovery repeats on demand');
  assert.ok(sheet.includes('Refresh VoID'));
  assert.ok(sheet.includes('onClick={()=>void refresh(true)}'));
  assert.ok(sheet.includes('if(measure&&c.personal)await bootstrapPersonalGraphIndex(c.personal,signal,scope,report)'));

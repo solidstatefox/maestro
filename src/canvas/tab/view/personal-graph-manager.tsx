@@ -69,7 +69,7 @@ function Manager({signal,scope,navigation}:{signal:AbortSignal;scope:MaestroQuer
    if(!endpoint)throw new Error('Select a graph server.');const c=await graphServerInventoryContext(endpoint,signal,scope);signal.throwIfAborted();
    // Full VoID/catalog maintenance runs only after an explicit Refresh VoID
    // action (or an explicitly requested subtree refresh).
-   if(persistIndex&&measure&&c.personal){await bootstrapPersonalGraphIndex(c.personal,signal,scope,report,pendingIndexGraphs);setPendingIndexGraphs([]);}
+   if(persistIndex&&measure&&c.personal){const indexed=await bootstrapPersonalGraphIndex(c.personal,signal,scope,report,pendingIndexGraphs);setPendingIndexGraphs(previous=>previous.filter(target=>!indexed.some(graph=>graph.iri===target)));}
    signal.throwIfAborted();
    const sameScope=ctx?.endpoint===c.endpoint&&ctx?.personal?.base===c.personal?.base;
    if(!sameScope){setGraphs([]);setNodeErrors(new Map());setClosed(new Set());}

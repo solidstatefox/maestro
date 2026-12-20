@@ -1,7 +1,7 @@
 "use client";
 /** Build-time archives remain available to browser-local RDF consumers.
  * Authenticated graph ingestion is handled by ODS Briefcase RDF Sinks. */
-import { GRAPH, GRAPH_SEED_SINKS, GRAPH_SEED_DIGEST_HEADER } from "../constants";
+import { GRAPH, GRAPH_SEED_SINKS, GRAPH_SEED_ETAG_PREFIX } from "../constants";
 import type { GraphKey } from "@/constants";
 import { extractGraphTarGzip } from "@/lib/graph-seed-tar";
 import { parseClientRdf } from "@/lib/client-rdf-ingest";
@@ -47,10 +47,11 @@ function browserGraphAssets(sink:typeof GRAPH_SEED_SINKS[number]):Promise<Array<
     }
     if(!response.ok)throw new Error(`Missing graph archive ${url} (HTTP ${response.status}). Run predev or prebuild.`);
     const compressed=new Uint8Array(await response.arrayBuffer());
-    const expected=response.headers.get(GRAPH_SEED_DIGEST_HEADER);
+    const expectedEtag='"'+GRAPH_SEED_ETAG_PREFIX+archive.digest.slice("sha256:".length)+'"';
+    const etag=response.headers.get("ETag");
     const actual=await sha256(compressed);
-    if(!expected||expected!==archive.digest||actual!==archive.digest)
-      throw new Error(`Graph archive digest verification failed for ${url}; expected ${archive.digest}, response ${expected??"missing"}, actual ${actual}.`);
+    if(!etag||etag!==expectedEtag||actual!==archive.digest)
+      throw new Error(`Graph archive verification failed for ${url}; expected ETag ${expectedEtag}, response ${etag??"missing"}, actual digest ${actual}.`);
     const files=extractGraphTarGzip(compressed);
     const loaded:Array<{entry:Entry;asset:Asset}>=[];
     for(const file of files){

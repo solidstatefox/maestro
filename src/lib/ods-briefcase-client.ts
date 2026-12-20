@@ -3,8 +3,9 @@ import type { PersonalAuthSession } from "@/lib/personal-auth";
 import { personalRequestHeaders } from "@/lib/client-personal-request";
 import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
-import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, resolveGraph } from "@/constants";
+import { GRAPH_SEED_SINKS, GRAPH_SEED_DIGEST_HEADER, ODS_BRIEFCASE_HOME_PATH, WEBDAV_RDF_GRAPH_PROPERTY, WEBDAV_RDF_SPONGER_PROPERTY, WEBDAV_RDF_SPONGER_OFF, resolveGraph } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
+import { readSeedGraphRevisions, commitSeedGraphRevision } from "@/lib/client-digest-session";
 import { clientRdfInsertBatches, parseClientRdf, type ClientRdfTriple } from "@/lib/client-rdf-ingest";
 
 
@@ -144,6 +145,20 @@ async function waitForGraphTripleCount(session:PersonalAuthSession,graph:string,
   }
 }
 
+type GraphSeedManifest = {version:number;archives:Record<string,{graph:string;file:string;digest:string}>};
+async function graphSeedSha256(bytes:Uint8Array):Promise<string>{
+  const digest=await crypto.subtle.digest("SHA-256",bytes.slice().buffer);
+  return "sha256:"+Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,"0")).join("");
+}
+async function fetchGraphSeedManifest(signal:AbortSignal):Promise<GraphSeedManifest>{
+  const response=await observeProxyFetch("/graph/manifest.json",{method:"GET",cache:"no-cache",credentials:"same-origin",signal});
+  if(!response.ok)throw new Error(`Graph seed manifest request failed: HTTP ${response.status}`);
+  const manifest=await response.json() as GraphSeedManifest;
+  if(manifest.version!==1||!manifest.archives||typeof manifest.archives!=="object")
+    throw new Error("Graph seed manifest is invalid.");
+  return manifest;
+}
+
 export type GraphSeedProvisioningResult = {
   changedGraphs:string[];
   failedSinks:{graph:string;archive:string;error:string}[];
@@ -159,15 +174,34 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
     if(!session.username)throw new Error("An authenticated Personal GS username is required.");
     const changedGraphs:string[]=[];
     const failedSinks:GraphSeedProvisioningResult["failedSinks"]=[];
+    // The manifest itself is conditionally revalidated by the browser (ETag/304).
+    // Its archive digests are the authoritative revision keys for provisioning.
+    const [manifest,revisions]=await Promise.all([
+      fetchGraphSeedManifest(signal),
+      readSeedGraphRevisions(session),
+    ]);
     for(const sink of GRAPH_SEED_SINKS){
       signal.throwIfAborted();
       try{
+        const archive=manifest.archives[sink.archive];
+        if(!archive||archive.graph!==sink.graph||archive.file!==sink.archive||!/^sha256:[a-f0-9]{64}$/.test(archive.digest))
+          throw new Error(`Graph seed manifest entry is missing or invalid for ${sink.graph}.`);
+        if(revisions[sink.graph]===archive.digest){
+          console.info("[Maestro] Graph seed unchanged; skipping archive download and graph writes.",{
+            graph:sink.graph,digest:archive.digest,
+          });
+          continue;
+        }
         const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/");
         const response=await observeProxyFetch(archiveUrl,{
           method:"GET",cache:"no-cache",credentials:"same-origin",signal,
         });
         if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
         const compressed=new Uint8Array(await response.arrayBuffer());
+        const responseDigest=response.headers.get(GRAPH_SEED_DIGEST_HEADER);
+        const actualDigest=await graphSeedSha256(compressed);
+        if(responseDigest!==archive.digest||actualDigest!==archive.digest)
+          throw new Error(`Graph seed archive digest mismatch for ${sink.graph}: manifest ${archive.digest}, response ${responseDigest??"missing"}, actual ${actualDigest}.`);
         // This is the diversion point: unpack the same .tar.gz archive that
         // previously fed Briefcase resource.store, without touching ODS/WebDAV.
         const files=extractGraphTarGzip(compressed).filter(file=>
@@ -204,6 +238,9 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         console.info("[Maestro] Graph seed loaded",{
           graph:sink.graph,sourceFiles:insertedDocuments,triples:loadedTriples,disposition:"sparql-insert",
         });
+        // Persist only after the target graph has been verified populated.
+        await commitSeedGraphRevision(session,sink.graph,archive.digest,signal);
+        revisions[sink.graph]=archive.digest;
         changedGraphs.push(sink.graph);
       }catch(error){
         if(signal.aborted||(error instanceof Error&&error.name==="AbortError"))throw error;

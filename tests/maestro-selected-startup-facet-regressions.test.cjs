@@ -51,15 +51,20 @@ test('[01] browser-local seed archives load on startup before login and use brow
 
 test('[01] graph archive startup failure can retry without poisoning authenticated seed lifecycle', async () => {
   let tries=0;
-  const browser=instantiateBrowserSeed(async()=>{
+  const bytes=new Uint8Array([1,2,3]);
+  const digest='sha256:'+createHash('sha256').update(bytes).digest('hex');
+  const constants={exports:{}};
+  new Function("module","exports",ts.transpileModule(read("src/constants.ts"),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(constants,constants.exports);
+  const manifest={version:1,archives:Object.fromEntries(constants.exports.GRAPH_SEED_SINKS.map(sink=>[sink.archive,{graph:sink.graph,file:sink.archive,digest}]))};
+  const browser=instantiateBrowserSeed(async url=>{
     tries++;
     if(tries===1)throw Error('offline');
-    const bytes=new Uint8Array([1,2,3]);
-    return {ok:true,arrayBuffer:async()=>bytes.buffer,headers:{get:name=>name==='X-Maestro-Graph-Digest'?'sha256:'+'0'.repeat(64):null}};
+    if(url==='/graph/manifest.json')return {ok:true,json:async()=>manifest};
+    return {ok:true,arrayBuffer:async()=>bytes.buffer,headers:{get:name=>name==='X-Maestro-Graph-Digest'?digest:null}};
   });
   await assert.rejects(browser.initializeBrowserGraphAssets(),/offline/);
   await browser.initializeBrowserGraphAssets();
-  assert.ok(tries>=8,'a failed archive request is retried along with the seven archive URLs');
+  assert.equal(tries,8,'a failed manifest request is retried, then only the six non-Tensor archives load');
 });
 
 test('[02] fresh courtesy server registry fetches list without requiring digest handshake or login',()=>{

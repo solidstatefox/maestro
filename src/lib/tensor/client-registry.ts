@@ -4,6 +4,7 @@ import { personalContext, selectPersonal } from "../client-personal-sparql";
 import { loadPersonalAuthSession } from "../personal-auth";
 import { TensorCatalog, type CatalogCapabilities } from "./catalog";
 import { validateTensorRegistryRdf } from "./rdf-validation";
+import { readBrowserSeedTriples } from "../client-graph-seed";
 import { MATH_NAMESPACE } from "./math-constants";
 type SeedTerm = {termType:"NamedNode"|"BlankNode"|"Literal";value:string;datatype?:{value:string};language?:string};
 type SeedTriple = {subject:SeedTerm;predicate:SeedTerm;object:SeedTerm};
@@ -28,7 +29,7 @@ export function filterTensorRegistryExtension<T extends {subject:{value:string}}
 export async function loadTensorRegistry(signal: AbortSignal, capabilities: CatalogCapabilities = {}, includePersonal = true, scope?: import("../app-lifecycle/query-view-ownership").MaestroQueryScope): Promise<{
     registry: TensorCatalog;
     personalError?: string;
-}> { signal.throwIfAborted(); const builtin:SeedTriple[] = []; await validateTensorRegistryRdf(builtin, []); signal.throwIfAborted(); const local = new TensorCatalog(builtin, [], capabilities); if (!includePersonal || !await loadPersonalAuthSession())
+}> { signal.throwIfAborted(); const builtin:SeedTriple[] = await readBrowserSeedTriples(GRAPH.TENSOR,signal); signal.throwIfAborted(); await validateTensorRegistryRdf(builtin, []); signal.throwIfAborted(); const local = new TensorCatalog(builtin, [], capabilities); if (!includePersonal || !await loadPersonalAuthSession())
     return { registry: local }; try {
     signal.throwIfAborted();
     const ctx = await personalContext(), graph = resolveGraph(GRAPH.TENSOR, ctx.base);

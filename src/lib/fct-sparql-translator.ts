@@ -1836,7 +1836,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         return null;
       };
       const labelNode=findLabel(root.children);
-      const labelVariable=labelNode?.attributes.id ? variable(labelNode.attributes.id) : null;
+      const labelVariableName=labelNode?.attributes.id ?? null;
+      const labelVariable=labelVariableName ? variable(labelVariableName) : null;
       const anchorFilter=labelVariable ? makeAnchorFilter(labelVariable,false,"query-language-anchor-label") : null;
       // Keep an existing label facet's filter in the same pattern scope as
       // its triple, including OPTIONAL/UNION scopes, so an unbound optional
@@ -1845,7 +1846,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         for(const pattern of patterns){
           if(pattern.kind==="triple" && pattern.predicate.kind==="iri" &&
              pattern.predicate.value===labelIri && labelVariable &&
-             pattern.object.kind==="variable" && pattern.object.name===labelVariable.name){
+             pattern.object.kind==="variable" && pattern.object.name===labelVariableName){
             patterns.push(anchorFilter!);
             return true;
           }

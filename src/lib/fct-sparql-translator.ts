@@ -1372,10 +1372,11 @@ function rdfLanguageExpression(value:SparqlTerm,language:string,options:Preferre
   ]};
   return {expression:{kind:"function",name:"IF",args:[{kind:"function",name:"isLiteral",args:[term]},literalBranch,nonLiteralBranch]},callerId};
 }
-function indexLanguageFilter(value:SparqlTerm,language:string,callerId:string,serverProfile?:GraphServerCompilerProfile):SparqlPattern[]{
-  if(language==="all")return [];
-  const result=rdfLanguageExpression(value,language,{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true},callerId,serverProfile);
-  return [{kind:"filter",expression:result.expression,diagnosticCallerId:result.callerId}];
+/** Language eligibility is applied once by the query-level anchor pass below.
+ * Kept as a no-op adapter for legacy projection call sites so they cannot
+ * reintroduce per-facet language filters. */
+function indexLanguageFilter(_value:SparqlTerm,_language:string,_callerId:string,_serverProfile?:GraphServerCompilerProfile):SparqlPattern[]{
+  return [];
 }
 
 /**
@@ -1394,13 +1395,11 @@ const ROOT_LANGUAGE_PREDICATES = new Set([
   "http://www.w3.org/2004/02/skos/core#altLabel",
 ]);
 
-function preferredValueLanguageFilter(value:SparqlTerm,view:XmlNode|null,viewParent:XmlNode|null,effectiveLanguage:string,options:PreferredValueLanguageOptions,callerId:string,serverProfile?:GraphServerCompilerProfile):SparqlPattern[]{
-  const language = indexLanguage(view, effectiveLanguage);
-  if (language === "all" || viewParent?.children.some((child) =>
-    child.name === "value" && !!(child.attributes["xml:lang"] || child.attributes.lang))) return [];
-  // Only rdf:langString is language-filtered; typed neutral literals survive.
-  const languageExpression = rdfLanguageExpression(value, language, options, callerId, serverProfile);
-  return [{ kind: "filter", expression: languageExpression.expression, diagnosticCallerId: languageExpression.callerId }];
+/** Legacy facet-local call sites intentionally emit nothing. The single
+ * query-level language anchor is selected after the complete FCT WHERE scope
+ * has been compiled; this prevents one FILTER per facet. */
+function preferredValueLanguageFilter(_value:SparqlTerm,_view:XmlNode|null,_viewParent:XmlNode|null,_effectiveLanguage:string,_options:PreferredValueLanguageOptions,_callerId:string,_serverProfile?:GraphServerCompilerProfile):SparqlPattern[]{
+  return [];
 }
 function indexLabelPredicates(view: XmlNode | null): string[] {
   const list = (view?.attributes.indexLabels || DEFAULT_INDEX_LABEL).split(/[\s,]+/).filter(Boolean);
@@ -1800,6 +1799,75 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
 
   
   
+  // Preferred language is a query-level heuristic, not a per-facet rule:
+  // one language-bearing value anchors the whole query tree. A real <text>
+  // search wins; otherwise an existing rdfs:label relationship is used; if
+  // none is bound by the tree, add a population-preserving OPTIONAL label.
+  // This is intentionally a correlation heuristic, not a claim that every
+  // unrelated property on a resource must share the anchor's language.
+  // The Sheet's "all" setting bypasses this pass completely: no filter,
+  // OPTIONAL, anchor variable, or language-specific builder operation.
+  const selectedSheetLanguage = validMaestroLanguage(preferredLanguage);
+  if (!selectedSheetLanguage) throw new Error("Invalid preferred language code.");
+  if (selectedSheetLanguage !== "all") {
+    const makeAnchorFilter = (value:SparqlTerm, restrictive:boolean, callerId:string):SparqlPattern => {
+      const options = restrictive
+        ? {includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:false}
+        : {includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true};
+      const result = rdfLanguageExpression(value,selectedSheetLanguage,options,callerId,serverProfile);
+      return {kind:"filter",expression:result.expression,diagnosticCallerId:result.callerId};
+    };
+    if (textNode && searchText) {
+      // fullTextPatterns binds this exact matched RDF value. Attribute-based
+      // IRI restrictions are not text searches and never enter this branch.
+      where.push(makeAnchorFilter(privateVariable("text_value"),true,"query-language-anchor-text"));
+    } else {
+      const labelIri = "http://www.w3.org/2000/01/rdf-schema#label";
+      const findLabel = (nodes:XmlNode[]):XmlNode|null => {
+        for (const node of nodes) {
+          if ((node.name==="property" || node.name==="property-of") &&
+              /^[a-z][a-z0-9]*$/.test(node.attributes.id??"") &&
+              iri(node.attributes.iri??"",node.iriContext)?.kind==="iri" &&
+              (iri(node.attributes.iri??"",node.iriContext) as {kind:"iri";value:string}).value===labelIri)
+            return node;
+          const nested=findLabel(node.children);
+          if(nested)return nested;
+        }
+        return null;
+      };
+      const labelNode=findLabel(root.children);
+      const labelVariable=labelNode?.attributes.id ? variable(labelNode.attributes.id) : null;
+      const anchorFilter=labelVariable ? makeAnchorFilter(labelVariable,false,"query-language-anchor-label") : null;
+      // Keep an existing label facet's filter in the same pattern scope as
+      // its triple, including OPTIONAL/UNION scopes, so an unbound optional
+      // facet does not become mandatory merely because of this heuristic.
+      const attachToLabel=(patterns:SparqlPattern[]):boolean=>{
+        for(const pattern of patterns){
+          if(pattern.kind==="triple" && pattern.predicate.kind==="iri" &&
+             pattern.predicate.value===labelIri && labelVariable &&
+             pattern.object.kind==="variable" && pattern.object.name===labelVariable.name){
+            patterns.push(anchorFilter!);
+            return true;
+          }
+          if("patterns" in pattern && Array.isArray(pattern.patterns) && attachToLabel(pattern.patterns))return true;
+          if(pattern.kind==="union"){
+            for(const branch of pattern.branches)if(attachToLabel(branch))return true;
+          }
+        }
+        return false;
+      };
+      const attached=anchorFilter ? attachToLabel(where) : false;
+      if(!attached){
+        // A synthetic label anchor is OPTIONAL by construction. Resources
+        // without a preferred-language label remain in the original population.
+        const synthetic=privateVariable("language_anchor");
+        where.push({kind:"optional",patterns:[
+          {kind:"triple",subject:variable(rootId),predicate:iriTerm(labelIri),object:synthetic},
+          makeAnchorFilter(synthetic,false,"query-language-anchor-optional-label"),
+        ]});
+      }
+    }
+  }
   const address = root.attributes.addr ?? "";
   const delimiter = address.indexOf("@");
   if (delimiter < 0 || !address.slice(delimiter + 1).trim()) {

@@ -34,6 +34,7 @@ export interface SparqlBuilder {
   buildPrologue(attributes: Readonly<Record<string,string>>, includeSponger?: boolean): readonly SparqlBuilderDirective[];
   /** Return only the WHERE-pattern fragment used to resolve URI labels. */
   buildUriLabelPattern(input: { predicates: readonly string[]; preferredLanguage: string }): string;
+  buildLanguageFilter(language:string,options:{includeIri:boolean;includeBlankNode:boolean;includeLanguageNeutralLiteral:boolean}): {kind:"if"|"coalesce";language:string;options?:{includeIri:boolean;includeBlankNode:boolean;includeLanguageNeutralLiteral:boolean}};
   allowsExtensionFunction(qualifiedName: string): boolean;
 }
 
@@ -115,6 +116,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   const tripleOperation=catalogueOperation(catalogue,profile,brand,major,"buildTripleOptions");
   const prologueOperation=catalogueOperation(catalogue,profile,brand,major,"buildPrologue");
   const uriLabelOperation=catalogueOperation(catalogue,profile,brand,major,"buildUriLabelPattern");
+  const languageFilterOperation=catalogueOperation(catalogue,profile,brand,major,"buildLanguageFilter")??"LanguageFilterIf";
   // Full-text matching and excerpt rendering are independent capabilities.
   // bif:contains alone is sufficient to compile a Virtuoso text search;
   // vector/excerpt support must not disable the core matcher.
@@ -206,6 +208,11 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
         }
       }
       return Object.freeze(directives);
+    },
+    buildLanguageFilter(language:string,options:{includeIri:boolean;includeBlankNode:boolean;includeLanguageNeutralLiteral:boolean}): {kind:"if"|"coalesce";language:string;options?:{includeIri:boolean;includeBlankNode:boolean;includeLanguageNeutralLiteral:boolean}} {
+      return languageFilterOperation==="LanguageFilterCoalesce"
+        ? {kind:"coalesce",language}
+        : {kind:"if",language,options:{...options}};
     },
     buildUriLabelPattern(input:{predicates:readonly string[];preferredLanguage:string}):string {
       if(uriLabelOperation!=="WikibaseLabelServicePattern") {

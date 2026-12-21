@@ -1852,14 +1852,13 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         : null;
       const selectedPredicateIri = selectedPredicate?.kind === "iri" ? selectedPredicate.value : null;
       const selectedNodeId = selectedLabelNode?.attributes.id ?? null;
-      const selectedNodeVariable = selectedNodeId ? variable(selectedNodeId) : null;
       const callerId = customLabelNode
         ? "query-language-anchor-is-label"
         : "query-language-anchor-label";
-      const attached = selectedPredicateIri && selectedNodeVariable
-        ? attachLanguageAnchor(where, selectedPredicateIri, selectedNodeVariable.name, callerId)
+      const attached = selectedPredicateIri && selectedNodeId
+        ? attachLanguageAnchor(where, selectedPredicateIri, selectedNodeId, callerId)
         : false;
-      if (selectedPredicateIri && selectedNodeVariable && attached) {
+      if (selectedPredicateIri && selectedNodeId && attached) {
         languageFilterTrace = JSON.stringify({
           diagnosticSchema: "maestro-language-anchor-v1",
           language: selectedSheetLanguage,

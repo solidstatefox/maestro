@@ -1380,9 +1380,9 @@ function indexLanguageFilter(_value:SparqlTerm,_language:string,_callerId:string
 }
 
 /**
- * FCT's explicit xml:lang on the focused value wins over the Sheet preference.
- * The caller controls which non-language RDF term classes remain eligible.
- * These FILTERs run in SPARQL before ORDER BY, LIMIT, aggregation and counts.
+ * The query-level anchor applies the Sheet's selected language once, before
+ * projections, aggregation and pagination. Facet-local eligibility is not
+ * independently filtered; the anchor is a documented correlation heuristic.
  */
 const ROOT_LANGUAGE_PREDICATES = new Set([
   "http://www.w3.org/2000/01/rdf-schema#label",

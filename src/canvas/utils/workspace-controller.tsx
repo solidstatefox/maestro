@@ -233,8 +233,6 @@ import { reportRecordPerformance } from "@/lib/record-performance";
 import { transformMaestroRecordXslt, transformMaestroQueryXslt } from "@/lib/maestro-xslt";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import { Slider } from "@/components/ui/slider";
-import { Switch as PrototypeSwitch } from "@/components/ui/base-switch";
-import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { inspectFctValueReferences, FctNodeInUseError, deletionReferenceId, describeDeletionReference, type NodeDeletionReference } from "@/lib/fct-value-references";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -9645,7 +9643,7 @@ useEffect(() => {
               })}
             </section>}
             {(editor.tuples??[editor]).map((row,index)=><div key={row.valueId??`new-${index}`} className={`space-y-2 ${index ? "border-t pt-3" : ""}`}>
-            {axisAvailable&&(row.prototypical||row.mode==="constant"&&row.op==="=")&&<div className="space-y-1"><label className="flex items-center gap-2 text-sm"><PrototypeSwitch checked={Boolean(row.prototypical)} onCheckedChange={checked=>{if(checked)changeReferenceTuple(index,{prototypical:true});else setPrototypeRemoval({index,sourceXml:queryXml});}}/>Prototypical</label></div>}
+            {axisAvailable&&(row.prototypical||row.mode==="constant"&&row.op==="=")&&<div className="space-y-1"><label className="flex items-center gap-2 text-sm"><Switch checked={Boolean(row.prototypical)} onCheckedChange={checked=>{if(checked)changeReferenceTuple(index,{prototypical:true});else setPrototypeRemoval({index,sourceXml:queryXml});}}/>Prototypical</label></div>}
             <InputGroup className="flex-nowrap overflow-hidden">
               <MaestroSelect aria-label="Value source" className="h-9 min-w-0 flex-[2] border-0 bg-transparent px-2 text-sm font-medium" value={row.mode}
                 onChange={event=>changeReferenceTuple(index,{mode:event.target.value as "from"|"fromView"|"constant",targetId:""})}>

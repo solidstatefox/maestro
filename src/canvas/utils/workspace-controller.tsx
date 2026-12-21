@@ -9621,9 +9621,7 @@ useEffect(() => {
           <DialogHeader className="sr-only"><DialogTitle>{editor?queryNodeLabel(findQueryNode(queryTree.children,editor.parentId)??{id:"",name:"property",attributes:{},children:[]}):"Edit property"}</DialogTitle>
             <DialogDescription>Compare this value to another query node in the same solution, to a relocated-view population, or to a constant. Node IDs remain stable in History.</DialogDescription>
           </DialogHeader>
-          {editor && <Tabs key={`${editor.parentId}:${editor.valueId??"new"}`} defaultValue="general">
-            <div className="flex justify-center pb-4"><TabsList><TabsTrigger value="general">General</TabsTrigger>{axisAvailable&&axisConfigured&&<TabsTrigger value="axis">Axis</TabsTrigger>}</TabsList></div>
-            <TabsContent value="general"><div className="space-y-3">
+          {editor && <div className="space-y-3">
             {editor.propertyEditor && editedProperty && <section aria-label="Property settings" className="space-y-3 rounded-md border p-3">
               {([
                 ["isLabel","Language anchor","Use this predicate as the preferred text-label anchor (forward properties only)."],
@@ -9687,9 +9685,9 @@ useEffect(() => {
             {valueReferenceError && <p role="alert" className="text-sm text-destructive">{valueReferenceError}</p>}
             <DialogFooter><Button variant="outline" onClick={()=>referencePicker.close()}>Cancel</Button>
               <Button onClick={commitValueReferenceEditor}>Apply</Button></DialogFooter>
-          </div></TabsContent>
-          {axisAvailable&&axisConfigured&&<TabsContent value="axis">{!providerAxisEditorEnabled?<p role="status" className="text-sm text-muted-foreground">Apply General changes first. Axis parameters become available when the approved Perspective is ready.</p>:(()=>{try{const staged=buildValueReferenceDraft();return <TensorAxisEditor tree={staged} sourceXml={editor.sourceXml??queryXml} nodeId={editor.parentId} onApply={next=>applyProviderAxis(next,editor.sourceXml??queryXml)} onCancel={()=>referencePicker.close()}/>;}catch(e){return <p role="alert" className="text-sm text-destructive">{e instanceof Error?e.message:String(e)}</p>;}})()}</TabsContent>}
-          </Tabs>}
+          </div>
+          {axisAvailable&&axisConfigured&&<section aria-label="Axis settings" className="space-y-2 border-t pt-3"><h3 className="text-sm font-medium">Axis</h3>{!providerAxisEditorEnabled?<p role="status" className="text-sm text-muted-foreground">Apply property changes first. Axis parameters become available when the approved Perspective is ready.</p>:(()=>{try{const staged=buildValueReferenceDraft();return <TensorAxisEditor tree={staged} sourceXml={editor.sourceXml??queryXml} nodeId={editor.parentId} onApply={next=>applyProviderAxis(next,editor.sourceXml??queryXml)} onCancel={()=>referencePicker.close()}/>;}catch(e){return <p role="alert" className="text-sm text-destructive">{e instanceof Error?e.message:String(e)}</p>;}})()}</section>}
+          </div>}
         </DialogContent>
       </Dialog>
       <Dialog open={Boolean(providerAxisNodeId)&&providerAxisEditorEnabled} onOpenChange={open=>{if(!open)setProviderAxisNodeId(null);}}>

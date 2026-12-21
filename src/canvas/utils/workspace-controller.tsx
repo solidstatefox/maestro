@@ -9885,6 +9885,7 @@ useEffect(() => {
           ))}
           <OrUidIcon uid={node.attributes.uid} bare inheritColor/>{inlineValues[0]?.attributes.uid && inlineValues[0].attributes.uid !== node.attributes.uid && <OrUidIcon uid={inlineValues[0].attributes.uid} bare inheritColor/>}
           {(node.children.some(child => child.name === "axis") || (isRootCarrierRow && queryTree.children.some(child => child.name === "axis"))) && <ChartRadar className="mt-0.5 size-4 shrink-0" aria-label="Configured Axis"/>}
+          {(node.name === "property" || node.name === "property-of") && ["true","yes","1"].includes((node.attributes.isOptional ?? "").trim().toLowerCase()) && <SquareDashedMousePointer className="mt-0.5 size-4 shrink-0" aria-label="Optional relationship"/>}
           </span>
           <span className="min-w-0 flex-1 break-words text-sm">
             {node.name === "property" || node.name === "property-of" ? (

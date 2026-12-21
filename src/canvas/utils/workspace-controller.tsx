@@ -11,6 +11,7 @@ import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 
 import { MaestroSelect } from "@/components/ui/maestro-select";
+import { Switch } from "@/components/ui/base-switch";
 import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
@@ -203,7 +204,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Toaster, toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
-import { Ban, Bot, Check, Copy, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink, ChartRadar } from "lucide-react";
+import { Ban, Bot, Check, Copy, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink, ChartRadar, SquareDashedMousePointer } from "lucide-react";
 import { shortenCount } from "@/lib/utils";
 import { PersonalAuthSession, AuthType, loadPersonalAuthSession, savePersonalAuthSession, clearPersonalAuthSession, buildAuthHeader, graphForPrefix } from "@/lib/personal-auth";
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
@@ -9598,6 +9599,9 @@ useEffect(() => {
   }
   function renderValueReferenceDialog():ReactNode {
     const editor=valueReferenceEditor;
+    const editedProperty = editor?.propertyEditor ? findQueryNode(queryTree.children,editor.parentId) : null;
+    const propertyFlag = (name:string) => ["true","yes","1"].includes((editedProperty?.attributes[name]??"").trim().toLowerCase());
+    const propertyVisible = !["false","no","0"].includes((editedProperty?.attributes.isVisible??"true").trim().toLowerCase());
     const axisAvailable = foregroundCapabilities.axisAuthoring;
     const axisConfigured = Boolean(editor && ((editor.tuples??[editor]).some(row=>row.valueId||row.prototypical||row.text.trim()||row.targetId) || hasScoredDescendants(findQueryNode(queryTree.children,editor.parentId)??{children:[]})));
     return <>
@@ -9607,8 +9611,32 @@ useEffect(() => {
             <DialogDescription>Compare this value to another query node in the same solution, to a relocated-view population, or to a constant. Node IDs remain stable in History.</DialogDescription>
           </DialogHeader>
           {editor && <Tabs key={`${editor.parentId}:${editor.valueId??"new"}`} defaultValue="general">
-            {axisAvailable&&<div className="flex justify-center pb-4"><TabsList><TabsTrigger value="general">General</TabsTrigger>{axisConfigured&&<TabsTrigger value="axis">Axis</TabsTrigger>}</TabsList></div>}
+            <div className="flex justify-center pb-4"><TabsList><TabsTrigger value="general">General</TabsTrigger>{axisAvailable&&axisConfigured&&<TabsTrigger value="axis">Axis</TabsTrigger>}</TabsList></div>
             <TabsContent value="general"><div className="space-y-3">
+            {editor.propertyEditor && editedProperty && <section aria-label="Property settings" className="space-y-3 rounded-md border p-3">
+              {([
+                ["isLabel","Language anchor","Use this predicate as the preferred text-label anchor."],
+                ["isVisible","Visible","Include this property in generated projection columns."],
+                ["isOptional","Optional","Keep the resource when this relationship has no matching value."],
+                ["exclude","Exclude","Exclude resources matching this relationship."],
+              ] as const).map(([attribute,label,description]) => {
+                const checked = attribute === "isVisible" ? propertyVisible : propertyFlag(attribute);
+                return <label key={attribute} className="flex items-center justify-between gap-4">
+                  <span className="min-w-0 space-y-0.5">
+                    <span className="block text-sm font-medium">{label}</span>
+                    <span className="block text-xs text-muted-foreground">{description}</span>
+                  </span>
+                  <Switch
+                    checked={checked}
+                    onCheckedChange={next => setNodeAttribute(editor.parentId,attribute,
+                      attribute === "isVisible" ? (next ? null : "false")
+                        : attribute === "exclude" ? (next ? "yes" : null)
+                        : (next ? "true" : null))}
+                    aria-label={label}
+                  />
+                </label>;
+              })}
+            </section>}
             {(editor.tuples??[editor]).map((row,index)=><div key={row.valueId??`new-${index}`} className={`space-y-2 ${index ? "border-t pt-3" : ""}`}>
             {axisAvailable&&(row.prototypical||row.mode==="constant"&&row.op==="=")&&<div className="space-y-1"><label className="flex items-center gap-2 text-sm"><PrototypeSwitch checked={Boolean(row.prototypical)} onCheckedChange={checked=>{if(checked)changeReferenceTuple(index,{prototypical:true});else setPrototypeRemoval({index,sourceXml:queryXml});}}/>Prototypical</label></div>}
             <InputGroup className="flex-nowrap overflow-hidden">

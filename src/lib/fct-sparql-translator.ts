@@ -2328,7 +2328,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // membership; applying it here can change the population and invoke
     // endpoint-specific label handling. Keep the same unfiltered population
     // used by automatic graph discovery.
-    const resultPatterns = buildIndexedTextWhere(false);
+    const resultPatterns = buildIndexedTextWhere();
     const graphWhere: SparqlPattern[] = [{
       kind: "graph", graph: privateVariable("graph", "g"), patterns: resultPatterns,
     }];

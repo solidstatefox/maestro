@@ -41,7 +41,7 @@ export type TensorEvidenceStage = { branches: readonly TensorEvidenceBranch[]; m
 export type FctSparqlView = FctViewType;
 export type CompiledFctQuery = {
   query: string;
-  /** One-shot diagnostic for the root LIST preferred-language decision. */
+  /** One-shot diagnostic describing the compiler-selected query language anchor. */
   languageFilterTrace?: string;
   /** Canonical root Query Tree ID used to derive compiler projection names. */
   rootNodeId?: string;

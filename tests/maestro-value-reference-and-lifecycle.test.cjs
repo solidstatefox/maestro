@@ -68,7 +68,7 @@ test('isVisible=false hides projection columns but retains relationship triples'
  assert.match(result.query,/<urn:test:visible>/);
 });
 
-test('the first isLabel property outranks rdfs:label as the language anchor',()=>{
+test('the first isLabel property is the sole language source and accepts untagged literals',()=>{
  const custom=rel('b','urn:test:preferred-label',[value('c',{datatype:'string'},'Mars')]);
  custom.attributes.isLabel='true';
  const standard=rel('d','http://www.w3.org/2000/01/rdf-schema#label',[value('e',{datatype:'string'},'Mars')]);
@@ -76,17 +76,19 @@ test('the first isLabel property outranks rdfs:label as the language anchor',()=
  const trace=JSON.parse(result.languageFilterTrace);
  assert.equal(trace.anchor,'isLabel-property');
  assert.equal(trace.predicate,'urn:test:preferred-label');
- assert.match(result.query,/FILTER EXISTS/);
- assert.match(result.query,/FILTER NOT EXISTS/);
+ assert.match(result.query,/LANG\\(\\?b\\) = ""/);
+ assert.match(result.query,/LANGMATCHES\\(LANG\\(\\?b\\), "en"\\)/);
+ assert.doesNotMatch(result.query,/FILTER EXISTS|FILTER NOT EXISTS|UNION/);
 });
 
-test('a synthetic rdfs:label anchor preserves resources without literal label values',()=>{
+test('synthetic rdfs:label is one compile-time-selected source with no runtime fallback branches',()=>{
  const result=compileResult(tree([node('f','view',{type:'list'})]));
  const trace=JSON.parse(result.languageFilterTrace);
  assert.equal(trace.anchor,'synthetic-root-rdfs-label');
- assert.equal(trace.otherwise,'preserve-resource-without-literal-value');
- assert.match(result.query,/FILTER NOT EXISTS/);
- assert.match(result.query,/FILTER EXISTS/);
+ assert.equal(trace.predicate,'http://www.w3.org/2000/01/rdf-schema#label');
+ assert.match(result.query,/LANG\\(\\?a_language_anchor\\) = ""/);
+ assert.match(result.query,/LANGMATCHES\\(LANG\\(\\?a_language_anchor\\), "en"\\)/);
+ assert.doesNotMatch(result.query,/FILTER EXISTS|FILTER NOT EXISTS|UNION/);
 });
 
 test('All languages bypasses every language anchor and generated language filter',()=>{

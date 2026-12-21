@@ -73,7 +73,11 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   assert.deepEqual(createSparqlBuilder(profile("QLever","0.6.0")).buildLanguageFilter("fr",{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}),{kind:"if",language:"fr",options:{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}});
   const inclusiveXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><view type="count-distinct" id="c"/></query>`;
   const inclusiveQuery=compileFctXmlToSparql(inclusiveXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
-  assert.doesNotMatch(inclusiveQuery,/COALESCE|LANG\(/);
+  assert.ok(inclusiveQuery.includes('COALESCE(LANG(?a_language_anchor), "")'));
+  assert.ok(inclusiveQuery.includes('IN ("", "en")'));
+  const fallbackLabelXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><property iri="http://schema.org/description" rid="d" id="i"></property><view type="list" id="c"/></query>`;
+  const fallbackLabelQuery=compileFctXmlToSparql(fallbackLabelXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
+  assert.ok(fallbackLabelQuery.includes('COALESCE(LANG(?a_language_anchor), "")'));
   const restrictedXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><text id="d" property="http://www.w3.org/2000/01/rdf-schema#label">mars</text><view type="text" id="c"/></query>`;
   const restrictedQuery=compileFctXmlToSparql(restrictedXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
   assert.ok(restrictedQuery.includes("IF(isLiteral(?a_text_value),"));

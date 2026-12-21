@@ -43,7 +43,7 @@ test("missing label creates one private OPTIONAL root anchor without changing so
 test("Sheet language All emits no anchor, language filter, or synthetic label pattern", () => {
   const xml = root(`<class iri="urn:example:Thing"/><view type="list" limit="10"/>`);
   const result = compile(xml, "all");
-  assert.doesNotMatch(result.query, /LANG\s*\(|language_anchor|rdfs-schema#label/);
+  assert.doesNotMatch(result.query, /LANG\s*\(|language_anchor|rdf-schema#label/);
   assert.equal(JSON.parse(result.languageFilterTrace ?? "{}").filterEmitted, false);
 });
 

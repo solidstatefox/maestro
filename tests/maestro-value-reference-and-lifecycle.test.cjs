@@ -81,6 +81,28 @@ test('the first isLabel property is the sole language source and accepts untagge
  assert.doesNotMatch(result.query,/FILTER EXISTS|FILTER NOT EXISTS|UNION/);
 });
 
+test('active text match outranks isLabel and rdfs:label language sources',()=>{
+ const custom=rel('b','urn:test:preferred-label');
+ custom.attributes.isLabel='true';
+ const standard=rel('d','http://www.w3.org/2000/01/rdf-schema#label');
+ const result=compileResult(tree([custom,standard,node('t','text',{},[],'Mars'),node('f','view',{type:'list'})]));
+ const trace=JSON.parse(result.languageFilterTrace);
+ assert.equal(trace.anchor,'text-match');
+ assert.match(result.query,/LANG\\(\\?a_text_value\\) = ""/);
+ assert.doesNotMatch(result.query,/LANG\\(\\?b\\)|urn:test:preferred-label/);
+ assert.doesNotMatch(result.query,/FILTER EXISTS|FILTER NOT EXISTS/);
+});
+
+test('existing rdfs:label is selected when no isLabel property exists',()=>{
+ const standard=rel('b','http://www.w3.org/2000/01/rdf-schema#label');
+ const result=compileResult(tree([standard,node('f','view',{type:'list'})]));
+ const trace=JSON.parse(result.languageFilterTrace);
+ assert.equal(trace.anchor,'existing-rdfs-label');
+ assert.equal(trace.predicate,'http://www.w3.org/2000/01/rdf-schema#label');
+ assert.match(result.query,/LANG\\(\\?b\\) = ""/);
+ assert.doesNotMatch(result.query,/FILTER EXISTS|FILTER NOT EXISTS/);
+});
+
 test('synthetic rdfs:label is one compile-time-selected source with no runtime fallback branches',()=>{
  const result=compileResult(tree([node('f','view',{type:'list'})]));
  const trace=JSON.parse(result.languageFilterTrace);

@@ -1976,7 +1976,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       statusBindings:[],tensorEvidence:{columns,paths:paths.map(path=>path.map(b=>b.id)),rootColumn:"tensorRoot",countColumn:"tensorCount",maxRows}};
   }
   const countProjection = (term: SparqlTerm): SparqlProjection => ({ expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(term) }, as: outputVariable("n") });
-  const buildIndexedTextWhere = (includeLanguageFilter = true): SparqlPattern[] => {
+  const buildIndexedTextWhere = (): SparqlPattern[] => {
       // The view-level alphabet index constrains label values, not URI initials.
       // Every label property selected beside the root search input is eligible.
       // Comma-separated alphabet terms: A,B,!C means A OR B OR NOT EXISTS(C).
@@ -2000,7 +2000,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
           { kind: "triple", subject: target, predicate, object: name },
           { kind: "filter", expression: { kind: "in", value: termExpr(predicate), options: predicates.map(iriTerm) } },
           { kind: "filter", expression: beginsWith(name, letter) },
-          ...(includeLanguageFilter ?[] : []),
+          
         ];
         const branches: SparqlPattern[][] = [];
         for (const selected of selections) {
@@ -2128,7 +2128,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // Rank the *actual focus results* of the live view, then project the named
     // graph that supplies each result. Never rank graph IRIs or preselect an
     // unscoped focus resource whose matching triples are elsewhere.
-    const discoveryWhere = view === FCT_VIEW_TYPES.TEXT ? buildIndexedTextWhere(false) : [...where];
+    const discoveryWhere = view === FCT_VIEW_TYPES.TEXT ? buildIndexedTextWhere() : [...where];
     if (view === FCT_VIEW_TYPES.PROPERTIES) {
       discoveryWhere.push({ kind: "triple", subject: target, predicate: privateVariable("facet_predicate", "p"), object: privateVariable("facet_object", "o") });
       discoveryWhere.push({ kind: "filter", expression: binary("!=", termExpr(privateVariable("facet_predicate", "p")), termExpr(iriTerm(RDF_TYPE))) });

@@ -9,7 +9,7 @@ const compile = (xml: string, language = "en") =>
   compileFctXmlToSparql(xml, undefined, false, false, false, false, undefined, language);
 
 test("active text search is the single language anchor, ahead of an explicit label facet", () => {
-  const xml = root(`<text id="m" type="text" property="${RDFS_LABEL}">mars</text>
+  const xml = root(`<text id="m" property="${RDFS_LABEL}">mars</text>
     <property iri="${RDFS_LABEL}" id="i"/>
     <view type="list" limit="10"/>`);
   const result = compile(xml);

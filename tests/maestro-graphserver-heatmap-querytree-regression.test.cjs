@@ -51,4 +51,6 @@ test('Query Tree uses one native button group and editor labels preserve FCT ope
   assert.match(workspace,/Select value=\{row\.op\}/);
   assert.match(workspace,/op:row\.op/);
   assert.match(workspace,/attributes\.exclude[\s\S]*?<CircleSlash[\s\S]*?aria-label="Excluded relationship"/);
+  assert.match(workspace, /<span className={`inline-flex shrink-0 items-center gap-1 \$\{nodeIconColor\}`}>[\s\S]*?<CircleSlash className="mt-0\.5 size-4 shrink-0" aria-label="Excluded relationship"\/>/);
+  assert.doesNotMatch(workspace, /<CircleSlash className="[^"]*text-destructive[^"]*" aria-label="Excluded relationship"/);
 });

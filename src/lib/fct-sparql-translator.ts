@@ -993,6 +993,8 @@ function compileConstraints(
         ? { kind: "triple", subject, predicate, object: related, ...(options.length ? { options } : {}) }
         : { kind: "triple", subject: related, predicate, object: subject, ...(options.length ? { options } : {}) };
       const isExcluded = ["yes", "true", "1"].includes((node.attributes.exclude ?? "").trim().toLowerCase());
+      const isOptional = ["yes", "true", "1"].includes((node.attributes.isOptional ?? "").trim().toLowerCase());
+      const isVisible = !["no", "false", "0"].includes((node.attributes.isVisible ?? "true").trim().toLowerCase());
       // An unbound grouping dimension is NOT an ordinary required filter.
       // Its triple is added only by the grouped LIST compilation below.
       if (grouped && node.children.length === 0 && !isExcluded && !state.tensorEvidence) continue;
@@ -1044,18 +1046,21 @@ function compileConstraints(
         state.next = nestedState.next;
         patterns.push({ kind: "not-exists", patterns: excludedPatterns });
       } else {
-        appendGroup(primaryGroup,related,patterns,state,relationshipPattern);
+        // Optional relationships keep their triple and all dependent constraints
+        // together; leaving a value FILTER outside OPTIONAL would make the
+        // relationship mandatory again.
+        const relationshipPatterns: SparqlPattern[] = isOptional ? [] : patterns;
+        appendGroup(primaryGroup,related,relationshipPatterns,state,relationshipPattern);
         const canonicalNodeId = node.attributes.id ?? "";
         if (canonicalNodeId && state.variableOverrides?.get(canonicalNodeId))
-          patterns.push({kind:"bind",expression:termExpr(related),as:variable(canonicalNodeId)});
+          relationshipPatterns.push({kind:"bind",expression:termExpr(related),as:variable(canonicalNodeId)});
         // A forward relation's RDF subject is the parent; a reverse
         // relation's RDF subject is the incoming resource (related).
         // Bind only after the relationship exists, never from a missing path.
-        if (subjectReference) patterns.push({kind:"bind",expression:termExpr(node.name === "property-of" ? related : subject),as:variable(subjectReference)});
-        // Badge projections belong only to relationships directly beside the active <view>.
-        // isViewScope can also be true at the root while traversing the
-        // breadcrumb path; that must not project ancestor predicates as badges.
-        if (isViewScope && nodes.some((sibling) => sibling.name === "view") && state.badgeColumns && node.attributes.iri) {
+        if (subjectReference) relationshipPatterns.push({kind:"bind",expression:termExpr(node.name === "property-of" ? related : subject),as:variable(subjectReference)});
+        // Badge projections belong only to visible relationships directly
+        // beside the active <view>; hidden relationships remain WHERE constraints.
+        if (isViewScope && nodes.some((sibling) => sibling.name === "view") && state.badgeColumns && node.attributes.iri && isVisible) {
           state.badgeColumns.push({
             colName: `badge_${state.badgeColumns.length + 1}`,
             property: node.attributes.iri,
@@ -1063,19 +1068,14 @@ function compileConstraints(
             variable: related,
           });
         }
-        // A facet widget's list view is nested directly under its relationship.
-        // Retain the outer focus so COUNT(DISTINCT outer focus) measures how
-        // many records have each facet value.
         if (node.children.some((child) => child.name === "view")) {
           state.targetParent = subject;
           state.focusParent = { term: subject, predicate: node.attributes.iri, direction: node.name === "property" ? "forward" : "reverse" };
         }
-        // The children immediately beside <view> are the focus-scope roles
-        // and properties. Their bound terms may be projected as Record
-        // identity columns without projecting the outer breadcrumb path.
-        compileConstraints(primaryChildren, related, patterns, errors, state,
+        compileConstraints(primaryChildren, related, relationshipPatterns, errors, state,
           node.children.some((child) => child.name === "view"), [...ancestors, related]);
-        appendOtherValueMatches(patterns, state);
+        appendOtherValueMatches(relationshipPatterns, state);
+        if (isOptional) patterns.push({kind:"optional",patterns:relationshipPatterns});
       }
     } else if (node.name === "a" || node.name === "axis") {
       // Viewer-plane aliases and Tensor metadata have no selection semantics.
@@ -1489,7 +1489,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
       mergeProjectionNodes.add(node);
       const id = node.attributes.id;
       if (!id) throw new Error("FCT projected property/role requires an ID.");
-      if (node.attributes.column !== "false") addColumn(id, [{id, iri: node.attributes.iri ?? "", direction: node.name === "property" ? "forward" : "reverse"}], node);
+      if (node.attributes.column !== "false" && !["no", "false", "0"].includes((node.attributes.isVisible ?? "true").trim().toLowerCase())) addColumn(id, [{id, iri: node.attributes.iri ?? "", direction: node.name === "property" ? "forward" : "reverse"}], node);
     }
     // Anchors can live beside <view> (legacy) or directly inside their
     // successor relationship (current UI). In either form getPath is resolved
@@ -1715,14 +1715,12 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
 
   
   
-  // Preferred language is a query-level heuristic, not a per-facet rule:
-  // one language-bearing value anchors the whole query tree. A real <text>
-  // search wins; otherwise an existing rdfs:label relationship is used; if
-  // none is bound by the tree, add a population-preserving OPTIONAL label.
-  // This is intentionally a correlation heuristic, not a claim that every
-  // unrelated property on a resource must share the anchor's language.
-  // The Sheet's "all" setting bypasses this pass completely: no filter,
-  // OPTIONAL, anchor variable, or language-specific builder operation.
+  // Preferred language is anchored by the strongest available text source:
+  // an active text match, then the first user-designated isLabel property,
+  // then an existing rdfs:label property, then a private root rdfs:label.
+  // Label anchors use an existential literal test: if any literal value exists,
+  // matching-language literal values are required; otherwise the resource is
+  // retained without a language restriction.
   const selectedSheetLanguage = validMaestroLanguage(preferredLanguage);
   if (!selectedSheetLanguage) throw new Error("Invalid preferred language code.");
   const emitLanguageFilter = (value:SparqlTerm, callerId:string):SparqlPattern => {
@@ -1731,57 +1729,96 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const languageMatch=binary("=",{kind:"function",name:"LANG",args:[term]},termExpr(literalTerm(selectedSheetLanguage)));
     return {kind:"filter",expression:binary("&&",isLiteral,languageMatch),diagnosticCallerId:callerId};
   };
+  const languageAnchorUnion = (subject:SparqlTerm,predicate:SparqlTerm,value:SparqlTerm,callerId:string,includeTriple:boolean):SparqlPattern => {
+    const probe=privateVariable("language_probe");
+    const probePatterns:SparqlPattern[]=[
+      {kind:"triple",subject,predicate,object:probe},
+      {kind:"filter",expression:{kind:"function",name:"isLiteral",args:[termExpr(probe)]}},
+    ];
+    const positive:SparqlPattern[]=[
+      ...(includeTriple?[{kind:"triple",subject,predicate,object:value} as SparqlPattern]:[]),
+      {kind:"exists",patterns:probePatterns},
+      emitLanguageFilter(value,callerId),
+    ];
+    return {kind:"union",branches:[
+      positive,
+      [{kind:"not-exists",patterns:probePatterns}],
+    ]};
+  };
+  const truthyFctFlag=(value:string|undefined)=>["true","yes","1"].includes((value??"").trim().toLowerCase());
+  const attachLanguageAnchor=(patterns:SparqlPattern[],predicateIri:string,valueName:string,callerId:string):boolean=>{
+    for(const pattern of patterns){
+      if(pattern.kind==="triple" && pattern.predicate.kind==="iri" && pattern.predicate.value===predicateIri &&
+         pattern.object.kind==="variable" && pattern.object.name===valueName){
+        patterns.push(languageAnchorUnion(pattern.subject,pattern.predicate,pattern.object,callerId,false));
+        return true;
+      }
+      // Search positive pattern scopes only. An excluded relationship's
+      // NOT EXISTS body is not an available language anchor.
+      if((pattern.kind==="optional"||pattern.kind==="group"||pattern.kind==="graph"||pattern.kind==="service"||pattern.kind==="quad-map") &&
+         attachLanguageAnchor(pattern.patterns,predicateIri,valueName,callerId)) return true;
+      if(pattern.kind==="union")for(const branch of pattern.branches)
+        if(attachLanguageAnchor(branch,predicateIri,valueName,callerId))return true;
+      if(pattern.kind==="subquery" && attachLanguageAnchor(pattern.query.where,predicateIri,valueName,callerId))return true;
+    }
+    return false;
+  };
   if (selectedSheetLanguage === "all") {
     // "All" is a true compiler no-op: no anchor variable, label pattern, or FILTER.
     languageFilterTrace=JSON.stringify({diagnosticSchema:"maestro-language-anchor-v1",language:"all",anchor:null,filterEmitted:false});
   } else {
     const hasTextAnchor=Boolean(textNode && searchText.trim());
     if (hasTextAnchor) {
-      // fullTextPatterns binds this matched object as text_value. It is a literal by construction.
+      // fullTextPatterns binds this matched object as text_value.
       const value=privateVariable("text_value");
       where.push(emitLanguageFilter(value,"query-language-anchor-text"));
       languageFilterTrace=JSON.stringify({diagnosticSchema:"maestro-language-anchor-v1",language:selectedSheetLanguage,
         anchor:"text-match",variable:serializeTerm(value,iriContext),filterEmitted:true});
     } else {
-      const labelIri="http://www.w3.org/2000/01/rdf-schema#label";
-      // Only an outgoing rdfs:label property has a literal-valued object to serve as the anchor.
-      // property-of reverses the triple and therefore does not bind a label value as its node ID.
-      const findLabel=(nodes:XmlNode[]):XmlNode|null=>{
+      const findFirstIsLabel=(nodes:XmlNode[]):XmlNode|null=>{
         for(const node of nodes){
-          if(node.name==="property" && /^[a-z][a-z0-9]*$/.test(node.attributes.id??"") &&
-             iri(node.attributes.iri??"",node.iriContext)?.kind==="iri" &&
-             (iri(node.attributes.iri??"",node.iriContext) as {kind:"iri";value:string}).value===labelIri) return node;
-          const nested=findLabel(node.children);if(nested)return nested;
+          const predicate=iri(node.attributes.iri??"",node.iriContext);
+          if(node.name==="property" && truthyFctFlag(node.attributes.isLabel) &&
+             /^[a-z][a-z0-9]*$/.test(node.attributes.id??"") && predicate?.kind==="iri") return node;
+          const nested=findFirstIsLabel(node.children);if(nested)return nested;
         }
         return null;
       };
-      const labelNode=findLabel(root.children);
-      const labelVariableName=labelNode?.attributes.id??null;
-      const labelVariable=labelVariableName?variable(labelVariableName):null;
-      const attachToLabel=(patterns:SparqlPattern[]):boolean=>{
-        for(const pattern of patterns){
-          if(pattern.kind==="triple" && pattern.predicate.kind==="iri" && pattern.predicate.value===labelIri &&
-             labelVariable && pattern.object.kind==="variable" && pattern.object.name===labelVariableName){
-            patterns.push(emitLanguageFilter(labelVariable,"query-language-anchor-label"));return true;
-          }
-          if("patterns" in pattern && Array.isArray(pattern.patterns) && attachToLabel(pattern.patterns))return true;
-          if(pattern.kind==="union")for(const branch of pattern.branches)if(attachToLabel(branch))return true;
-          if(pattern.kind==="subquery" && attachToLabel(pattern.query.where))return true;
+      const findRdfsLabel=(nodes:XmlNode[]):XmlNode|null=>{
+        const labelIri="http://www.w3.org/2000/01/rdf-schema#label";
+        for(const node of nodes){
+          const predicate=iri(node.attributes.iri??"",node.iriContext);
+          if(node.name==="property" && /^[a-z][a-z0-9]*$/.test(node.attributes.id??"") &&
+             predicate?.kind==="iri" && predicate.value===labelIri) return node;
+          const nested=findRdfsLabel(node.children);if(nested)return nested;
         }
-        return false;
+        return null;
       };
-      const attached=labelVariable?attachToLabel(where):false;
-      if(attached){
+      const customLabelNode=findFirstIsLabel(root.children);
+      const rdfsLabelNode=customLabelNode?null:findRdfsLabel(root.children);
+      const selectedLabelNode=customLabelNode??rdfsLabelNode;
+      const selectedPredicate=selectedLabelNode?iri(selectedLabelNode.attributes.iri??"",selectedLabelNode.iriContext):null;
+      const selectedPredicateIri=selectedPredicate?.kind==="iri"?selectedPredicate.value:null;
+      const selectedNodeId=selectedLabelNode?.attributes.id??null;
+      const selectedNodeVariable=selectedNodeId?variable(selectedNodeId):null;
+      const callerId=customLabelNode?"query-language-anchor-is-label":"query-language-anchor-label";
+      const attached=selectedPredicateIri&&selectedNodeVariable
+        ? attachLanguageAnchor(where,selectedPredicateIri,selectedNodeVariable.name,callerId)
+        : false;
+      if(selectedPredicateIri&&selectedNodeVariable&&attached){
         languageFilterTrace=JSON.stringify({diagnosticSchema:"maestro-language-anchor-v1",language:selectedSheetLanguage,
-          anchor:"existing-rdfs-label",variable:serializeTerm(labelVariable!,iriContext),filterEmitted:true});
+          anchor:customLabelNode?"isLabel-property":"existing-rdfs-label",nodeId:selectedNodeId,
+          predicate:selectedPredicateIri,variable:serializeTerm(selectedNodeVariable,iriContext),filterEmitted:true});
       }else{
+        const predicateIri=selectedPredicateIri??"http://www.w3.org/2000/01/rdf-schema#label";
+        const predicate=iriTerm(predicateIri);
         const value=privateVariable("language_anchor");
-        where.push({kind:"optional",patterns:[
-          {kind:"triple",subject:variable(rootId),predicate:iriTerm(labelIri),object:value},
-          emitLanguageFilter(value,"query-language-anchor-synthetic-label"),
-        ]});
+        where.push(languageAnchorUnion(variable(rootId),predicate,value,
+          customLabelNode?"query-language-anchor-is-label-synthetic":"query-language-anchor-synthetic-label",true));
         languageFilterTrace=JSON.stringify({diagnosticSchema:"maestro-language-anchor-v1",language:selectedSheetLanguage,
-          anchor:"synthetic-root-rdfs-label",variable:serializeTerm(value,iriContext),optional:true,filterEmitted:true});
+          anchor:customLabelNode?"synthetic-isLabel-property":"synthetic-root-rdfs-label",
+          ...(selectedNodeId?{nodeId:selectedNodeId}:{}),predicate:predicateIri,
+          variable:serializeTerm(value,iriContext),otherwise:"preserve-resource-without-literal-value",filterEmitted:true});
       }
     }
   }

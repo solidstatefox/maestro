@@ -1724,27 +1724,47 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   // retained without a language restriction.
   const selectedSheetLanguage = validMaestroLanguage(preferredLanguage);
   if (!selectedSheetLanguage) throw new Error("Invalid preferred language code.");
+  const languageBuilder=createSparqlBuilder(serverProfile);
+  const languageFilterPlan=languageBuilder.buildLanguageFilter(selectedSheetLanguage,{
+    includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:true,
+  });
   const emitLanguageFilter = (value:SparqlTerm, callerId:string):SparqlPattern => {
     const term=termExpr(value);
     const isLiteral:SparqlExpression={kind:"function",name:"isLiteral",args:[term]};
-    const languageMatch=binary("=",{kind:"function",name:"LANG",args:[term]},termExpr(literalTerm(selectedSheetLanguage)));
-    return {kind:"filter",expression:binary("&&",isLiteral,languageMatch),diagnosticCallerId:callerId};
-  };
-  const languageAnchorUnion = (subject:SparqlTerm,predicate:SparqlTerm,value:SparqlTerm,callerId:string,includeTriple:boolean):SparqlPattern => {
-    const probe=privateVariable("language_probe");
-    const probePatterns:SparqlPattern[]=[
-      {kind:"triple",subject,predicate,object:probe},
-      {kind:"filter",expression:{kind:"function",name:"isLiteral",args:[termExpr(probe)]}},
-    ];
-    const positive:SparqlPattern[]=[
-      ...(includeTriple?[{kind:"triple",subject,predicate,object:value} as SparqlPattern]:[]),
-      {kind:"exists",patterns:probePatterns},
-      emitLanguageFilter(value,callerId),
-    ];
-    return {kind:"union",branches:[
-      positive,
-      [{kind:"not-exists",patterns:probePatterns}],
+    const lang={kind:"function",name:"LANG",args:[term]} satisfies SparqlExpression;
+    const languageRange:SparqlExpression={kind:"function",name:"LANGMATCHES",args:[
+      lang,termExpr(literalTerm(languageFilterPlan.language)),
     ]};
+    const neutralLanguage:SparqlExpression=binary("=",lang,termExpr(literalTerm("")));
+    // Language-neutral RDF strings inherit the Sheet's selected language.
+    // Tagged literals must match the selected language range.
+    const languageAccepted:SparqlExpression=languageFilterPlan.kind==="coalesce"
+      ? {kind:"function",name:"COALESCE",args:[
+          binary("||",neutralLanguage,languageRange),termExpr(literalTerm("false")),
+        ]}
+      : {kind:"function",name:"IF",args:[
+          neutralLanguage,termExpr(literalTerm("true")),languageRange,
+        ]};
+    return {kind:"filter",expression:binary("&&",isLiteral,languageAccepted),diagnosticCallerId:callerId};
+  };
+  const truthyFctFlag=(value:string|undefined)=>["true","yes","1"].includes((value??"").trim().toLowerCase());
+  const attachLanguageAnchor=(patterns:SparqlPattern[],predicateIri:string,valueName:string,callerId:string):boolean=>{
+    for(const pattern of patterns){
+      if(pattern.kind==="triple" && pattern.predicate.kind==="iri" && pattern.predicate.value===predicateIri &&
+         pattern.object.kind==="variable" && pattern.object.name===valueName){
+        // The selected source is resolved once at compile time. Apply one
+        // filter to its bound value; do not probe, UNION, or runtime-fallback
+        // between alternative language sources.
+        patterns.push(emitLanguageFilter(pattern.object,callerId));
+        return true;
+      }
+      if((pattern.kind==="optional"||pattern.kind==="group"||pattern.kind==="graph"||pattern.kind==="service"||pattern.kind==="quad-map") &&
+         attachLanguageAnchor(pattern.patterns,predicateIri,valueName,callerId)) return true;
+      if(pattern.kind==="union")for(const branch of pattern.branches)
+        if(attachLanguageAnchor(branch,predicateIri,valueName,callerId))return true;
+      if(pattern.kind==="subquery" && attachLanguageAnchor(pattern.query.where,predicateIri,valueName,callerId))return true;
+    }
+    return false;
   };
   const truthyFctFlag=(value:string|undefined)=>["true","yes","1"].includes((value??"").trim().toLowerCase());
   const attachLanguageAnchor=(patterns:SparqlPattern[],predicateIri:string,valueName:string,callerId:string):boolean=>{
@@ -1814,12 +1834,14 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         const predicateIri=selectedPredicateIri??"http://www.w3.org/2000/01/rdf-schema#label";
         const predicate=iriTerm(predicateIri);
         const value=privateVariable("language_anchor");
-        where.push(languageAnchorUnion(variable(rootId),predicate,value,
-          customLabelNode?"query-language-anchor-is-label-synthetic":"query-language-anchor-synthetic-label",true));
+        where.push(
+          {kind:"triple",subject:variable(rootId),predicate,object:value},
+          emitLanguageFilter(value,customLabelNode?"query-language-anchor-is-label-synthetic":"query-language-anchor-synthetic-label"),
+        );
         languageFilterTrace=JSON.stringify({diagnosticSchema:"maestro-language-anchor-v1",language:selectedSheetLanguage,
           anchor:customLabelNode?"synthetic-isLabel-property":"synthetic-root-rdfs-label",
           ...(selectedNodeId?{nodeId:selectedNodeId}:{}),predicate:predicateIri,
-          variable:serializeTerm(value,iriContext),otherwise:"preserve-resource-without-literal-value",filterEmitted:true});
+          variable:serializeTerm(value,iriContext),filterEmitted:true});
       }
     }
   }

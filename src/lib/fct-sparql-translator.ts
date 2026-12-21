@@ -775,7 +775,7 @@ function compileConstraints(
   subject: SparqlTerm,
   patterns: SparqlPattern[],
   errors: string[],
-  state: { next: number; target: SparqlTerm | null; targetParent: SparqlTerm | null; serverProfile?: GraphServerCompilerProfile; focusParent?: { term: SparqlTerm; predicate: string; direction: "forward" | "reverse" }; focusAncestors?: SparqlTerm[]; statusBindings: Array<{ variable: string; uri: string; addr?: string }>; badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>; grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse"; nodeId: string }>; relationBindings: Map<string, SparqlTerm>; variableOverrides?: Map<string,string>; mergeProjectionNodes?: ReadonlySet<XmlNode>; references?: FctValueReferenceResolver; tensorEvidence?: boolean },
+  state: { next: number; target: SparqlTerm | null; targetParent: SparqlTerm | null; serverProfile?: GraphServerCompilerProfile; focusParent?: { term: SparqlTerm; predicate: string; direction: "forward" | "reverse" }; focusAncestors?: SparqlTerm[]; statusBindings: Array<{ variable: string; uri: string; addr?: string }>; badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>; grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse"; nodeId: string; optional?: boolean }>; relationBindings: Map<string, SparqlTerm>; variableOverrides?: Map<string,string>; mergeProjectionNodes?: ReadonlySet<XmlNode>; references?: FctValueReferenceResolver; tensorEvidence?: boolean },
   isViewScope = true,
   ancestors: SparqlTerm[] = [subject],
 ): void {
@@ -979,7 +979,7 @@ function compileConstraints(
           throw new Error(`Malformed FCT Query: group="true" on <${node.name} iri="${node.attributes.iri ?? ""}">` +
             ` id="${node.attributes.id ?? ""}" has no <view> in its immediate scope.`);
         }
-        state.grouping.push({ subject, predicate, direction: node.name === "property" ? "forward" : "reverse", nodeId: node.attributes.id ?? "" });
+        state.grouping.push({ subject, predicate, direction: node.name === "property" ? "forward" : "reverse", nodeId: node.attributes.id ?? "", optional: ["yes","true","1"].includes((node.attributes.isOptional ?? "").trim().toLowerCase()) });
       }
       const nodeId = node.attributes.id || `mc_s_${state.next++}`;
         const related = variable(state.variableOverrides?.get(nodeId) ?? nodeId);
@@ -1472,6 +1472,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
       return [];
     });
     const addColumn = (id: string, hops: FctPathHop[], target: XmlNode) => {
+      if (["no","false","0"].includes((target.attributes.isVisible ?? "true").trim().toLowerCase())) return;
       if (!id || listValueProjections.some(column => column.id === id))
         throw new Error(`FCT projected column ID is missing or duplicated: ${id}`);
       if (hops.length < 1 || hops.length > 16 || hops.some(hop => !iri(hop.iri, iriContext)))
@@ -2804,13 +2805,11 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // can therefore sort by the node IDs they already know, never private aliases.
     const groupedVariables = state.grouping.map(({ nodeId }, index) =>
       nodeId && /^[a-z][a-z0-9]*$/.test(nodeId) ? variable(nodeId) : privateVariable(`group_value_${index}`, `groupValue${index}`));
-    const edges: SparqlPattern[][] = state.grouping.map(({ subject, predicate, direction }, index) => {
+    const edges: SparqlPattern[][] = state.grouping.map(({ subject, predicate, direction, optional }, index) => {
       const groupedTerm = groupedVariables[index];
-      return [
-        { kind: "triple", subject: direction === "reverse" ? groupedTerm : subject,
-          predicate, object: direction === "reverse" ? subject : groupedTerm },
-        ,
-      ];
+      const edge: SparqlPattern = { kind: "triple", subject: direction === "reverse" ? groupedTerm : subject,
+        predicate, object: direction === "reverse" ? subject : groupedTerm };
+      return optional ? [{kind:"optional",patterns:[edge]}] : [edge];
     });
     const groupEdge: SparqlPattern = edges.length === 1
       ? { kind: "group", patterns: edges[0] }

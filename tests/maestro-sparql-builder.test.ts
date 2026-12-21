@@ -71,6 +71,14 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   assert.deepEqual(virtuoso.buildLanguageFilter("en",{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}),{kind:"coalesce",language:"en"});
   assert.deepEqual(virtuoso.buildLanguageFilter("en",{includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:false}),{kind:"if",language:"en",options:{includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:false}});
   assert.deepEqual(createSparqlBuilder(profile("QLever","0.6.0")).buildLanguageFilter("fr",{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}),{kind:"if",language:"fr",options:{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}});
+  const inclusiveXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><view type="count-distinct" id="c"/></query>`;
+  const inclusiveQuery=compileFctXmlToSparql(inclusiveXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
+  assert.ok(inclusiveQuery.includes('COALESCE(LANG(?a), "")'));
+  assert.ok(inclusiveQuery.includes('IN ("", "en")'));
+  const restrictedXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><text id="d" property="http://www.w3.org/2000/01/rdf-schema#label">mars</text><view type="text" id="c"/></query>`;
+  const restrictedQuery=compileFctXmlToSparql(restrictedXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
+  assert.ok(restrictedQuery.includes("IF(isLiteral(?a_text_value),"));
+  assert.doesNotMatch(restrictedQuery,/COALESCE/);
   assert.equal(virtuoso.buildTextSearch("Oxford University","?value").excerpt.kind,"virtuoso-search-excerpt");
   assert.equal(virtuoso.buildTextExcerpt("?value",["OXFORD"]).kind,"virtuoso-search-excerpt");
   assert.equal(virtuoso.buildResourceRank("?resource").kind,"virtuoso-long-iri-rank");

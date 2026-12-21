@@ -1740,10 +1740,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // Tagged literals must match the selected language range.
     const languageAccepted:SparqlExpression=languageFilterPlan.kind==="coalesce"
       ? {kind:"function",name:"COALESCE",args:[
-          binary("||",neutralLanguage,languageRange),termExpr(literalTerm("false")),
+          binary("||",neutralLanguage,languageRange),termExpr({kind:"raw-term",value:"false"}),
         ]}
       : {kind:"function",name:"IF",args:[
-          neutralLanguage,termExpr(literalTerm("true")),languageRange,
+          neutralLanguage,termExpr({kind:"raw-term",value:"true"}),languageRange,
         ]};
     return {kind:"filter",expression:binary("&&",isLiteral,languageAccepted),diagnosticCallerId:callerId};
   };

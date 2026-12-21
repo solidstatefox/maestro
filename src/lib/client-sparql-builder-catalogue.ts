@@ -55,8 +55,8 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
  const values=(s:string,p:string)=>objects(s,p).map(t=>t.o);
  const one=(s:string,p:string)=>{const found=values(s,p);if(found.length!==1)throw new Error(`Builder RDF requires exactly one ${p} for ${s}.`);return found[0];};
  const types=(type:string)=>triples.filter(t=>t.p===RDF_TYPE&&t.o===NS+type).map(t=>t.s);
- const methods=new Set(["buildTextSearch","buildTextExcerpt","buildResourceRank","buildOrderByClause","buildTripleOptions","buildPrologue","buildUriLabelPattern"]);
- const operations=new Set(["PortableTextSearch","VirtuosoTextSearch","PlainStringExcerpt","VirtuosoSearchExcerpt","StringIriRank","VirtuosoLongIriRank","PortableOrderBy","VirtuosoOrderBy","GraphDBOrderBy","NoVendorTripleOptions","VirtuosoInputOptions","NoVendorDirectives","VirtuosoDefinePragmas","GenericUriLabelPattern","WikibaseLabelServicePattern"]);
+ const methods=new Set(["buildTextSearch","buildTextExcerpt","buildResourceRank","buildOrderByClause","buildTripleOptions","buildPrologue","buildUriLabelPattern","buildLanguageFilter"]);
+ const operations=new Set(["PortableTextSearch","VirtuosoTextSearch","PlainStringExcerpt","VirtuosoSearchExcerpt","StringIriRank","VirtuosoLongIriRank","PortableOrderBy","VirtuosoOrderBy","GraphDBOrderBy","NoVendorTripleOptions","VirtuosoInputOptions","NoVendorDirectives","VirtuosoDefinePragmas","GenericUriLabelPattern","WikibaseLabelServicePattern","LanguageFilterIf","LanguageFilterCoalesce"]);
  const capabilities=new Set(["BifContains","BifVector","BifSearchExcerpt","IriRank","InferenceRuleSets","SameAsValues","WikibaseLabelService"]);
  const declaredCapabilities=new Set(types("Capability").map(id=>id.slice(NS.length)));
  const catalogueSubject=NS+"catalogue",version=one(catalogueSubject,NS+"catalogueVersion");

@@ -18,9 +18,9 @@ const catalogue:SparqlBuilderCatalogue={
   {kind:"date",label:"Date",ascendingLabel:"Date ascending",descendingLabel:"Date descending",ascendingIcon:"calendar-arrow-up",descendingIcon:"calendar-arrow-down",order:4},
  ],
  profiles:[
-  {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextSearchPortable","TextExcerptPortable","IriRankLexical","OrderByPortable","NoVendorTripleOptions","NoVendorDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern"])},
-  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextSearchPortable","TextSearchBif","TextExcerptPortable","TextExcerptBif","IriRankLexical","IriRankLong","OrderByPortable","OrderByVirtuoso","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern"])},
-  {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextSearchPortable","TextExcerptPortable","IriRankLexical","OrderByPortable","OrderByGraphDB","NoVendorTripleOptions","NoVendorDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern"])},
+  {id:ns+"Sparql11",brand:"unknown",versionMajor:[],templates:ids(["TextSearchPortable","TextExcerptPortable","IriRankLexical","OrderByPortable","NoVendorTripleOptions","NoVendorDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern","LanguageFilterIf"])},
+  {id:ns+"Virtuoso",brand:"virtuoso",versionMajor:[7,8,9],templates:ids(["TextSearchPortable","TextSearchBif","TextExcerptPortable","TextExcerptBif","IriRankLexical","IriRankLong","OrderByPortable","OrderByVirtuoso","NoVendorTripleOptions","VirtuosoTripleOptions","NoVendorDirectives","VirtuosoDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern","LanguageFilterIf","LanguageFilterCoalesce"])},
+  {id:ns+"GraphDB",brand:"graphdb",versionMajor:[8,9,10,11],templates:ids(["TextSearchPortable","TextExcerptPortable","IriRankLexical","OrderByPortable","OrderByGraphDB","NoVendorTripleOptions","NoVendorDirectives","GenericUriLabelPattern","WikibaseLabelServicePattern","LanguageFilterIf"])},
  ],
  templates:[
   ["TextSearchPortable","buildTextSearch","PortableTextSearch",[],undefined,true],
@@ -38,6 +38,8 @@ const catalogue:SparqlBuilderCatalogue={
   ["VirtuosoDirectives","buildPrologue","VirtuosoDefinePragmas",[],"NoVendorDirectives",false],
   ["GenericUriLabelPattern","buildUriLabelPattern","GenericUriLabelPattern",[],undefined,true],
   ["WikibaseLabelServicePattern","buildUriLabelPattern","WikibaseLabelServicePattern",["WikibaseLabelService"],"GenericUriLabelPattern",false],
+  ["LanguageFilterIf","buildLanguageFilter","LanguageFilterIf",[],undefined,true],
+  ["LanguageFilterCoalesce","buildLanguageFilter","LanguageFilterCoalesce",[],"LanguageFilterIf",false],
  ].map(([id,method,operation,requiresCapability,fallback,isDefault])=>({
   id:ns+id,method:method as SparqlBuilderCatalogue["templates"][number]["method"],
   operation:operation as string,requiresCapability:requiresCapability as string[],
@@ -66,6 +68,9 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   const virtuosoProfile=profile("Virtuoso","7.2.11",{bifContains:true,bifVector:true,bifSearchExcerpt:true,iriRank:true,inferenceRuleSets:["RDFS"],sameAsValues:["SAME_AS_S_O"],ifpValues:["IFP"],spongerModes:["soft"],spongerOnModes:["describe"]});
   const virtuoso=createSparqlBuilder(virtuosoProfile);
   assert.equal(virtuoso.buildTextSearch("Oxford University","?value").kind,"virtuoso");
+  assert.deepEqual(virtuoso.buildLanguageFilter("en",{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}),{kind:"coalesce",language:"en"});
+  assert.deepEqual(virtuoso.buildLanguageFilter("en",{includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:false}),{kind:"if",language:"en",options:{includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:false}});
+  assert.deepEqual(createSparqlBuilder(profile("QLever","0.6.0")).buildLanguageFilter("fr",{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}),{kind:"if",language:"fr",options:{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}});
   assert.equal(virtuoso.buildTextSearch("Oxford University","?value").excerpt.kind,"virtuoso-search-excerpt");
   assert.equal(virtuoso.buildTextExcerpt("?value",["OXFORD"]).kind,"virtuoso-search-excerpt");
   assert.equal(virtuoso.buildResourceRank("?resource").kind,"virtuoso-long-iri-rank");
@@ -122,6 +127,12 @@ test("GSProfile declarations are RDFS classes with explicit subclass inheritance
  assert.match(ttl,/builder:GraphDB\s+a builder:GSProfile, rdfs:Class\s*;\s*rdfs:subClassOf builder:Sparql11/);
  assert.doesNotMatch(ttl,/builder:inherits/);
 });
+test("language-filter builder templates are declared in the portable and Virtuoso RDF profiles",()=>{
+ const ttl=readFileSync(resolve(root,"graph/builder/sparql/builders.ttl"),"utf8");
+ assert.match(ttl,/builder:LanguageFilterIf a builder:Template[\s\S]*?builder:method "buildLanguageFilter"[\s\S]*?builder:default true/);
+ assert.match(ttl,/builder:LanguageFilterCoalesce a builder:Template[\s\S]*?builder:operation builder:LanguageFilterCoalesce[\s\S]*?builder:fallback builder:LanguageFilterIf/);
+ assert.match(ttl,/builder:Virtuoso[\s\S]*?builder:LanguageFilterCoalesce/);
+});
 test("RDF xsd:boolean default flags accept all legal lexical forms",()=>{
  assert.equal(parseSparqlBuilderBoolean("true"),true);
  assert.equal(parseSparqlBuilderBoolean("1"),true);
@@ -141,6 +152,7 @@ test("TEXT language filtering targets the matched label literal and uses exact l
   assert.doesNotMatch(query,/LANGMATCHES/);
   assert.doesNotMatch(query,/langString/);
  }
+ assert.ok(english.includes("IF(isLiteral(?a_text_value),"));
  assert.match(english,/LANG\(\?a_text_value\) = "en"/);
  assert.match(french,/LANG\(\?a_text_value\) = "fr"/);
 });

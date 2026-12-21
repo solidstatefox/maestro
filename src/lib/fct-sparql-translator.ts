@@ -1725,17 +1725,17 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   // OPTIONAL, anchor variable, or language-specific builder operation.
   const selectedSheetLanguage = validMaestroLanguage(preferredLanguage);
   if (!selectedSheetLanguage) throw new Error("Invalid preferred language code.");
-  const emitLanguageFilter = (value:SparqlTerm, callerId:string):SparqlPattern => ({
-    kind:"filter",
-    expression:binary("=",{kind:"function",name:"LANG",args:[termExpr(value)]},termExpr(literalTerm(selectedSheetLanguage))),
-    diagnosticCallerId:callerId,
-  });
+  const emitLanguageFilter = (value:SparqlTerm, callerId:string):SparqlPattern => {
+    const term=termExpr(value);
+    const isLiteral:SparqlExpression={kind:"function",name:"isLiteral",args:[term]};
+    const languageMatch=binary("=",{kind:"function",name:"LANG",args:[term]},termExpr(literalTerm(selectedSheetLanguage)));
+    return {kind:"filter",expression:binary("&&",isLiteral,languageMatch),diagnosticCallerId:callerId};
+  };
   if (selectedSheetLanguage === "all") {
     // "All" is a true compiler no-op: no anchor variable, label pattern, or FILTER.
     languageFilterTrace=JSON.stringify({diagnosticSchema:"maestro-language-anchor-v1",language:"all",anchor:null,filterEmitted:false});
   } else {
-    const textType=(textNode?.attributes.type??"text").trim().toLowerCase();
-    const hasTextAnchor=Boolean(textNode && searchText.trim() && (textType==="text" || textType==="string"));
+    const hasTextAnchor=Boolean(textNode && searchText.trim());
     if (hasTextAnchor) {
       // fullTextPatterns binds this matched object as text_value. It is a literal by construction.
       const value=privateVariable("text_value");
@@ -1766,6 +1766,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
           }
           if("patterns" in pattern && Array.isArray(pattern.patterns) && attachToLabel(pattern.patterns))return true;
           if(pattern.kind==="union")for(const branch of pattern.branches)if(attachToLabel(branch))return true;
+          if(pattern.kind==="subquery" && attachToLabel(pattern.query.where))return true;
         }
         return false;
       };

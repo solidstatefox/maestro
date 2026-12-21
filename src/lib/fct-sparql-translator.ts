@@ -2905,7 +2905,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       // membership-count column.
       query = buildStatusSelect({
         directives, distinct: true, projections: [valueProjection],
-        where: valueLanguageWhere,
+        where: scopedWhere,
         orderBy: sortOrders.length ? sortOrders : undefined,
         limit, offset,
       });

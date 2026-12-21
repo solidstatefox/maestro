@@ -286,6 +286,7 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
           const rawBreadcrumbLabel = labelOverride || breadcrumbNode?.attributes.label || toLabel(crumb.uri, breadcrumbIsRole ? "Role" : "Property");
           const breadcrumbBaseLabel = rawBreadcrumbLabel + (breadcrumbIsRole && !rawBreadcrumbLabel.trimEnd().endsWith(" of") ? " of" : "");
           const breadcrumbExcluded = breadcrumbNode?.attributes.exclude?.trim().toLowerCase() === "yes";
+          const breadcrumbOptional = ["true","yes","1"].includes((breadcrumbNode?.attributes.isOptional ?? "").trim().toLowerCase());
           const breadcrumbLabel = breadcrumbExcluded ? `Excluded: ${breadcrumbBaseLabel}` : breadcrumbBaseLabel;
           const breadcrumbSiblings = getBreadcrumbSiblings(crumb.id);
           const breadcrumbBoundValues = boundValueNodes(breadcrumbNode);
@@ -351,7 +352,7 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
                 ) : null;
               })()}
               {/* w-max lets the crumb stretch to its full "prop = value" statement; max-w-full only wraps it when it exceeds the whole bar. */}
-              <InputGroup aria-label={`Controls for ${breadcrumbLabel}`} data-maestro-breadcrumb-node={crumb.id} className={`${tableHeader ? "h-8 min-w-0 w-max max-w-full flex-nowrap overflow-hidden rounded-md" : "h-10 w-max max-w-full flex-nowrap overflow-hidden"} ${breadcrumbNode?.attributes.group === "true" ? "border-sky-300 bg-sky-100/80 dark:border-sky-800 dark:bg-sky-950/50" : ""} ${tutorialBreadcrumbTargetId === crumb.id ? "text-purple-700 dark:text-purple-300" : ""}`}>
+              <InputGroup aria-label={`Controls for ${breadcrumbLabel}`} data-maestro-breadcrumb-node={crumb.id} className={`${tableHeader ? "h-8 min-w-0 w-max max-w-full flex-nowrap overflow-hidden rounded-md" : "h-10 w-max max-w-full flex-nowrap overflow-hidden"} ${breadcrumbOptional ? "border-dashed" : ""} ${breadcrumbNode?.attributes.group === "true" ? "border-sky-300 bg-sky-100/80 dark:border-sky-800 dark:bg-sky-950/50" : ""} ${tutorialBreadcrumbTargetId === crumb.id ? "text-purple-700 dark:text-purple-300" : ""}`}>
                 {(breadcrumbNode?.attributes.uid || breadcrumbBoundValues[0]?.attributes.uid) && <InputGroupAddon align="inline-start" className={`h-full min-h-0 min-w-7 w-auto justify-center border-r border-border bg-muted/30 px-1 ${transportedPreviewIds.has(crumb.id) ? "!bg-emerald-100/80 dark:!bg-emerald-950/55" : ""}`}><OrUidIcon uid={breadcrumbNode?.attributes.uid} bare />{breadcrumbBoundValues[0]?.attributes.uid && breadcrumbBoundValues[0].attributes.uid !== breadcrumbNode?.attributes.uid && <OrUidIcon uid={breadcrumbBoundValues[0].attributes.uid} bare /> }</InputGroupAddon>}
                 <Tooltip><TooltipTrigger render={<InputGroupButton
                   type="button" variant="ghost"

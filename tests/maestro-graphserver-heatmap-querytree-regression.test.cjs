@@ -50,4 +50,5 @@ test('Query Tree uses one native button group and editor labels preserve FCT ope
   assert.match(workspace,/<option value="constant">\{queryNodeLabel\(findQueryNode\(queryTree\.children,editor\.parentId\)/);
   assert.match(workspace,/Select value=\{row\.op\}/);
   assert.match(workspace,/op:row\.op/);
+  assert.match(workspace,/attributes\.exclude[\s\S]*?<CircleSlash[\s\S]*?aria-label="Excluded relationship"/);
 });

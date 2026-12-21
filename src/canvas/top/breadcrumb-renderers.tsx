@@ -285,7 +285,7 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
           const breadcrumbIsRole = roleOverride ?? crumb.name === "property-of";
           const rawBreadcrumbLabel = labelOverride || breadcrumbNode?.attributes.label || toLabel(crumb.uri, breadcrumbIsRole ? "Role" : "Property");
           const breadcrumbBaseLabel = rawBreadcrumbLabel + (breadcrumbIsRole && !rawBreadcrumbLabel.trimEnd().endsWith(" of") ? " of" : "");
-          const breadcrumbExcluded = breadcrumbNode?.attributes.exclude?.trim().toLowerCase() === "yes";
+          const breadcrumbExcluded = ["true","yes","1"].includes((breadcrumbNode?.attributes.exclude ?? "").trim().toLowerCase());
           const breadcrumbOptional = ["true","yes","1"].includes((breadcrumbNode?.attributes.isOptional ?? "").trim().toLowerCase());
           const breadcrumbLabel = breadcrumbExcluded ? `Excluded: ${breadcrumbBaseLabel}` : breadcrumbBaseLabel;
           const breadcrumbSiblings = getBreadcrumbSiblings(crumb.id);

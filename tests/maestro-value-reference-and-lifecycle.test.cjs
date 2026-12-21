@@ -47,7 +47,7 @@ test('isOptional wraps the relationship and its value filters in one OPTIONAL gr
  const optional=rel('b','urn:test:optional',[value('c',{datatype:'string'},'Mars')]);
  optional.attributes.isOptional='true';
  const query=compile(tree([optional,node('f','view',{type:'list'})]));
- assert.match(query,/OPTIONAL\s*\{[^}]*<urn:test:optional>[^}]*FILTER[^}]*Mars[^}]*\\}/s);
+ assert.match(query,/OPTIONAL\s*\{[^}]*<urn:test:optional>[^}]*FILTER[^}]*Mars[^}]*\}/s);
 });
 
 test('exclude remains the existing FCT exclusion attribute and compiles as NOT EXISTS',()=>{

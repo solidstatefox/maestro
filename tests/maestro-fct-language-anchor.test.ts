@@ -53,6 +53,8 @@ test("Sheet language All emits no anchor, language filter, or synthetic label pa
 test("language filtering is compiler-standard logic, not a vendor builder operation", () => {
   const builder = readFileSync("src/lib/sparql-builder.ts", "utf8");
   const catalogue = readFileSync("graph/builder/sparql/builders.ttl", "utf8");
+  const catalogueStore = readFileSync("src/lib/sparql-builder-catalogue-store.ts", "utf8");
   assert.doesNotMatch(builder, /SparqlLanguageFilter|buildLanguageFilter|LanguageFilterCoalesce|LanguageFilterIf/);
   assert.doesNotMatch(catalogue, /LanguageFilterCoalesce|LanguageFilterIf|buildLanguageFilter/);
+  assert.doesNotMatch(catalogueStore, /buildLanguageFilter/);
 });

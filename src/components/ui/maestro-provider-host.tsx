@@ -61,11 +61,9 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
     const target = document.getElementById(componentUrn);
     if (!target) return;
     if (!approved || !foregroundReady || !foregroundCoordinator) return;
-    // React can retain a provider host across a foreground transition. Do not
-    // start provider work from a stale View render while Browse (or another
-    // Perspective) owns the coordinator.
-    const selection = foregroundCoordinator.getSelection();
-    if (selection.tab !== "view" || selection.viewPanel !== "perspectives" || selection.selectedViewUri !== providerUri) return;
+    // The execution coordinator validates the supplied ownership scope and
+    // generation. Do not compare the selected Perspective URI with providerUri:
+    // the selected Perspective and its implementation provider are distinct IDs.
     const receiveRendered = (event: Event) => {
       const detail = (event as CustomEvent<{componentUrn?:string}>).detail;
       if (detail?.componentUrn === componentUrn) onRendered?.();

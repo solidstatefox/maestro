@@ -9622,7 +9622,7 @@ useEffect(() => {
           {editor && <div className="space-y-3">
             {editor.propertyEditor && editedProperty && <section aria-label="Property settings" className="space-y-3 rounded-md border p-3">
               {([
-                ["isLabel","Language anchor","Use this predicate as the preferred text-label anchor (forward properties only)."],
+                ["isLabel","Use as resource label","Use this property to provide human-readable labels for IRIs."],
                 ["isVisible","Visible","Include this property in generated projection columns."],
                 ["isOptional","Optional","Keep the resource when this relationship has no matching value."],
                 ["exclude","Exclude","Exclude resources matching this relationship."],

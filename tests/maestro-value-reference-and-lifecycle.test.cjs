@@ -76,8 +76,8 @@ test('the first isLabel property is the sole language source and accepts untagge
  const trace=JSON.parse(result.languageFilterTrace);
  assert.equal(trace.anchor,'isLabel-property');
  assert.equal(trace.predicate,'urn:test:preferred-label');
- assert.match(result.query,/LANG\\(\\?b\\) = ""/);
- assert.match(result.query,/LANGMATCHES\\(LANG\\(\\?b\\), "en"\\)/);
+ assert.match(result.query,/LANG\(\?b\) = ""/);
+ assert.match(result.query,/LANGMATCHES\(LANG\(\?b\), "en"\)/);
  assert.doesNotMatch(result.query,/FILTER EXISTS|FILTER NOT EXISTS|UNION/);
 });
 
@@ -88,8 +88,8 @@ test('active text match outranks isLabel and rdfs:label language sources',()=>{
  const result=compileResult(tree([custom,standard,node('t','text',{},[],'Mars'),node('f','view',{type:'list'})]));
  const trace=JSON.parse(result.languageFilterTrace);
  assert.equal(trace.anchor,'text-match');
- assert.match(result.query,/LANG\\(\\?a_text_value\\) = ""/);
- assert.doesNotMatch(result.query,/LANG\\(\\?b\\)|urn:test:preferred-label/);
+ assert.match(result.query,/LANG\(\?a_text_value\) = ""/);
+ assert.doesNotMatch(result.query,/LANG\(\?b\)|LANG\(\?d\)/);
  assert.doesNotMatch(result.query,/FILTER EXISTS|FILTER NOT EXISTS/);
 });
 
@@ -99,7 +99,7 @@ test('existing rdfs:label is selected when no isLabel property exists',()=>{
  const trace=JSON.parse(result.languageFilterTrace);
  assert.equal(trace.anchor,'existing-rdfs-label');
  assert.equal(trace.predicate,'http://www.w3.org/2000/01/rdf-schema#label');
- assert.match(result.query,/LANG\\(\\?b\\) = ""/);
+ assert.match(result.query,/LANG\(\?b\) = ""/);
  assert.doesNotMatch(result.query,/FILTER EXISTS|FILTER NOT EXISTS/);
 });
 
@@ -108,8 +108,8 @@ test('synthetic rdfs:label is one compile-time-selected source with no runtime f
  const trace=JSON.parse(result.languageFilterTrace);
  assert.equal(trace.anchor,'synthetic-root-rdfs-label');
  assert.equal(trace.predicate,'http://www.w3.org/2000/01/rdf-schema#label');
- assert.match(result.query,/LANG\\(\\?a_language_anchor\\) = ""/);
- assert.match(result.query,/LANGMATCHES\\(LANG\\(\\?a_language_anchor\\), "en"\\)/);
+ assert.match(result.query,/LANG\(\?a_language_anchor\) = ""/);
+ assert.match(result.query,/LANGMATCHES\(LANG\(\?a_language_anchor\), "en"\)/);
  assert.doesNotMatch(result.query,/FILTER EXISTS|FILTER NOT EXISTS|UNION/);
 });
 

@@ -47,14 +47,14 @@ test('isOptional wraps the relationship and its value filters in one OPTIONAL gr
  const optional=rel('b','urn:test:optional',[value('c',{datatype:'string'},'Mars')]);
  optional.attributes.isOptional='true';
  const query=compile(tree([optional,node('f','view',{type:'list'})]));
- assert.match(query,/OPTIONAL\\s*\\{[^}]*<urn:test:optional>[^}]*FILTER[^}]*Mars[^}]*\\}/s);
+ assert.match(query,/OPTIONAL\s*\{[^}]*<urn:test:optional>[^}]*FILTER[^}]*Mars[^}]*\\}/s);
 });
 
 test('exclude remains the existing FCT exclusion attribute and compiles as NOT EXISTS',()=>{
  const excluded=rel('b','urn:test:excluded');
  excluded.attributes.exclude='yes';
  const query=compile(tree([excluded,node('f','view',{type:'list'})]));
- assert.match(query,/FILTER NOT EXISTS\\s*\\{[^}]*<urn:test:excluded>/);
+ assert.match(query,/FILTER NOT EXISTS\s*\{[^}]*<urn:test:excluded>/);
 });
 
 test('isVisible=false hides projection columns but retains relationship triples',()=>{
@@ -63,7 +63,7 @@ test('isVisible=false hides projection columns but retains relationship triples'
  hidden.attributes.isVisible='false';
  const sample=tree([visible,hidden,node('f','view',{type:'list',badges:'yes'})]);
  const result=compileResult(sample);
- assert.deepEqual(result.badgeColumns.map(column=>column.property),['urn:test:visible']);
+ assert.deepEqual((result.badgeColumns??[]).map(column=>column.property),['urn:test:visible']);
  assert.match(result.query,/<urn:test:hidden>/);
  assert.match(result.query,/<urn:test:visible>/);
 });
@@ -94,7 +94,7 @@ test('All languages bypasses every language anchor and generated language filter
  const trace=JSON.parse(result.languageFilterTrace);
  assert.equal(trace.anchor,null);
  assert.equal(trace.filterEmitted,false);
- assert.doesNotMatch(result.query,/language_anchor|LANG\\(/);
+ assert.doesNotMatch(result.query,/language_anchor|LANG\(/);
 });
 
 test('from compiles same-solution subject comparison with a stable node ID',()=>{

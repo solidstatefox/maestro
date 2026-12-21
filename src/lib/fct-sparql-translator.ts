@@ -1865,7 +1865,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
           anchor: customLabelNode ? "isLabel-property" : "existing-rdfs-label",
           nodeId: selectedNodeId,
           predicate: selectedPredicateIri,
-          variable: serializeTerm(selectedNodeVariable, iriContext),
+          variable: serializeTerm(variable(selectedNodeId), iriContext),
           filterEmitted: true,
         });
       } else {

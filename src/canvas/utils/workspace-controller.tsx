@@ -9685,7 +9685,6 @@ useEffect(() => {
             {valueReferenceError && <p role="alert" className="text-sm text-destructive">{valueReferenceError}</p>}
             <DialogFooter><Button variant="outline" onClick={()=>referencePicker.close()}>Cancel</Button>
               <Button onClick={commitValueReferenceEditor}>Apply</Button></DialogFooter>
-          </div>
           {axisAvailable&&axisConfigured&&<section aria-label="Axis settings" className="space-y-2 border-t pt-3"><h3 className="text-sm font-medium">Axis</h3>{!providerAxisEditorEnabled?<p role="status" className="text-sm text-muted-foreground">Apply property changes first. Axis parameters become available when the approved Perspective is ready.</p>:(()=>{try{const staged=buildValueReferenceDraft();return <TensorAxisEditor tree={staged} sourceXml={editor.sourceXml??queryXml} nodeId={editor.parentId} onApply={next=>applyProviderAxis(next,editor.sourceXml??queryXml)} onCancel={()=>referencePicker.close()}/>;}catch(e){return <p role="alert" className="text-sm text-destructive">{e instanceof Error?e.message:String(e)}</p>;}})()}</section>}
           </div>}
         </DialogContent>

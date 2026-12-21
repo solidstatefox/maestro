@@ -25,7 +25,7 @@ builder:Sparql11
     builder:default true ;
     builder:template builder:TextSearchPortable, builder:TextExcerptPortable,
         builder:IriRankLexical, builder:OrderByPortable, builder:NoVendorTripleOptions, builder:NoVendorDirectives,
-        builder:GenericUriLabelPattern, builder:WikibaseLabelServicePattern .
+        builder:GenericUriLabelPattern, builder:WikibaseLabelServicePattern, builder:LanguageFilterIf .
 
 builder:Virtuoso
     a builder:GSProfile, rdfs:Class ;
@@ -34,7 +34,8 @@ builder:Virtuoso
     schema:brand "virtuoso" ;
     schema:softwareVersion "7", "8", "9" ;
     builder:template builder:TextSearchBif, builder:TextExcerptBif,
-        builder:IriRankLong, builder:OrderByVirtuoso, builder:VirtuosoTripleOptions, builder:VirtuosoDirectives .
+        builder:IriRankLong, builder:OrderByVirtuoso, builder:VirtuosoTripleOptions, builder:VirtuosoDirectives,
+        builder:LanguageFilterCoalesce .
 
 builder:GraphDB
     a builder:GSProfile, rdfs:Class ;
@@ -44,6 +45,13 @@ builder:GraphDB
     schema:softwareVersion "8", "9", "10", "11" ;
     builder:template builder:TextSearchPortable,
         builder:IriRankLexical, builder:OrderByGraphDB, builder:NoVendorTripleOptions, builder:NoVendorDirectives .
+
+builder:LanguageFilterIf a builder:Template ;
+    builder:method "buildLanguageFilter" ; builder:operation builder:LanguageFilterIf ;
+    builder:default true .
+builder:LanguageFilterCoalesce a builder:Template ;
+    builder:method "buildLanguageFilter" ; builder:operation builder:LanguageFilterCoalesce ;
+    builder:fallback builder:LanguageFilterIf .
 
 builder:TextSearchPortable a builder:Template ;
     builder:method "buildTextSearch" ; builder:operation builder:PortableTextSearch ;

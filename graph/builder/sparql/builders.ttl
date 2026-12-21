@@ -9,7 +9,7 @@
 
 builder:catalogue
     a builder:Catalogue ;
-    builder:catalogueVersion "6" ;
+    builder:catalogueVersion "7" ;
     builder:defaultProfile builder:Sparql11 ;
     builder:unknownCapabilityPolicy builder:UsePortableDefault ;
     builder:capabilityEvidencePolicy builder:PositiveVerifiedEvidenceOnly .

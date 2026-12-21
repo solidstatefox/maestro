@@ -1588,7 +1588,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     const innerWhere:SparqlPattern[] = [];
     const innerState = {next:2,target:null as SparqlTerm|null,targetParent:null as SparqlTerm|null,
       statusBindings:[] as Array<{variable:string;uri:string;addr?:string}>,
-      grouping:[] as Array<{subject:SparqlTerm;predicate:SparqlTerm;direction:"forward"|"reverse";nodeId:string}>,
+      grouping:[] as Array<{subject:SparqlTerm;predicate:SparqlTerm;direction:"forward"|"reverse";nodeId:string;optional?:boolean}>,
       relationBindings:new Map<string,SparqlTerm>(),
       references:{rootId,subjects:referencedSubjects,buildPopulation,ancestors:omitted},tensorEvidence:Boolean(tensorEvidenceStage)};
     compileConstraints(cloned.children,variable(rootId),innerWhere,innerErrors,innerState);
@@ -1612,7 +1612,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     focusAncestors?: SparqlTerm[];
     statusBindings: Array<{ variable: string; uri: string; addr?: string }>;
     badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse"; variable: SparqlTerm }>;
-    grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse"; nodeId: string }>;
+    grouping: Array<{ subject: SparqlTerm; predicate: SparqlTerm; direction: "forward" | "reverse"; nodeId: string; optional?: boolean }>;
     relationBindings: Map<string, SparqlTerm>;
     serverProfile?: GraphServerCompilerProfile;
     mergeProjectionNodes?: ReadonlySet<XmlNode>;
@@ -1804,7 +1804,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       const selectedNodeVariable=selectedNodeId?variable(selectedNodeId):null;
       const callerId=customLabelNode?"query-language-anchor-is-label":"query-language-anchor-label";
       const attached=selectedPredicateIri&&selectedNodeVariable
-        ? attachLanguageAnchor(where,selectedPredicateIri,selectedNodeVariable.name,callerId)
+        ? attachLanguageAnchor(where,selectedPredicateIri,selectedNodeVariable.kind==="variable"?selectedNodeVariable.name:"",callerId)
         : false;
       if(selectedPredicateIri&&selectedNodeVariable&&attached){
         languageFilterTrace=JSON.stringify({diagnosticSchema:"maestro-language-anchor-v1",language:selectedSheetLanguage,
@@ -2138,7 +2138,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] }, termExpr(iriTermMarker),
     ] };
-    const evidenceScope = [...where, ,
+    const evidenceScope = [...where,
       ...viewValueFilter(viewNode?.attributes, target, iriContext)];
     const scopedValues = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: evidenceScope } satisfies SparqlPattern]
       : evidenceScope;
@@ -2396,7 +2396,6 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       counted = privateVariable("facet_predicate", "p");
       countWhere = scopeWith([{ kind: "triple", subject: target, predicate: privateVariable("facet_predicate", "p"), object: privateVariable("facet_object", "o") },
         { kind: "filter", expression: binary("!=", termExpr(privateVariable("facet_predicate", "p")), termExpr(iriTerm(RDF_TYPE))) },
-        ,
         ...viewValueFilter(viewNode?.attributes, privateVariable("facet_object", "o"), iriContext)]);
     } else if (view === FCT_VIEW_TYPES.CLASSES) {
       counted = privateVariable("facet_class", "c");
@@ -2434,7 +2433,6 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const facetWhere = scopeWith([
       {kind:"triple",subject:target,predicate:property,object},
       {kind:"filter",expression:binary("!=",termExpr(property),termExpr(iriTerm(RDF_TYPE)))},
-      ,
       ...viewValueFilter(viewNode?.attributes,object,iriContext),
     ]);
     if (stage.kind === "population") {
@@ -2514,7 +2512,6 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
             // rdf:type belongs to Categories. It is not an available forward property.
             ...(view === FCT_VIEW_TYPES.PROPERTIES ? [
               { kind: "filter", expression: binary("!=", termExpr(facet), termExpr(iriTerm(RDF_TYPE))) } satisfies SparqlPattern,
-              ,
               ...viewValueFilter(viewNode?.attributes, privateVariable("facet_object", "o"), iriContext),
             ] : []),
             ...(view === FCT_VIEW_TYPES.PROPERTIES_IN ? viewValueFilter(viewNode?.attributes, privateVariable("related", "related"), iriContext) : []),
@@ -2585,7 +2582,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     query = buildStatusSelect({ directives, projections: [
       { expression: termExpr(target), as: outputVariable("c1") },
       { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: { kind: "term", term: { kind: "raw-term", value: "*" } } }, as: outputVariable("n") },
-    ], where: valueLanguageWhere, groupBy: [termExpr(target)], orderBy: sortOrders.length ? sortOrders : undefined, limit, offset });
+    ], where: scopedWhere, groupBy: [termExpr(target)], orderBy: sortOrders.length ? sortOrders : undefined, limit, offset });
   } else if (view === FCT_VIEW_TYPES.ALPHABET) {
     // Group once per initial, counting distinct resources in the *same* FCT
     // focus and label-language scope as a scalar indexed count. Grouping the
@@ -2604,7 +2601,6 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     ] };
     const labelPatterns: SparqlPattern[] = [
       { kind: "triple", subject: target, predicate: iriTerm(DEFAULT_INDEX_LABEL), object: name },
-      ,
       { kind: "bind", expression: firstUpper, as: letter },
       { kind: "filter", expression: { kind: "function", name: "REGEX", args: [
         termExpr(letter), termExpr(literalTerm("^[A-Z]$")),
@@ -2877,7 +2873,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       const population: SparqlSelectQuery = {
         kind: "select", directives: [], distinct: true,
         projections: [valueProjection, { expression: termExpr(countCarrier) }],
-        where: statusScope(valueLanguageWhere),
+        where: statusScope(scopedWhere),
       };
       const countSource = countCarrier.kind === "variable"
         ? "COUNT(DISTINCT ?" + countCarrier.name + ")"

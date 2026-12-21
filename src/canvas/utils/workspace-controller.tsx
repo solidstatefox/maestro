@@ -9602,6 +9602,17 @@ useEffect(() => {
     const editedProperty = editor?.propertyEditor ? findQueryNode(queryTree.children,editor.parentId) : null;
     const propertyFlag = (name:string) => ["true","yes","1"].includes((editedProperty?.attributes[name]??"").trim().toLowerCase());
     const propertyVisible = !["false","no","0"].includes((editedProperty?.attributes.isVisible??"true").trim().toLowerCase());
+    const setPropertyFlag = (attribute:string,enabled:boolean) => {
+      if (!editor?.propertyEditor) return;
+      setNodeAttribute(editor.parentId,attribute,
+        attribute === "isVisible" ? (enabled ? null : "false")
+          : attribute === "exclude" ? (enabled ? "yes" : null)
+          : (enabled ? "true" : null));
+      // These switches update the live XML immediately. Advance the editor's
+      // optimistic source snapshot too, so Apply still validates unrelated
+      // value edits against the query version containing those flag changes.
+      referencePicker.change({sourceXml:serializeFctQuery(workbenchQueryTreeApi.getTree())});
+    };
     const axisAvailable = foregroundCapabilities.axisAuthoring;
     const axisConfigured = Boolean(editor && ((editor.tuples??[editor]).some(row=>row.valueId||row.prototypical||row.text.trim()||row.targetId) || hasScoredDescendants(findQueryNode(queryTree.children,editor.parentId)??{children:[]})));
     return <>
@@ -9615,7 +9626,7 @@ useEffect(() => {
             <TabsContent value="general"><div className="space-y-3">
             {editor.propertyEditor && editedProperty && <section aria-label="Property settings" className="space-y-3 rounded-md border p-3">
               {([
-                ["isLabel","Language anchor","Use this predicate as the preferred text-label anchor."],
+                ["isLabel","Language anchor","Use this predicate as the preferred text-label anchor (forward properties only)."],
                 ["isVisible","Visible","Include this property in generated projection columns."],
                 ["isOptional","Optional","Keep the resource when this relationship has no matching value."],
                 ["exclude","Exclude","Exclude resources matching this relationship."],
@@ -9628,10 +9639,8 @@ useEffect(() => {
                   </span>
                   <Switch
                     checked={checked}
-                    onCheckedChange={next => setNodeAttribute(editor.parentId,attribute,
-                      attribute === "isVisible" ? (next ? null : "false")
-                        : attribute === "exclude" ? (next ? "yes" : null)
-                        : (next ? "true" : null))}
+                    onCheckedChange={next => setPropertyFlag(attribute,next)}
+                    disabled={attribute === "isLabel" && editedProperty.name === "property-of"}
                     aria-label={label}
                   />
                 </label>;

@@ -14,6 +14,7 @@ test("active text search is the single language anchor, ahead of an explicit lab
     <view type="list" limit="10"/>`);
   const result = compile(xml);
   assert.match(result.query, /isLiteral\(\?a_text_value\)/);
+  assert.match(result.query, /isLiteral\(\?a_text_value\)/);
   assert.match(result.query, /LANG\(\?a_text_value\)\s*=\s*"en"/);
   assert.doesNotMatch(result.query, /LANG\(\?i\)/);
   assert.equal(JSON.parse(result.languageFilterTrace ?? "{}").anchor, "text-match");
@@ -27,6 +28,7 @@ test("an existing rdfs:label property anywhere in the tree supplies the anchor",
   const result = compile(xml);
   assert.match(result.query, /\?b\s+<http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#label>\s+\?i/);
   assert.match(result.query, /isLiteral\(\?i\)/);
+  assert.match(result.query, /isLiteral\(\?i\)/);
   assert.match(result.query, /LANG\(\?i\)\s*=\s*"en"/);
   assert.equal(JSON.parse(result.languageFilterTrace ?? "{}").anchor, "existing-rdfs-label");
   assert.equal((result.query.match(/LANG\(/g) ?? []).length, 1);
@@ -37,6 +39,7 @@ test("missing label creates one private OPTIONAL root anchor without changing so
   const result = compile(xml);
   assert.match(result.query, /OPTIONAL\s*\{/);
   assert.match(result.query, /\?a\s+<http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#label>\s+\?a_language_anchor/);
+  assert.match(result.query, /isLiteral\(\?a_language_anchor\)/);
   assert.match(result.query, /isLiteral\(\?a_language_anchor\)/);
   assert.match(result.query, /LANG\(\?a_language_anchor\)\s*=\s*"en"/);
   assert.equal(JSON.parse(result.languageFilterTrace ?? "{}").anchor, "synthetic-root-rdfs-label");
@@ -54,7 +57,10 @@ test("language filtering is compiler-standard logic, not a vendor builder operat
   const builder = readFileSync("src/lib/sparql-builder.ts", "utf8");
   const catalogue = readFileSync("graph/builder/sparql/builders.ttl", "utf8");
   const catalogueStore = readFileSync("src/lib/sparql-builder-catalogue-store.ts", "utf8");
+  const catalogueParser = readFileSync("src/lib/client-sparql-builder-catalogue.ts", "utf8");
   assert.doesNotMatch(builder, /SparqlLanguageFilter|buildLanguageFilter|LanguageFilterCoalesce|LanguageFilterIf/);
   assert.doesNotMatch(catalogue, /LanguageFilterCoalesce|LanguageFilterIf|buildLanguageFilter/);
   assert.doesNotMatch(catalogueStore, /buildLanguageFilter/);
+  assert.doesNotMatch(catalogueParser, /buildLanguageFilter|LanguageFilterCoalesce|LanguageFilterIf/);
+  assert.match(catalogueParser, /version!=="7"/);
 });

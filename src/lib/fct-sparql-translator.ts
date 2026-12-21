@@ -1355,34 +1355,27 @@ type PreferredValueLanguageOptions = {
   includeLanguageNeutralLiteral: boolean;
 };
 
-/** Restrict language-tagged literals, adding only the non-language RDF term
- * classes explicitly permitted by the calling projection. */
-function rdfLanguageExpression(value: SparqlTerm, language: string, options: PreferredValueLanguageOptions, callerId: string): { expression: SparqlExpression; callerId: string } {
-  const term = termExpr(value);
-  const alternatives: SparqlExpression[] = [];
-  if (options.includeIri) alternatives.push({ kind: "function", name: "isIRI", args: [term] });
-  if (options.includeBlankNode) alternatives.push({ kind: "function", name: "isBlank", args: [term] });
-  if (options.includeLanguageNeutralLiteral) {
-    alternatives.push(binary("&&",
-      { kind: "function", name: "isLiteral", args: [term] },
-      binary("!=", { kind: "function", name: "DATATYPE", args: [term] },
-        termExpr(iriTerm("http://www.w3.org/1999/02/22-rdf-syntax-ns#langString"))),
-    ));
+/** Build the selected language-filter plan as a typed SPARQL expression AST. */
+function rdfLanguageExpression(value:SparqlTerm,language:string,options:PreferredValueLanguageOptions,callerId:string,serverProfile?:GraphServerCompilerProfile):{expression:SparqlExpression;callerId:string}{
+  const term=termExpr(value),plan=createSparqlBuilder(serverProfile).buildLanguageFilter(language,options);
+  if(plan.kind==="coalesce"){
+    const safeLanguage:SparqlExpression={kind:"function",name:"COALESCE",args:[{kind:"function",name:"LANG",args:[term]},termExpr(literalTerm(""))]};
+    return {expression:{kind:"in",value:safeLanguage,options:[literalTerm(""),literalTerm(plan.language)]},callerId};
   }
-  // The label-language test is exact: "en" does not admit "en-US".
-  const languageMatch = binary("=", { kind: "function", name: "LANG", args: [term] }, termExpr(literalTerm(language)));
-  const expression = alternatives.length
-    ? alternatives.reduce((combined, alternative) => binary("||", combined, alternative), languageMatch)
-    : languageMatch;
-  return { expression, callerId };
+  const languageMatch=binary("=",{kind:"function",name:"LANG",args:[term]},termExpr(literalTerm(plan.language)));
+  const bool=(value:boolean)=>termExpr(literalTerm(value?"true":"false",undefined,iriTerm("http://www.w3.org/2001/XMLSchema#boolean")));
+  const emptyLanguage=binary("=",{kind:"function",name:"LANG",args:[term]},termExpr(literalTerm("")));
+  const literalBranch:SparqlExpression={kind:"function",name:"IF",args:[emptyLanguage,bool(plan.options.includeLanguageNeutralLiteral),languageMatch]};
+  const nonLiteralBranch:SparqlExpression={kind:"function",name:"IF",args:[
+    {kind:"function",name:"isIRI",args:[term]},bool(plan.options.includeIri),
+    {kind:"function",name:"IF",args:[{kind:"function",name:"isBlank",args:[term]},bool(plan.options.includeBlankNode),bool(false)]},
+  ]};
+  return {expression:{kind:"function",name:"IF",args:[{kind:"function",name:"isLiteral",args:[term]},literalBranch,nonLiteralBranch]},callerId};
 }
-
-function indexLanguageFilter(value: SparqlTerm, language: string, callerId: string): SparqlPattern[] {
-  if (language === "all") return [];
-  const languageExpression = rdfLanguageExpression(value, language, {
-    includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true,
-  }, callerId);
-  return [{ kind: "filter", expression: languageExpression.expression, diagnosticCallerId: languageExpression.callerId }];
+function indexLanguageFilter(value:SparqlTerm,language:string,callerId:string,serverProfile?:GraphServerCompilerProfile):SparqlPattern[]{
+  if(language==="all")return [];
+  const result=rdfLanguageExpression(value,language,{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true},callerId,serverProfile);
+  return [{kind:"filter",expression:result.expression,diagnosticCallerId:result.callerId}];
 }
 
 /**
@@ -1401,12 +1394,12 @@ const ROOT_LANGUAGE_PREDICATES = new Set([
   "http://www.w3.org/2004/02/skos/core#altLabel",
 ]);
 
-function preferredValueLanguageFilter(value: SparqlTerm, view: XmlNode | null, viewParent: XmlNode | null, effectiveLanguage: string, options: PreferredValueLanguageOptions, callerId: string): SparqlPattern[] {
+function preferredValueLanguageFilter(value:SparqlTerm,view:XmlNode|null,viewParent:XmlNode|null,effectiveLanguage:string,options:PreferredValueLanguageOptions,callerId:string,serverProfile?:GraphServerCompilerProfile):SparqlPattern[]{
   const language = indexLanguage(view, effectiveLanguage);
   if (language === "all" || viewParent?.children.some((child) =>
     child.name === "value" && !!(child.attributes["xml:lang"] || child.attributes.lang))) return [];
   // Only rdf:langString is language-filtered; typed neutral literals survive.
-  const languageExpression = rdfLanguageExpression(value, language, options, callerId);
+  const languageExpression = rdfLanguageExpression(value, language, options, callerId, serverProfile);
   return [{ kind: "filter", expression: languageExpression.expression, diagnosticCallerId: languageExpression.callerId }];
 }
 function indexLabelPredicates(view: XmlNode | null): string[] {
@@ -1763,7 +1756,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     // Root property relationships use their FCT node ID as the SPARQL variable.
     const value = variable(nodeId);
     return preferredValueLanguageFilter(value, viewNode, viewParent, preferredLanguage,
-      { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, callerId);
+      { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, callerId, serverProfile);
   };
   // A fixed subject expressed by a top-level <value> still needs a triple
   // pattern to bind it, particularly for list/text/DESCRIBE views.
@@ -2023,7 +2016,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
           { kind: "triple", subject: target, predicate, object: name },
           { kind: "filter", expression: { kind: "in", value: termExpr(predicate), options: predicates.map(iriTerm) } },
           { kind: "filter", expression: beginsWith(name, letter) },
-          ...(includeLanguageFilter ? indexLanguageFilter(name, indexLanguage(viewNode, preferredLanguage), "alphabet-index-label") : []),
+          ...(includeLanguageFilter ? indexLanguageFilter(name, indexLanguage(viewNode, preferredLanguage), "alphabet-index-label", serverProfile) : []),
         ];
         const branches: SparqlPattern[][] = [];
         for (const selected of selections) {
@@ -2077,7 +2070,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
           ? privateVariable("text_value")
           : target;
       const languageFilter = includeLanguageFilter
-        ? preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage, view === FCT_VIEW_TYPES.TEXT ? { includeIri: false, includeBlankNode: false, includeLanguageNeutralLiteral: false } : { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "indexed-view-language")
+        ? preferredValueLanguageFilter(languageValue, viewNode, viewParent, preferredLanguage, view === FCT_VIEW_TYPES.TEXT ? { includeIri: false, includeBlankNode: false, includeLanguageNeutralLiteral: false } : { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "indexed-view-language", serverProfile)
         : [];
       if (languageFilter.length && target.kind === "variable" && target.name === rootId) {
         languageFilterTrace = JSON.stringify({
@@ -2159,7 +2152,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] }, termExpr(iriTermMarker),
     ] };
-    const evidenceScope = [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "datatype-evidence-target"),
+    const evidenceScope = [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "datatype-evidence-target", serverProfile),
       ...viewValueFilter(viewNode?.attributes, target, iriContext)];
     const scopedValues = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: evidenceScope } satisfies SparqlPattern]
       : evidenceScope;
@@ -2417,7 +2410,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       counted = privateVariable("facet_predicate", "p");
       countWhere = scopeWith([{ kind: "triple", subject: target, predicate: privateVariable("facet_predicate", "p"), object: privateVariable("facet_object", "o") },
         { kind: "filter", expression: binary("!=", termExpr(privateVariable("facet_predicate", "p")), termExpr(iriTerm(RDF_TYPE))) },
-        ...preferredValueLanguageFilter(privateVariable("facet_object", "o"), viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "count-properties-object"),
+        ...preferredValueLanguageFilter(privateVariable("facet_object", "o"), viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "count-properties-object", serverProfile),
         ...viewValueFilter(viewNode?.attributes, privateVariable("facet_object", "o"), iriContext)]);
     } else if (view === FCT_VIEW_TYPES.CLASSES) {
       counted = privateVariable("facet_class", "c");
@@ -2431,8 +2424,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       countWhere = view === FCT_VIEW_TYPES.COUNT_DISTINCT && viewNode?.attributes.index
         ? buildIndexedTextWhere()
         : graphTerm
-          ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "count-distinct-target-graph")] }]
-          : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "count-distinct-target-default")];
+          ? [{ kind: "graph", graph: graphTerm, patterns: [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "count-distinct-target-graph", serverProfile)] }]
+          : [...where, ...preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "count-distinct-target-default", serverProfile)];
     }
     query = buildStatusSelect({ directives, projections: [countProjection(counted)], where: countWhere });
   } else if (synset) {
@@ -2455,7 +2448,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const facetWhere = scopeWith([
       {kind:"triple",subject:target,predicate:property,object},
       {kind:"filter",expression:binary("!=",termExpr(property),termExpr(iriTerm(RDF_TYPE)))},
-      ...preferredValueLanguageFilter(object,viewNode,viewParent,preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "predicate-analysis-object"),
+      ...preferredValueLanguageFilter(object,viewNode,viewParent,preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "predicate-analysis-object", serverProfile),
       ...viewValueFilter(viewNode?.attributes,object,iriContext),
     ]);
     if (stage.kind === "population") {
@@ -2535,7 +2528,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
             // rdf:type belongs to Categories. It is not an available forward property.
             ...(view === FCT_VIEW_TYPES.PROPERTIES ? [
               { kind: "filter", expression: binary("!=", termExpr(facet), termExpr(iriTerm(RDF_TYPE))) } satisfies SparqlPattern,
-              ...preferredValueLanguageFilter(privateVariable("facet_object", "o"), viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "facet-properties-object"),
+              ...preferredValueLanguageFilter(privateVariable("facet_object", "o"), viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "facet-properties-object", serverProfile),
               ...viewValueFilter(viewNode?.attributes, privateVariable("facet_object", "o"), iriContext),
             ] : []),
             ...(view === FCT_VIEW_TYPES.PROPERTIES_IN ? viewValueFilter(viewNode?.attributes, privateVariable("related", "related"), iriContext) : []),
@@ -2598,7 +2591,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const languageFilter = viewParent === root
       ? rootPropertyLanguageFilter("list-count-root-property")
       : preferredValueLanguageFilter(target, viewNode, viewParent, preferredLanguage,
-        { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "list-count-target");
+        { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "list-count-target", serverProfile);
     const valueLanguageWhere = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: [
        ...where, ...languageFilter,
      ] } satisfies SparqlPattern] : [
@@ -2626,7 +2619,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     ] };
     const labelPatterns: SparqlPattern[] = [
       { kind: "triple", subject: target, predicate: iriTerm(DEFAULT_INDEX_LABEL), object: name },
-      ...indexLanguageFilter(name, indexLanguage(viewNode, preferredLanguage), "index-letter-label"),
+      ...indexLanguageFilter(name, indexLanguage(viewNode, preferredLanguage), "index-letter-label", serverProfile),
       { kind: "bind", expression: firstUpper, as: letter },
       { kind: "filter", expression: { kind: "function", name: "REGEX", args: [
         termExpr(letter), termExpr(literalTerm("^[A-Z]$")),
@@ -2814,7 +2807,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         kind: "in", value: termExpr(direction === "subject" ? usageSubject : usageObject), options: terms,
       } });
     }
-    const usageWhere = scopeWith([...traversal, ...preferredValueLanguageFilter(projected, viewNode, viewParent, preferredLanguage, view === FCT_VIEW_TYPES.LIST_SUBJECTS ? { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: false } : { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "list-usage-projection")]);
+    const usageWhere = scopeWith([...traversal, ...preferredValueLanguageFilter(projected, viewNode, viewParent, preferredLanguage, view === FCT_VIEW_TYPES.LIST_SUBJECTS ? { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: false } : { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "list-usage-projection", serverProfile)]);
     query = buildStatusSelect({ directives, distinct: true,
       projections: [{ expression: termExpr(projected), as: outputVariable("c1") }],
       where: usageWhere, orderBy: sortOrders.length ? sortOrders : undefined, limit, offset });
@@ -2832,7 +2825,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       return [
         { kind: "triple", subject: direction === "reverse" ? groupedTerm : subject,
           predicate, object: direction === "reverse" ? subject : groupedTerm },
-        ...preferredValueLanguageFilter(groupedTerm, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "list-grouped-value"),
+        ...preferredValueLanguageFilter(groupedTerm, viewNode, viewParent, preferredLanguage, { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "list-grouped-value", serverProfile),
       ];
     });
     const groupEdge: SparqlPattern = edges.length === 1
@@ -2906,7 +2899,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const languageFilter = usesRootFocusProperty
       ? rootPropertyLanguageFilter("list-root-property")
       : preferredValueLanguageFilter(selectedLanguageValue ?? target, viewNode, viewParent, preferredLanguage,
-        { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "list-root-selected-value");
+        { includeIri: true, includeBlankNode: true, includeLanguageNeutralLiteral: true }, "list-root-selected-value", serverProfile);
     if (target.kind === "variable" && target.name === "a") {
       const describeTerm = (term: SparqlTerm): string => serializeTerm(term, iriContext);
       const rootProperties = root.children.filter((node) => node.name === "property").map((node) => {

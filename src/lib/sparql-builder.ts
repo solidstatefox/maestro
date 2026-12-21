@@ -16,10 +16,6 @@ export type SparqlResourceRankPlan =
 export type SparqlBuilderDirective = Readonly<{name:string;value:string;raw?:boolean}>;
 export type SparqlBuilderOrderInput = Readonly<{expression:string;direction:"ASC"|"DESC";resourceRank?:boolean}>;
 export type SparqlBuilderOrder = Readonly<{expression:string;direction:"ASC"|"DESC"}>;
-export type SparqlLanguageFilterOptions = Readonly<{includeIri:boolean;includeBlankNode:boolean;includeLanguageNeutralLiteral:boolean}>;
-export type SparqlLanguageFilterPlan =
-  | Readonly<{kind:"if";language:string;options:SparqlLanguageFilterOptions}>
-  | Readonly<{kind:"coalesce";language:string}>;
 
 export interface SparqlBuilder {
   readonly brand: "virtuoso" | "graphdb" | "unknown";
@@ -29,7 +25,6 @@ export interface SparqlBuilder {
   /** True only for a version-verified Virtuoso profile with positive IRI_RANK evidence. */
   readonly supportsIriRank: boolean;
   buildTextSearch(text: string, value: string): SparqlTextSearchPlan;
-  buildLanguageFilter(language:string,options:SparqlLanguageFilterOptions):SparqlLanguageFilterPlan;
   buildTextExcerpt(value:string,tokens:readonly string[]):SparqlTextExcerptPlan;
   buildResourceRank(variable: string): SparqlResourceRankPlan;
   buildSortMetadata(): readonly SparqlBuilderSortMetadata[];
@@ -120,7 +115,6 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   const tripleOperation=catalogueOperation(catalogue,profile,brand,major,"buildTripleOptions");
   const prologueOperation=catalogueOperation(catalogue,profile,brand,major,"buildPrologue");
   const uriLabelOperation=catalogueOperation(catalogue,profile,brand,major,"buildUriLabelPattern");
-  const languageFilterOperation=catalogueOperation(catalogue,profile,brand,major,"buildLanguageFilter")??"LanguageFilterIf";
   // Full-text matching and excerpt rendering are independent capabilities.
   // bif:contains alone is sufficient to compile a Virtuoso text search;
   // vector/excerpt support must not disable the core matcher.
@@ -145,13 +139,6 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
     buildTextExcerpt(value:string,tokens:readonly string[]):SparqlTextExcerptPlan {
       void tokens;
       return buildTextExcerptPlan(value);
-    },
-    buildLanguageFilter(language:string,options:SparqlLanguageFilterOptions):SparqlLanguageFilterPlan {
-      if(typeof language!=="string"||!language.trim()||language==="all") throw new Error("SPARQL language filter requires a concrete preferred language.");
-      const normalized=Object.freeze({includeIri:options.includeIri,includeBlankNode:options.includeBlankNode,includeLanguageNeutralLiteral:options.includeLanguageNeutralLiteral});
-      if(languageFilterOperation==="LanguageFilterCoalesce"&&normalized.includeIri&&normalized.includeBlankNode&&normalized.includeLanguageNeutralLiteral)
-        return Object.freeze({kind:"coalesce",language});
-      return Object.freeze({kind:"if",language,options:normalized});
     },
     buildResourceRank(variable:string):SparqlResourceRankPlan {
       const term=safeVariable(variable);

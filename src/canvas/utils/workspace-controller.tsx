@@ -11454,6 +11454,7 @@ useEffect(() => {
     queryXml,
     applyLiveQueryXml,
     populationExecutionXml,
+    classFacetQueryXml,
     rdfSourceUrl,
     rdfTargetGraph,
     readyAnalysisValues,

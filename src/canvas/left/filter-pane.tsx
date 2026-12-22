@@ -491,6 +491,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       activity: personalFacetProviders.activity,
                       providersResolved: personalFacetProviders.providersResolved,
                       discoveryQueries: personalFacetProviders.discoveryQueries,
+                      validationByProperty: personalFacetProviders.validationByProperty,
                       participating: personalFacetProviders.participating,
                       potential: personalFacetProviders.potential,
                       requests: workspace.facetRequestSnapshot.context.personal,

@@ -108,7 +108,8 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   rdfs:label "Calendar (date/time)"@en ;
   mui:icon "calendar-days" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> ;
-  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
+  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
+  mui:applicabilityStage "xslt" .
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> a mui:InputShape, sh:NodeShape ;
   # Generic literal datatype evidence admits the provider candidate.
   # The provider XSLT validates every value in the exact current population.

@@ -52,7 +52,7 @@ export async function discoverClientFacetProviders(
     const populationsForProperty = (input.populations ?? []).filter(item =>
       iriContext.expand(item.property) === property && item.evidence.complete &&
       item.evidence.items.length > 0 && item.evidence.scope.length <= 200_000);
-    const items = populationsForProperty.flatMap(item => item.evidence.items);
+    const items = populationsForProperty.flatMap(item => item.evidence.items.filter(evidence => iriContext.expand(evidence.predicate) === property));
     const literalItems = items.filter(item => item.termKind === "literal");
     const acceptedEvidence = unique([
       ...literalItems.flatMap(item => [item.originalDatatype, item.datatype]).filter((value): value is string => Boolean(value && valid(value))),
@@ -180,7 +180,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
           continue;
         }
       }
-      const evidenceItems = population.evidence.items;
+      const evidenceItems = population.evidence.items.filter(item => iriContext.expand(item.predicate) === candidate.property);
       if (!evidenceItems.length) continue;
       const focusUris = evidenceItems.map((_, itemIndex) =>
         `urn:maestro:facet-evidence:${encodeURIComponent(candidate.uri)}:${populationIndex}:${itemIndex}`);

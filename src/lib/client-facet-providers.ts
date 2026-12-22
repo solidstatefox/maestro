@@ -62,16 +62,15 @@ export async function discoverClientFacetProviders(
         item.annotations.nativeFinite === "true" || item.annotations.numericLexical === "true")
         ? [`${MUI}finiteNumericPopulation`] : []),
     ]).filter(valid);
-    // A facet provider is eligible only when the current occurrence supplies
-    // evidence that intersects its mui:accepts declarations. Do not fall back
-    // to treating mui:accepts as an InputShape link: that is the old contract
-    // and its nested SHACL property-path UNION also triggers Virtuoso SP031.
-    if (!acceptedEvidence.length) return [];
+    // A provider query requires occurrence evidence to intersect mui:accepts.
+    // Report the absence explicitly: no SPARQL query exists for this property.
+    if (!acceptedEvidence.length) {
+      onFailure?.(`No facet provider discovery query was generated for ${property}: the current population supplied no accepted evidence.`);
+      return [];
+    }
     const identity = JSON.stringify([personalShaclCacheScope(ctx), ctx.base, property, acceptedEvidence, namespaceQueryXml]);
-    return getOrLoadPolicyRegistry("query", identity, "facet-provider-rows", async sharedSignal => {
-      sharedSignal.throwIfAborted();
-      const values = acceptedEvidence.map(value => `<${value}>`).join(" ");
-      const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
+    const values = acceptedEvidence.map(value => `<${value}>`).join(" ");
+    const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
 SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet ?applicabilityStage WHERE {
   VALUES ?property { <${property}> }
   GRAPH <${graph}> {
@@ -91,7 +90,10 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
     FILTER (!BOUND(?facetDirection))
   }
 } ORDER BY ?provider LIMIT 1000`;
-      onQuery?.({ type: "facet-provider-discovery", property, label: `Personal facet provider discovery · ${property}`, query, addr: ctx.addr });
+    // Report the exact query regardless of whether the result comes from cache.
+    onQuery?.({ type: "facet-provider-discovery", property, label: `Personal facet provider discovery · ${property}`, query, addr: ctx.addr });
+    return getOrLoadPolicyRegistry("query", identity, "facet-provider-rows", async sharedSignal => {
+      sharedSignal.throwIfAborted();
       const rows = await selectPersonal(query, ctx, sharedSignal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });
       sharedSignal.throwIfAborted();
       return [...new Map(rows.map(row => ({

@@ -94,8 +94,22 @@ test('generic provider discovery uses SHACL paths, approval, provenance and no d
  const queries=[],observed=[],failures=[],provider='urn:provider:facet',property='urn:property:label',widget='urn:widget:facet';
  const module=loadModule('src/lib/client-facet-providers.ts',{
    ...graphImports,
-   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal',addr:'urn:personal/query@https://example.org/sparql-auth'}),selectPersonal:async query=>{queries.push(query);return [{provider:val(provider),shape:val('urn:shape:facet'),property:val(property),icon:val('tags'),widget:val(widget),label:{type:'literal',value:'Facet widget'},stylesheet:{type:'literal',value:'<xsl:stylesheet/>'}}];}},
-   '@/lib/client-policy-approvals':{readClientPolicyApprovals:async ids=>ids.map(uri=>({uri,status:'Approved'}))},
+   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal',addr:'urn:personal/query@https://example.org/sparql-auth'}),selectPersonal:async query=>{queries.push(query);return [{provider:val(provider),shape:val('urn:shape:facet'),declaredPath:val(property),property:val(property),icon:val('tags'),widget:val(widget),label:{type:'literal',value:'Facet widget'},stylesheet:{type:'literal',value:'<xsl:stylesheet/>'}}];}},
+   '@/lib/client-record-shacl':{
+     readClientShaclShapeTriples:async(_shape,_signal,_scope,_context,_clock,_revision,_ttl,onQuery)=>{onQuery?.('SELECT ?s ?p ?o WHERE { ?s ?p ?o }');return [];},
+     validateClientShaclRows:async()=>({complete:true,conforms:true,violations:[]}),
+   },
+   '@/lib/client-facet-shacl':{
+     readFacetShaclEvidence:async(property,_xml,context,_signal,onQuery)=>{onQuery?.({type:'facet-validation',property,label:'SHACL target discovery',query:'SELECT ?shape ?focus WHERE { ?shape ?p ?focus }',addr:context.addr});return {focusNodes:['urn:focus'],triples:[{subject:'urn:focus',subjectType:'uri',predicate:property,object:'value',objectType:'literal'}],traces:[]};},
+     assertSupportedNeighborhood:()=>{},
+     FacetShaclValidationError:class extends Error{},
+   },
+   '@/lib/shacl-prepared-cache':{personalShaclCacheScope:()=> 'scope'},
+   '@/lib/policy-registry':{getOrLoadPolicyRegistry:async(_kind,_identity,_key,loader)=>loader(new AbortController().signal)},
+   '@/lib/provider-xslt-query':{compileProviderXsltQuery:async()=>({sparql:'SELECT * WHERE {}',timeoutMs:1000}),transformProviderQueryResults:async()=>({documentElement:{localName:'provider-evidence',getAttribute:()=> 'false',getElementsByTagNameNS:()=>[]}})},
+   '@/lib/maestro-provider-query-executor':{executeProviderEvidenceQuery:async()=>({status:200,partial:false,bytes:new ArrayBuffer(0)})},
+   '@/lib/app-lifecycle/providers':{facetProviderApplicabilityKey:(xml,properties)=>JSON.stringify([xml,properties])},
+   '@/lib/client-policy-approvals':{readClientPolicyApprovals:async(ids,_signal,_source,_scope,_clock,onQuery)=>{onQuery?.('SELECT ?provider ?status WHERE {}');return ids.map(uri=>({uri,status:'Approved'}));}},
    '@/lib/client-provider-provenance':{writeClientProviderDiscovery:async uris=>observed.push(...uris)},
    '@/lib/maestro-ui-component-ids':{UI_COMPONENT:{personalPane:'urn:personalPane'}},
  });
@@ -104,7 +118,8 @@ test('generic provider discovery uses SHACL paths, approval, provenance and no d
    matches=>observed.push(...matches.map(item=>'match:'+item.uri)),message=>failures.push(message),entry=>queries.push(entry.query));
  assert.deepEqual(plain(result),{providers:[{uri:provider,property,icon:'tags',widget,label:'Facet widget',shapeUri:'urn:shape:facet',stylesheet:'<xsl:stylesheet/>'}]});
  assert.ok(queries.some(query=>query.includes('?widget a mui:FacetWidget')));
- assert.ok(queries.some(query=>query.includes('mui:accepts ?shape') && query.includes('sh:path ?property')));
+ assert.ok(queries.some(query=>query.includes('(mui:accepts|mui:inputShape) ?shape') && query.includes('sh:path ?declaredPath')));
+ assert.ok(queries.some(query=>query.includes('SHACL target discovery') || query.includes('SELECT ?shape ?focus')));
  assert.ok(queries.some(query=>query.includes('FILTER (!BOUND(?facetDirection))')));
  const classResult=await module.discoverClientFacetProviders({properties:[property],queryXml:'<query/>',direction:'class'},controller.signal);
  assert.equal(classResult.providers.length,1);

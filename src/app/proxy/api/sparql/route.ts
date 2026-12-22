@@ -1,5 +1,4 @@
 import { upstreamRequestDiagnostic } from "@/lib/endpoint-cooldown";
-import { facetCountProjection } from "@/lib/facet-count-projection";
 import { restoredDigestRecord, restoredDigestAuthorization, initialDigestIdentity, initialDigestRecord, staleDigestRecord, digestRecordAuthorization, digestChallengeDiagnostics, digestAuthorizationDiagnostics } from "@/lib/digest-auth";
 import { digestEndpoint } from "@/lib/digest-session-record";
 import { GRAPH, resolveGraph } from "@/constants";
@@ -612,7 +611,7 @@ async function handlePost(request: Request) {
       return NextResponse.json({...parsed,incomplete},{headers});
     }
     // Every SPARQL request carries the address of its originating FCT query.
-    const nested = body?.recordSelect ?? body?.facetValueCount;
+    const nested = body?.recordSelect;
     const explicitAddr = (typeof nested?.addr === "string" ? nested.addr : "") ||
       (typeof body?.addr === "string" ? body.addr : "") ||
       fctAddrFromXml(nested?.queryXml ?? body?.queryXml);
@@ -988,74 +987,6 @@ async function handlePost(request: Request) {
       if (response.status === 200 && !incomplete) setQueryCache(key, responseText);
       return NextResponse.json({ ...parsed, query: actualQuery, incomplete,
         orderingFallback: actualQuery !== resultsQuery }, { headers: sparqlResponseHeaders(response, incomplete) });
-    }
-
-    if (body?.facetValueCount && typeof body.facetValueCount === "object") {
-      const sourceQuery = body.facetValueCount.sparql;
-      if (typeof sourceQuery !== "string") {
-        return NextResponse.json({ error: "The client-generated scalar count SPARQL query is required." }, { status: 400 });
-      }
-      const numericDomain = body.facetValueCount.numericDomain === true;
-      const temporalDomain = body.facetValueCount.temporalDomain === true;
-      if (numericDomain && temporalDomain) return NextResponse.json({ error: "Conflicting facet domain types." }, { status: 400 });
-      const projection = facetCountProjection(sourceQuery, numericDomain, temporalDomain);
-      const countQuery = sourceQuery.trim();
-      if (!projection) {
-        return NextResponse.json({ error: numericDomain
-          ? "Numeric facet requires one distinct population COUNT and MIN/MAX numeric domain projections with matching FCT aliases."
-          : temporalDomain ? "Temporal facet requires COUNT(?ct), MIN(?facetLex) and MAX(?facetLex) projections."
-          : "The client must provide a scalar COUNT(...) AS ?ct SPARQL query." }, { status: 400 });
-      }
-
-      // Count against the graph server named by the FCT query, not the shared
-      // selection state (which can lag query restoration or server changes).
-      const address = body.facetValueCount.addr;
-      if (typeof address !== "string" || !address.includes("@")) {
-        return NextResponse.json({ error: "Facet count requires the FCT query address." }, { status: 400 });
-      }
-      const serverUri = normalizeGraphServerUri(address.slice(address.indexOf("@") + 1));
-      if (!permittedGraphServerTarget(serverUri)) {
-        return NextResponse.json({ error: "Invalid or unsafe facet count graph server." }, { status: 400 });
-      }
-      diagnosticOperation = "facet value count SPARQL query";
-      diagnosticQuery = countQuery;
-      diagnosticEndpoint = serverUri;
-      const { responseText, response, key } = await querySparql(serverUri, countQuery, queryTimeoutMs, request.signal);
-      const contentType = response.headers.get("content-type") ?? "";
-      if (!response.ok && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
-        proxyLog("error", "sparql.upstream-http", { operation: diagnosticOperation, status: response.status, responseBody: responseText });
-        return NextResponse.json(
-          { error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
-          { status: response.status, headers: upstreamDiagnosticHeaders(response) },
-        );
-      }
-      if (!contentType.toLowerCase().includes("json") && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
-        return NextResponse.json(
-          { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
-          { status: response.status, headers: upstreamDiagnosticHeaders(response) },
-        );
-      }
-      const incomplete = response.status === 206 || isVirtuosoAnytime(response, responseText);
-      if (incomplete) proxyLog("warn", "sparql.anytime", { operation: diagnosticOperation, message: virtuosoAnytimeMessage(response, responseText) });
-      const parsed = parseSparqlResults(responseText);
-      if (!parsed) return NextResponse.json({ error: "No usable SPARQL count result document was delivered." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
-      const countValue = parsed?.results.bindings[0]?.[projection.count]?.value;
-      const count = countValue !== undefined && /^\d+$/.test(countValue) ? Number(countValue) : NaN;
-      if (!parsed || !parsed.head.vars.includes(projection.count) || parsed.results.bindings.length !== 1 ||
-          !Number.isSafeInteger(count) || count < 0) {
-        if (incomplete) return NextResponse.json({ incomplete: true, query: countQuery }, { headers: sparqlResponseHeaders(response, true) });
-        return NextResponse.json({ error: "Virtuoso returned an invalid SPARQL count result." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
-      }
-      if (response.status === 200 && !incomplete) setQueryCache(key, responseText);
-      if (numericDomain || temporalDomain) {
-        const row = parsed.results.bindings[0];
-        const min = projection.min ? row?.[projection.min]?.value ?? null : null;
-        const max = projection.max ? row?.[projection.max]?.value ?? null : null;
-        if (!projection.min || !projection.max || !parsed.head.vars.includes(projection.min) || !parsed.head.vars.includes(projection.max))
-          return NextResponse.json({ error: "Virtuoso omitted facet domain projections." }, { status: 502 });
-        return NextResponse.json({ count, min, max, query: countQuery, incomplete }, { headers: sparqlResponseHeaders(response, incomplete) });
-      }
-      return NextResponse.json({ count, query: countQuery, incomplete }, { headers: sparqlResponseHeaders(response, incomplete) });
     }
 
     if (body?.facetIntersection && typeof body.facetIntersection === "object") {

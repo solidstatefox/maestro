@@ -205,14 +205,18 @@ test("ordinary lexical strings retain xsd:string evidence rather than being infe
 
 
 
-test("date datatype evidence uses compact lexical shape checks", () => {
-  const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a">
+test("Calendar performs strict date-format and whole-population checks in its provider stylesheet", () => {
+  const compiler = readFileSync("src/lib/fct-sparql-translator.ts", "utf8");
+  const calendar = readFileSync("graph/shacl-policies/maestro-personal-perspectives.ttl", "utf8");
+  const evidence = compileFctXmlToSparql(`<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a">
     <property iri="http://example.org/created" rid="a" id="f"><view type="list" limit="30" offset="0" id="e"/></property>
-  </query>`;
-  const evidence = compileFctXmlToSparql(xml).datatypeEvidenceQuery ?? "";
-  assert.ok(evidence.length < 6000, `Expected concise date evidence query, got ${evidence.length} characters.`);
-  assert.doesNotMatch(evidence, /000\[1-9\]|\[2468\]\[048\]/);
-  assert.match(evidence, /\^\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}\$/);
+  </query>`).datatypeEvidenceQuery ?? "";
+  assert.match(evidence, /DATATYPE\\(\\?f\\)/);
+  assert.doesNotMatch(evidence, /REGEX|XMLSchema#double|urn:maestro:date-format/);
+  assert.doesNotMatch(compiler, /CALENDAR_DATE_FORMATS|dateFormat|nativeFinite|numericLexical/);
+  assert.match(calendar, /AS \\?dateValid/);
+  assert.match(calendar, /COUNT\\(\\*\\) AS \\?total/);
+  assert.match(calendar, /SUM\\(IF\\(\\?dateValid, 1, 0\\)\\) AS \\?eligible/);
 });
 
 test("CopyButton factory leaves native tooltip presentation to its caller", () => {

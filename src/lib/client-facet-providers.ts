@@ -109,8 +109,8 @@ export async function discoverClientFacetProviders(
   const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
   const candidates = (await Promise.all(validatedProperties.map(async property => {
     signal?.throwIfAborted();
-    const identity = JSON.stringify([personalShaclCacheScope(ctx), ctx.base, property, input.direction ?? "generic", namespaceQueryXml]);
     const direction = facetDirections.get(property);
+    const identity = JSON.stringify([personalShaclCacheScope(ctx), ctx.base, property, direction ?? "generic", namespaceQueryXml]);
     const directionPattern = direction === "class"
       ? `FILTER (?facetDirection = "class")`
       : direction

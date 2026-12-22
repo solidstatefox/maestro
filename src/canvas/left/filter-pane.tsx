@@ -199,7 +199,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     refreshRevision: queryRefreshRevision,
     provenanceQueryXml: workspace.queryXml,
     populations: workspace.personalWidgets.flatMap(widget => widget.populationEvidence
-      ? [{ property: widget.uri, nodeId: widget.populationEvidence.nodeId ?? "", evidence: widget.populationEvidence }]
+      ? [{ property: widget.uri, nodeId: widget.populationEvidence.nodeId ?? "", queryXml: widget.populationEvidence.queryXml ?? liveFacetQueryXml, evidence: widget.populationEvidence }]
       : []),
   });
   useEffect(() => {

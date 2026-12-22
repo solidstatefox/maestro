@@ -198,6 +198,9 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     approvalRevision: workspace.policyApprovalRevision,
     refreshRevision: queryRefreshRevision,
     provenanceQueryXml: workspace.queryXml,
+    populations: workspace.personalWidgets.flatMap(widget => widget.populationEvidence
+      ? [{ property: widget.uri, nodeId: widget.key ?? "", evidence: widget.populationEvidence }]
+      : []),
   });
   useEffect(() => {
     workspace.reportProviderLifecycle(personalFacetProviders.phase);

@@ -3,7 +3,6 @@ import { isBlankNodeTerm, bnodeDescribeBounds, RDF_REST_IRI } from "./bnode";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { normalizeFctValue } from "./fct-value-policy";
 import { NUMERIC_LEXICAL_PATTERN, guardedNumericRangeFilter } from "./virtuoso-numeric-coercion";
-import { CALENDAR_DATE_FORMATS } from "./temporal-domain-bounds";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { ALL_GRAPHS } from "./graph-address-mode";
 import { getPath, indexFctPaths, type FctPathHop } from "./fct-get-path";
@@ -2174,53 +2173,18 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   // the ordinary LIST/LIST_COUNT output window, without copying LIMIT/OFFSET.
   if (!countOnly && !graphOnly && (view === FCT_VIEW_TYPES.LIST_COUNT || view === FCT_VIEW_TYPES.LIST) &&
       (viewParent?.name === "property" || viewParent?.name === "property-of")) {
-    const lexical: SparqlExpression = { kind: "function", name: "STR", args: [termExpr(target)] };
     const isLiteralValue: SparqlExpression = { kind: "function", name: "isLiteral", args: [termExpr(target)] };
     const termKind: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, termExpr(literalTerm("literal")), termExpr(literalTerm("iri")),
     ] };
     const iriTermMarker = iriTerm("urn:maestro:rdf-term-kind:iri");
-    // Use the RDF term's actual datatype. A lexical number typed xsd:string
-    // remains an ordinary string and must not be reclassified as xsd:double.
+    // Population evidence is provider-neutral: it records RDF term kind and
+    // the actual/original datatype. Numeric and Calendar providers perform
+    // their own complete lexical/domain checks in their XSLT templates.
     const inferred: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] },
       termExpr(iriTermMarker),
     ] };
-    // Datatype evidence only needs to identify the lexical date family.
-    // Keep these shape checks deliberately small; strict Gregorian validation
-    // is performed by parseCalendarLexical before Calendar consumes a value.
-    // Created Date evidence only needs the common ISO lexical forms.
-    // Calendar parsing still validates the complete Gregorian value client-side.
-    // Detect every format in the strict Calendar lexical catalog. Full
-    // Gregorian validation remains client-side before Calendar consumes a value.
-    const dateFormat = CALENDAR_DATE_FORMATS.reduceRight<SparqlExpression>((fallback, format) => ({
-      kind: "function", name: "IF", args: [
-        { kind: "binary", operator: "&&", left: isLiteralValue,
-          right: { kind: "function", name: "REGEX", args: [lexical,
-            termExpr(literalTerm(format.pattern.replaceAll("(?:", "(")))] } },
-        termExpr(iriTerm(format.uri)),
-        fallback,
-      ],
-    }), termExpr(literalTerm("")));
-    const trimmedLexical: SparqlExpression = {kind:"function",name:"bif:trim",args:[lexical]};
-    const lexicalEligible: SparqlExpression = {
-      kind:"binary",operator:"&&",
-      left:{kind:"binary",operator:"<=",left:{kind:"function",name:"STRLEN",args:[trimmedLexical]},right:termExpr(literalTerm("80"))},
-      right:{kind:"function",name:"REGEX",args:[trimmedLexical,termExpr(literalTerm(NUMERIC_LEXICAL_PATTERN))]},
-    };
-    const safeNumericLexical: SparqlExpression = {
-      kind:"function",name:"IF",args:[lexicalEligible,trimmedLexical,termExpr(literalTerm("0"))],
-    };
-    const finiteLexicalCast: SparqlExpression = {
-      kind:"function",name:"bif:isfinitenumeric",args:[{kind:"function",name:"xsd:double",args:[safeNumericLexical]}],
-    };
-    const falseBoolean = termExpr(literalTerm("false",undefined,iriTerm("http://www.w3.org/2001/XMLSchema#boolean")));
-    const numericLexical: SparqlExpression = {
-      kind:"function",name:"IF",args:[isLiteralValue,{
-        kind:"function",name:"IF",args:[lexicalEligible,finiteLexicalCast,falseBoolean],
-      },falseBoolean],
-    };
-    const nativeFinite: SparqlExpression = {kind:"function",name:"bif:isfinitenumeric",args:[termExpr(target)]};
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] }, termExpr(iriTermMarker),
     ] };
@@ -2245,12 +2209,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         { expression: inferred, as: outputVariable("datatype") },
         { expression: original, as: outputVariable("originalDatatype") },
         { expression: termKind, as: outputVariable("termKind") },
-        { expression: nativeFinite, as: outputVariable("nativeFinite") },
-        { expression: numericLexical, as: outputVariable("numericLexical") },
-        { expression: dateFormat, as: outputVariable("dateFormat") },
         { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: termExpr({ kind: "raw-term", value: "*" }) }, as: outputVariable("ct") },
       ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:evidenceScope}] : evidenceScope,
-      groupBy: [termExpr(predicateTerm), inferred, original, termKind, nativeFinite, numericLexical, dateFormat] });
+      groupBy: [termExpr(predicateTerm), inferred, original, termKind] });
   }
   let graphDiscoveryHasSourcePattern: boolean | undefined;
   if (discoverGraph) {

@@ -8,8 +8,6 @@ const ttl = text('graph/eu-data/provider.ttl');
 const pages = text('src/components/ui/record-value-pages.tsx');
 const browse = text('src/canvas/tab/browse/results-view.tsx');
 const controller = text('src/canvas/utils/workspace-controller.tsx');
-const focus = (from: string, to: string, domain: {min:string,max:string}|null = null) =>
-  restoredCalendarDate(from,to,domain,new Date('2026-11-21T00:00:00Z')).toISOString().slice(0,10);
 
 test('Calendar restores From first, To second, then today, and clamps to the complete XSLT domain', () => {
  assert.match(calendar,/const chosen = parseDay\(savedStart\) \|\| parseDay\(savedEnd\) \|\| new Date\(\)/);

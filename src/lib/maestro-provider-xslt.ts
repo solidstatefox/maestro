@@ -13,6 +13,7 @@ export const MAESTRO_CONTEXT_NS = "gttp://ggg.maestro.ui/context";
 export type ProviderPopulationEvidence = {
   scope: string;
   nodeId?: string;
+  queryXml?: string;
   complete: boolean;
   items: Array<{
     predicate: string;

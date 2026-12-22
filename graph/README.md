@@ -136,7 +136,7 @@ The generic Personal facet discovery query in [`client-facet-providers.ts`](../s
 - a resource typed `mui:Provider`;
 - `mui:icon`, `mui:accepts`, and `mui:widget`;
 - a widget typed `mui:FacetWidget` with `mui:templateContent`;
-- an accepted resource typed `mui:InputShape`;
+- an accepted resource typed both `mui:InputShape` and the SHACL Core class `sh:NodeShape`;
 - a SHACL path matching one of the current Personal facet properties.
 
 The accepted input is a SHACL Core `sh:NodeShape`. Its facet property is declared by a `sh:PropertyShape` linked through `sh:property`; SHACL Core logical alternatives expressed with `sh:or`, `sh:and`, or `sh:xone` are traversed before locating their property shapes. Nested value shapes such as `sh:node`, `sh:not`, and `sh:qualifiedValueShape` are not mistaken for the facet's own property path. The discovery code compares their simple predicate paths after expanding CURIEs using the FCT query's namespace context. A `sh:path` belongs on the property shape, not directly on the node shape. It then calls the normal policy-approval reader. A matching SHACL path makes a provider applicable; it does **not** approve the provider.

@@ -16,7 +16,8 @@ test('both Sunbursts are independently seeded, curated, approval-gated mui:Facet
     assert.match(rdf, new RegExp(`<gttp://ggg\\.maestro\\.ui/provider/${name}> a mui:Provider, mui:FacetProvider`));
     assert.match(rdf,/mui:accepts/);
     assert.match(rdf,/a mui:InputShape, sh:NodeShape/);
-    assert.match(rdf,/sh:path rdf:type/);
+    assert.match(rdf,/sh:property \[ sh:path rdf:type \]/);
+    assert.doesNotMatch(rdf,/a mui:InputShape, sh:NodeShape ;\s*sh:path rdf:type/);
     assert.match(rdf,/mui:facetDirection "class"/);
     assert.match(rdf,/a mui:FacetWidget/);
     assert.match(rdf,/mui:templateContent """<\?xml/);

@@ -75,24 +75,28 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           // last successfully applied representation in Maestro's same-origin
           // validator header so the archive route can return a real HTTP 304.
           const headers=appliedEtag?{"X-Maestro-If-None-Match":appliedEtag}:undefined;
-          const response=await observeProxyFetch(archiveUrl,{
+          let response=await observeProxyFetch(archiveUrl,{
             method:"GET",cache:"no-cache",credentials:"same-origin",signal,headers,
           });
-          const etag=response.headers.get("ETag");
-          if(!etag)throw new Error(`Graph seed archive response omitted its ETag for ${sink.graph}; refusing to synchronize an unverified representation.`);
           const {stateGraph,subject}=seedStateIdentity(targetGraph,sink.archive);
+          let etag=response.headers.get("ETag");
           if(response.status===304){
-            if(await readAppliedMarker(session,stateGraph,subject,signal)===etag){
+            if(etag && await readAppliedMarker(session,stateGraph,subject,signal)===etag){
               try{window.localStorage.setItem(etagStorageKey,etag);}catch{/* Server marker is authoritative. */}
               console.info("[Maestro] Graph seed unchanged; server confirmed HTTP 304.",{graph:sink.graph,disposition:"not-modified"});
               return;
             }
-            throw new Error(`Graph seed archive returned 304 without a matching applied ETag for ${sink.graph}.`);
+            // A browser ETag is only a cache validator, not proof that this
+            // user's destination graph contains the representation. If the
+            // server-side applied marker does not confirm it, retry without
+            // any cache validator and obtain the archive body for synchronization.
+            response=await observeProxyFetch(archiveUrl,{
+              method:"GET",cache:"no-store",credentials:"same-origin",signal,
+            });
+            etag=response.headers.get("ETag");
           }
-          if(appliedEtag===etag){
-            console.info("[Maestro] Graph seed unchanged; skipping RDF synchronization.",{graph:sink.graph,disposition:"etag-unchanged"});
-            return;
-          }
+          if(!etag)throw new Error(`Graph seed archive response omitted its ETag for ${sink.graph}; refusing to synchronize an unverified representation.`);
+          if(response.status===304)throw new Error(`Graph seed archive remained not-modified after an unconditional retry for ${sink.graph}; refusing to treat an unverified graph as synchronized.`);
           if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
           // This marker is written in the same INSERT DATA operation as the
           // final RDF batch. If the HTTP response is lost after server commit,

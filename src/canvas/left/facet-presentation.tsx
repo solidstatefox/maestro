@@ -427,7 +427,7 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
     return true;
   };
   useFacetProviderRendered(Boolean(result.key===key && (!storage || dimensionStorageReady===storage)));
-  if(result.key!==key || (storage && dimensionStorageReady!==storage))return <p role="status" className="text-xs text-muted-foreground">Rendering facet presentation…</p>;
+  if(result.key!==key || (storage && dimensionStorageReady!==storage))return null;
   if(result.error)return <ErrorDetails prefix="Facet rendering" error={result.error} />;
   return <div className="flex w-full min-w-0 flex-none flex-col gap-1">
     <div className="flex w-full flex-wrap items-center justify-center gap-1.5 px-1 pt-0.5">

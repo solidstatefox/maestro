@@ -104,7 +104,8 @@ test('generic provider discovery uses SHACL paths, approval, provenance and no d
    matches=>observed.push(...matches.map(item=>'match:'+item.uri)),message=>failures.push(message),entry=>queries.push(entry.query));
  assert.deepEqual(plain(result),{providers:[{uri:provider,property,icon:'tags',widget,label:'Facet widget'}]});
  assert.ok(queries.some(query=>query.includes('?widget a mui:FacetWidget')));
- assert.ok(queries.some(query=>query.includes('FILTER NOT EXISTS { ?shape mui:facetDirection ?facetDirection }')));
+ assert.ok(queries.some(query=>query.includes('mui:accepts ?shape') && query.includes('sh:path ?property')));
+ assert.ok(queries.some(query=>query.includes('FILTER (!BOUND(?facetDirection))')));
  assert.ok(queries.every(query=>!query.includes('NumericRangeFacetWidget')&&!query.includes('DateRangeFacetWidget')));
  assert.ok(observed.includes('match:'+provider));
  assert.ok(observed.includes(provider));

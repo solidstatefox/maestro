@@ -26,12 +26,13 @@ test('population evidence is provider-neutral; Numeric and Calendar prove eligib
   assert.match(calendar, /AS \?eligible/);
 });
 
-test('numeric provider matches datatype evidence through SHACL qualified values', () => {
-  const rdf = read('graph/numeric/provider.ttl');
+test('Numeric provider uses generic literal evidence and owns finite-domain eligibility in XSLT', () => {
+  const rdf = read('graph/shacl-policies/numeric/provider.ttl');
   assert.match(rdf, /sh:path mui:inferredDatatype/);
-  assert.match(rdf, /sh:qualifiedValueShape \[ sh:in/);
-  assert.match(rdf, /sh:qualifiedMinCount 1/);
-  assert.match(read('src/lib/shacl-standard-validation.ts'), /sh:in\|/);
+  assert.match(rdf, /sh:minCount 1/);
+  assert.doesNotMatch(rdf, /mui:numericLexical|sh:qualifiedValueShape/);
+  assert.match(rdf, /bif:isfinitenumeric/);
+  assert.match(rdf, /AS \?eligible/);
 });
 
 test('Bookmark animation applies to its button and both inspectors have executable SPARQL tabs', () => {

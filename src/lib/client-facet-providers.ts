@@ -8,7 +8,7 @@ import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import { writeClientProviderDiscovery } from "@/lib/client-provider-provenance";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { isProviderIconName } from "@/components/ui/provider-icon";
-import type { ProviderMatches, FacetProviderMatch, FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
+import { facetProviderApplicabilityKey, type ProviderMatches, type FacetProviderMatch, type FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
 import { fctQueryIriContext } from "@/lib/fct-iri";
 import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
 import { compileProviderXsltQuery, transformProviderQueryResults } from "@/lib/provider-xslt-query";
@@ -23,7 +23,6 @@ const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
 const valid = (value: string) => value.length > 0 && value.length < 4096 &&
   /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i;
 const unique = <T,>(values: T[]) => [...new Set(values)];
-
 export function facetProviderDiscoveryProperties(properties: string[], queryXml = ""): string[] {
   const iriContext = fctQueryIriContext(queryXml);
   return unique(properties.map(value => iriContext.expand(value.trim())).filter(valid)).slice(0, 200);
@@ -53,7 +52,7 @@ export async function discoverClientFacetProviders(
     const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
     const values = properties.map(value => `<${value}>`).join(" ");
     const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet ?applicabilityStage ?facetWidgetKind WHERE {
+SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet ?applicabilityStage WHERE {
   GRAPH <${graph}> {
     ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
     ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
@@ -66,11 +65,6 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
     OPTIONAL { ?provider rdfs:label ?label }
     OPTIONAL { ?provider mui:applicabilityStage ?applicabilityStage }
     OPTIONAL {
-      { ?widget a mui:NumericRangeFacetWidget . BIND("numeric" AS ?facetWidgetKind) }
-      UNION
-      { ?widget a mui:DateRangeFacetWidget . BIND("date" AS ?facetWidgetKind) }
-    }
-    OPTIONAL {
       ?shape mui:facetPopulationEvidence ?populationEvidence .
       FILTER (?populationEvidence = true)
     }
@@ -78,7 +72,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
   }
   VALUES ?property { ${values} }
   FILTER (?declaredPath = ?property || ?declaredPath = mui:inferredDatatype)
-  BIND (?declaredPath = mui:inferredDatatype || BOUND(?populationEvidence) || BOUND(?applicabilityStage) || BOUND(?facetWidgetKind) AS ?evidenceBased)
+  BIND (?declaredPath = mui:inferredDatatype || BOUND(?populationEvidence) || BOUND(?applicabilityStage) AS ?evidenceBased)
 } ORDER BY ?provider ?property LIMIT 1000`;
     onQuery?.({ id: "facet-provider", label: "Personal facet provider discovery", query, addr: ctx.addr });
     const rows = await selectPersonal(query, ctx, sharedSignal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });
@@ -94,28 +88,25 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
       label: row.label?.value ?? "",
       stylesheet: row.stylesheet?.value ?? "",
       applicabilityStage: row.applicabilityStage?.value ?? "",
-      facetWidgetKind: row.facetWidgetKind?.value ?? "",
     })).filter(row => valid(row.uri) && valid(row.shape) && valid(row.widget) && row.stylesheet.length > 0 && row.stylesheet.length <= 250_000 && properties.includes(row.property) &&
       isProviderIconName(row.icon)).map(row => [`${row.uri}|${row.property}|${row.widget}|${row.shape}|${row.declaredPath}|${row.evidenceBased}`, row] as const)).values()];
   }, signal, "providers");
   signal?.throwIfAborted();
-  // Prefer an exact path-scoped Calendar policy over the generic inferred-datatype
-  // Calendar for that same property. This prevents duplicate Calendar choices.
+  // Provider discovery is vocabulary-agnostic: exact property-path matches
+  // take precedence over inferredDatatype fallbacks only after validation.
   const uris = unique(candidates.map(item => item.uri)).sort();
   const decisions = await readClientPolicyApprovals(uris, signal, "client-facet-providers:discovery-approval", { tab: "shared", ribbon: "query" });
   signal?.throwIfAborted();
   const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
-  // Prefer an approved exact path-scoped Calendar policy over the generic
-  // inferred-datatype Calendar for that same property.
-  const pathScopedCalendarProperties = new Set(candidates
-    .filter(item => item.facetWidgetKind === "date" && item.declaredPath === item.property && approved.has(item.uri))
-    .map(item => item.property));
-  const applicableCandidates = candidates.filter(item =>
-    !(item.facetWidgetKind === "date" && item.declaredPath === `${MUI}inferredDatatype` &&
-      pathScopedCalendarProperties.has(item.property)));
+  // Validate exact-path and inferredDatatype candidates before resolving
+  // precedence. A declared path-specific provider only wins for the same
+  // property occurrence and widget after it passes XSLT and SHACL.
+  const pathSpecificOccurrences = new Set<string>();
+  const inferredMatchKeys = new Set<string>();
   const matches: FacetProviderMatch[] = [];
   const shapeRows = new Map<string, Promise<PersonalRows>>();
-  for (const candidate of applicableCandidates) {
+  const currentPopulationScope = facetProviderApplicabilityKey(namespaceQueryXml, properties);
+  for (const candidate of candidates) {
     if (!approved.has(candidate.uri)) continue;
     if (!candidate.evidenceBased) {
       matches.push({ uri:candidate.uri, property:candidate.property, icon:candidate.icon,
@@ -133,23 +124,14 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
       iriContext.expand(item.property) === candidate.property && item.evidence.complete &&
       typeof item.nodeId === "string" && item.nodeId === item.evidence.nodeId &&
       /^[a-z][a-z0-9]*$/.test(item.nodeId) &&
-      item.evidence.items.length > 0 && item.evidence.scope.length <= 200_000);
+      item.evidence.items.length > 0 && item.evidence.scope.length <= 200_000 &&
+      facetProviderApplicabilityKey(item.evidence.scope, properties) === currentPopulationScope);
     for (const [populationIndex, population] of populations.entries()) {
       signal?.throwIfAborted();
       if (population.evidence.items.length > 5000) {
         onFailure?.(`Provider applicability ${candidate.uri}: population evidence exceeds the SHACL validation limit.`);
         continue;
       }
-      // An inferredDatatype input path is evidence about literal values only.
-      // Exclude IRI rows from SHACL focus targets; the provider XSLT still sees
-      // the complete population and can reject mixed literal/IRI populations.
-      const evidenceItems = candidate.declaredPath === `${MUI}inferredDatatype`
-        ? population.evidence.items.filter(item => item.termKind === "literal" && Boolean(item.datatype))
-        : population.evidence.items;
-      if (!evidenceItems.length) continue;
-      const focusUris = evidenceItems.map((_, itemIndex) =>
-        `urn:maestro:facet-evidence:${encodeURIComponent(candidate.uri)}:${populationIndex}:${itemIndex}`);
-      const triples: ShaclDataTriple[] = [];
       let providerAnnotations: Array<{ name: string; value: string; kind?: "iri" | "literal" }> = [];
       if (candidate.applicabilityStage === "xslt") {
         try {
@@ -181,6 +163,18 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
           continue;
         }
       }
+      // XSLT applicability annotations distinguish provider-declared lexical
+      // evidence from unrelated string-valued facets.
+      const hasInferredEvidence = providerAnnotations.some(annotation =>
+        annotation.name.startsWith("inferred") && annotation.value.length > 0);
+      const evidenceItems = candidate.declaredPath === `gttp://ggg.maestro.ecosys/ns/ui#inferredDatatype`
+        ? population.evidence.items.filter(item => item.termKind === "literal" &&
+            (Boolean(item.datatype) || hasInferredEvidence))
+        : population.evidence.items;
+      if (!evidenceItems.length) continue;
+      const focusUris = evidenceItems.map((_, itemIndex) =>
+        `urn:maestro:facet-evidence:${encodeURIComponent(candidate.uri)}:${populationIndex}:${itemIndex}`);
+      const triples: ShaclDataTriple[] = [];
       for (const [itemIndex, item] of evidenceItems.entries()) {
         const focusUri = focusUris[itemIndex];
         if (item.termKind === "literal" && item.datatype) {
@@ -218,21 +212,36 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
         }
         const rows = await pending;
         const validation = await validateClientShaclRows(candidate.shape, focusUris[0], rows, triples, focusUris, personalShaclCacheScope(ctx));
-        if (validation.conforms) matches.push({ uri:candidate.uri, property:candidate.property, icon:candidate.icon,
-          widget:candidate.widget, label:candidate.label, shapeUri:candidate.shape, stylesheet:candidate.stylesheet,
-          evidenceScope:population.evidence.scope, nodeId:population.nodeId, annotations:providerAnnotations });
+        if (validation.conforms) {
+          const match = { uri:candidate.uri, property:candidate.property, icon:candidate.icon,
+            widget:candidate.widget, label:candidate.label, shapeUri:candidate.shape, stylesheet:candidate.stylesheet,
+            evidenceScope:population.evidence.scope, nodeId:population.nodeId, annotations:providerAnnotations };
+          matches.push(match);
+          const occurrenceWidgetKey = candidate.property + "|" + population.nodeId + "|" + candidate.widget;
+          if (candidate.declaredPath === candidate.property)
+            pathSpecificOccurrences.add(occurrenceWidgetKey);
+          if (candidate.declaredPath === `gttp://ggg.maestro.ecosys/ns/ui#inferredDatatype`)
+            inferredMatchKeys.add(match.uri + "|" + match.property + "|" + (match.widget ?? "") + "|" +
+              (match.evidenceScope ?? "") + "|" + (match.nodeId ?? ""));
+        }
       } catch (error) {
         if (signal?.aborted) throw error;
         onFailure?.(`Provider applicability ${candidate.uri}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
   }
-  const uniqueMatches = [...new Map(matches.map(item => [
-    `${item.uri}|${item.property}|${item.widget}|${item.evidenceScope ?? ""}|${item.nodeId ?? ""}`, item,
+  const uniqueMatches = [...new Map(matches.filter(item => {
+    const key = item.uri + "|" + item.property + "|" + (item.widget ?? "") + "|" +
+      (item.evidenceScope ?? "") + "|" + (item.nodeId ?? "");
+    const occurrenceWidgetKey = item.property + "|" + (item.nodeId ?? "") + "|" + item.widget;
+    return !(inferredMatchKeys.has(key) && pathSpecificOccurrences.has(occurrenceWidgetKey));
+  }).map(item => [
+    item.uri + "|" + item.property + "|" + (item.widget ?? "") + "|" +
+      (item.evidenceScope ?? "") + "|" + (item.nodeId ?? ""), item,
   ])).values()];
   onProviders?.(uniqueMatches);
   if (input.queryXml.includes("<query") && input.queryXml.length <= 200_000) {
-    const fresh = unique(matches.map(item => item.uri));
+    const fresh = unique(uniqueMatches.map(item => item.uri));
     if (fresh.length) {
       try {
         await writeClientProviderDiscovery(fresh, { component: UI_COMPONENT.personalPane, queryXml: input.queryXml }, signal);

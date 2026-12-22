@@ -8,21 +8,27 @@
   mui:icon "sliders-horizontal" ;
   mui:accepts <gttp://ggg.maestro.ui/provider/numeric-range-input> ;
   mui:widget <gttp://ggg.maestro.ui/widget/numeric-range> ;
+  mui:numericCoercion "finite-lexical-v1" ;
+  mui:numericPattern "^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$" ;
   mui:applicabilityStage "xslt" .
 
 <gttp://ggg.maestro.ui/provider/numeric-range-input> a mui:InputShape, sh:NodeShape ;
-  # Preserve PR10's numeric datatype contract. The XSLT additionally proves
-  # that every value in this exact population is finite and numerically usable.
-  sh:property [
-    sh:path mui:inferredDatatype ;
-    sh:qualifiedValueShape [ sh:in (
-      xsd:integer xsd:int xsd:long xsd:short xsd:byte
-      xsd:decimal xsd:float xsd:double
-      xsd:positiveInteger xsd:nonNegativeInteger
-      xsd:unsignedInt xsd:unsignedLong
-    ) ] ;
-    sh:qualifiedMinCount 1
-  ] ;
+  # PR10 accepts native numeric RDF datatypes or a complete, finite lexical
+  # population established by the provider's XSLT.
+  sh:or (
+    [ sh:property [
+        sh:path mui:inferredDatatype ;
+        sh:qualifiedValueShape [ sh:in (
+          xsd:integer xsd:int xsd:long xsd:short xsd:byte
+          xsd:decimal xsd:float xsd:double
+          xsd:positiveInteger xsd:nonNegativeInteger
+          xsd:nonPositiveInteger xsd:negativeInteger
+          xsd:unsignedLong xsd:unsignedInt xsd:unsignedShort xsd:unsignedByte
+        ) ] ;
+        sh:qualifiedMinCount 1
+      ] ]
+    [ sh:property [ sh:path mui:inferredNumericLexical ; sh:hasValue true ] ]
+  ) ;
   sh:property [ sh:path mui:finiteNumericPopulation ; sh:hasValue true ] .
 
 <gttp://ggg.maestro.ui/widget/numeric-range> a mui:NumericRangeFacetWidget, mui:FacetWidget ;
@@ -91,7 +97,7 @@
   <query-request timeout="{mctx:compiled/@timeout}" valid="{exists($node) and $where != ''}">
    <sparql>
     <xsl:value-of select="mctx:compiled/mctx:prefix"/>
-    <xsl:text>SELECT (MIN(?facetNumber) AS ?__maestro_min) (MAX(?facetNumber) AS ?__maestro_max) (COUNT(*) AS ?__maestro_total) (SUM(IF(?facetEligible, 1, 0)) AS ?__maestro_eligible) WHERE {&#10;</xsl:text>
+    <xsl:text>SELECT (MIN(?facetNumber) AS ?__maestro_min) (MAX(?facetNumber) AS ?__maestro_max) (COUNT(*) AS ?__maestro_total) (SUM(IF(?facetEligible, 1, 0)) AS ?__maestro_eligible) (SUM(IF(isNumeric(</xsl:text><xsl:value-of select="$value"/><xsl:text>), 0, 1)) AS ?__maestro_lexical) WHERE {&#10;</xsl:text>
     <xsl:value-of select="$where"/><xsl:text>&#10;</xsl:text>
     <xsl:value-of select="$binding"/>
     <xsl:text>&#10;}</xsl:text>
@@ -105,9 +111,11 @@
   <xsl:variable name="bindings" select="mctx:sparql-results/s:sparql/s:results/s:result/s:binding"/>
   <xsl:variable name="total" select="number($bindings[@name='__maestro_total']/*)"/>
   <xsl:variable name="eligible" select="number($bindings[@name='__maestro_eligible']/*)"/>
+  <xsl:variable name="lexical" select="number($bindings[@name='__maestro_lexical']/*)"/>
   <provider-evidence applicable="{exists($bindings) and $total gt 0 and $eligible = $total}">
    <xsl:if test="$total gt 0 and $eligible = $total">
     <mctx:annotation name="finiteNumericPopulation" value="true"/>
+    <xsl:if test="$lexical gt 0"><mctx:annotation name="inferredNumericLexical" value="true"/></xsl:if>
    </xsl:if>
   </provider-evidence>
  </xsl:template>
@@ -119,9 +127,15 @@
   <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'])"/>
   <xsl:variable name="shape-uri" select="string(mctx:metadata/mctx:entry[@name='shapeUri'])"/>
   <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
-  <section class="flex h-56 w-[104px] shrink-0 flex-col items-center gap-1 border-r pr-2 text-[10px] tabular-nums"
-    data-maestro-numeric="true" data-component-urn="{mctx:component/@uri}"
-    data-node-id="{$node-id}" data-shape-uri="{$shape-uri}" data-property="{$property}">
+  <section class="relative min-w-0" data-maestro-numeric="true" data-component-urn="{mctx:component/@uri}"
+    data-node-id="{$node-id}" data-shape-uri="{$shape-uri}" data-property="{$property}" aria-busy="true">
+   <div data-numeric-loading="true" class="flex h-56 w-[104px] shrink-0 flex-col items-center gap-3 overflow-hidden border-r pr-2 text-[10px] leading-tight" aria-label="Loading numeric facet domain">
+    <span class="block w-full min-w-0 text-center">Updating range…</span>
+    <div class="mx-auto h-full w-1.5 animate-pulse rounded bg-muted"/>
+   </div>
+   <div data-numeric-error="true" role="alert" hidden="hidden" class="w-[104px] break-words px-1 py-2 text-center text-[10px] text-destructive"/>
+   <div data-numeric-controls="true" hidden="hidden" class="flex h-56 w-[104px] shrink-0 flex-col items-center gap-1 border-r pr-2 text-[10px] tabular-nums">
+   <div data-numeric-range-ui="true">
    <div class="w-full text-center leading-tight" aria-label="Numeric domain maximum and selected upper bound">
     <div class="text-muted-foreground" data-numeric-max="true">Max —</div>
     <button type="button" data-upper-label="true" class="w-full rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">To —</button>
@@ -129,13 +143,14 @@
       class="w-full rounded border border-input bg-background px-0.5 text-center text-[10px]" aria-label="Edit selected upper bound"/>
    </div>
    <div class="min-h-0 flex-1 py-1 w-full">
-    <div data-range-track="true" class="relative mx-auto h-full w-8">
-     <div class="absolute inset-y-0 left-1/2 w-1.5 -translate-x-1/2 rounded-full bg-secondary"/>
-     <div data-range-fill="true" class="absolute bottom-0 left-1/2 w-1.5 -translate-x-1/2 rounded-full bg-primary"/>
+    <div data-range-track="true" class="relative flex h-full w-auto flex-col items-center touch-none select-none">
+     <div class="relative h-full w-1.5 grow overflow-hidden rounded-full bg-secondary">
+      <div data-range-fill="true" class="absolute bottom-0 w-full bg-primary"/>
+     </div>
      <button type="button" data-lower-thumb="true" role="slider" aria-orientation="vertical" aria-label="Lower numeric range bound" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
-       class="absolute left-1/2 size-3.5 -translate-x-1/2 translate-y-1/2 rounded-full border border-primary/50 bg-background shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" style="bottom:0%"/>
+       class="absolute left-1/2 block size-3.5 -translate-x-1/2 translate-y-1/2 rounded-full border border-primary/50 bg-background shadow-sm ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50" style="bottom:0%"/>
      <button type="button" data-upper-thumb="true" role="slider" aria-orientation="vertical" aria-label="Upper numeric range bound" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"
-       class="absolute left-1/2 size-3.5 -translate-x-1/2 translate-y-1/2 rounded-full border border-primary/50 bg-background shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" style="bottom:100%"/>
+       class="absolute left-1/2 block size-3.5 -translate-x-1/2 translate-y-1/2 rounded-full border border-primary/50 bg-background shadow-sm ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50" style="bottom:100%"/>
      <input type="hidden" data-lower-range="true" value="0"/>
      <input type="hidden" data-upper-range="true" value="10000"/>
     </div>
@@ -147,6 +162,12 @@
     <div class="text-muted-foreground" data-numeric-min="true">Min —</div>
    </div>
    <button type="button" data-reset="true" class="rounded px-1 text-muted-foreground underline hover:text-foreground">Reset</button>
+   </div>
+   <div data-numeric-constant="true" hidden="hidden" class="flex h-56 w-[104px] shrink-0 flex-col items-center justify-center gap-2 border-r pr-2 text-xs text-muted-foreground" aria-label="Constant numeric domain">
+    <span data-numeric-constant-value="true"/>
+    <button type="button" data-numeric-constant-reset="true" class="rounded px-1 underline hover:text-foreground">Reset</button>
+   </div>
+   </div>
    <button type="button" hidden="hidden" data-range-action="true"
      mui:action="fctQueryTreeApi.setPropertyRange(undefined, event.currentTarget.dataset.nodeId, event.currentTarget.dataset.start, event.currentTarget.dataset.end, &quot;decimal&quot;, &quot;&quot;, &quot;&quot;, &quot;numeric&quot;)"/>
    <textarea hidden="hidden" data-provider-field="queryXml"><xsl:value-of select="mctx:query-text"/></textarea>
@@ -199,6 +220,13 @@
     bubbles: true, detail: { componentUrn: urn }
   }));
   const fail = (message, request) => {
+    const loading = root.querySelector('[data-numeric-loading]');
+    const controls = root.querySelector('[data-numeric-controls]');
+    const errorNode = root.querySelector('[data-numeric-error]');
+    if (loading) loading.hidden = true;
+    if (controls) controls.hidden = true;
+    if (errorNode) { errorNode.hidden = false; errorNode.textContent = message; }
+    root.removeAttribute('aria-busy');
     root.dispatchEvent(new CustomEvent('maestro:provider-error', {
       bubbles: true, detail: { message: message + (request ? '\\n\\n' + request : '') }
     }));
@@ -245,6 +273,18 @@
     if (total === null || eligible === null || total <= 0 || eligible !== total)
       throw new Error('Every value in this facet population must be a finite native number or a valid finite numeric lexical value.');
     if (min === null || max === null || min > max) throw new Error('The current facet population has no complete finite numeric domain.');
+    if (min === max) {
+      root.querySelector('[data-numeric-range-ui]').hidden = true;
+      root.querySelector('[data-numeric-constant-value]').textContent = display(min);
+      root.querySelector('[data-numeric-constant]').hidden = false;
+      root.querySelector('[data-numeric-constant-reset]').addEventListener('click', () => commit(null, null));
+      root.querySelector('[data-numeric-loading]').hidden = true;
+      root.querySelector('[data-numeric-error]').hidden = true;
+      root.querySelector('[data-numeric-controls]').hidden = false;
+      root.removeAttribute('aria-busy');
+      renderReady();
+      return;
+    }
     const rangeValues = Array.from(source.getElementsByTagName('*')).filter(node =>
       node.localName === 'value' && (node.hasAttribute('rangeStart') || node.hasAttribute('rangeEnd')) &&
       node.parentElement?.getAttribute('id') === nodeId);
@@ -358,6 +398,10 @@
     editBound(lowerLabel, lowerEdit, 'lower');
     editBound(upperLabel, upperEdit, 'upper');
     root.querySelector('[data-reset]').addEventListener('click', () => commit(null, null));
+    root.querySelector('[data-numeric-loading]').hidden = true;
+    root.querySelector('[data-numeric-error]').hidden = true;
+    root.querySelector('[data-numeric-controls]').hidden = false;
+    root.removeAttribute('aria-busy');
     renderReady();
   } catch (error) {
     if (signal.aborted) return;

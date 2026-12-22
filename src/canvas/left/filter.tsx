@@ -467,8 +467,14 @@ export function PersonalWidgetQueryListener({
   const identity = widgetKey ?? propertyUri;
   const alias = anchorId ? activeTransportedFacets(tree).find(item => item.id === anchorId) : undefined;
   const retryRevision = useMaestroComponentRetry(`personal:${identity}`);
+  // Carry the exact relationship occurrence into the derived list query.
+  // Predicate-only lookup is ambiguous when the same property occurs more
+  // than once in the active FCT scope; provider evidence must remain occurrence-scoped.
+  const sourceNode = alias?.target ??
+    getActiveViewPropertyFilters(tree).find(node => node.id === widgetKey) ??
+    getActiveViewPropertyFilters(tree).find(node => node.attributes.iri === propertyUri);
   const widgetTree = createPersonalFacetValuesQuery(executionTree, propertyUri,
-    alias?.target.name === "property-of" ? "reverse" : "forward", { limit, offset: 0 }, undefined,
+    alias?.target.name === "property-of" ? "reverse" : "forward", { limit, offset: 0 }, sourceNode?.id,
     alias?.href === href ? href : undefined);
   const queryTimeoutMs = configuredTimeoutMs("personal") || Number(widgetTree.attributes.timeout) || 60_000;
   const widgetQueryXml = serializeFctQuery({ ...widgetTree, attributes: { ...widgetTree.attributes, timeout: String(queryTimeoutMs) } });
@@ -498,7 +504,6 @@ export function PersonalWidgetQueryListener({
     );
 
     async function refreshWidget() {
-      const sourceNode = alias?.target ?? getActiveViewPropertyFilters(tree).find(node => node.attributes.iri === propertyUri);
       const sourceUrn = sourceNode?.id ? dynamicUiComponentUrn("property", sourceNode.id) : UI_COMPONENT.personalPane;
       const attribution = proxyDebugHeaders(sourceUrn, `PersonalWidgetQueryListener:${propertyUri}`);
       let httpInfo = "No HTTP response received";

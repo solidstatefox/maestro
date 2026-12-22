@@ -210,6 +210,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             icon: item.icon,
             widget: item.widget ?? "",
             stylesheet: item.stylesheet,
+            shapeUri: item.shapeUri,
           }));
           const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviders[widgetKey + "|provider"]) ?? providerChoices[0];
           const providerDiscoveryQueries = discoveryQueries.filter(item => item.id === "facet-provider");
@@ -360,7 +361,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             </WidgetHeader>
               {selectedProviderChoice && providerEnabled && (
                 <PersonalFacetProvider property={widget.uri} values={widget.values} tree={queryTree}
-                  stylesheet={selectedProviderChoice.stylesheet} providerUri={selectedProviderChoice.uri}
+                  stylesheet={selectedProviderChoice.stylesheet} providerUri={selectedProviderChoice.uri} shapeUri={selectedProviderChoice.shapeUri}
                   componentUrn={`urn:maestro:component:personal-facet-provider:${encodeURIComponent(widgetKey)}:${encodeURIComponent(selectedProviderChoice.uri)}`}
                   selected={boundNode} busy={widget.loading} error={widget.error}
                   populationEvidence={widget.populationEvidence}

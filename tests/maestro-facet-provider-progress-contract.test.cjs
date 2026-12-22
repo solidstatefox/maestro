@@ -82,7 +82,7 @@ test('Configure observes existing request actor before retained count; UID glyph
 });
 
 // Execute the generic SHACL provider discovery through a deterministic RDF read boundary.
-function loadModule(file,imports){const exports={};require('node:vm').runInNewContext(ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:id=>{if(!(id in imports))throw Error(id);return imports[id];},AbortController,console});return exports;}
+function loadModule(file,imports){const exports={};require('node:vm').runInNewContext(ts.transpileModule(read(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:id=>{if(!(id in imports))throw Error(id);return imports[id];},AbortController,console,DOMParser:class{parseFromString(){return {querySelector:()=>null,getElementsByTagName:()=>[]};}}});return exports;}
 const plain=value=>JSON.parse(JSON.stringify(value));
 const val=value=>({type:'uri',value});
 const graphImports={

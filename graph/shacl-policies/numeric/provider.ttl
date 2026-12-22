@@ -145,9 +145,9 @@
      </label>
      <div class="relative flex min-h-36 flex-1 items-center justify-center">
       <input data-lower-range="true" type="range" min="0" max="100" value="0" disabled="disabled"
-       class="absolute h-3 w-full accent-primary" aria-label="Lower numeric range bound"/>
+       class="absolute h-36 w-3 accent-primary" style="writing-mode: vertical-lr; direction: rtl" aria-label="Lower numeric range bound"/>
       <input data-upper-range="true" type="range" min="0" max="100" value="100" disabled="disabled"
-       class="absolute h-3 w-full accent-primary" aria-label="Upper numeric range bound"/>
+       class="absolute h-36 w-3 accent-primary" style="writing-mode: vertical-lr; direction: rtl" aria-label="Upper numeric range bound"/>
      </div>
      <label class="flex items-center justify-between gap-2"><span>From</span>
       <input data-lower-edit="true" type="text" inputmode="decimal" value="{string($selected/@rangeStart)}"

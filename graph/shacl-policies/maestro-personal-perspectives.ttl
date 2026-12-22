@@ -241,9 +241,9 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
       <xsl:text>BIND (IF(?__maestro_date_valid, </xsl:text><xsl:value-of select="$max-day"/><xsl:text>, "0001-01-01") AS ?__maestro_calendar_max_day)&#10;} </xsl:text>
      </xsl:when>
      <xsl:otherwise>
-      <xsl:text>SELECT ?day (COUNT(DISTINCT </xsl:text><xsl:value-of select="$focus"/><xsl:text>) AS ?count) WHERE {&#10;</xsl:text>
+      <xsl:text>SELECT ?__maestro_calendar_day (COUNT(DISTINCT </xsl:text><xsl:value-of select="$focus"/><xsl:text> ) AS ?__maestro_calendar_count) WHERE {&#10;</xsl:text>
       <xsl:value-of select="$where"/><xsl:text>&#10;</xsl:text><xsl:value-of select="$filter"/>
-      <xsl:text>&#10;FILTER (?__maestro_date_valid)&#10;BIND (</xsl:text><xsl:value-of select="$min-day"/><xsl:text> AS ?day)&#10;} GROUP BY ?day ORDER BY ?day</xsl:text>
+      <xsl:text>&#10;FILTER (?__maestro_date_valid)&#10;BIND (</xsl:text><xsl:value-of select="$min-day"/><xsl:text> AS ?day)&#10;} GROUP BY ?__maestro_calendar_day ORDER BY ?__maestro_calendar_day</xsl:text>
      </xsl:otherwise>
     </xsl:choose>
    </sparql>
@@ -562,8 +562,8 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     const bucketDoc = parseXml(bucketResult.xml);
     counts = new Map();
     Array.from(bucketDoc.getElementsByTagName('*')).filter(n=>n.localName==='result').forEach(row => {
-      const day = binding(bucketDoc,row,'day');
-      const count = Number(binding(bucketDoc,row,'count'));
+      const day = binding(bucketDoc,row,'__maestro_calendar_day');
+      const count = Number(binding(bucketDoc,row,'__maestro_calendar_count'));
       if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day) && Number.isFinite(count) && count >= 0) counts.set(day,(counts.get(day)||0)+count);
     });
     const observed = [...counts.entries()].filter(([day,count])=>count>0).map(([day])=>day).sort();

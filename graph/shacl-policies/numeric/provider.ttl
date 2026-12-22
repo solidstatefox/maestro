@@ -239,7 +239,7 @@
     if (total === null || eligible === null || total <= 0 || eligible !== total)
       throw new Error('Every value in this facet population must be a finite native number or a valid finite numeric lexical value.');
     if (min === null || max === null || min > max) throw new Error('The current facet population has no complete finite numeric domain.');
-    const rangeValues = Array.from(source).filter(node =>
+    const rangeValues = Array.from(source.getElementsByTagName('*')).filter(node =>
       node.localName === 'value' && (node.hasAttribute('rangeStart') || node.hasAttribute('rangeEnd')) &&
       node.parentElement?.getAttribute('id') === nodeId);
     const start = number(rangeValues[0]?.getAttribute('rangeStart')) ?? min;

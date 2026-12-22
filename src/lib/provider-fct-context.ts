@@ -27,7 +27,6 @@ export function splitCompiledSelect(sparql: string): { prefix: string; where: st
 export function providerFctContextXml(queryXml: string, shapeXml: string, shapeUri: string): { xml: string; timeoutMs: number } {
   const compiled = compileFctScopeToSparql(queryXml);
   if (!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target)) throw new Error("Provider requires a bound resource focus.");
-  const outer = splitCompiledSelect(compiled.query);
   const evidenceQuery = compiled.datatypeEvidenceQuery;
   if (!evidenceQuery || !compiled.datatypeEvidenceNodeId) throw new Error("Provider applicability requires a complete, occurrence-scoped facet population.");
   const evidence = splitCompiledSelect(evidenceQuery);
@@ -36,6 +35,6 @@ export function providerFctContextXml(queryXml: string, shapeXml: string, shapeU
   const normalizedQuery = queryXml.replace(/^\s*<\?xml[^>]*\?>\s*/i, "");
   const normalizedShape = shapeXml.replace(/^\s*<\?xml[^>]*\?>\s*/i, "");
   const population = `<mctx:population-evidence view-id="${escape(compiled.datatypeEvidenceViewId ?? "")}" node-id="${escape(compiled.datatypeEvidenceNodeId)}" predicate="${escape(compiled.datatypeEvidencePredicate ?? "")}"><mctx:prefix>${escape(evidence.prefix)}</mctx:prefix><mctx:where>${escape(evidence.where)}</mctx:where></mctx:population-evidence>`;
-  const xml = `<mctx:context xmlns:mctx="gttp://ggg.maestro.ui/context"><mctx:discovery/><mctx:compiled target="${escape(compiled.target)}" timeout="${compiled.timeoutMs}"><mctx:prefix>${escape(outer.prefix)}</mctx:prefix><mctx:where>${escape(outer.where)}</mctx:where></mctx:compiled><mctx:query>${normalizedQuery}</mctx:query>${population}<mctx:shape uri="${escape(shapeUri)}">${normalizedShape}</mctx:shape></mctx:context>`;
+  const xml = `<mctx:context xmlns:mctx="gttp://ggg.maestro.ui/context"><mctx:discovery/><mctx:compiled target="${escape(compiled.target)}" timeout="${compiled.timeoutMs}"><mctx:prefix>${escape(evidence.prefix)}</mctx:prefix><mctx:where>${escape(evidence.where)}</mctx:where></mctx:compiled><mctx:query>${normalizedQuery}</mctx:query>${population}<mctx:shape uri="${escape(shapeUri)}">${normalizedShape}</mctx:shape></mctx:context>`;
   return { xml, timeoutMs: compiled.timeoutMs };
 }

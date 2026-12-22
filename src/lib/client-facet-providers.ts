@@ -1,7 +1,8 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/constants";
-import { personalContext, selectPersonal, type PersonalRows } from "@/lib/client-personal-sparql";
-import { readClientShaclShapeTriples, validateClientShaclRows, type ShaclDataTriple } from "@/lib/client-record-shacl";
+import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
+import { readClientShaclShapeTriples, validateClientShaclRows } from "@/lib/client-record-shacl";
+import { assertSupportedNeighborhood, readFacetShaclEvidence } from "@/lib/client-facet-shacl";
 import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
 import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
@@ -33,7 +34,13 @@ export function facetProviderDiscoveryProperties(properties: string[], queryXml 
  * which facet property the shape describes. RDF term kinds are not pre-filtered.
  * XSLT applicability remains a separate provider-owned stage before SHACL validation. */
 export async function discoverClientFacetProviders(
-  input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; direction?: "class" | "forward" | "reverse"; populations?: Array<{property:string;nodeId?:string;addr?:string;queryXml?:string;evidence:ProviderPopulationEvidence}> },
+  input: {
+    properties: string[];
+    queryXml: string;
+    namespaceQueryXml?: string;
+    direction?: "class" | "forward" | "reverse";
+    populations?: Array<{property:string;nodeId?:string;addr?:string;queryXml?:string;evidence:ProviderPopulationEvidence}>;
+  },
   signal?: AbortSignal,
   onProviders?: (approvedProviders: FacetProviderMatch[]) => void,
   onFailure?: (message: string) => void,
@@ -46,6 +53,32 @@ export async function discoverClientFacetProviders(
   if (!properties.length) return empty;
   const ctx = await personalContext();
   signal?.throwIfAborted();
+
+  // The SHACL Core population gate is first. Each ordinary facet must supply
+  // its own exact population query; Categories uses its dedicated classes query.
+  const populationEvidence = new Map<string, Awaited<ReturnType<typeof readFacetShaclEvidence>>>();
+  for (const property of properties) {
+    signal?.throwIfAborted();
+    const population = input.populations?.find(item =>
+      iriContext.expand(item.property) === property && typeof item.queryXml === "string" && item.queryXml.length > 0);
+    const sourceQuery = population?.queryXml ?? (input.direction === "class" ? input.queryXml : "");
+    if (!sourceQuery) {
+      const message = `Facet ${property}: no exact FCT population query was supplied; provider discovery was stopped before candidate lookup.`;
+      onFailure?.(message);
+      return empty;
+    }
+    try {
+      const evidence = await readFacetShaclEvidence(property, sourceQuery, ctx, signal ?? new AbortController().signal,
+        trace => onQuery?.(trace));
+      populationEvidence.set(property, evidence);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      onFailure?.(error instanceof Error ? error.message : `Facet ${property}: SHACL Core validation failed.`);
+      return empty;
+    }
+  }
+  signal?.throwIfAborted();
+
   const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
   const candidates = (await Promise.all(properties.map(async property => {
     signal?.throwIfAborted();
@@ -54,7 +87,7 @@ export async function discoverClientFacetProviders(
       ? `FILTER (?facetDirection = "${input.direction}")`
       : `FILTER (!BOUND(?facetDirection))`;
     const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet ?applicabilityStage ?requestsClassTree WHERE {
+SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?stylesheet ?applicabilityStage ?requestsClassTree WHERE {
   VALUES ?property { <${property}> }
   GRAPH <${graph}> {
     ?provider a mui:Provider, mui:FacetProvider ; mui:icon ?icon ; mui:widget ?widget ;
@@ -72,10 +105,8 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
     OPTIONAL { ?provider mui:applicabilityStage ?applicabilityStage }
     OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }
     BIND (?property AS ?declaredPath)
-    BIND (BOUND(?applicabilityStage) AS ?evidenceBased)
   }
 } ORDER BY ?provider LIMIT 1000`;
-    // Report the exact query regardless of whether the result comes from cache.
     onQuery?.({ type: "facet-provider-discovery", property, label: "Provider discovery", query, addr: ctx.addr });
     return getOrLoadPolicyRegistry("query", identity, "facet-provider-rows", async sharedSignal => {
       sharedSignal.throwIfAborted();
@@ -86,7 +117,6 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
         shape: row.shape?.value ?? "",
         declaredPath: iriContext.expand(row.declaredPath?.value ?? ""),
         property: iriContext.expand(row.property?.value ?? ""),
-        evidenceBased: row.evidenceBased?.value === "true",
         icon: row.icon?.value ?? "",
         widget: row.widget?.value ?? "",
         label: row.label?.value ?? "",
@@ -96,48 +126,38 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
       })).filter(row => valid(row.uri) && valid(row.shape) && valid(row.widget) &&
         row.stylesheet.length > 0 && row.stylesheet.length <= 250_000 &&
         row.property === property && isProviderIconName(row.icon))
-        .map(row => [`${row.uri}|${row.property}|${row.widget}|${row.shape}|${row.declaredPath}|${row.evidenceBased}`, row] as const)).values()];
+        .map(row => [`${row.uri}|${row.property}|${row.widget}|${row.shape}|${row.declaredPath}`, row] as const)).values()];
     }, signal, "providers");
   }))).flat();
   signal?.throwIfAborted();
-  // Candidates are scoped to the requested property and its declared SHACL path.
-  const uris = unique(candidates.map(item => item.uri)).sort();
-  const decisions = await readClientPolicyApprovals(uris, signal, "client-facet-providers:discovery-approval", { tab: "shared", ribbon: "query" });
-  signal?.throwIfAborted();
-  const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
-  // XSLT-applicable candidates are validated against their own complete population occurrence.
-  const matches: FacetProviderMatch[] = [];
-  const shapeRows = new Map<string, Promise<PersonalRows>>();
+
+  const shapeRows = new Map<string, Promise<Awaited<ReturnType<typeof readClientShaclShapeTriples>>>>();
   const currentPopulationScope = facetProviderApplicabilityKey(namespaceQueryXml, properties);
+  const validatedCandidates: FacetProviderMatch[] = [];
   for (const candidate of candidates) {
-    if (!approved.has(candidate.uri)) continue;
-    if (!candidate.evidenceBased) {
-      matches.push({ uri:candidate.uri, property:candidate.property, icon:candidate.icon,
-        widget:candidate.widget, label:candidate.label, shapeUri:candidate.shape, stylesheet:candidate.stylesheet,
-        ...(candidate.requestsClassTree ? { requestsClassTree: true } : {}) });
+    signal?.throwIfAborted();
+    const evidence = populationEvidence.get(candidate.property);
+    if (!evidence) continue;
+    let providerAnnotations: Array<{ name: string; value: string; kind?: "iri" | "literal" }> = [];
+
+    if (candidate.applicabilityStage && candidate.applicabilityStage !== "xslt") {
+      onFailure?.(`Provider applicability ${candidate.uri}: unsupported mui:applicabilityStage "${candidate.applicabilityStage}".`);
       continue;
     }
-    // Evidence-based providers must explicitly declare the XSLT applicability
-    // stage. Missing/unknown stage metadata must never fall through to the
-    // generic SHACL candidate shape and become an unconditional match.
-    if (candidate.applicabilityStage !== "xslt") {
-      onFailure?.(`Provider applicability ${candidate.uri}: expected mui:applicabilityStage "xslt"; received ${candidate.applicabilityStage || "(missing)"}.`);
-      continue;
-    }
-    const populations = (input.populations ?? []).filter(item =>
-      iriContext.expand(item.property) === candidate.property && item.evidence.complete &&
-      typeof item.nodeId === "string" && item.nodeId === item.evidence.nodeId &&
-      /^[a-z][a-z0-9]*$/.test(item.nodeId) &&
-      item.evidence.items.length > 0 && item.evidence.scope.length <= 200_000 &&
-      facetProviderApplicabilityKey(item.evidence.scope, properties) === currentPopulationScope);
-    for (const [populationIndex, population] of populations.entries()) {
-      signal?.throwIfAborted();
-      if (population.evidence.items.length > 5000) {
-        onFailure?.(`Provider applicability ${candidate.uri}: population evidence exceeds the SHACL validation limit.`);
+    if (candidate.applicabilityStage === "xslt") {
+      const populations = (input.populations ?? []).filter(item =>
+        iriContext.expand(item.property) === candidate.property && item.evidence.complete &&
+        typeof item.nodeId === "string" && item.nodeId === item.evidence.nodeId &&
+        /^[a-z][a-z0-9]*$/.test(item.nodeId) && item.evidence.items.length > 0 &&
+        item.evidence.scope.length <= 200_000 &&
+        facetProviderApplicabilityKey(item.evidence.scope, properties) === currentPopulationScope);
+      if (!populations.length) {
+        onFailure?.(`Provider applicability ${candidate.uri}: no complete XSLT population occurrence matches the validated facet scope.`);
         continue;
       }
-      let providerAnnotations: Array<{ name: string; value: string; kind?: "iri" | "literal" }> = [];
-      if (candidate.applicabilityStage === "xslt") {
+      let applicable = false;
+      for (const population of populations) {
+        signal?.throwIfAborted();
         try {
           const sourceQuery = population.queryXml ?? input.queryXml;
           if (!sourceQuery || sourceQuery.length > 200_000) throw new Error("The population has no bounded source FCT query.");
@@ -145,11 +165,8 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
             { nodeId: population.nodeId!, property: candidate.property });
           const evidenceSignal = signal ?? new AbortController().signal;
           const response = await executeProviderEvidenceQuery({
-            addr: population.addr ?? ctx.addr,
-            sparql: derived.sparql,
-            timeoutMs: derived.timeoutMs,
-            maxResponseBytes: 8_000_000,
-            allowPartial: false,
+            addr: population.addr ?? ctx.addr, sparql: derived.sparql, timeoutMs: derived.timeoutMs,
+            maxResponseBytes: 8_000_000, allowPartial: false,
           }, evidenceSignal, { tab: "shared", ribbon: "query" });
           if (response.status !== 200 || response.partial) throw new Error("The provider XSLT returned incomplete population evidence.");
           const payload = JSON.parse(new TextDecoder().decode(response.bytes)) as SparqlJsonResults;
@@ -160,75 +177,62 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
             .map(annotation => ({ name: annotation.getAttribute("name") ?? "", value: annotation.getAttribute("value") ?? "",
               kind: annotation.getAttribute("kind") === "iri" ? "iri" as const : "literal" as const }))
             .filter(annotation => /^[A-Za-z][A-Za-z0-9_-]*$/.test(annotation.name) && annotation.value.length <= 4096);
-          if (!providerAnnotations.length) throw new Error("The provider XSLT returned no SHACL applicability annotations.");
+          if (!providerAnnotations.length) throw new Error("The provider XSLT returned no applicability annotations.");
+          applicable = true;
+          break;
         } catch (error) {
           if (signal?.aborted) throw error;
           onFailure?.(`Provider XSLT applicability ${candidate.uri}: ${error instanceof Error ? error.message : String(error)}`);
-          continue;
         }
       }
-      const evidenceItems = population.evidence.items.filter(item => iriContext.expand(item.predicate) === candidate.property);
-      if (!evidenceItems.length) continue;
-      const focusUris = evidenceItems.map((_, itemIndex) =>
-        `urn:maestro:facet-evidence:${encodeURIComponent(candidate.uri)}:${populationIndex}:${itemIndex}`);
-      const triples: ShaclDataTriple[] = [];
-      for (const [itemIndex, item] of evidenceItems.entries()) {
-        const focusUri = focusUris[itemIndex];
-        // Datatype IRIs have already participated directly in provider discovery.
-        // The SHACL input graph contains only evidence annotations emitted for
-        // this occurrence, not synthetic datatype predicates.
-        for (const [name, value] of Object.entries(item.annotations ?? {})) {
-          const normalizedName = name === "numericLexical" ? "numericalLexical" : name;
-          const isIri = normalizedName === "dateFormat";
-          const booleanValue = value === "true" || value === "false";
-          triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}${normalizedName}`,
-            object:value, objectType:isIri ? "uri" : "literal", ...(!isIri ? { datatype:booleanValue
-              ? "http://www.w3.org/2001/XMLSchema#boolean"
-              : "http://www.w3.org/2001/XMLSchema#string" } : {}) });
-        }
-        triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}populationCount`,
-          object:String(item.count), objectType:"literal", datatype:"http://www.w3.org/2001/XMLSchema#integer" });
+      if (!applicable) continue;
+    }
+
+    try {
+      let pending = shapeRows.get(candidate.shape);
+      if (!pending) {
+        pending = readClientShaclShapeTriples(candidate.shape, signal, { tab: "shared", ribbon: "query" }, ctx,
+          undefined, "", 60_000, query => onQuery?.({
+            type: "facet-validation", property: candidate.property, label: "Provider input-shape closure", query, addr: ctx.addr,
+          }));
+        shapeRows.set(candidate.shape, pending);
       }
-      for (const annotation of providerAnnotations) {
-        const isIri = annotation.kind === "iri";
-        const annotationName = annotation.name;
-        const booleanValue = !isIri && (annotation.value === "true" || annotation.value === "false");
-        for (const focusUri of focusUris) triples.push({
-          subject:focusUri, subjectType:"uri", predicate:`${MUI}${annotationName}`,
-          object:annotation.value, objectType:isIri ? "uri" : "literal",
-          ...(!isIri ? { datatype:booleanValue
-            ? "http://www.w3.org/2001/XMLSchema#boolean"
-            : "http://www.w3.org/2001/XMLSchema#string" } : {}),
-        });
+      const rows = await pending;
+      assertSupportedNeighborhood(candidate.shape, rows);
+      const validation = await validateClientShaclRows(candidate.shape, evidence.focusNodes[0], rows,
+        evidence.triples, evidence.focusNodes, personalShaclCacheScope(ctx));
+      if (!validation.complete || !validation.conforms) {
+        const details = validation.violations.map(item =>
+          `${item.severity}: focus=${item.focusNode}; path=${item.path || "(node)"}; value=${item.value ?? "(none)"}; ${item.message}`
+        ).join("\n");
+        onFailure?.(`Provider input shape ${candidate.shape} failed SHACL Core validation.${details ? `\n${details}` : ""}`);
+        continue;
       }
-      try {
-        let pending = shapeRows.get(candidate.shape);
-        if (!pending) {
-          pending = readClientShaclShapeTriples(candidate.shape, signal, {tab:"shared",ribbon:"query"}, ctx);
-          shapeRows.set(candidate.shape, pending);
-        }
-        const rows = await pending;
-        const validation = await validateClientShaclRows(candidate.shape, focusUris[0], rows, triples, focusUris, personalShaclCacheScope(ctx));
-        if (validation.conforms) {
-          const match = { uri:candidate.uri, property:candidate.property, icon:candidate.icon,
-            widget:candidate.widget, label:candidate.label, shapeUri:candidate.shape, stylesheet:candidate.stylesheet,
-            ...(candidate.requestsClassTree ? { requestsClassTree: true } : {}),
-            evidenceScope:population.evidence.scope, nodeId:population.nodeId, annotations:providerAnnotations };
-          matches.push(match);
-        }
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        onFailure?.(`Provider applicability ${candidate.uri}: ${error instanceof Error ? error.message : String(error)}`);
-      }
+      validatedCandidates.push({
+        uri: candidate.uri, property: candidate.property, icon: candidate.icon,
+        widget: candidate.widget, label: candidate.label, shapeUri: candidate.shape,
+        stylesheet: candidate.stylesheet,
+        ...(candidate.requestsClassTree ? { requestsClassTree: true } : {}),
+        ...(providerAnnotations.length ? { annotations: providerAnnotations } : {}),
+      });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      onFailure?.(`Provider applicability ${candidate.uri}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  const uniqueMatches = [...new Map(matches.map(item => [
-    item.uri + "|" + item.property + "|" + (item.widget ?? "") + "|" +
-      (item.evidenceScope ?? "") + "|" + (item.nodeId ?? ""), item,
-  ])).values()];
-  onProviders?.(uniqueMatches);
+
+  // Effective approval is deliberately evaluated only after the population
+  // and every candidate input shape have passed SHACL Core.
+  const uris = unique(validatedCandidates.map(item => item.uri)).sort();
+  const decisions = uris.length
+    ? await readClientPolicyApprovals(uris, signal, "client-facet-providers:discovery-approval", { tab: "shared", ribbon: "query" })
+    : [];
+  signal?.throwIfAborted();
+  const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
+  const matches = validatedCandidates.filter(item => approved.has(item.uri));
+  onProviders?.(matches);
   if (input.queryXml.includes("<query") && input.queryXml.length <= 200_000) {
-    const fresh = unique(uniqueMatches.map(item => item.uri));
+    const fresh = unique(matches.map(item => item.uri));
     if (fresh.length) {
       try {
         await writeClientProviderDiscovery(fresh, { component: UI_COMPONENT.personalPane, queryXml: input.queryXml }, signal);
@@ -239,5 +243,5 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
     }
   }
   signal?.throwIfAborted();
-  return { providers: uniqueMatches };
+  return { providers: matches };
 }

@@ -65,6 +65,7 @@ export type CompiledFctQuery = {
    * Its existence, unlike paginated LIST/LIST_COUNT rows, is SHACL evidence. */
   datatypeEvidenceQuery?: string;
   datatypeEvidenceViewId?: string;
+  datatypeEvidenceNodeId?: string;
   datatypeEvidencePredicate?: string;
   /** Cheap population-scoped ASK; omit aggregate for resource-only properties. */
   datatypeLiteralProbeQuery?: string;
@@ -2166,6 +2167,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   let query: string;
   let datatypeEvidenceQuery: string | undefined;
   let datatypeEvidenceViewId: string | undefined;
+  let datatypeEvidenceNodeId: string | undefined;
   let datatypeEvidencePredicate: string | undefined;
   let datatypeLiteralProbeQuery: string | undefined;
   // A Personal facet's values are enumerated through a view on a relationship.
@@ -2202,6 +2204,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const predicateTerm = iri(viewParent.attributes.iri ?? "", iriContext);
     if (!predicateTerm) throw new Error("Facet datatype evidence requires an absolute predicate IRI.");
     datatypeEvidenceViewId = viewNode?.attributes.id;
+    datatypeEvidenceNodeId = viewParent?.attributes.id;
     datatypeEvidencePredicate = predicateTerm.kind === "iri" ? predicateTerm.value : undefined;
     datatypeEvidenceQuery = buildStatusSelect({ directives,
       projections: [

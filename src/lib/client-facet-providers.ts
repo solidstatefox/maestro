@@ -77,6 +77,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
     return [...new Map(rows.map(row => ({
       uri: row.provider?.value ?? "",
       shape: row.shape?.value ?? "",
+      declaredPath: iriContext.expand(row.declaredPath?.value ?? ""),
       property: iriContext.expand(row.property?.value ?? ""),
       evidenceBased: row.evidenceBased?.value === "true",
       icon: row.icon?.value ?? "",
@@ -85,7 +86,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
       stylesheet: row.stylesheet?.value ?? "",
       applicabilityStage: row.applicabilityStage?.value ?? "",
     })).filter(row => valid(row.uri) && valid(row.shape) && valid(row.widget) && row.stylesheet.length > 0 && row.stylesheet.length <= 250_000 && properties.includes(row.property) &&
-      isProviderIconName(row.icon)).map(row => [`${row.uri}|${row.property}|${row.widget}|${row.shape}|${row.evidenceBased}`, row] as const)).values()];
+      isProviderIconName(row.icon)).map(row => [`${row.uri}|${row.property}|${row.widget}|${row.shape}|${row.declaredPath}|${row.evidenceBased}`, row] as const)).values()];
   }, signal, "providers");
   signal?.throwIfAborted();
   const uris = unique(candidates.map(item => item.uri)).sort();
@@ -110,7 +111,14 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
         onFailure?.(`Provider applicability ${candidate.uri}: population evidence exceeds the SHACL validation limit.`);
         continue;
       }
-      const focusUris = population.evidence.items.map((_, itemIndex) =>
+      // An inferredDatatype input path is evidence about literal values only.
+      // Exclude IRI rows from SHACL focus targets; the provider XSLT still sees
+      // the complete population and can reject mixed literal/IRI populations.
+      const evidenceItems = candidate.declaredPath === `${MUI}inferredDatatype`
+        ? population.evidence.items.filter(item => item.termKind === "literal" && Boolean(item.datatype))
+        : population.evidence.items;
+      if (!evidenceItems.length) continue;
+      const focusUris = evidenceItems.map((_, itemIndex) =>
         `urn:maestro:facet-evidence:${encodeURIComponent(candidate.uri)}:${populationIndex}:${itemIndex}`);
       const triples: ShaclDataTriple[] = [];
       let providerAnnotations: Array<{ name: string; value: string }> = [];
@@ -142,7 +150,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
           continue;
         }
       }
-      for (const [itemIndex, item] of population.evidence.items.entries()) {
+      for (const [itemIndex, item] of evidenceItems.entries()) {
         const focusUri = focusUris[itemIndex];
         if (item.termKind === "literal" && item.datatype) {
           triples.push({ subject:focusUri, subjectType:"uri", predicate:item.predicate,

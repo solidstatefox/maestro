@@ -57,7 +57,7 @@
       closure. This provider stylesheet adds only its numeric projection. -->
  <xsl:template match="/mctx:context[mctx:compiled]">
   <xsl:variable name="query" select="mctx:query/fct:query"/>
-  <xsl:variable name="node-id" select="string($query/@mui:facet-node-id)"/>
+  <xsl:variable name="node-id" select="string(($query/@mui:facet-node-id, mctx:population-evidence/@node-id)[1])"/>
   <xsl:variable name="node" select="$query//*[(@id = $node-id) and (self::fct:property or self::fct:property-of)][1]"/>
   <xsl:variable name="value" select="concat('?', $node-id)"/>
   <xsl:variable name="where" select="string(mctx:compiled/mctx:where)"/>
@@ -87,6 +87,19 @@
     <xsl:text>&#10;}</xsl:text>
    </sparql>
   </query-request>
+ </xsl:template>
+
+ <!-- Applicability is decided by the same complete-population query used by
+      the live widget. Only XSLT interprets the numeric eligibility aggregates. -->
+ <xsl:template match="/mctx:provider-results">
+  <xsl:variable name="bindings" select="mctx:sparql-results/s:sparql/s:results/s:result/s:binding"/>
+  <xsl:variable name="total" select="number($bindings[@name='__maestro_total']/*)"/>
+  <xsl:variable name="eligible" select="number($bindings[@name='__maestro_eligible']/*)"/>
+  <provider-evidence applicable="{exists($bindings) and $total gt 0 and $eligible = $total}">
+   <xsl:if test="$total gt 0 and $eligible = $total">
+    <mctx:annotation name="finiteNumericPopulation" value="true"/>
+   </xsl:if>
+  </provider-evidence>
  </xsl:template>
 
  <!-- Stage 3: initial and final UI render. The widget is provider-authored;
@@ -226,7 +239,7 @@
     if (total === null || eligible === null || total <= 0 || eligible !== total)
       throw new Error('Every value in this facet population must be a finite native number or a valid finite numeric lexical value.');
     if (min === null || max === null || min > max) throw new Error('The current facet population has no complete finite numeric domain.');
-    const rangeValues = Array.from(selectedSource).filter(node =>
+    const rangeValues = Array.from(source).filter(node =>
       node.localName === 'value' && (node.hasAttribute('rangeStart') || node.hasAttribute('rangeEnd')) &&
       node.parentElement?.getAttribute('id') === nodeId);
     const start = number(rangeValues[0]?.getAttribute('rangeStart')) ?? min;

@@ -221,8 +221,8 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
       generic FCT scope and exact selected relationship variable. -->
  <xsl:template match="/mctx:context[mctx:compiled]">
   <xsl:variable name="query" select="mctx:query/fct:query"/>
-  <xsl:variable name="node-id" select="string($query/@mui:facet-node-id)"/>
-  <xsl:variable name="kind" select="string($query/@mui:temporal-query-kind)"/>
+  <xsl:variable name="node-id" select="string(($query/@mui:facet-node-id, mctx:population-evidence/@node-id)[1])"/>
+  <xsl:variable name="kind" select="string(($query/@mui:temporal-query-kind, 'domain')[1])"/>
   <xsl:variable name="formats" select="string($query/@mui:date-formats)"/>
   <xsl:variable name="node" select="$query//*[(@id = $node-id) and (self::fct:property or self::fct:property-of)][1]"/>
   <xsl:variable name="value" select="concat('?', $node-id)"/>
@@ -244,11 +244,25 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
      <xsl:otherwise>
       <xsl:text>SELECT ?__maestro_calendar_day (COUNT(DISTINCT </xsl:text><xsl:value-of select="$focus"/><xsl:text> ) AS ?__maestro_calendar_count) WHERE {&#10;</xsl:text>
       <xsl:value-of select="$where"/><xsl:text>&#10;</xsl:text><xsl:value-of select="$filter"/>
-      <xsl:text>&#10;FILTER (?__maestro_date_valid)&#10;BIND (</xsl:text><xsl:value-of select="$min-day"/><xsl:text> AS ?day)&#10;} GROUP BY ?__maestro_calendar_day ORDER BY ?__maestro_calendar_day</xsl:text>
+      <xsl:text>&#10;FILTER (?__maestro_date_valid)&#10;BIND (</xsl:text><xsl:value-of select="$min-day"/><xsl:text> AS ?__maestro_calendar_day)&#10;} GROUP BY ?__maestro_calendar_day ORDER BY ?__maestro_calendar_day</xsl:text>
      </xsl:otherwise>
     </xsl:choose>
    </sparql>
   </query-request>
+ </xsl:template>
+
+ <!-- Provider-owned applicability result: every row in the exact population
+      must satisfy one of the supported, strictly validated date lexicals. -->
+ <xsl:template match="/mctx:provider-results">
+  <xsl:variable name="bindings" select="mctx:sparql-results/s:sparql/s:results/s:result/s:binding"/>
+  <xsl:variable name="total" select="number($bindings[@name='__maestro_total']/*)"/>
+  <xsl:variable name="eligible" select="number($bindings[@name='__maestro_eligible']/*)"/>
+  <provider-evidence applicable="{exists($bindings) and $total gt 0 and $eligible = $total}">
+   <xsl:if test="$total gt 0 and $eligible = $total">
+    <mctx:annotation name="validatedTemporalPopulation" value="true"/>
+    <mctx:annotation name="dateFormat" value="strict-supported-lexical"/>
+   </xsl:if>
+  </provider-evidence>
  </xsl:template>
 
  <!-- Stage 3: Calendar UI. The embedded provider script owns date navigation,

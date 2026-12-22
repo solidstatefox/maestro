@@ -28,7 +28,10 @@ export async function compileProviderXsltQuery(queryXml: string, shapeUri: strin
 /** Apply any provider-owned result stylesheet. The returned XML is deliberately
  * not interpreted as a map object in the generic host. */
 export async function transformProviderQueryResults(payload: Parameters<typeof sparqlBindingsToXml>[0], stylesheet: string, signal?: AbortSignal): Promise<Document> {
-  const xml = sparqlBindingsToXml(payload);
+  const resultsXml = sparqlBindingsToXml(payload);
+  // Provider result processing receives a stable, provider-neutral envelope.
+  // The stylesheet decides how the SPARQL bindings establish applicability.
+  const xml = `<mctx:provider-results xmlns:mctx="gttp://ggg.maestro.ui/context"><mctx:sparql-results>${resultsXml}</mctx:sparql-results></mctx:provider-results>`;
   const output = await transformWithMaestroSaxon(stylesheet, xml, { signal });
   const doc = new DOMParser().parseFromString(output, "application/xml");
   if (doc.querySelector("parsererror")) throw new Error("Provider result stylesheet returned invalid XML.");

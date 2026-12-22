@@ -307,12 +307,12 @@ export function bindFctFilterExpression(raw:string, operand:string):string {
   const result=expression();if(cursor!==tokens.length || !tokens.includes("?value"))return fail();
   return result;
 }
-function withoutNodeRangeFilters(patterns: SparqlPattern[], nodeId: string): SparqlPattern[] {
+function withoutNodeRangeFilters(patterns: SparqlPattern[], nodeIds: ReadonlySet<string>): SparqlPattern[] {
   return patterns.flatMap(pattern => {
-    if (pattern.kind === "filter" && pattern.diagnosticCallerId === nodeId) return [];
-    if (pattern.kind === "union") return [{ ...pattern, branches: pattern.branches.map(branch => withoutNodeRangeFilters(branch, nodeId)) }];
-    if (pattern.kind === "subquery") return [{ ...pattern, query: { ...pattern.query, where: withoutNodeRangeFilters(pattern.query.where, nodeId) } }];
-    if ("patterns" in pattern) return [{ ...pattern, patterns: withoutNodeRangeFilters(pattern.patterns, nodeId) }];
+    if (pattern.kind === "filter" && Boolean(pattern.diagnosticCallerId && nodeIds.has(pattern.diagnosticCallerId))) return [];
+    if (pattern.kind === "union") return [{ ...pattern, branches: pattern.branches.map(branch => withoutNodeRangeFilters(branch, nodeIds)) }];
+    if (pattern.kind === "subquery") return [{ ...pattern, query: { ...pattern.query, where: withoutNodeRangeFilters(pattern.query.where, nodeIds) } }];
+    if ("patterns" in pattern) return [{ ...pattern, patterns: withoutNodeRangeFilters(pattern.patterns, nodeIds) }];
     return [pattern];
   });
 }
@@ -2213,7 +2213,11 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] }, termExpr(iriTermMarker),
     ] };
-    const evidenceScope = [...withoutNodeRangeFilters(where, viewParent.attributes.id ?? ""),
+    const ownRangeValueIds = new Set(viewParent.children
+      .filter(child => child.name === "value" && (child.attributes.rangeStart !== undefined || child.attributes.rangeEnd !== undefined))
+      .map(child => child.attributes.id ?? "")
+      .filter(Boolean));
+    const evidenceScope = [...withoutNodeRangeFilters(where, ownRangeValueIds),
       ...viewValueFilter(viewNode?.attributes, target, iriContext)];
     const scopedValues = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: evidenceScope } satisfies SparqlPattern]
       : evidenceScope;

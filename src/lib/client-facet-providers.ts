@@ -118,7 +118,8 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
     if (!approved.has(candidate.uri)) continue;
     if (!candidate.evidenceBased) {
       matches.push({ uri:candidate.uri, property:candidate.property, icon:candidate.icon,
-        widget:candidate.widget, label:candidate.label, shapeUri:candidate.shape, stylesheet:candidate.stylesheet });
+        widget:candidate.widget, label:candidate.label, shapeUri:candidate.shape, stylesheet:candidate.stylesheet,
+        ...(candidate.requestsClassTree ? { requestsClassTree: true } : {}) });
       continue;
     }
     // Evidence-based providers must explicitly declare the XSLT applicability

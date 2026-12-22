@@ -307,6 +307,16 @@ export function bindFctFilterExpression(raw:string, operand:string):string {
   const result=expression();if(cursor!==tokens.length || !tokens.includes("?value"))return fail();
   return result;
 }
+function withoutNodeRangeFilters(patterns: SparqlPattern[], nodeId: string): SparqlPattern[] {
+  return patterns.flatMap(pattern => {
+    if (pattern.kind === "filter" && pattern.diagnosticCallerId === nodeId) return [];
+    if (pattern.kind === "union") return [{ ...pattern, branches: pattern.branches.map(branch => withoutNodeRangeFilters(branch, nodeId)) }];
+    if (pattern.kind === "subquery") return [{ ...pattern, query: { ...pattern.query, where: withoutNodeRangeFilters(pattern.query.where, nodeId) } }];
+    if ("patterns" in pattern) return [{ ...pattern, patterns: withoutNodeRangeFilters(pattern.patterns, nodeId) }];
+    return [pattern];
+  });
+}
+
 function viewValueFilter(attributes:Record<string,string>|undefined, term:SparqlTerm, iriContext: FctIriContext = createFctIriContext()):SparqlPattern[] {
   const raw=attributes?.kindFilter?.trim();
   if(!raw){
@@ -1146,9 +1156,9 @@ function compileConstraints(
           if (!typedBound) { errors.push("Invalid range bound."); continue; }
           if (node.attributes.coerce === "numeric") {
             // Shared numeric policy; term/bound are already validated AST terms.
-            patterns.push({kind:"filter", expression:termExpr({kind:"raw-term",value:guardedNumericRangeFilter(serializeTerm(subject, node.iriContext),symbol,serializeTerm(typedBound, node.iriContext))})});
+            patterns.push({kind:"filter", expression:termExpr({kind:"raw-term",value:guardedNumericRangeFilter(serializeTerm(subject, node.iriContext),symbol,serializeTerm(typedBound, node.iriContext))}), diagnosticCallerId:node.attributes.id});
           } else {
-            patterns.push({ kind: "filter", expression: binary(symbol, termExpr(subject), termExpr(typedBound)) });
+            patterns.push({ kind: "filter", expression: binary(symbol, termExpr(subject), termExpr(typedBound)), diagnosticCallerId:node.attributes.id });
           }
         }
         continue;
@@ -2203,7 +2213,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] }, termExpr(iriTermMarker),
     ] };
-    const evidenceScope = [...where,
+    const evidenceScope = [...withoutNodeRangeFilters(where, viewParent.attributes.id ?? ""),
       ...viewValueFilter(viewNode?.attributes, target, iriContext)];
     const scopedValues = graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: evidenceScope } satisfies SparqlPattern]
       : evidenceScope;

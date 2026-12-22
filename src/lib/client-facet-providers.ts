@@ -92,7 +92,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
     if (!approved.has(candidate.uri)) continue;
     if (!candidate.evidenceBased) {
       matches.push({ uri:candidate.uri, property:candidate.property, icon:candidate.icon,
-        widget:candidate.widget, label:candidate.label, stylesheet:candidate.stylesheet });
+        widget:candidate.widget, label:candidate.label, shapeUri:candidate.shape, stylesheet:candidate.stylesheet });
       continue;
     }
     const populations = (input.populations ?? []).filter(item =>
@@ -127,7 +127,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
         const rows = await pending;
         const validation = await validateClientShaclRows(candidate.shape, focusUri, rows, triples, [focusUri], personalShaclCacheScope(ctx));
         if (validation.conforms) matches.push({ uri:candidate.uri, property:candidate.property, icon:candidate.icon,
-          widget:candidate.widget, label:candidate.label, stylesheet:candidate.stylesheet,
+          widget:candidate.widget, label:candidate.label, shapeUri:candidate.shape, stylesheet:candidate.stylesheet,
           evidenceScope:population.evidence.scope, nodeId:population.nodeId });
       } catch (error) {
         if (signal?.aborted) throw error;

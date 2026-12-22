@@ -1174,7 +1174,7 @@ async function handlePost(request: Request) {
         vars: ["c1", "c2"], elapsedMs: Date.now() - started, complete: true,
         timeoutMs: compiled.timeoutMs }), { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store" } });
     }
-    const isValidate = compiled.view === FCT_VIEW_TYPES.VALIDATE && !graphOnly && !countOnly;
+    const isValidate = (compiled.view === FCT_VIEW_TYPES.VALIDATE || compiled.view === FCT_VIEW_TYPES.VALIDATE_DATA) && !graphOnly && !countOnly;
     if (isValidate && !getPersonalSession(request))
       return fctError("Log in before discovering SHACL shapes.", 401);
     const executionEndpoint = (hasStatusConstraints || isValidate) ? personalSparqlUrl(request).toString() : endpoint.url;
@@ -1548,7 +1548,7 @@ async function handlePost(request: Request) {
     let vars = parsed?.head?.vars ?? [];
     await recordFctUriObservations(bindings, endpoint.url, request);
     if (!hasStatusConstraints && !isValidate && response.status === 200 && !partial) setQueryCache(key, text);
-    const labels = partial || countOnly || compiled.view === FCT_VIEW_TYPES.VALIDATE || (compiled.view === FCT_VIEW_TYPES.LIST_VALUES || compiled.view === FCT_VIEW_TYPES.MERGE_VALUES) ||
+    const labels = partial || countOnly || (compiled.view === FCT_VIEW_TYPES.VALIDATE || compiled.view === FCT_VIEW_TYPES.VALIDATE_DATA) || (compiled.view === FCT_VIEW_TYPES.LIST_VALUES || compiled.view === FCT_VIEW_TYPES.MERGE_VALUES) ||
       (compiled.graphOnly && compiled.view === FCT_VIEW_TYPES.GRAPHS && /<view\b[^>]*\brecord=["']yes["']/i.test(queryXml))
       ? new Map<string, string>()
       : await resolveFctLabels(endpoint.url, bindings,

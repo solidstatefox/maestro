@@ -2,7 +2,6 @@
 import { isRecordFocus } from "@/lib/record-focus";
 import { currentBootstrapPerspectiveSnapshot, emptyBootstrapPerspectiveSnapshot, selectBootstrapPerspectives, subscribeBootstrapButtons } from "@/lib/client-auth-bootstrap";
 import {PopulationSourceToggles} from "@/components/ui/population-source-toggle";
-import { createCopyButton } from "@/components/ui/copy-button";
 import {populationSourceToggles,type PopulationSourceOffer} from "@/lib/population-source";
 import {createPopulationSourceController} from "@/lib/app-lifecycle/population-source";
 import { ordinaryFctExecutionTree } from "@/lib/fct-execution-tree";
@@ -204,7 +203,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Toaster, toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
-import { Ban, Bot, Check, Copy, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink, ChartRadar, SquareDashedMousePointer } from "lucide-react";
+import { Ban, Bot, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink, ChartRadar, SquareDashedMousePointer } from "lucide-react";
 import { shortenCount } from "@/lib/utils";
 import { PersonalAuthSession, AuthType, loadPersonalAuthSession, savePersonalAuthSession, clearPersonalAuthSession, buildAuthHeader, graphForPrefix } from "@/lib/personal-auth";
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
@@ -244,7 +243,6 @@ import { serializeFctQuery, createPropertyWidgetQuery, createPersonalRoleValuesQ
 import { normalizeMaestroKind, maestroKindFilter, getMaestroKindsRevision, subscribeMaestroKinds } from "@/lib/maestro-kinds";
 import type { FctQueryNode, FctQueryTree, FctUiResultSummary, DistinctCountKind } from "@/lib/fct-query-api";
 
-const CopyQueryNodeButton = createCopyButton(<Copy className="size-3.5" aria-hidden="true" />, <Check className="size-3.5" aria-hidden="true" />);
 
 hljs.registerLanguage("xml", xmlLanguage);
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
@@ -9937,12 +9935,12 @@ useEffect(() => {
             ))}
           </span>
           {/* Canonical binding column: not part of the action tray or UID display. */}
-          <div className="mt-0.5 flex w-14 shrink-0 items-center justify-end gap-1 rounded px-1 font-mono text-[10px] text-muted-foreground">
-            <span>{node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}</span>
-            <span className="[&>button]:inline-flex [&>button]:size-6 [&>button]:min-w-6 [&>button]:items-center [&>button]:justify-center [&>button]:rounded [&>button]:border-0 [&>button]:p-0 [&>button]:hover:bg-accent">
-              <CopyQueryNodeButton text={node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id} />
-            </span>
-          </div>
+          <button type="button" title={`Copy ${node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}`}
+            aria-label={`Copy Query Tree node ${node.id}`}
+            className="mt-0.5 w-14 shrink-0 cursor-copy rounded px-1 text-right font-mono text-[10px] text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={()=>void navigator.clipboard?.writeText(node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id)}>
+            {node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}
+          </button>
           <ButtonGroup className="ml-auto shrink-0 self-start" aria-label={`Query node controls for ${queryNodeLabel(node)}`}>
             {(node.name === "property" || node.name === "property-of") && !node.children.some(child=>child.name==="value") && (
               <Tooltip><TooltipTrigger render={<Button variant="outline" size="icon-sm" type="button" onClick={()=>openValueReferenceEditor(node.id)}

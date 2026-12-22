@@ -39,6 +39,7 @@ export function createProviderXsltContext(options: {
   metadata?: Record<string, string>;
   facetValues?: Record<string, string[]>;
   populationEvidence?: ProviderPopulationEvidence;
+  providerAnnotations?: Array<{ name: string; value: string; kind?: "iri" | "literal" }>;
 }): string {
   // Keep the exact live XML only for resolving viewer-plane <a> references.
   // No <a> is ever passed as a data-plane WHERE constraint to a provider.
@@ -46,7 +47,7 @@ export function createProviderXsltContext(options: {
   const detachedQueryXml = snapshotFctQueryXml(options.queryXml, "data");
   const live = xmlDoc(detachedQueryXml, "FCT query snapshot");
   if (live.documentElement.localName !== "query") throw new Error("The provider requires an FCT query root.");
-  const context = xmlDoc(`<mctx:context xmlns:mctx="${MAESTRO_CONTEXT_NS}"><mctx:query/><mctx:describe/><mctx:results/><mctx:component/><mctx:metadata/><mctx:facet-values/><mctx:transported-facets/><mctx:query-text/><mctx:query-specification/><mctx:population-evidence/></mctx:context>`, "provider context");
+  const context = xmlDoc(`<mctx:context xmlns:mctx="${MAESTRO_CONTEXT_NS}"><mctx:query/><mctx:describe/><mctx:results/><mctx:component/><mctx:metadata/><mctx:facet-values/><mctx:transported-facets/><mctx:query-text/><mctx:query-specification/><mctx:population-evidence/><mctx:applicability-annotations/></mctx:context>`, "provider context");
   const attach = (name: string, source?: XMLDocument): void => {
     if (source) context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, name)[0].appendChild(context.importNode(source.documentElement, true));
   };
@@ -77,6 +78,15 @@ export function createProviderXsltContext(options: {
       }
       population.appendChild(entry);
     }
+  }
+  const applicabilityAnnotations = context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "applicability-annotations")[0];
+  for (const item of options.providerAnnotations ?? []) {
+    if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(item.name) || item.value.length > 4096) continue;
+    const annotation = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:annotation");
+    annotation.setAttribute("name", item.name);
+    annotation.setAttribute("value", item.value);
+    if (item.kind) annotation.setAttribute("kind", item.kind);
+    applicabilityAnnotations.appendChild(annotation);
   }
   const metadata = context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "metadata")[0];
   for (const [name, value] of Object.entries(options.metadata ?? {})) {

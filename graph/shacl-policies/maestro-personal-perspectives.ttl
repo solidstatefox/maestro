@@ -111,9 +111,46 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
   mui:applicabilityStage "xslt" .
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> a mui:InputShape, sh:NodeShape ;
-  # Generic literal datatype evidence admits the provider candidate.
-  # The provider XSLT validates every value in the exact current population.
-  sh:property [ sh:path mui:inferredDatatype ; sh:minCount 1 ] .
+  # Preserve PR10's typed-temporal eligibility contract. The XSLT additionally
+  # verifies every value in the exact occurrence-scoped population.
+  sh:property [
+    sh:path mui:inferredDatatype ;
+    sh:qualifiedValueShape [ sh:in (
+      xsd:date xsd:dateTime xsd:dateTimeStamp xsd:gYear xsd:gYearMonth
+    ) ] ;
+    sh:qualifiedMinCount 1
+  ] ;
+  sh:property [ sh:path mui:validatedTemporalPopulation ; sh:hasValue true ] .
+# Preserve PR10's path-scoped string-date policies. These providers are
+# still checked by the same occurrence-scoped XSLT before SHACL approval.
+<gttp://ggg.maestro.ecosys/shacl/provider/temporal-created> a mui:Provider, mui:FacetProvider ;
+  rdfs:label "Date/time"@en ;
+  mui:icon "calendar-days" ;
+  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> ;
+  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
+  mui:applicabilityStage "xslt" .
+<gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> a mui:InputShape, sh:NodeShape ;
+  sh:property [
+    sh:path <http://purl.org/dc/terms/created> ;
+    sh:or ( [ sh:datatype xsd:dateTime ] [ sh:datatype xsd:date ]
+            [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:gYear ] [ sh:datatype xsd:string ] )
+  ] ;
+  sh:property [ sh:path mui:validatedTemporalPopulation ; sh:hasValue true ] .
+
+<gttp://ggg.maestro.ecosys/shacl/provider/temporal-history> a mui:Provider, mui:FacetProvider ;
+  rdfs:label "Date/time"@en ;
+  mui:icon "calendar-days" ;
+  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input> ;
+  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
+  mui:applicabilityStage "xslt" .
+<gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input> a mui:InputShape, sh:NodeShape ;
+  sh:property [
+    sh:path vfct:historyCreated ;
+    sh:or ( [ sh:datatype xsd:dateTime ] [ sh:datatype xsd:date ]
+            [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:gYear ] [ sh:datatype xsd:string ] )
+  ] ;
+  sh:property [ sh:path mui:validatedTemporalPopulation ; sh:hasValue true ] .
+
 <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Date/time"@en ;
   mui:templateContent """<?xml version="1.0" encoding="UTF-8"?>
@@ -174,21 +211,24 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   <xsl:param name="value" as="xs:string"/>
   <xsl:param name="formats" as="xs:string"/>
   <xsl:variable name="patterns" as="xs:string*" select="(
-    if (contains($formats,'iso-date')) then $iso else (),
-    if (contains($formats,'xsd-dateTime')) then $date-time else (),
-    if (contains($formats,'rfc3339')) then $rfc else (),
-    if (contains($formats,'sql-dateTime')) then $sql else (),
-    if (contains($formats,'compact-yyyyMMdd')) then $compact else (),
-    if (contains($formats,'us-M-d-yyyy')) then $us else (),
-    if (contains($formats,'gYear')) then $gyear else (),
-    if (contains($formats,'gYearMonth')) then $gyear-month else (),
+    if (contains($formats,'urn:maestro:date-format:iso-date')) then $iso else (),
+    if (contains($formats,'urn:maestro:date-format:xsd-dateTime')) then $date-time else (),
+    if (contains($formats,'urn:maestro:date-format:rfc3339')) then $rfc else (),
+    if (contains($formats,'urn:maestro:date-format:sql-dateTime')) then $sql else (),
+    if (contains($formats,'urn:maestro:date-format:compact-yyyyMMdd')) then $compact else (),
+    if (contains($formats,'urn:maestro:date-format:us-M-d-yyyy')) then $us else (),
     if (normalize-space($formats) = '') then ($iso,$date-time,$rfc,$sql,$compact,$us,$gyear,$gyear-month) else ()
   )"/>
   <xsl:text>BIND ((isLiteral(</xsl:text><xsl:value-of select="$value"/><xsl:text>) &amp;&amp; (</xsl:text>
-  <xsl:for-each select="$patterns">
-   <xsl:if test="position() gt 1"><xsl:text> || </xsl:text></xsl:if>
-   <xsl:text>REGEX(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>), "</xsl:text><xsl:value-of select="."/><xsl:text>")</xsl:text>
-  </xsl:for-each>
+  <xsl:choose>
+   <xsl:when test="exists($patterns)">
+    <xsl:for-each select="$patterns">
+     <xsl:if test="position() gt 1"><xsl:text> || </xsl:text></xsl:if>
+     <xsl:text>REGEX(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>), "</xsl:text><xsl:value-of select="."/><xsl:text>")</xsl:text>
+    </xsl:for-each>
+   </xsl:when>
+   <xsl:otherwise><xsl:text>false</xsl:text></xsl:otherwise>
+  </xsl:choose>
   <xsl:text>)) AS ?__maestro_date_valid)</xsl:text>
  </xsl:template>
 
@@ -236,7 +276,9 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     <xsl:value-of select="mctx:compiled/mctx:prefix"/>
     <xsl:choose>
      <xsl:when test="$kind = 'domain'">
-      <xsl:text>SELECT (MIN(?__maestro_calendar_min_day) AS ?__maestro_min) (MAX(?__maestro_calendar_max_day) AS ?__maestro_max) (COUNT(*) AS ?__maestro_total) (SUM(IF(?__maestro_date_valid, 1, 0)) AS ?__maestro_eligible) WHERE {&#10;</xsl:text>
+      <xsl:text>SELECT (MIN(?__maestro_calendar_min_day) AS ?__maestro_min) (MAX(?__maestro_calendar_max_day) AS ?__maestro_max) (COUNT(*) AS ?__maestro_total) (SUM(IF(?__maestro_date_valid, 1, 0)) AS ?__maestro_eligible)</xsl:text>
+      <xsl:text> (SUM(IF(REGEX(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>)), "^[0-9]{4}-[0-9]{2}-[0-9]{2}T"), 1, 0)) AS ?__maestro_xsd_date_time_count)</xsl:text>
+      <xsl:text> (SUM(IF(REGEX(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>)), "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"), 1, 0)) AS ?__maestro_iso_date_count) WHERE {&#10;</xsl:text>
       <xsl:value-of select="$where"/><xsl:text>&#10;</xsl:text><xsl:value-of select="$filter"/>
       <xsl:text>&#10;BIND (IF(?__maestro_date_valid, </xsl:text><xsl:value-of select="$min-day"/><xsl:text>, "9999-12-31") AS ?__maestro_calendar_min_day)&#10;</xsl:text>
       <xsl:text>BIND (IF(?__maestro_date_valid, </xsl:text><xsl:value-of select="$max-day"/><xsl:text>, "0001-01-01") AS ?__maestro_calendar_max_day)&#10;} </xsl:text>
@@ -257,10 +299,13 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   <xsl:variable name="bindings" select="mctx:sparql-results/s:sparql/s:results/s:result/s:binding"/>
   <xsl:variable name="total" select="number($bindings[@name='__maestro_total']/*)"/>
   <xsl:variable name="eligible" select="number($bindings[@name='__maestro_eligible']/*)"/>
+  <xsl:variable name="iso-count" select="number($bindings[@name='__maestro_iso_date_count']/*)"/>
+  <xsl:variable name="date-time-count" select="number($bindings[@name='__maestro_xsd_date_time_count']/*)"/>
   <provider-evidence applicable="{exists($bindings) and $total gt 0 and $eligible = $total}">
    <xsl:if test="$total gt 0 and $eligible = $total">
     <mctx:annotation name="validatedTemporalPopulation" value="true"/>
-    <mctx:annotation name="dateFormat" value="strict-supported-lexical"/>
+    <xsl:if test="$iso-count gt 0"><mctx:annotation name="dateFormat" value="urn:maestro:date-format:iso-date" kind="iri"/><mctx:annotation name="inferredDateFormat" value="urn:maestro:date-format:iso-date" kind="iri"/></xsl:if>
+    <xsl:if test="$date-time-count gt 0"><mctx:annotation name="dateFormat" value="urn:maestro:date-format:xsd-dateTime" kind="iri"/><mctx:annotation name="inferredDateFormat" value="urn:maestro:date-format:xsd-dateTime" kind="iri"/></xsl:if>
    </xsl:if>
   </provider-evidence>
  </xsl:template>
@@ -271,15 +316,12 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   <xsl:variable name="property" select="string(mctx:metadata/mctx:entry[@name='property'])"/>
   <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'])"/>
   <xsl:variable name="shape-uri" select="string(mctx:metadata/mctx:entry[@name='shapeUri'])"/>
-  <xsl:variable name="formats" select="string-join(distinct-values(mctx:population-evidence/mctx:predicate/mctx:annotation[@name='dateFormat']/@value), ' ')"/>
+  <xsl:variable name="formats" select="string-join(distinct-values((mctx:population-evidence/mctx:predicate/mctx:annotation[@name='dateFormat']/@value, mctx:applicability-annotations/mctx:annotation[@name='dateFormat']/@value)), ' ')"/>
   <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
   <section class="flex min-w-0 flex-col gap-2 px-2 py-2" data-maestro-calendar="true"
     data-component-urn="{mctx:component/@uri}" data-node-id="{$node-id}" data-shape-uri="{$shape-uri}"
     data-property="{$property}" data-date-formats="{$formats}">
-   <div class="flex items-center justify-between gap-2 text-xs">
-    <span data-calendar-status="true" role="status">Measuring date domain…</span>
-    <span data-calendar-incomplete="true" class="text-amber-600" hidden="hidden"/>
-   </div>
+   <span data-calendar-incomplete="true" class="text-amber-600" hidden="hidden"/>
    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
     <label class="flex flex-col gap-1 text-xs"><span>From</span>
      <input type="datetime-local" data-calendar-from="true" value="{substring(string($selected/@rangeStart),1,16)}" class="rounded-md border border-input bg-background px-2 py-1 text-xs"/>
@@ -304,10 +346,6 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
    </div>
    <div data-calendar-grid="true" class="grid grid-cols-3 gap-1"/>
    <div data-calendar-error="true" class="text-xs text-destructive" role="alert" hidden="hidden"/>
-   <details data-calendar-diagnostics="true" hidden="hidden" class="text-xs">
-    <summary class="cursor-pointer text-muted-foreground">Request diagnostics</summary>
-    <pre data-calendar-diagnostic-text="true" class="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2"/>
-   </details>
    <button type="button" hidden="hidden" data-calendar-range-action="true"
      mui:action="fctQueryTreeApi.setPropertyRange(undefined, event.currentTarget.dataset.nodeId, event.currentTarget.dataset.start, event.currentTarget.dataset.end, &quot;dateTime&quot;, event.currentTarget.dataset.resolution, event.currentTarget.dataset.cell)"/>
    <textarea hidden="hidden" data-provider-field="queryXml"><xsl:value-of select="mctx:query-text"/></textarea>
@@ -326,11 +364,8 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   const formats = root.dataset.dateFormats || '';
   const host = api.getComponent(urn);
   const stylesheet = host?.dataset.maestroStylesheet || '';
-  const status = root.querySelector('[data-calendar-status]');
   const incomplete = root.querySelector('[data-calendar-incomplete]');
   const errorNode = root.querySelector('[data-calendar-error]');
-  const diagnostic = root.querySelector('[data-calendar-diagnostic-text]');
-  const diagnosticDetails = root.querySelector('[data-calendar-diagnostics]');
   const fromInput = root.querySelector('[data-calendar-from]');
   const toInput = root.querySelector('[data-calendar-to]');
   const grid = root.querySelector('[data-calendar-grid]');
@@ -425,11 +460,8 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     action.click();
   };
   const fail = (message, request) => {
-    status.textContent = 'Calendar unavailable';
     errorNode.hidden = false;
     errorNode.textContent = message;
-    diagnostic.textContent = request || message;
-    diagnosticDetails.hidden = false;
     root.dispatchEvent(new CustomEvent('maestro:provider-error', {bubbles:true,detail:{message:message + (request ? '\n\n' + request : '')}}));
     root.dispatchEvent(new CustomEvent('maestro:provider-rendered', {bubbles:true,detail:{componentUrn:urn}}));
   };
@@ -620,7 +652,6 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     }));
     previous.addEventListener('click',()=>navigate(-1));
     next.addEventListener('click',()=>navigate(1));
-    status.textContent='Calendar';
     render();
     root.dispatchEvent(new CustomEvent('maestro:provider-rendered',{bubbles:true,detail:{componentUrn:urn}}));
   } catch (error) {

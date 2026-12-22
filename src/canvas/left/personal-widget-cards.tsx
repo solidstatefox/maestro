@@ -7,10 +7,9 @@ import { ErrorDetails } from "@/components/ui/error-details";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { OrUidLabel } from "@/components/ui/or-uid-label";
 import { NamedRegexCreateButton, NamedRegexList } from "@/canvas/left/named-regex-facet";
-import { FacetProviderIndicator, FacetProviderProgress } from "@/canvas/diagnostics/facet-provider-progress";
-import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
 import { PersonalFacetButtonTray } from "@/canvas/left/derived-facet-button";
 import { PersonalFacetProvider } from "@/canvas/left/personal-facet-provider";
+import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
 import type { FacetProviderMatch } from "@/lib/app-lifecycle/providers";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
@@ -211,6 +210,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             widget: item.widget ?? "",
             stylesheet: item.stylesheet,
             shapeUri: item.shapeUri,
+            annotations: item.annotations,
           }));
           const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviders[widgetKey + "|provider"]) ?? providerChoices[0];
           const providerDiscoveryQueries = discoveryQueries.filter(item => item.id === "facet-provider");
@@ -256,15 +256,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
               </Popover.Portal>
             </Popover.Root> : providerTrigger,
           } : null;
-          const observed=facetDiscovery?.requests?.get(widgetKey);
-          const dataPhase=observed?.scope===facetDiscovery?.queryXml ? observed?.phase : undefined;
-          const waitingForData=dataPhase === "failed" || dataPhase === "cancelled" ? false : widget.loading || Boolean(dataPhase && ["preloading","queued","running"].includes(dataPhase));
           return (
-          <FacetProviderProgress key={widgetKey} activity={facetDiscovery?.activity && { ...facetDiscovery.activity,
-            potential: facetDiscovery.potential?.has(widgetPropertyIri), requirePreflight: true,
-            discovering: facetDiscovery.activity.discovering && !(facetDiscovery.providersResolved && facetDiscovery.providers?.has(widgetPropertyIri)) }}
-            enabled={Boolean(facetDiscovery?.progressEnabled && facetDiscovery.participating?.has(widgetPropertyIri) && !widget.error)}
-            provider={provider} waitingForData={waitingForData} dataPhase={dataPhase??(widget.loading ? "preloading" : widget.error ? "failed" : "ready")}>
           <WidgetArticle
             id={componentId}
             key={widgetKey}
@@ -298,7 +290,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     {Boolean(boundNode?.attributes.derive) && <Pickaxe className="inline size-3.5 shrink-0" aria-label="Derived facet" />}
                     {alias ? facetHeaderLabel : <OrUidLabel uid={boundNode?.attributes.uid}>{boundNode?.attributes.label || facetHeaderLabel}</OrUidLabel>}
                   </button>} /><TooltipContent>{`Navigate to ${widget.excluded ? `Excluded: ${facetHeaderLabel}` : facetHeaderLabel} scope`}</TooltipContent></Tooltip>
-                  <FacetProviderIndicator />
                   {autoConfiguredFacetKeys.has(`property::${widget.uri}`) && (
                     <Bot className="size-3.5 text-muted-foreground" aria-label="Auto-configured" />
                   )}
@@ -365,6 +356,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                   componentUrn={`urn:maestro:component:personal-facet-provider:${encodeURIComponent(widgetKey)}:${encodeURIComponent(selectedProviderChoice.uri)}`}
                   selected={boundNode} busy={widget.loading} error={widget.error}
                   populationEvidence={widget.populationEvidence}
+                  providerAnnotations={selectedProviderChoice.annotations}
                   foregroundCoordinator={workspace.foregroundCoordinator}
                   foregroundOwner={workspace.foregroundOwner}
                   foregroundGeneration={workspace.foregroundGeneration}
@@ -545,7 +537,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                 </>
               )}
           </WidgetArticle>
-          </FacetProviderProgress>
+          
           );
         })}
       </CardsWrapper>

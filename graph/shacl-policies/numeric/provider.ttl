@@ -11,9 +11,19 @@
   mui:applicabilityStage "xslt" .
 
 <gttp://ggg.maestro.ui/provider/numeric-range-input> a mui:InputShape, sh:NodeShape ;
-  # Generic literal datatype evidence admits the provider candidate.
-  # The provider XSLT proves complete finite-numeric eligibility for this exact population.
-  sh:property [ sh:path mui:inferredDatatype ; sh:minCount 1 ] .
+  # Preserve PR10's numeric datatype contract. The XSLT additionally proves
+  # that every value in this exact population is finite and numerically usable.
+  sh:property [
+    sh:path mui:inferredDatatype ;
+    sh:qualifiedValueShape [ sh:in (
+      xsd:integer xsd:int xsd:long xsd:short xsd:byte
+      xsd:decimal xsd:float xsd:double
+      xsd:positiveInteger xsd:nonNegativeInteger
+      xsd:unsignedInt xsd:unsignedLong
+    ) ] ;
+    sh:qualifiedMinCount 1
+  ] ;
+  sh:property [ sh:path mui:finiteNumericPopulation ; sh:hasValue true ] .
 
 <gttp://ggg.maestro.ui/widget/numeric-range> a mui:NumericRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Numeric range slider"@en ;
@@ -114,13 +124,8 @@
     data-node-id="{$node-id}" data-shape-uri="{$shape-uri}"
     data-property="{$property}">
    <div class="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
-    <span data-numeric-status="true" role="status">Measuring numeric range…</span>
     <span data-numeric-domain="true"/>
    </div>
-   <details data-numeric-diagnostics="true" hidden="hidden" class="text-xs">
-    <summary class="cursor-pointer text-muted-foreground">Request diagnostics</summary>
-    <pre data-numeric-diagnostic="true" class="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2"/>
-   </details>
    <div class="flex min-h-0 items-stretch gap-3">
     <div class="flex min-w-0 flex-1 flex-col justify-between gap-1 text-xs tabular-nums">
      <label class="flex items-center justify-between gap-2"><span>To</span>
@@ -160,9 +165,6 @@
   const signal = api.getMountSignal(urn);
   if (!signal || signal.aborted) return;
   const field = name => root.querySelector('[data-provider-field="' + name + '"]')?.value || '';
-  const status = root.querySelector('[data-numeric-status]');
-  const diagnostic = root.querySelector('[data-numeric-diagnostic]');
-  const diagnosticDetails = root.querySelector('[data-numeric-diagnostics]');
   const lowerRange = root.querySelector('[data-lower-range]');
   const upperRange = root.querySelector('[data-upper-range]');
   const lowerEdit = root.querySelector('[data-lower-edit]');
@@ -196,10 +198,6 @@
     bubbles: true, detail: { componentUrn: urn }
   }));
   const fail = (message, request) => {
-    status.textContent = 'Numeric range unavailable';
-    status.setAttribute('aria-label', message);
-    diagnostic.textContent = message + (request ? '\n\n' + request : '');
-    diagnosticDetails.hidden = false;
     root.dispatchEvent(new CustomEvent('maestro:provider-error', {
       bubbles: true, detail: { message: message + (request ? '\n\n' + request : '') }
     }));
@@ -264,7 +262,6 @@
     root.querySelector('[data-numeric-min]').textContent = 'Min ' + display(min);
     root.querySelector('[data-numeric-max]').textContent = 'Max ' + display(max);
     root.querySelector('[data-numeric-domain]').textContent = display(min) + ' – ' + display(max);
-    status.textContent = 'Numeric range';
     const updateDraft = () => {
       const [lo, hi] = current();
       lowerEdit.value = format(lo);
@@ -300,7 +297,6 @@
     editBound(upperEdit, 'upper');
     root.querySelector('[data-apply]').addEventListener('click', commitDraft);
     root.querySelector('[data-reset]').addEventListener('click', () => commit(null, null));
-    if (min === max) status.textContent = 'Constant numeric value';
     renderReady();
   } catch (error) {
     if (signal.aborted) return;

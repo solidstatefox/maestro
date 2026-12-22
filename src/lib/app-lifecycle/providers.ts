@@ -13,6 +13,8 @@ export type FacetProviderMatch = {
   /** Present only when this match passed SHACL against one exact facet-population evidence scope. */
   evidenceScope?: string;
   nodeId?: string;
+  /** Provider-neutral annotations emitted by the successful XSLT applicability stage. */
+  annotations?: Array<{ name: string; value: string; kind?: "iri" | "literal" }>;
 };
 export type ProviderMatches = { providers: FacetProviderMatch[] };
 export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "empty" | "failed";

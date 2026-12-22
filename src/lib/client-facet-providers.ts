@@ -73,7 +73,8 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
   }
   VALUES ?property { ${values} }
   FILTER (?declaredPath = ?property || ?declaredPath = mui:inferredDatatype)
-  BIND (?declaredPath = mui:inferredDatatype || BOUND(?populationEvidence) AS ?evidenceBased)
+  BIND (?declaredPath = mui:inferredDatatype || BOUND(?populationEvidence) || BOUND(?applicabilityStage) ||
+    EXISTS { ?widget a mui:NumericRangeFacetWidget } || EXISTS { ?widget a mui:DateRangeFacetWidget } AS ?evidenceBased)
 } ORDER BY ?provider ?property LIMIT 1000`;
     onQuery?.({ id: "facet-provider", label: "Personal facet provider discovery", query, addr: ctx.addr });
     const rows = await selectPersonal(query, ctx, sharedSignal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });
@@ -106,8 +107,17 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
         widget:candidate.widget, label:candidate.label, shapeUri:candidate.shape, stylesheet:candidate.stylesheet });
       continue;
     }
+    // Evidence-based providers must explicitly declare the XSLT applicability
+    // stage. Missing/unknown stage metadata must never fall through to the
+    // generic SHACL candidate shape and become an unconditional match.
+    if (candidate.applicabilityStage !== "xslt") {
+      onFailure?.(`Provider applicability ${candidate.uri}: expected mui:applicabilityStage "xslt"; received ${candidate.applicabilityStage || "(missing)"}.`);
+      continue;
+    }
     const populations = (input.populations ?? []).filter(item =>
       iriContext.expand(item.property) === candidate.property && item.evidence.complete &&
+      typeof item.nodeId === "string" && item.nodeId === item.evidence.nodeId &&
+      /^[a-z][a-z0-9]*$/.test(item.nodeId) &&
       item.evidence.items.length > 0 && item.evidence.scope.length <= 200_000);
     for (const [populationIndex, population] of populations.entries()) {
       signal?.throwIfAborted();
@@ -125,12 +135,13 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
       const focusUris = evidenceItems.map((_, itemIndex) =>
         `urn:maestro:facet-evidence:${encodeURIComponent(candidate.uri)}:${populationIndex}:${itemIndex}`);
       const triples: ShaclDataTriple[] = [];
-      let providerAnnotations: Array<{ name: string; value: string }> = [];
+      let providerAnnotations: Array<{ name: string; value: string; kind?: "iri" | "literal" }> = [];
       if (candidate.applicabilityStage === "xslt") {
         try {
           const sourceQuery = population.queryXml ?? input.queryXml;
           if (!sourceQuery || sourceQuery.length > 200_000) throw new Error("The population has no bounded source FCT query.");
-          const derived = await compileProviderXsltQuery(sourceQuery, candidate.shape, candidate.stylesheet, signal);
+          const derived = await compileProviderXsltQuery(sourceQuery, candidate.shape, candidate.stylesheet, signal,
+            { nodeId: population.nodeId!, property: candidate.property });
           const evidenceSignal = signal ?? new AbortController().signal;
           const response = await executeProviderEvidenceQuery({
             addr: population.addr ?? ctx.addr,
@@ -145,7 +156,8 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
           const evidenceRoot = evidenceDocument.documentElement;
           if (evidenceRoot.localName !== "provider-evidence" || evidenceRoot.getAttribute("applicable") !== "true") continue;
           providerAnnotations = Array.from(evidenceRoot.getElementsByTagNameNS(MCTX, "annotation"))
-            .map(annotation => ({ name: annotation.getAttribute("name") ?? "", value: annotation.getAttribute("value") ?? "" }))
+            .map(annotation => ({ name: annotation.getAttribute("name") ?? "", value: annotation.getAttribute("value") ?? "",
+              kind: annotation.getAttribute("kind") === "iri" ? "iri" as const : "literal" as const }))
             .filter(annotation => /^[A-Za-z][A-Za-z0-9_-]*$/.test(annotation.name) && annotation.value.length <= 4096);
           if (!providerAnnotations.length) throw new Error("The provider XSLT returned no SHACL applicability annotations.");
         } catch (error) {
@@ -173,11 +185,14 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
           object:String(item.count), objectType:"literal", datatype:"http://www.w3.org/2001/XMLSchema#integer" });
       }
       for (const annotation of providerAnnotations) {
-        const booleanValue = annotation.value === "true" || annotation.value === "false";
+        const isIri = annotation.kind === "iri";
+        const booleanValue = !isIri && (annotation.value === "true" || annotation.value === "false");
         for (const focusUri of focusUris) triples.push({
           subject:focusUri, subjectType:"uri", predicate:`${MUI}${annotation.name}`,
-          object:annotation.value, objectType:"literal",
-          datatype:booleanValue ? "http://www.w3.org/2001/XMLSchema#boolean" : "http://www.w3.org/2001/XMLSchema#string",
+          object:annotation.value, objectType:isIri ? "uri" : "literal",
+          ...(!isIri ? { datatype:booleanValue
+            ? "http://www.w3.org/2001/XMLSchema#boolean"
+            : "http://www.w3.org/2001/XMLSchema#string" } : {}),
         });
       }
       try {
@@ -190,7 +205,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
         const validation = await validateClientShaclRows(candidate.shape, focusUris[0], rows, triples, focusUris, personalShaclCacheScope(ctx));
         if (validation.conforms) matches.push({ uri:candidate.uri, property:candidate.property, icon:candidate.icon,
           widget:candidate.widget, label:candidate.label, shapeUri:candidate.shape, stylesheet:candidate.stylesheet,
-          evidenceScope:population.evidence.scope, nodeId:population.nodeId });
+          evidenceScope:population.evidence.scope, nodeId:population.nodeId, annotations:providerAnnotations });
       } catch (error) {
         if (signal?.aborted) throw error;
         onFailure?.(`Provider applicability ${candidate.uri}: ${error instanceof Error ? error.message : String(error)}`);

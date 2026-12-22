@@ -6,10 +6,10 @@ import { readProviderShapeXml } from "@/lib/provider-shape";
 
 /** Run a provider-owned XSLT to derive SPARQL from the live query and
  * the provider's declared SHACL shape. No geographic predicates in Maestro. */
-export async function compileProviderXsltQuery(queryXml: string, shapeUri: string, stylesheet: string, signal?: AbortSignal): Promise<{ sparql: string; timeoutMs: number; prefix: string; where: string; target: string }> {
+export async function compileProviderXsltQuery(queryXml: string, shapeUri: string, stylesheet: string, signal?: AbortSignal, expectedEvidence?: { nodeId: string; property: string }): Promise<{ sparql: string; timeoutMs: number; prefix: string; where: string; target: string }> {
   if (!shapeUri || !stylesheet) throw new Error("The provider has no SHACL shape or query stylesheet.");
   const shapeXml = await readProviderShapeXml(shapeUri, signal);
-  const compiled = providerFctContextXml(queryXml, shapeXml, shapeUri);
+  const compiled = providerFctContextXml(queryXml, shapeXml, shapeUri, expectedEvidence);
   const output = await transformWithMaestroSaxon(stylesheet, compiled.xml, { signal });
   const doc = new DOMParser().parseFromString(output, "application/xml");
   if (doc.querySelector("parsererror") || doc.documentElement.localName !== "query-request") throw new Error("Provider returned an invalid query request.");

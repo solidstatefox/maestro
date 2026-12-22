@@ -12,7 +12,7 @@ import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
 /** React proposes a mount; the foreground XState invocation owns its entire
  * lifetime, including XSLT, scripts, subscriptions and local worker processing. */
 export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, queryXml, resultXml,
-  describeXml, approved, metadata, facetValues, populationEvidence, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource,
+  describeXml, approved, metadata, facetValues, populationEvidence, providerAnnotations, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource,
   foregroundCoordinator, foregroundGeneration, foregroundReady, scope: providerScope, onRendered, onOpenShareUrl }: {
   providerUri: string;
   componentUrn: string;
@@ -24,6 +24,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   metadata?: Record<string, string>;
   facetValues?: Record<string, string[]>;
   populationEvidence?: ProviderPopulationEvidence;
+  providerAnnotations?: Array<{ name: string; value: string; kind?: "iri" | "literal" }>;
   furniture?: ProviderFurnitureChannel;
   workspaceMemo?: ProviderWorkspaceMemo;
   highlightQueryNode?: (id:string)=>void;
@@ -106,7 +107,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
         mountedLease.current=signal;
         updateProviderFacetValues(signal,facetSnapshot.current);
         if (furniture) { target.replaceChildren(); target.removeAttribute("role"); registerProviderFurniture(signal, furniture, navigateQueryNode, {queryXml, hostUrn:componentUrn, memo:workspaceMemo, highlightNode:highlightQueryNode, bindResource:bindQueryNodeResource}); }
-        const markup = await transformProviderXslt(stylesheet, {queryXml, describeXml, resultXml, componentUrn, metadata, facetValues:facetSnapshot.current, populationEvidence}, signal);
+        const markup = await transformProviderXslt(stylesheet, {queryXml, describeXml, resultXml, componentUrn, metadata, facetValues:facetSnapshot.current, populationEvidence, providerAnnotations}, signal);
         if (current()) mountMaestroProviderHtml(componentUrn, markup);
       } catch (error) {
         if (current()) {
@@ -134,7 +135,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       target.removeEventListener("maestro:provider-error", receiveProviderError);
       target.removeEventListener("maestro:provider-action-error", receiveProviderError);
     };
-  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady, providerScope, onRendered, retryRevision, populationEvidence]);
+  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady, providerScope, onRendered, retryRevision, populationEvidence, providerAnnotations]);
   return <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col">
     <IncompleteWidgetIndicator source={providerUri} localStatus={{incomplete,message:incompleteMessage}} onRetry={()=>setRetryRevision(value=>value+1)}/>
     {providerError && <ErrorDetails prefix="Facet provider" error={providerError} onRetry={()=>setRetryRevision(value=>value+1)} />}

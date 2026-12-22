@@ -34,7 +34,7 @@ function facetResultsXml(values: readonly FctResult[]): string {
   return `<fct:response xmlns:fct="${FCT_NS}"><fct:result type="list-count" columns="c1 ct c2">${rows}</fct:result></fct:response>`;
 }
 
-export function PersonalFacetProvider({ property, values, tree, selected, busy, error, stylesheet, providerUri, shapeUri, populationEvidence,
+export function PersonalFacetProvider({ property, values, tree, selected, busy, error, stylesheet, providerUri, shapeUri, populationEvidence, providerAnnotations,
   componentUrn, foregroundCoordinator, foregroundOwner, foregroundGeneration, foregroundReady }: {
   property: string;
   values: FctResult[];
@@ -46,6 +46,7 @@ export function PersonalFacetProvider({ property, values, tree, selected, busy, 
   providerUri: string;
   shapeUri: string;
   populationEvidence?: ProviderPopulationEvidence;
+  providerAnnotations?: Array<{ name: string; value: string; kind?: "iri" | "literal" }>;
   componentUrn: string;
   foregroundCoordinator: MaestroQueryViewCoordinator;
   foregroundOwner: MaestroQueryScope;
@@ -61,7 +62,7 @@ export function PersonalFacetProvider({ property, values, tree, selected, busy, 
     error: error ?? "",
     shapeUri,
   }), [property, selected?.id, busy, error, shapeUri]);
-  const renderIdentity = JSON.stringify([stylesheet, providerUri, componentUrn, queryXml, resultXml, property, selected?.id ?? "", busy, error ?? "", populationEvidence?.scope ?? "", populationEvidence?.complete ?? false, populationEvidence?.items ?? []]);
+  const renderIdentity = JSON.stringify([stylesheet, providerUri, componentUrn, queryXml, resultXml, property, selected?.id ?? "", busy, error ?? "", populationEvidence?.scope ?? "", populationEvidence?.complete ?? false, populationEvidence?.items ?? [], providerAnnotations ?? []]);
   const [rendered, setRendered] = useState<{identity:string;ready:boolean}>({identity:"",ready:false});
   const onRendered = useCallback(() => setRendered({identity:renderIdentity,ready:true}), [renderIdentity]);
   useFacetProviderRendered(!busy && rendered.identity === renderIdentity && rendered.ready);
@@ -74,6 +75,7 @@ export function PersonalFacetProvider({ property, values, tree, selected, busy, 
     approved
     metadata={metadata}
     populationEvidence={populationEvidence}
+    providerAnnotations={providerAnnotations}
     foregroundCoordinator={foregroundCoordinator}
     foregroundGeneration={foregroundGeneration}
     foregroundReady={foregroundReady}

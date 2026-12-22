@@ -24,11 +24,15 @@ export function splitCompiledSelect(sparql: string): { prefix: string; where: st
   throw new Error("Unclosed outer SELECT WHERE group.");
 }
 
-export function providerFctContextXml(queryXml: string, shapeXml: string, shapeUri: string): { xml: string; timeoutMs: number } {
+export function providerFctContextXml(queryXml: string, shapeXml: string, shapeUri: string, expectedEvidence?: { nodeId: string; property: string }): { xml: string; timeoutMs: number } {
   const compiled = compileFctScopeToSparql(queryXml);
   if (!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target)) throw new Error("Provider requires a bound resource focus.");
   const evidenceQuery = compiled.datatypeEvidenceQuery;
   if (!evidenceQuery || !compiled.datatypeEvidenceNodeId) throw new Error("Provider applicability requires a complete, occurrence-scoped facet population.");
+  if (expectedEvidence && (compiled.datatypeEvidenceNodeId !== expectedEvidence.nodeId ||
+      compiled.datatypeEvidencePredicate !== expectedEvidence.property)) {
+    throw new Error("Provider applicability query does not match the exact facet occurrence and predicate supplied by its population evidence.");
+  }
   const evidence = splitCompiledSelect(evidenceQuery);
   // The generic evidence WHERE is already scoped to the complete facet
   // population and excludes only that occurrence's own range constraints.

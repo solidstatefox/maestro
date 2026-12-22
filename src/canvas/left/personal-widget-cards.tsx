@@ -10,7 +10,7 @@ import { NamedRegexCreateButton, NamedRegexList } from "@/canvas/left/named-rege
 import { FacetProviderIndicator, FacetProviderProgress } from "@/canvas/diagnostics/facet-provider-progress";
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
 import { PersonalFacetButtonTray } from "@/canvas/left/derived-facet-button";
-import { PersonalTagCloud } from "@/canvas/left/personal-tag-cloud";
+import { PersonalFacetProvider } from "@/canvas/left/personal-facet-provider";
 import type { FacetProviderMatch } from "@/lib/app-lifecycle/providers";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
@@ -212,7 +212,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             stylesheet: item.stylesheet,
           }));
           const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviders[widgetKey + "|provider"]) ?? providerChoices[0];
-          const tagCloudProvider = selectedProviderChoice?.widget === "gttp://ggg.maestro.ui/widget/tag-cloud" ? selectedProviderChoice : undefined;
           const providerDiscoveryQueries = discoveryQueries.filter(item => item.id === "facet-provider");
           const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.key : "";
           const providerEnabled = Boolean(selectedProviderChoice) && providerFeatures[providerFeatureKey] !== false;
@@ -359,17 +358,18 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                   {widget.loading ? <ElapsedStatus label="Updating…" category="personal" operationClock={facetDiscovery?.requests?.get(widgetKey)?.clock} /> : shortenCount(widget.values.length)}
                 </span>}
             </WidgetHeader>
-              {tagCloudProvider && providerEnabled && (
-                <PersonalTagCloud property={widget.uri} values={widget.values} tree={queryTree}
+              {selectedProviderChoice && providerEnabled && (
+                <PersonalFacetProvider property={widget.uri} values={widget.values} tree={queryTree}
                   stylesheet={selectedProviderChoice.stylesheet} providerUri={selectedProviderChoice.uri}
-                  componentUrn={`urn:maestro:component:personal-tag-cloud:${encodeURIComponent(widgetKey)}`}
+                  componentUrn={`urn:maestro:component:personal-facet-provider:${encodeURIComponent(widgetKey)}:${encodeURIComponent(selectedProviderChoice.uri)}`}
                   selected={boundNode} busy={widget.loading} error={widget.error}
+                  populationEvidence={widget.populationEvidence}
                   foregroundCoordinator={workspace.foregroundCoordinator}
                   foregroundOwner={workspace.foregroundOwner}
                   foregroundGeneration={workspace.foregroundGeneration}
                   foregroundReady={endpointReadyForQuery} />
               )}
-              {(!tagCloudProvider || !providerEnabled) && (
+              {(!selectedProviderChoice || !providerEnabled) && (
                 <>
               {!widget.loading &&
                 !widget.error &&

@@ -2,15 +2,13 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { useFacetProviderQueue, useFacetProviderRendered } from "@/canvas/diagnostics/facet-provider-progress";
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
-import { GRAPH, resolveGraph } from "@/constants";
+import { discoverClientFacetProviders } from "@/lib/client-facet-providers";
 
 /** A neutral host for approved, SHACL-applicable facet presentation providers.
  * Provider XSLT owns shapes, ordering, palette, labels, controls and geometry.
  * The host permits one safe interaction: delegating an RDF-term checkbox toggle.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
-import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import type { FacetTrayActions } from "@/components/ui/left-widget-button-tray";
 import { providerStorage } from "@/lib/maestro-storage";
@@ -50,29 +48,16 @@ export function useFacetPresentation({direction, predicate, enabled, approvalRev
     setState({key, providers:[], phase:"loading", error:""});
     void (async () => {
       try {
-        const ctx = await personalContext();
+        const discovered = await discoverClientFacetProviders({
+          properties: [predicate], queryXml: "", direction,
+        }, controller.signal);
         if (controller.signal.aborted) return;
-        const rows = await selectPersonal(`PREFIX mui: <${MUI}>
-          PREFIX sh: <http://www.w3.org/ns/shacl#>
-          PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-          SELECT DISTINCT ?provider ?label ?icon ?stylesheet ?requestsClassTree WHERE {
-            GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}> {
-              ?provider a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget .
-              ?shape a mui:InputShape ; sh:path <${predicate}> ; mui:facetDirection "${direction}" .
-              ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
-              OPTIONAL { ?provider rdfs:label ?label }
-              OPTIONAL { ?provider mui:icon ?icon }
-              OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }
-            }
-          } LIMIT 50`, ctx, controller.signal,"facet-presentation:useFacetPresentation","view",{tab:"shared",ribbon:"query"});
-        const candidates = rows.map(row => ({uri:row.provider?.value??"",label:row.label?.value??"Facet view",
-          icon:row.icon?.value??"",stylesheet:row.stylesheet?.value??"",
-          requestsClassTree:row.requestsClassTree?.value==="true"}))
-          .filter(row => validIri(row.uri) && isProviderIconName(row.icon) && row.stylesheet.length > 0 && row.stylesheet.length <= 250000);
-        const decisions = await readClientPolicyApprovals(candidates.map(row=>row.uri), controller.signal);
-        if (controller.signal.aborted) return;
-        const approved = new Set(decisions.filter(row=>row.status === "Approved").map(row=>row.uri));
-        setState({key, providers:candidates.filter(row=>approved.has(row.uri))
+        const candidates = discovered.providers.map(row => ({
+          uri: row.uri, label: row.label ?? "Facet view", icon: row.icon,
+          stylesheet: row.stylesheet, requestsClassTree: row.requestsClassTree === true,
+        })).filter(row => validIri(row.uri) && isProviderIconName(row.icon) &&
+          row.stylesheet.length > 0 && row.stylesheet.length <= 250000);
+        setState({key, providers:candidates
           .sort((a,b)=>a.label.localeCompare(b.label)||a.uri.localeCompare(b.uri)), phase:"ready",error:""});
       } catch (error) {
         if (controller.signal.aborted) return;

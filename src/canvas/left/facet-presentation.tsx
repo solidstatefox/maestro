@@ -19,7 +19,8 @@ import { ErrorDetails } from "@/components/ui/error-details";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/input-group";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Sparkles } from "lucide-react";
+import { Popover } from "@base-ui/react/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ProviderIcon, isProviderIconName } from "@/components/ui/provider-icon";
 
@@ -102,6 +103,31 @@ export function useFacetPresentation({direction, predicate, queryXml, enabled, a
     discoveryQueries:state.key===key?state.discoveryQueries:[],
     toggle:()=> { if (!provider) return; setChoice({scope, uri:provider.uri,active:!active}); },
     select:(uri:string)=> {if(providers.some(row=>row.uri===uri))setChoice({scope,uri,active:true});}};
+}
+
+export function FacetValidationIndicator({status,message}: {
+  status: "idle" | "validating" | "passed" | "violation" | "indeterminate";
+  message: string;
+}) {
+  const [open,setOpen]=useState(false);
+  if(status==="idle" || status==="validating") return null;
+  const tone=status==="passed" ? "text-emerald-600 dark:text-emerald-400"
+    : status==="violation" ? "text-red-600 dark:text-red-400"
+    : "text-amber-600 dark:text-amber-400";
+  return <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Trigger render={<button type="button" className={`inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${tone}`}
+      aria-label={`SHACL Core validation: ${status}`} title={`SHACL Core validation: ${status}`}>
+      <Sparkles className={`size-4 ${status==="passed" ? "motion-safe:animate-pulse" : ""}`} aria-hidden="true"/>
+    </button>}/>
+    <Popover.Portal>
+      <Popover.Positioner side="bottom" align="start" sideOffset={6}>
+        <Popover.Popup className="z-50 max-h-72 w-[min(30rem,calc(100vw-2rem))] overflow-auto rounded-lg border bg-popover p-3 text-popover-foreground shadow-md outline-none">
+          <div className={`mb-2 text-sm font-semibold ${tone}`}>SHACL Core · {status}</div>
+          <pre className="whitespace-pre-wrap break-words text-xs">{message || "No additional validation details were returned."}</pre>
+        </Popover.Popup>
+      </Popover.Positioner>
+    </Popover.Portal>
+  </Popover.Root>;
 }
 
 export function FacetPresentationButton({presentation}: {presentation:FacetPresentation}) {

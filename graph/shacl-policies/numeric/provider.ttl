@@ -82,7 +82,7 @@
   <query-request timeout="{mctx:compiled/@timeout}" valid="{exists($node) and $where != ''}">
    <sparql>
     <xsl:value-of select="mctx:compiled/mctx:prefix"/>
-    <xsl:text>SELECT (MIN(?facetNumber) AS ?min) (MAX(?facetNumber) AS ?max) (COUNT(*) AS ?total) (SUM(IF(?facetEligible, 1, 0)) AS ?eligible) WHERE {&#10;</xsl:text>
+    <xsl:text>SELECT (MIN(?facetNumber) AS ?__maestro_min) (MAX(?facetNumber) AS ?__maestro_max) (COUNT(*) AS ?__maestro_total) (SUM(IF(?facetEligible, 1, 0)) AS ?__maestro_eligible) WHERE {&#10;</xsl:text>
     <xsl:value-of select="$where"/><xsl:text>&#10;</xsl:text>
     <xsl:value-of select="$binding"/>
     <xsl:text>&#10;}</xsl:text>
@@ -220,10 +220,10 @@
     const payload = JSON.parse(new TextDecoder().decode(evidence.bytes));
     const response = parse(api.bindingsToXml(payload));
     if (evidence.status !== 200 || evidence.partial) throw new Error('The numeric population evidence was incomplete.');
-    const min = number(value(response, 'min'));
-    const max = number(value(response, 'max'));
-    const total = number(value(response, 'total'));
-    const eligible = number(value(response, 'eligible'));
+    const min = number(value(response, '__maestro_min'));
+    const max = number(value(response, '__maestro_max'));
+    const total = number(value(response, '__maestro_total'));
+    const eligible = number(value(response, '__maestro_eligible'));
     if (total === null || eligible === null || total <= 0 || eligible !== total)
       throw new Error('Every value in this facet population must be a finite native number or a valid finite numeric lexical value.');
     if (min === null || max === null || min > max) throw new Error('The current facet population has no complete finite numeric domain.');

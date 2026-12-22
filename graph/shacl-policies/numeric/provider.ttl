@@ -133,6 +133,10 @@
     <span data-numeric-status="true" role="status">Measuring numeric range…</span>
     <span data-numeric-domain="true"/>
    </div>
+   <details data-numeric-diagnostics="true" hidden="hidden" class="text-xs">
+    <summary class="cursor-pointer text-muted-foreground">Request diagnostics</summary>
+    <pre data-numeric-diagnostic="true" class="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2"/>
+   </details>
    <div class="flex min-h-0 items-stretch gap-3">
     <div class="flex min-w-0 flex-1 flex-col justify-between gap-1 text-xs tabular-nums">
      <label class="flex items-center justify-between gap-2"><span>To</span>
@@ -173,6 +177,8 @@
   if (!signal || signal.aborted) return;
   const field = name => root.querySelector('[data-provider-field="' + name + '"]')?.value || '';
   const status = root.querySelector('[data-numeric-status]');
+  const diagnostic = root.querySelector('[data-numeric-diagnostic]');
+  const diagnosticDetails = root.querySelector('[data-numeric-diagnostics]');
   const lowerRange = root.querySelector('[data-lower-range]');
   const upperRange = root.querySelector('[data-upper-range]');
   const lowerEdit = root.querySelector('[data-lower-edit]');
@@ -205,11 +211,13 @@
   const renderReady = () => root.dispatchEvent(new CustomEvent('maestro:provider-rendered', {
     bubbles: true, detail: { componentUrn: urn }
   }));
-  const fail = message => {
+  const fail = (message, request) => {
     status.textContent = 'Numeric range unavailable';
     status.setAttribute('aria-label', message);
+    diagnostic.textContent = message + (request ? '\n\n' + request : '');
+    diagnosticDetails.hidden = false;
     root.dispatchEvent(new CustomEvent('maestro:provider-error', {
-      bubbles: true, detail: { message }
+      bubbles: true, detail: { message: message + (request ? '\n\n' + request : '') }
     }));
     renderReady();
   };
@@ -219,6 +227,7 @@
     action.dataset.end = end == null ? '' : format(end);
     action.click();
   };
+  let requestDiagnostic = "";
   try {
     signal.throwIfAborted();
     const source = parse(queryXml);
@@ -231,9 +240,14 @@
     const compiled = await api.compileQuery(domainQueryXml, shapeUri, stylesheet, signal);
     const addr = source.documentElement.getAttribute('addr') || '';
     if (!addr) throw new Error('The current FCT query has no graph address.');
-    const responseXml = await api.executeQuery({kind:'sparql', addr, sparql:compiled.sparql}, signal);
+    requestDiagnostic = 'Address: ' + addr + '\n\nNumeric domain SPARQL:\n' + compiled.sparql;
+    const evidence = await api.executeEvidenceQuery({
+      addr, sparql: compiled.sparql, timeoutMs: compiled.timeoutMs,
+      maxResponseBytes: 4000000, allowPartial: false
+    }, signal);
     signal.throwIfAborted();
-    const response = parse(responseXml);
+    const payload = JSON.parse(new TextDecoder().decode(evidence.bytes));
+    const response = parse(api.bindingsToXml(payload));
     const min = number(value(response, 'min'));
     const max = number(value(response, 'max'));
     if (min === null || max === null || min > max) throw new Error('The current facet population has no complete finite numeric domain.');
@@ -306,7 +320,7 @@
     renderReady();
   } catch (error) {
     if (signal.aborted) return;
-    fail(error instanceof Error ? error.message : 'Numeric range failed.');
+    fail(error instanceof Error ? error.message : 'Numeric range failed.', requestDiagnostic);
   }
 })();
 ]]></script>

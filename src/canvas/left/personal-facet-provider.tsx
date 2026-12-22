@@ -61,7 +61,7 @@ export function PersonalFacetProvider({ property, values, tree, selected, busy, 
     error: error ?? "",
     shapeUri,
   }), [property, selected?.id, busy, error, shapeUri]);
-  const renderIdentity = JSON.stringify([stylesheet, providerUri, componentUrn, queryXml, resultXml, property, selected?.id ?? "", busy, error ?? "", populationEvidence?.scope ?? "", populationEvidence?.complete ?? false]);
+  const renderIdentity = JSON.stringify([stylesheet, providerUri, componentUrn, queryXml, resultXml, property, selected?.id ?? "", busy, error ?? "", populationEvidence?.scope ?? "", populationEvidence?.complete ?? false, populationEvidence?.items ?? []]);
   const [rendered, setRendered] = useState<{identity:string;ready:boolean}>({identity:"",ready:false});
   const onRendered = useCallback(() => setRendered({identity:renderIdentity,ready:true}), [renderIdentity]);
   useFacetProviderRendered(!busy && rendered.identity === renderIdentity && rendered.ready);

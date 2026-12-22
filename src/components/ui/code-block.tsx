@@ -44,7 +44,7 @@ if (!hljs.getLanguage("turtle")) {
 }
 import { Download, WrapText, Play, Copy, Check } from "lucide-react";
 import { createCopyButton } from "@/components/ui/copy-button";
-import { sparqlEditorUrl } from "@/lib/fct-execution-address";
+import { sparqlEditorUrl, sparqlResultsUrl } from "@/lib/fct-execution-address";
 import type { HTMLAttributes } from "react";
 const CopyCodeButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />);
 const CODE_TOOL_BUTTON_CLASS = "inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -102,6 +102,9 @@ export function CodeBlock({
   }, []);
   const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
     ? sparqlEditorUrl(executionAddr, code, urlBuilderRequest?.source === "network" ? urlBuilderRequest.url : undefined)
+    : null, [executionAddr, language, code, urlBuilderRequest]);
+  const resultsUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
+    ? sparqlResultsUrl(executionAddr, code, urlBuilderRequest?.source === "network" ? urlBuilderRequest.url : undefined)
     : null, [executionAddr, language, code, urlBuilderRequest]);
   const editorHost = useRef<HTMLDivElement | null>(null);
   const editorView = useRef<EditorView | null>(null);
@@ -212,8 +215,15 @@ export function CodeBlock({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {editorUrl && <a href={editorUrl} target="_blank" rel="noopener noreferrer"
+            onClick={event => {
+              if (event.shiftKey && resultsUrl) {
+                event.preventDefault();
+                window.open(resultsUrl, "_blank", "noopener,noreferrer");
+              }
+            }}
             className="inline-flex h-7 items-center gap-1 rounded border border-input bg-background px-2 text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="Open SPARQL in Virtuoso query editor" title="Open in Virtuoso SPARQL editor (does not execute automatically)">
+            aria-label="Open SPARQL in the vendor query editor; Shift-click to open results directly"
+            title="Open in the vendor SPARQL editor; Shift-click to execute directly to results">
             <Play className="size-3.5" aria-hidden="true" />Execute
           </a>}
 

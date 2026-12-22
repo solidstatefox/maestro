@@ -31,12 +31,12 @@ export function updateFctExecutionAddress(current: string, change: Partial<FctEx
 
 /** SPARQL Code Blocks must use an explicit execution address. Never fall back
  * to the currently active Browse query or infer a server from SERVICE clauses. */
-export function sparqlEditorUrl(executionAddr: string | undefined, query: string, dispatchedRequestUrl?: string): string | null {
+function sparqlCodeUrl(executionAddr: string | undefined, query: string, parameter: "qtxt" | "query", dispatchedRequestUrl?: string): string | null {
   if (!executionAddr || !query.trim()) return null;
   const parsed = parseFctExecutionAddress(executionAddr);
   if (!parsed) return null;
   const endpoint = new URL(parsed.endpoint);
-  if (!/\/sparql(?:-auth)?\/?$/i.test(endpoint.pathname)) return null;
+  if (!/\\/sparql(?:-auth)?\\/?$/i.test(endpoint.pathname)) return null;
   let url = endpoint;
   if (dispatchedRequestUrl) {
     try {
@@ -49,12 +49,19 @@ export function sparqlEditorUrl(executionAddr: string | undefined, query: string
   url.searchParams.delete("query");
   url.searchParams.delete("qtxt");
   url.hash = "";
-  // Use the standard SPARQL Protocol GET parameter. qtxt is a Virtuoso UI
-  // convention and is not understood by endpoints such as Wikidata WDQS.
-  url.searchParams.set("query", query);
+  url.searchParams.set(parameter, query);
   // The default dataset graph is part of the same execution address.
   // $ALL$ is Maestro's unbound FCT graph sentinel, not an RDF graph IRI.
-  // Never submit it as a default dataset graph to Virtuoso's query editor.
   if (parsed.graph && parsed.graph !== "$ALL$") url.searchParams.set("default-graph-uri", parsed.graph);
   return url.toString();
+}
+
+/** Open the endpoint's query editor with the query loaded, without executing it. */
+export function sparqlEditorUrl(executionAddr: string | undefined, query: string, dispatchedRequestUrl?: string): string | null {
+  return sparqlCodeUrl(executionAddr, query, "qtxt", dispatchedRequestUrl);
+}
+
+/** Preserve direct SPARQL Protocol execution for Shift+click. */
+export function sparqlResultsUrl(executionAddr: string | undefined, query: string, dispatchedRequestUrl?: string): string | null {
+  return sparqlCodeUrl(executionAddr, query, "query", dispatchedRequestUrl);
 }

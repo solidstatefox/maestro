@@ -6,29 +6,20 @@
 <gttp://ggg.maestro.ui/provider/numeric-range> a mui:Provider, mui:FacetProvider ;
   rdfs:label "Numeric range"@en ;
   mui:icon "sliders-horizontal" ;
-  mui:accepts <gttp://ggg.maestro.ui/provider/numeric-range-input> ;
+  mui:inputShape <gttp://ggg.maestro.ui/provider/numeric-range-input> ;
+  mui:accepts
+    xsd:integer, xsd:int, xsd:long, xsd:short, xsd:byte,
+    xsd:decimal, xsd:float, xsd:double,
+    xsd:positiveInteger, xsd:nonNegativeInteger, xsd:nonPositiveInteger, xsd:negativeInteger,
+    xsd:unsignedLong, xsd:unsignedInt, xsd:unsignedShort, xsd:unsignedByte,
+    mui:numericalLexical, mui:finiteNumericPopulation ;
   mui:widget <gttp://ggg.maestro.ui/widget/numeric-range> ;
   mui:numericCoercion "finite-lexical-v1" ;
   mui:numericPattern "^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$" ;
   mui:applicabilityStage "xslt" .
 
 <gttp://ggg.maestro.ui/provider/numeric-range-input> a mui:InputShape, sh:NodeShape ;
-  # PR10 accepts native numeric RDF datatypes or a complete, finite lexical
-  # population established by the provider's XSLT.
-  sh:or (
-    [ sh:property [
-        sh:path mui:inferredDatatype ;
-        sh:qualifiedValueShape [ sh:in (
-          xsd:integer xsd:int xsd:long xsd:short xsd:byte
-          xsd:decimal xsd:float xsd:double
-          xsd:positiveInteger xsd:nonNegativeInteger
-          xsd:nonPositiveInteger xsd:negativeInteger
-          xsd:unsignedLong xsd:unsignedInt xsd:unsignedShort xsd:unsignedByte
-        ) ] ;
-        sh:qualifiedMinCount 1
-      ] ]
-    [ sh:property [ sh:path mui:inferredNumericLexical ; sh:hasValue true ] ]
-  ) ;
+  # XSLT establishes finiteNumericPopulation from the complete occurrence.
   sh:property [ sh:path mui:finiteNumericPopulation ; sh:hasValue true ] .
 
 <gttp://ggg.maestro.ui/widget/numeric-range> a mui:NumericRangeFacetWidget, mui:FacetWidget ;
@@ -135,7 +126,7 @@
   <provider-evidence applicable="{exists($bindings) and $total gt 0 and $eligible = $total}">
    <xsl:if test="$total gt 0 and $eligible = $total">
     <mctx:annotation name="finiteNumericPopulation" value="true"/>
-    <xsl:if test="$lexical gt 0"><mctx:annotation name="inferredNumericLexical" value="true"/></xsl:if>
+    <xsl:if test="$lexical gt 0"><mctx:annotation name="numericalLexical" value="true"/></xsl:if>
    </xsl:if>
   </provider-evidence>
  </xsl:template>

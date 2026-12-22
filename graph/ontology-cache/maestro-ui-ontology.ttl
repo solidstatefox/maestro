@@ -190,8 +190,16 @@ mui:AnalysisWidget a owl:Class ; rdfs:label "Analysis widget"@en .
 mui:axisValue a owl:DatatypeProperty ; rdfs:label "Spider axis numeric value"@en .
 mui:InputShape a owl:Class ; rdfs:subClassOf sh:NodeShape ;
     rdfs:label "provider input shape"@en .
+mui:inputShape a owl:ObjectProperty ; rdfs:domain mui:Provider ;
+    rdfs:range mui:InputShape ; rdfs:label "input shape"@en .
 mui:accepts a owl:ObjectProperty ; rdfs:domain mui:Provider ;
-    rdfs:range mui:InputShape ; rdfs:label "accepts"@en .
+    rdfs:range rdfs:Resource ; rdfs:label "accepts datatype or evidence kind"@en .
+
+# Extrinsic evidence kinds are explicit resources accepted alongside RDF datatypes.
+mui:ExtrinsicDatatype a rdfs:Class ; rdfs:label "Extrinsic datatype evidence"@en .
+mui:numericalLexical a mui:ExtrinsicDatatype ; rdfs:label "Numerical lexical evidence"@en .
+mui:dateFormat a mui:ExtrinsicDatatype ; rdfs:label "Date format evidence"@en .
+mui:finiteNumericPopulation a mui:ExtrinsicDatatype ; rdfs:label "Finite numeric population evidence"@en .
 
 mui:RecordViewerWidget a owl:Class ; rdfs:subClassOf mui:XsltTemplate .
 mui:CardGridWidget a owl:Class ; rdfs:subClassOf mui:XsltTemplate .

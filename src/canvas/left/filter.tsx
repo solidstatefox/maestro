@@ -540,7 +540,7 @@ export function PersonalWidgetQueryListener({
                   valuesQuerySparql: data.sparql,
                   datatypeEvidence: [...new Set((data.datatypeEvidence ?? []).filter(item=>item.termKind==="literal").flatMap(item=>[item.datatype,item.originalDatatype]).filter((item):item is string=>Boolean(item)))],
                   populationEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable")
-                    ? { scope: liveQueryScopeXml, complete: true, items: (data.datatypeEvidence ?? []).map(item => ({
+                    ? { scope: liveQueryScopeXml, nodeId: data.evidenceNodeId, complete: true, items: (data.datatypeEvidence ?? []).map(item => ({
                         predicate: item.predicate, datatype: item.datatype, originalDatatype: item.originalDatatype,
                         termKind: item.termKind, count: item.count,
                         annotations: Object.fromEntries(Object.entries(item).filter(([name, value]) =>

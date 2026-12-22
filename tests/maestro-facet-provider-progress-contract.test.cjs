@@ -136,6 +136,13 @@ test('generic provider discovery does not issue a read for an empty property lis
  const module=loadModule('src/lib/client-facet-providers.ts',{
    ...graphImports,
    '@/lib/client-personal-sparql':{personalContext:async()=>{reads++;return {base:'urn:personal'};},selectPersonal:async()=>{reads++;return [];}},
+   '@/lib/client-record-shacl':{readClientShaclShapeTriples:async()=>[],validateClientShaclRows:async()=>({complete:true,conforms:true,violations:[]})},
+   '@/lib/client-facet-shacl':{readFacetShaclEvidence:async()=>({focusNodes:[],triples:[],traces:[]}),assertSupportedNeighborhood:()=>{},FacetShaclValidationError:class extends Error{}},
+   '@/lib/shacl-prepared-cache':{personalShaclCacheScope:()=> 'scope'},
+   '@/lib/policy-registry':{getOrLoadPolicyRegistry:async(_kind,_identity,_key,loader)=>loader(new AbortController().signal)},
+   '@/lib/provider-xslt-query':{compileProviderXsltQuery:async()=>({sparql:'',timeoutMs:1000}),transformProviderQueryResults:async()=>({})},
+   '@/lib/maestro-provider-query-executor':{executeProviderEvidenceQuery:async()=>({status:200,partial:false,bytes:new ArrayBuffer(0)})},
+   '@/lib/app-lifecycle/providers':{facetProviderApplicabilityKey:(xml,properties)=>JSON.stringify([xml,properties])},
    '@/lib/client-policy-approvals':{readClientPolicyApprovals:async()=>[]},
    '@/lib/client-provider-provenance':{writeClientProviderDiscovery:async()=>{}},
    '@/lib/maestro-ui-component-ids':{UI_COMPONENT:{personalPane:'urn:personalPane'}},

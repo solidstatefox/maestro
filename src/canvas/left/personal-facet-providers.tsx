@@ -95,11 +95,19 @@ export function usePersonalFacetProviders(
       },
       reportQuery,
       result => {
-        if (!controller.signal.aborted) setValidation(current => ({
-          key: requestKey,
-          byProperty: { ...(current.key === requestKey ? current.byProperty : {}),
-            [result.property]: { status: result.status, message: result.message } },
-        }));
+        if (!controller.signal.aborted) {
+          setValidation(current => ({
+            key: requestKey,
+            byProperty: { ...(current.key === requestKey ? current.byProperty : {}),
+              [result.property]: { status: result.status, message: result.message } },
+          }));
+          reportQuery({
+            type: "facet-validation", property: result.property,
+            label: "SHACL Core validation report",
+            query: "# Client-side SHACL Core validation report for the executed RDF population.",
+            addr: result.addr, result: result.message,
+          });
+        }
       },
     ).then(matches => {
       if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_RESOLVED", requestKey, matches, evidenceKey });

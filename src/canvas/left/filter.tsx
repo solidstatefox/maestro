@@ -508,12 +508,29 @@ export function PersonalWidgetQueryListener({
       const attribution = proxyDebugHeaders(sourceUrn, `PersonalWidgetQueryListener:${propertyUri}`);
       let httpInfo = "No HTTP response received";
       try {
+        // The FCT proxy only runs the unpaginated datatype-evidence query
+        // when explicitly requested for this <view> ID. XML-only requests omit
+        // that JSON control and therefore return evidenceStatus="not-requested".
+        const evidenceViewId = (() => {
+          const visit = (nodes: FctQueryNode[]): string | undefined => {
+            for (const node of nodes) {
+              if (node.name === "view" && node.attributes.id) return node.attributes.id;
+              const nested = visit(node.children);
+              if (nested) return nested;
+            }
+            return undefined;
+          };
+          return visit(widgetTree.children);
+        })();
         const response = await cachedFetchFct("/proxy/api/fct", {
           method: "POST",
           cache: "no-store",
-          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": request.clock.id, ...attribution,
+          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "application/json", "X-Maestro-Operation-Clock": request.clock.id, ...attribution,
             ...componentRetryHeaders(retryRevision) },
-          body: widgetQueryXml,
+          body: JSON.stringify({
+            queryXml: widgetQueryXml,
+            ...(evidenceViewId ? { datatypeEvidence: { [evidenceViewId]: false } } : {}),
+          }),
           signal: controller.signal,
         });
         httpInfo = `HTTP ${response.status} ${response.statusText}; content-type: ${response.headers.get("content-type") || "not reported"}`;

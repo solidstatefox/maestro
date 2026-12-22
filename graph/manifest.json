@@ -46,6 +46,7 @@
   "shacl-policies/maestro-services.ttl": "shacl-policies",
   "shacl-policies/maestro-shacl-policies.ttl": "shacl-policies",
   "shacl-policies/maestro-widget-providers.ttl": "shacl-policies",
+  "shacl-policies/numeric/provider.ttl": "shacl-policies",
   "shacl-policies/map/provider.ttl": "shacl-policies",
   "shacl-policies/predicate-clusters/provider.ttl": "shacl-policies",
   "shacl-policies/rdfs/maestro-ui-components.ttl": "shacl-policies",

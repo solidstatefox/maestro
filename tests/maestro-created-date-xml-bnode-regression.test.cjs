@@ -11,9 +11,9 @@ test('Calendar owns strict date lexical validation and complete-population check
   assert.doesNotMatch(compiler, /CALENDAR_DATE_FORMATS|dateFormat|nativeFinite|numericLexical/);
   assert.match(calendar, /<xsl:variable name="date-time"/);
   assert.match(calendar, /<xsl:variable name="compact"/);
-  assert.match(calendar, /AS \?dateValid/);
-  assert.match(calendar, /COUNT\(\*\) AS \?total/);
-  assert.match(calendar, /SUM\(IF\(\?dateValid, 1, 0\)\) AS \?eligible/);
+  assert.match(calendar, /AS \?__maestro_date_valid/);
+  assert.match(calendar, /COUNT\(\*\) AS \?__maestro_total/);
+  assert.match(calendar, /SUM\(IF\(\?__maestro_date_valid, 1, 0\)\) AS \?__maestro_eligible/);
 });
 
 test('Broom resets like Home, clears graph scope, and preserves graph-server address', () => {

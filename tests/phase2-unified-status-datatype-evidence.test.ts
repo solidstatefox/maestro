@@ -21,9 +21,9 @@ test('population evidence is provider-neutral; Numeric and Calendar prove eligib
   assert.match(route, /compiled\.datatypeEvidenceQuery/);
   assert.doesNotMatch(route, /nativeFinite|numericLexical|dateFormat/);
   assert.match(numeric, /bif:isfinitenumeric/);
-  assert.match(numeric, /AS \?eligible/);
-  assert.match(calendar, /AS \?dateValid/);
-  assert.match(calendar, /AS \?eligible/);
+  assert.match(numeric, /AS \?__maestro_eligible/);
+  assert.match(calendar, /AS \?__maestro_date_valid/);
+  assert.match(calendar, /AS \?__maestro_eligible/);
 });
 
 test('Numeric provider uses generic literal evidence and owns finite-domain eligibility in XSLT', () => {
@@ -32,7 +32,7 @@ test('Numeric provider uses generic literal evidence and owns finite-domain elig
   assert.match(rdf, /sh:minCount 1/);
   assert.doesNotMatch(rdf, /mui:numericLexical|sh:qualifiedValueShape/);
   assert.match(rdf, /bif:isfinitenumeric/);
-  assert.match(rdf, /AS \?eligible/);
+  assert.match(rdf, /AS \?__maestro_eligible/);
 });
 
 test('Bookmark animation applies to its button and both inspectors have executable SPARQL tabs', () => {

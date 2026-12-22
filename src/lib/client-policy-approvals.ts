@@ -55,9 +55,11 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
         BIND("curated" AS ?flag)
       } }
     }`;
-    onQuery?.(query);
     const rows = await getOrLoadPerspectiveDiscovery(`approvals:${cacheScope}:${batch.slice().sort().join("|")}`,60_000,
-      sharedSignal=>selectPersonal(query,ctx,sharedSignal,requestSource,"view",scope ?? {tab:"personal",ribbon:"session"},undefined,undefined,operationClockId),signal);
+      sharedSignal=>{
+        onQuery?.(query);
+        return selectPersonal(query,ctx,sharedSignal,requestSource,"view",scope ?? {tab:"personal",ribbon:"session"},undefined,undefined,operationClockId);
+      },signal);
     for (const uri of batch) {
       const matches = rows.filter(row => row.policy?.value===uri);
       const present = (key:string) => matches.some(row => row.flag?.value === key);

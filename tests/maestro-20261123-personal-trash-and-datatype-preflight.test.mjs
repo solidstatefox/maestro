@@ -22,14 +22,17 @@ test('Personal facet Trash resolves a normalized query node ID and lets the quer
   assert.match(store, /const preservedView = containsView/);
 });
 
-test('datatype evidence uses a population-scoped literal preflight before any unpaginated aggregate', () => {
+test('datatype evidence remains population-scoped and provider-neutral', () => {
   const compiler = read('src/lib/fct-sparql-translator.ts');
+  const numeric = read('graph/shacl-policies/numeric/provider.ttl');
+  const calendar = read('graph/shacl-policies/maestro-personal-perspectives.ttl');
   assert.match(compiler, /datatypeLiteralProbeQuery = buildStatusAsk\(directives, \[\.\.\.scopedValues,/);
   assert.match(compiler, /name: "isLiteral", args: \[termExpr\(target\)\]/);
   assert.match(compiler, /datatypeEvidenceQuery = buildStatusSelect\(/);
-  assert.match(compiler, /groupBy: \[inferred, original, nativeFinite\]/);
-  assert.match(compiler, /expression: nativeFinite, as: outputVariable\("nativeFinite"\)/);
-  assert.match(compiler, /const nativeFinite: SparqlExpression = \{kind:"function",name:"isNumeric",args:\[termExpr\(target\)\]\}/);
+  assert.match(compiler, /groupBy: \[termExpr\(predicateTerm\), inferred, original, termKind\]/);
+  assert.doesNotMatch(compiler, /nativeFinite|numericLexical|dateFormat|CALENDAR_DATE_FORMATS/);
+  assert.match(numeric, /AS \?eligible/);
+  assert.match(calendar, /AS \?dateValid/);
 });
 
 test('an auxiliary datatype query failure no longer changes the successful LIST response into HTTP 500', () => {

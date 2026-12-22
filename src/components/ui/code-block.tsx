@@ -105,12 +105,14 @@ export function CodeBlock({
   useEffect(() => {
     if (!executeHovered) return;
     const syncShift = (event: KeyboardEvent) => setShiftExecute(event.shiftKey);
+    const clearShift = () => setShiftExecute(false);
     window.addEventListener("keydown", syncShift);
     window.addEventListener("keyup", syncShift);
-    window.addEventListener("blur", () => setShiftExecute(false));
+    window.addEventListener("blur", clearShift);
     return () => {
       window.removeEventListener("keydown", syncShift);
       window.removeEventListener("keyup", syncShift);
+      window.removeEventListener("blur", clearShift);
     };
   }, [executeHovered]);
   const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"

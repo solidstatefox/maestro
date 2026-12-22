@@ -1387,7 +1387,7 @@ useEffect(() => {
   useEffect(() => {
     if (rootSearchExpanded) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || typeof event.key !== "string" || event.key.length !== 1) return;
       const target = event.target;
       if (target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
       event.preventDefault();

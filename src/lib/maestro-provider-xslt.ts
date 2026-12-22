@@ -12,6 +12,7 @@ export const MAESTRO_CONTEXT_NS = "gttp://ggg.maestro.ui/context";
 
 export type ProviderPopulationEvidence = {
   scope: string;
+  nodeId?: string;
   complete: boolean;
   items: Array<{
     predicate: string;
@@ -73,6 +74,7 @@ export function createProviderXsltContext(options: {
   const population = context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "population-evidence")[0];
   if (options.populationEvidence) {
     population.setAttribute("scope", options.populationEvidence.scope);
+    if (options.populationEvidence.nodeId) population.setAttribute("node-id", options.populationEvidence.nodeId);
     population.setAttribute("complete", options.populationEvidence.complete ? "true" : "false");
     for (const item of options.populationEvidence.items) {
       const entry = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:predicate");

@@ -247,11 +247,29 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
   // Effective approval is deliberately evaluated only after the population
   // and every candidate input shape have passed SHACL Core.
   const uris = unique(validatedCandidates.map(item => item.uri)).sort();
+  const approvalProperties = unique(validatedCandidates.map(item => item.property));
   const decisions = uris.length
-    ? await readClientPolicyApprovals(uris, signal, "client-facet-providers:discovery-approval", { tab: "shared", ribbon: "query" })
+    ? await readClientPolicyApprovals(uris, signal, "client-facet-providers:discovery-approval",
+        { tab: "shared", ribbon: "query" }, undefined, query => {
+          for (const property of approvalProperties) onQuery?.({
+            type: "facet-provider-discovery", property, label: "Effective provider approval lookup", query, addr: ctx.addr,
+          });
+        })
     : [];
   signal?.throwIfAborted();
   const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
+  for (const property of approvalProperties) {
+    const propertyCandidates = validatedCandidates.filter(item => item.property === property);
+    const result = propertyCandidates.map(item => {
+      const decision = decisions.find(value => value.uri === item.uri);
+      return `${item.uri}: ${decision?.status ?? "Unknown"}`;
+    }).join("\n");
+    onQuery?.({
+      type: "facet-provider-discovery", property, label: "Effective provider approval result",
+      query: "# Effective approval result from the authoritative RDF status and curator-grant graph.",
+      addr: ctx.addr, result,
+    });
+  }
   const matches = validatedCandidates.filter(item => approved.has(item.uri));
   onProviders?.(matches);
   if (input.queryXml.includes("<query") && input.queryXml.length <= 200_000) {

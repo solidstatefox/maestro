@@ -190,8 +190,12 @@ test('SHACL provider discovery expands query-local CURIEs before SPARQL VALUES a
   const perspective = read('src/lib/personal-perspective-ids.ts');
   assert.ok(iri.includes('export function fctQueryIriContext(queryXml: string)'));
   assert.ok(providers.includes('fctQueryIriContext(namespaceQueryXml)'));
-  assert.ok(providers.includes('const values = properties.map'));
-  assert.ok(providers.includes('FILTER NOT EXISTS { ?shape mui:facetDirection ?facetDirection }'));
+  assert.ok(providers.includes('mui:accepts ?shape'));
+  assert.ok(providers.includes('?shape sh:path ?property'));
+  assert.ok(providers.includes('sh:property/sh:path ?property'));
+  assert.ok(providers.includes('sh:or/rdf:rest*/rdf:first/sh:property/sh:path ?property'));
+  assert.ok(providers.includes('FILTER (!BOUND(?facetDirection))'));
+  assert.ok(providers.includes('BOUND(?applicabilityStage) AS ?evidenceBased'));
   assert.ok(reads.includes('classes.map(value => iriContext.expand(value.trim()))'));
   assert.ok(scope.includes('iriContext.expand((node.getAttribute("iri") ?? "").trim())'));
   assert.ok(perspective.includes('const personalBase = addressGraph.slice(0, graphFragment)'));

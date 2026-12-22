@@ -190,7 +190,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
    <xsl:if test="position() gt 1"><xsl:text> || </xsl:text></xsl:if>
    <xsl:text>REGEX(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>), "</xsl:text><xsl:value-of select="."/><xsl:text>")</xsl:text>
   </xsl:for-each>
-  <xsl:text>)) AS ?dateValid)</xsl:text>
+  <xsl:text>)) AS ?__maestro_date_valid)</xsl:text>
  </xsl:template>
 
  <xsl:template name="day-expression">
@@ -237,15 +237,15 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     <xsl:value-of select="mctx:compiled/mctx:prefix"/>
     <xsl:choose>
      <xsl:when test="$kind = 'domain'">
-      <xsl:text>SELECT (MIN(?facetMinDay) AS ?min) (MAX(?facetMaxDay) AS ?max) (COUNT(*) AS ?total) (SUM(IF(?dateValid, 1, 0)) AS ?eligible) WHERE {&#10;</xsl:text>
+      <xsl:text>SELECT (MIN(?__maestro_calendar_min_day) AS ?__maestro_min) (MAX(?__maestro_calendar_max_day) AS ?__maestro_max) (COUNT(*) AS ?__maestro_total) (SUM(IF(?__maestro_date_valid, 1, 0)) AS ?__maestro_eligible) WHERE {&#10;</xsl:text>
       <xsl:value-of select="$where"/><xsl:text>&#10;</xsl:text><xsl:value-of select="$filter"/>
-      <xsl:text>&#10;BIND (IF(?dateValid, </xsl:text><xsl:value-of select="$min-day"/><xsl:text>, "9999-12-31") AS ?facetMinDay)&#10;</xsl:text>
-      <xsl:text>BIND (IF(?dateValid, </xsl:text><xsl:value-of select="$max-day"/><xsl:text>, "0001-01-01") AS ?facetMaxDay)&#10;} </xsl:text>
+      <xsl:text>&#10;BIND (IF(?__maestro_date_valid, </xsl:text><xsl:value-of select="$min-day"/><xsl:text>, "9999-12-31") AS ?__maestro_calendar_min_day)&#10;</xsl:text>
+      <xsl:text>BIND (IF(?__maestro_date_valid, </xsl:text><xsl:value-of select="$max-day"/><xsl:text>, "0001-01-01") AS ?__maestro_calendar_max_day)&#10;} </xsl:text>
      </xsl:when>
      <xsl:otherwise>
       <xsl:text>SELECT ?day (COUNT(DISTINCT </xsl:text><xsl:value-of select="$focus"/><xsl:text>) AS ?count) WHERE {&#10;</xsl:text>
       <xsl:value-of select="$where"/><xsl:text>&#10;</xsl:text><xsl:value-of select="$filter"/>
-      <xsl:text>&#10;FILTER (?dateValid)&#10;BIND (</xsl:text><xsl:value-of select="$min-day"/><xsl:text> AS ?day)&#10;} GROUP BY ?day ORDER BY ?day</xsl:text>
+      <xsl:text>&#10;FILTER (?__maestro_date_valid)&#10;BIND (</xsl:text><xsl:value-of select="$min-day"/><xsl:text> AS ?day)&#10;} GROUP BY ?day ORDER BY ?day</xsl:text>
      </xsl:otherwise>
     </xsl:choose>
    </sparql>
@@ -551,10 +551,10 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     if (domainResult.partial) throw new Error('The complete date population could not be measured; Calendar cannot safely infer a partial domain.');
     const domainDoc = parseXml(domainResult.xml);
     const domainRow = Array.from(domainDoc.getElementsByTagName('*')).find(n=>n.localName==='result');
-    const minText = domainRow ? binding(domainDoc,domainRow,'min') : '';
-    const maxText = domainRow ? binding(domainDoc,domainRow,'max') : '';
-    const total = Number(domainRow ? binding(domainDoc,domainRow,'total') : '');
-    const eligible = Number(domainRow ? binding(domainDoc,domainRow,'eligible') : '');
+    const minText = domainRow ? binding(domainDoc,domainRow,'__maestro_min') : '';
+    const maxText = domainRow ? binding(domainDoc,domainRow,'__maestro_max') : '';
+    const total = Number(domainRow ? binding(domainDoc,domainRow,'__maestro_total') : '');
+    const eligible = Number(domainRow ? binding(domainDoc,domainRow,'__maestro_eligible') : '');
     if (!Number.isSafeInteger(total) || total <= 0 || !Number.isSafeInteger(eligible) || eligible !== total)
       throw new Error('Every value in this facet population must have a supported valid date/time lexical form.');
     const min = dayDomain(minText,'min'), max = dayDomain(maxText,'max');

@@ -10,7 +10,6 @@ import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { isProviderIconName } from "@/components/ui/provider-icon";
 import type { ProviderMatches, FacetProviderMatch, FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
 import { fctQueryIriContext } from "@/lib/fct-iri";
-import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";

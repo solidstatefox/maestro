@@ -74,7 +74,7 @@ function withView(xml: string, type: string): string {
  * population. A one-hop focus neighborhood is complete for simple predicate
  * paths; shapes requiring nested value graphs or complex paths fail closed.
  */
-function assertSupportedNeighborhood(shape: string, rows: Array<Record<string, { value?: string; type?: string }>>): void {
+export function assertSupportedNeighborhood(shape: string, rows: Array<Record<string, { value?: string; type?: string }>>): void {
   const unsupported = new Set([
     `${SH}node`, `${SH}class`, `${SH}qualifiedValueShape`,
     `${SH}zeroOrMorePath`, `${SH}oneOrMorePath`, `${SH}zeroOrOnePath`,
@@ -149,7 +149,7 @@ export async function readFacetShaclEvidence(
   }
   for (const [shape, focusSet] of targetFocus) {
     signal.throwIfAborted();
-    const shapeRows = await readClientShaclShapeTriples(shape, signal, FCT_SCOPE, context);
+    const shapeRows = await readClientShaclShapeTriples(shape, signal, FCT_SCOPE, context, undefined, "", 60_000, query => report("SHACL shape closure", query));
     assertSupportedNeighborhood(shape, shapeRows);
     const shapeFocus = [...focusSet];
     const validation = await validateClientShaclRows(shape, shapeFocus[0], shapeRows, triples, shapeFocus, personalShaclCacheScope(context));

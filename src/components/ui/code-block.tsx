@@ -42,7 +42,7 @@ if (!hljs.getLanguage("turtle")) {
     ],
   }));
 }
-import { Download, WrapText, Play, Copy, Check } from "lucide-react";
+import { Download, WrapText, Play, Table, Copy, Check } from "lucide-react";
 import { createCopyButton } from "@/components/ui/copy-button";
 import { sparqlEditorUrl, sparqlResultsUrl } from "@/lib/fct-execution-address";
 import type { HTMLAttributes } from "react";
@@ -95,6 +95,7 @@ export function CodeBlock({
   const nexusTheme = visualTheme === "nexus";
   const lightTheme = resolvedColorMode === "light";
   const [wrap, setWrap] = useState(false);
+  const [shiftExecute, setShiftExecute] = useState(false);
   const [urlBuilderRequest, setUrlBuilderRequest] = useState<{ url?: string; source: "network" | "cache" } | null>(null);
   useEffect(() => {
     setUrlBuilderRequest(getUrlBuilderRequest());
@@ -214,17 +215,21 @@ export function CodeBlock({
 
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {editorUrl && <a href={editorUrl} target="_blank" rel="noopener noreferrer"
+          {editorUrl && <a href={shiftExecute && resultsUrl ? resultsUrl : editorUrl} target="_blank" rel="noopener noreferrer"
+            onMouseEnter={event => setShiftExecute(event.shiftKey)}
+            onMouseMove={event => setShiftExecute(event.shiftKey)}
+            onMouseLeave={() => setShiftExecute(false)}
             onClick={event => {
               if (event.shiftKey && resultsUrl) {
                 event.preventDefault();
-                window.open(resultsUrl, "_blank", "noopener,noreferrer");
+                // Open a normal _blank browsing context; do not request a popup window.
+                window.open(resultsUrl, "_blank");
               }
             }}
             className="inline-flex h-7 items-center gap-1 rounded border border-input bg-background px-2 text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="Open SPARQL in the vendor query editor; Shift-click to open results directly"
-            title="Open in the vendor SPARQL editor; Shift-click to execute directly to results">
-            <Play className="size-3.5" aria-hidden="true" />Execute
+            aria-label={shiftExecute ? "Execute SPARQL and open the results table in a new tab" : "Open SPARQL in the vendor query editor; hold Shift to execute directly to results"}
+            title={shiftExecute ? "Execute and open results in a new tab" : "Open in the vendor SPARQL editor; hold Shift to execute directly to results"}>
+            {shiftExecute ? <Table className="size-3.5" aria-hidden="true" /> : <Play className="size-3.5" aria-hidden="true" />}Execute
           </a>}
 
           <button

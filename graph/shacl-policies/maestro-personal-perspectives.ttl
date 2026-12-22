@@ -357,11 +357,11 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   const utcDate = value => {
     if (!value) return '';
     const d = new Date(value);
-    return Number.isFinite(d.getTime()) ? d.toISOString().replace(/\.[0-9]{3}Z$/, 'Z') : '';
+    return Number.isFinite(d.getTime()) ? d.toISOString().replace(/\\.[0-9]{3}Z$/, 'Z') : '';
   };
   const selectionBounds = (start, endExclusive) => [
-    start.toISOString().replace(/\.[0-9]{3}Z$/, 'Z'),
-    new Date(endExclusive.getTime()-1000).toISOString().replace(/\.[0-9]{3}Z$/, 'Z')
+    start.toISOString().replace(/\\.[0-9]{3}Z$/, 'Z'),
+    new Date(endExclusive.getTime()-1000).toISOString().replace(/\\.[0-9]{3}Z$/, 'Z')
   ];
   const parseXml = source => {
     const doc = new DOMParser().parseFromString(source, 'application/xml');

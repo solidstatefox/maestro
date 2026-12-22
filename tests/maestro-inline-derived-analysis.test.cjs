@@ -44,11 +44,24 @@ test('restored-view wait dialog has stable minimum height while startup text cha
   assert.match(workspace,/<AlertDialogContent className="min-h-\[220px\]">/);
 });
 
-test('Numeric SHACL providers validate individual node evidence and target computed values',()=>{
+test('Facet provider SHACL validation uses the actual typed RDF population and real focus nodes',()=>{
   const discovery=src('src/lib/client-facet-providers.ts');
+  const evidence=src('src/lib/client-facet-shacl.ts');
+  const compiler=src('src/lib/fct-sparql-translator.ts');
+  const route=src('src/app/proxy/api/fct/route.ts');
   const count=src('src/lib/fct-count-sparql.ts');
-  assert.match(discovery,/nodeDatatypeEvidence/);
-  assert.match(discovery,/eligibleNodes/);
+  assert.match(discovery,/readFacetShaclEvidence/);
+  assert.match(discovery,/validateClientShaclRows/);
+  assert.match(discovery,/providerEvidenceTriples/);
+  assert.match(discovery,/\(mui:accepts\|mui:inputShape\)/);
+  assert.match(discovery,/applicabilityStage === "xslt"/);
+  assert.match(evidence,/FCT_VIEW_TYPES\.VALIDATE_DATA/);
+  assert.match(evidence,/validateClientShaclRows/);
+  assert.match(evidence,/focusNodes/);
+  assert.match(compiler,/view === FCT_VIEW_TYPES\.VALIDATE_DATA/);
+  assert.match(compiler,/state\.focusParent\?\.direction === "reverse"/);
+  assert.match(compiler,/limit: 10001, offset: 0/);
+  assert.match(route,/compiled\.view === FCT_VIEW_TYPES\.VALIDATE_DATA/);
   assert.match(count,/const boundValue = `\?\$\{valueNode\.id\}`/);
   assert.match(count,/FILTER \(isNumeric\(\$\{boundValue\}\) = 1\)/);
   assert.match(src('src/canvas/utils/workspace-controller.tsx'),/setValue\(tree, facet\.id,/);

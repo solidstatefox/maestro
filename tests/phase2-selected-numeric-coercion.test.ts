@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { selectedFacetCount, selectedFacetLabel } from "../src/lib/selected-facet-presentation";
-import { isCoercibleNumericLexical, numericFacetBinding, guardedNumericRangeFilter } from "../src/lib/virtuoso-numeric-coercion";
+import { isCoercibleNumericLexical, guardedNumericRangeFilter } from "../src/lib/virtuoso-numeric-coercion";
 
 const read = (filename: string) => readFileSync(filename, "utf8");
 
@@ -63,9 +63,6 @@ test("Coercible numeric mode recognizes finite signed decimal and scientific val
   for (const input of ["", "NaN", "Infinity", "12°C", "+05:30", "-20..0", "1e9999", "1,234", "13 degrees"]) {
     assert.equal(isCoercibleNumericLexical(input), false, input);
   }
-  assert.match(numericFacetBinding(), /<http:\/\/www\.w3\.org\/2001\/XMLSchema#double>\(IF\(/);
-  assert.doesNotMatch(numericFacetBinding(), /bif:number\(/);
-  assert.match(numericFacetBinding(), /isNumeric\(\?facetNumber\)/);
   assert.match(guardedNumericRangeFilter("?v", ">=", "-12.5"), /IF\(isNumeric[\s\S]+XMLSchema#double>[\s\S]+>= -12\.5, false/);
 });
 

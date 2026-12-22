@@ -233,18 +233,14 @@ export function CodeBlock({
             onPointerEnter={event => { setExecuteHovered(true); setShiftExecute(event.shiftKey); }}
             onPointerMove={event => setShiftExecute(event.shiftKey)}
             onPointerLeave={() => { setExecuteHovered(false); setShiftExecute(false); }}
+            onMouseLeave={() => { setExecuteHovered(false); setShiftExecute(false); }}
             onClick={event => {
               if (event.shiftKey && resultsUrl) {
                 event.preventDefault();
-                // Use ordinary link navigation semantics for _blank. Do not pass
-                // window features to window.open (which can request a popup window).
-                const resultsLink = document.createElement("a");
-                resultsLink.href = resultsUrl;
-                resultsLink.target = "_blank";
-                resultsLink.rel = "noopener noreferrer";
-                document.body.appendChild(resultsLink);
-                resultsLink.click();
-                resultsLink.remove();
+                // Open with the browser's normal _blank browsing-context behavior.
+                // Omitting window features avoids requesting a popup window.
+                const resultsTab = window.open(resultsUrl, "_blank");
+                if (resultsTab) resultsTab.opener = null;
               }
             }}
             className="inline-flex h-7 items-center gap-1 rounded border border-input bg-background px-2 text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

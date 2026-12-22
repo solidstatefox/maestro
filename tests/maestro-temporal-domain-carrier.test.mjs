@@ -1,25 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { findTemporalPropertyCarrier } from "../src/lib/temporal-property-carrier.ts";
 
-const source = readFileSync(new URL("../src/canvas/left/personal-date-facet.tsx", import.meta.url), "utf8");
-const isDateProperty = node => (node.name === "property" || node.name === "property-of") && node.iri === "http://purl.org/dc/terms/created";
+const source = readFileSync(new URL("../graph/shacl-policies/maestro-personal-perspectives.ttl", import.meta.url), "utf8");
 
-test("Calendar carrier lookup returns the owning date property when Results is nested inside it", () => {
-  const property = { name: "property", iri: "http://purl.org/dc/terms/created" };
-  const view = { name: "view" };
-  assert.equal(findTemporalPropertyCarrier(property, [view], isDateProperty), property);
+test("Calendar XSLT targets the exact selected property occurrence", () => {
+  assert.match(source, /mui:facet-node-id/);
+  assert.match(source, /string\(\$query\/@mui:facet-node-id\)/);
+  assert.match(source, /\$query\*\*\[\(@id = \$node-id\) and \(self::fct:property or self::fct:property-of\)\]\[1\]/);
 });
 
-test("Calendar carrier lookup returns the sibling date property when Results is at the same scope", () => {
-  const parent = { name: "query", iri: "" };
-  const property = { name: "property", iri: "http://purl.org/dc/terms/created" };
-  const view = { name: "view" };
-  assert.equal(findTemporalPropertyCarrier(parent, [property, view], isDateProperty), property);
+test("Calendar domain cloning removes only the selected occurrence's existing range", () => {
+  assert.match(source, /match="fct:value\[@rangeStart or @rangeEnd\]"/);
+  assert.match(source, /not\(parent::\*\[@id = \$node-id\]\)/);
+  assert.match(source, /remove only this property's existing range/);
+  assert.match(source, /fct:query/);
 });
 
-test("Personal date facet module no longer loads a specialized temporal renderer", () => {
-  assert.match(source, /personal-facet-providers/);
-  assert.doesNotMatch(source, /TemporalFacetContent|DateRangeFacetWidget|findTemporalPropertyCarrier/);
+test("Temporal discovery and rendering contain no TypeScript-specific provider adapter", () => {
+  assert.match(source, /mui:templateContent/);
+  assert.match(source, /api\.compileQuery/);
+  assert.match(source, /api\.executeQuery/);
+  assert.doesNotMatch(source, /findTemporalPropertyCarrier|personal-date-facet\.tsx/);
 });

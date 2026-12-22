@@ -82,11 +82,14 @@ test("Numeric range behavior is implemented by the provider stylesheet through t
   assert.doesNotMatch(client, /COERCIBLE_NUMERIC_MODE|eligibleNumeric|numericFacetBinding|NUMERIC_FACET_PROJECTION/i);
 });
 
-test("Slider writes explicit numeric coercion for both FCT count and results compiler", () => {
-  const controller = read("src/canvas/utils/workspace-controller.tsx");
-  assert.match(controller, /coerce: "numeric"/);
+test("Numeric provider commits an explicit coercion through the generic FCT range API", () => {
+  const provider = read("graph/shacl-policies/numeric/provider.ttl");
+  const queryStore = read("src/lib/fct-query.ts");
   const countCompiler = read("src/lib/fct-count-sparql.ts");
   const resultCompiler = read("src/lib/fct-sparql-translator.ts");
+  assert.match(provider, /setPropertyRange\(undefined,[\s\S]*?&quot;numeric&quot;/);
+  assert.match(queryStore, /coerce = ""/);
+  assert.match(queryStore, /\? \{ coerce \}/);
   assert.match(countCompiler, /guardedNumericRangeFilter/);
   assert.match(resultCompiler, /node\.attributes\.coerce === "numeric"/);
   assert.match(resultCompiler, /guardedNumericRangeFilter\(serializeTerm\(subject\),symbol,serializeTerm\(typedBound\)\)/);

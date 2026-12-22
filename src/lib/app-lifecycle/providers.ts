@@ -15,7 +15,7 @@ export type FacetProviderMatch = {
   evidenceScope?: string;
   nodeId?: string;
   /** Provider-neutral annotations emitted by the successful XSLT applicability stage. */
-  annotations?: Array<{ name: string; value: string; kind?: "iri" | "literal" }>;
+  annotations?: Array<{ name: string; value: string; kind?: "iri" | "literal"; datatype?: string; lang?: string }>;
 };
 export type ProviderMatches = { providers: FacetProviderMatch[] };
 export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "empty" | "failed";

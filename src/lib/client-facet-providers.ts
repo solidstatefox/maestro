@@ -75,11 +75,14 @@ export async function discoverClientFacetProviders(
 SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet ?applicabilityStage WHERE {
   VALUES ?property { <${property}> }
   GRAPH <${graph}> {
-    ?provider a mui:Provider ; mui:icon ?icon ; mui:widget ?widget ;
+    ?provider a mui:Provider, mui:FacetProvider ; mui:icon ?icon ; mui:widget ?widget ;
       mui:inputShape ?shape ; mui:accepts ?acceptedEvidence .
     ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
     ?shape a mui:InputShape .
     VALUES ?acceptedEvidence { ${values} }
+    OPTIONAL { ?provider mui:facetProperty ?providerPath }
+    FILTER (!BOUND(?providerPath) || ?providerPath = ?property)
+    FILTER NOT EXISTS { ?provider mui:excludedFacetProperty ?property }
     BIND (?property AS ?declaredPath)
     BIND (true AS ?evidenceBased)
     OPTIONAL { ?provider rdfs:label ?label }

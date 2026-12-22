@@ -72,7 +72,6 @@ export async function discoverClientFacetProviders(
     if (!sourceQuery) {
       const message = `Facet ${property}: no exact FCT population query was supplied; provider discovery was stopped before candidate lookup.`;
       onValidation?.({ property, addr: ctx.addr, status: "indeterminate", message });
-      onFailure?.(message);
       return empty;
     }
     try {
@@ -84,7 +83,6 @@ export async function discoverClientFacetProviders(
       if (signal?.aborted) throw error;
       const message = error instanceof Error ? error.message : `Facet ${property}: SHACL Core validation failed.`;
       onValidation?.({ property, addr: ctx.addr, status: error instanceof FacetShaclValidationError ? "violation" : "indeterminate", message });
-      onFailure?.(message);
       return empty;
     }
   }
@@ -229,7 +227,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
           : `Nonconforming or incomplete: ${details || "The SHACL processor did not establish conformance."}`,
       });
       if (!validation.complete || !validation.conforms) {
-        onFailure?.(`Provider input shape ${candidate.shape} failed SHACL Core validation.${details ? `\n${details}` : ""}`);
+        // Candidate nonconformance is reported in the Discovery tab, not as a facet-wide message.
         continue;
       }
       validatedCandidates.push({
@@ -241,7 +239,11 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
       });
     } catch (error) {
       if (signal?.aborted) throw error;
-      onFailure?.(`Provider applicability ${candidate.uri}: ${error instanceof Error ? error.message : String(error)}`);
+      onQuery?.({
+        type: "facet-provider-discovery", property: candidate.property,
+        label: "Provider input-shape validation", query: "# Provider SHACL validation did not complete.",
+        addr: ctx.addr, result: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 

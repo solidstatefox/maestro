@@ -64,7 +64,7 @@
   <xsl:variable name="where" select="string(mctx:compiled/mctx:where)"/>
   <xsl:variable name="binding">
    <xsl:text>BIND (IF(isLiteral(</xsl:text><xsl:value-of select="$value"/>
-   <xsl:text>) and REGEX(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>) and STRLEN(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>))) &lt;= 80 and REGEX(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
    <xsl:text>)), "</xsl:text><xsl:value-of select="$numeric-pattern"/>
    <xsl:text>"), bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
    <xsl:text>)), "0") AS ?safeLexical)&#10;</xsl:text>
@@ -75,7 +75,7 @@
    <xsl:text>) and bif:isfinitenumeric(</xsl:text><xsl:value-of select="$value"/>
    <xsl:text>) = 1) or (isLiteral(</xsl:text><xsl:value-of select="$value"/>
    <xsl:text>) and !isNumeric(</xsl:text><xsl:value-of select="$value"/>
-   <xsl:text>) and REGEX(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>) and STRLEN(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>))) &lt;= 80 and REGEX(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
    <xsl:text>)), "</xsl:text><xsl:value-of select="$numeric-pattern"/>
    <xsl:text>") and bif:isfinitenumeric(?facetNumber) = 1)) AS ?facetEligible)</xsl:text>
   </xsl:variable>

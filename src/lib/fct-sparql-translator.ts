@@ -2364,6 +2364,47 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       ],
       limit: Math.min(limit, 1000), offset,
     }, iriContext);
+  } else if (view === FCT_VIEW_TYPES.VALIDATE_DATA && !graphOnly && !countOnly) {
+    // Typed RDF evidence for SHACL Core. Keep the exact compiled FCT scope and
+    // select the actual focus resource for the facet direction. The evidence
+    // query is deliberately unpaginated and bounded; callers must reject a
+    // result which reaches the cap rather than treating it as complete.
+    if (offset !== 0) throw new Error("SHACL facet evidence does not support offsets.");
+    const facetFocus = state.focusParent?.direction === "reverse"
+      ? target
+      : state.focusParent?.term ?? target;
+    const focus = outputVariable("c1");
+    const subject = outputVariable("c2");
+    const predicate = outputVariable("c3");
+    const object = outputVariable("c4");
+    const dataSubject = privateVariable("shacl_data_subject", "s");
+    const dataPredicate = privateVariable("shacl_data_predicate", "p");
+    const dataObject = privateVariable("shacl_data_object", "o");
+    const outgoing: SparqlPattern[] = [
+      { kind: "bind", expression: termExpr(facetFocus), as: dataSubject },
+      { kind: "triple", subject: dataSubject, predicate: dataPredicate, object: dataObject },
+    ];
+    const incoming: SparqlPattern[] = [
+      { kind: "triple", subject: dataSubject, predicate: dataPredicate, object: facetFocus },
+      { kind: "bind", expression: termExpr(facetFocus), as: dataObject },
+    ];
+    const evidencePatterns: SparqlPattern[] = [{
+      kind: "optional",
+      patterns: [{ kind: "union", branches: [outgoing, incoming] }],
+    }];
+    query = buildStatusSelect({
+      directives, distinct: true,
+      projections: [
+        { expression: termExpr(facetFocus), as: focus },
+        { expression: termExpr(dataSubject), as: subject },
+        { expression: termExpr(dataPredicate), as: predicate },
+        { expression: termExpr(dataObject), as: object },
+      ],
+      where: graphTerm
+        ? [...where, { kind: "graph", graph: graphTerm, patterns: evidencePatterns }]
+        : [...where, ...evidencePatterns],
+      limit: 10001, offset: 0,
+    });
   } else if (view === FCT_VIEW_TYPES.ASK && !graphOnly && !countOnly) {
     // The ASK query uses the cloned FCT scope unchanged. Clients can add
     // a label relationship as an ordinary <property> condition in that clone.

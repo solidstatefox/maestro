@@ -120,17 +120,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
         ] ;
         sh:qualifiedMinCount 1
       ] ]
-    [ sh:property [ sh:path mui:inferredDateFormat ; sh:minCount 1 ] ]
-    # Conventional predicate evidence is emitted only after the same current
-    # FCT population proves temporal datatypes or strict supported date lexicals.
-    [ sh:property [
-        sh:path mui:inferredDatePredicate ;
-        sh:in (
-          <http://purl.org/dc/terms/created>
-          <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#historyCreated>
-        ) ;
-        sh:minCount 1
-      ] ]
+    [ sh:property [ sh:path mui:dateFormat ; sh:minCount 1 ] ]
   ) .
 <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Date/time"@en ;
@@ -284,7 +274,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   <xsl:variable name="property" select="string(mctx:metadata/mctx:entry[@name='property'])"/>
   <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'])"/>
   <xsl:variable name="shape-uri" select="string(mctx:metadata/mctx:entry[@name='shapeUri'])"/>
-  <xsl:variable name="date-formats" select="string-join(distinct-values((mctx:population-evidence/mctx:predicate/@date-format/string(), if (mctx:population-evidence/mctx:predicate/@original-datatype = 'http://www.w3.org/2001/XMLSchema#gYear') then 'gYear' else (), if (mctx:population-evidence/mctx:predicate/@original-datatype = 'http://www.w3.org/2001/XMLSchema#gYearMonth') then 'gYearMonth' else ())), ' ')"/>
+  <xsl:variable name="date-formats" select="string-join(distinct-values((mctx:population-evidence/mctx:predicate/mctx:annotation[@name='dateFormat']/@value/string(), if (mctx:population-evidence/mctx:predicate/@original-datatype = 'http://www.w3.org/2001/XMLSchema#gYear') then 'gYear' else (), if (mctx:population-evidence/mctx:predicate/@original-datatype = 'http://www.w3.org/2001/XMLSchema#gYearMonth') then 'gYearMonth' else ())), ' ')"/>
   <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
   <section class="flex min-w-0 flex-col gap-2 px-2 py-2" data-maestro-calendar="true"
     data-component-urn="{mctx:component/@uri}" data-node-id="{$node-id}" data-shape-uri="{$shape-uri}"

@@ -372,7 +372,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     if (!addr) throw new Error('The current FCT query has no graph address.');
     const result = await api.executeEvidenceQuery({
       addr, sparql: compiled.sparql, timeoutMs: compiled.timeoutMs,
-      maxResponseBytes: 8000000, allowPartial: true
+      maxResponseBytes: 8000000, allowPartial: kind === 'buckets'
     }, signal);
     signal.throwIfAborted();
     const payload = JSON.parse(new TextDecoder().decode(result.bytes));
@@ -548,6 +548,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   try {
     signal.throwIfAborted();
     const domainResult = await execute('domain');
+    if (domainResult.partial) throw new Error('The complete date population could not be measured; Calendar cannot safely infer a partial domain.');
     const domainDoc = parseXml(domainResult.xml);
     const domainRow = Array.from(domainDoc.getElementsByTagName('*')).find(n=>n.localName==='result');
     const minText = domainRow ? binding(domainDoc,domainRow,'min') : '';

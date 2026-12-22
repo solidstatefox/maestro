@@ -45,6 +45,7 @@ export function QueryInspectorButton({
   leadingActions = [],
   groupedActions = true,
   primaryTabLabel,
+  primaryExecutable = true,
   codeOwner,
   codeDescription,
   addr,
@@ -76,6 +77,8 @@ export function QueryInspectorButton({
   /** Keep utility controls visually independent when they are not a joined button group. */
   groupedActions?: boolean;
   primaryTabLabel?: string;
+  /** Disable execution when a tab intentionally groups several actual queries. */
+  primaryExecutable?: boolean;
   /** Short name of the widget or analysis stage that owns this source. */
   codeOwner: string;
   /** What the displayed FCT/SPARQL code does for that owner. */
@@ -218,7 +221,7 @@ export function QueryInspectorButton({
             )}
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>{displayedFilename} · {displayedLanguage.toUpperCase()}</span>
-              {selectedExtraQuery?.executable!==false && displayedLanguage === "sparql" && displayedExecutionAddr && <button type="button" onClick={() => void execute()} disabled={!isResolved || execution.loading || !/\b(?:SELECT|ASK)\b/i.test(displayedCode)}
+              {selectedExtraQuery?.executable!==false && (selectedExtraQuery ? true : primaryExecutable) && displayedLanguage === "sparql" && displayedExecutionAddr && <button type="button" onClick={() => void execute()} disabled={!isResolved || execution.loading || !/\b(?:SELECT|ASK)\b/i.test(displayedCode)}
                 className="rounded border border-input px-3 py-1 text-foreground hover:bg-accent disabled:opacity-50">{execution.loading ? "Executing…" : "Execute Query"}</button>}
             </div>
             {execution.error && <ErrorDetails prefix="Query execution" error={execution.error} />}

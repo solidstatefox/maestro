@@ -158,7 +158,7 @@ test('native scalar counts and numeric domain honor from/fromView and selected g
   './graph-address-mode':{ALL_GRAPHS:'$ALL$'},
   './fct-value-policy':{normalizeFctValue:s=>s.trim()},
   './virtuoso-full-text':{buildVirtuosoFullTextExpression:()=>null},
-  './virtuoso-numeric-coercion':{guardedNumericRangeFilter:()=>'',numericFacetBinding:()=>'',NUMERIC_FACET_PROJECTION:''},
+  './virtuoso-numeric-coercion':{guardedNumericRangeFilter:()=>''},
   './fct-value-references':refs,
   './fct-inline-expressions':inlineExpressions,
  };
@@ -504,7 +504,7 @@ test('native scalar counts and numeric domain honor from/fromView and selected g
   './graph-address-mode':{ALL_GRAPHS:'$ALL$'},
   './fct-value-policy':{normalizeFctValue:s=>s.trim()},
   './virtuoso-full-text':{buildVirtuosoFullTextExpression:()=>null},
-  './virtuoso-numeric-coercion':{guardedNumericRangeFilter:()=>'',numericFacetBinding:()=>'',NUMERIC_FACET_PROJECTION:''},
+  './virtuoso-numeric-coercion':{guardedNumericRangeFilter:()=>''},
   './fct-value-references':refs,
   './fct-inline-expressions':inlineExpressions,
  };
@@ -852,7 +852,7 @@ test('native scalar counts and numeric domain honor from/fromView and selected g
   './graph-address-mode':{ALL_GRAPHS:'$ALL$'},
   './fct-value-policy':{normalizeFctValue:s=>s.trim()},
   './virtuoso-full-text':{buildVirtuosoFullTextExpression:()=>null},
-  './virtuoso-numeric-coercion':{guardedNumericRangeFilter:()=>'',numericFacetBinding:()=>'',NUMERIC_FACET_PROJECTION:''},
+  './virtuoso-numeric-coercion':{guardedNumericRangeFilter:()=>''},
   './fct-value-references':refs,
   './fct-inline-expressions':inlineExpressions,
  };

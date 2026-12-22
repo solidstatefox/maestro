@@ -15,7 +15,6 @@
   mui:widget <gttp://ggg.maestro.ui/widget/category-sunburst-chartkit> .
 
 <gttp://ggg.maestro.ui/provider/category-sunburst-chartkit-input> a mui:InputShape, sh:NodeShape ;
-  sh:path rdf:type ;
   mui:facetDirection "class" ;
   sh:property [ sh:path rdf:type ] .
 

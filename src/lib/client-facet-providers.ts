@@ -121,11 +121,13 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
   VALUES ?property { <${property}> }
   GRAPH <${graph}> {
     ?provider a mui:Provider, mui:FacetProvider ; mui:icon ?icon ; mui:widget ?widget ;
-      mui:accepts ?shape .
+      (mui:accepts|mui:inputShape) ?shape .
     ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
     ?shape a mui:InputShape, sh:NodeShape .
-    ?shape ((sh:or|sh:and|sh:xone)/rdf:rest*/rdf:first)*/sh:property ?propertyShape .
-    ?propertyShape sh:path ?property .
+    OPTIONAL {
+      ?shape ((sh:or|sh:and|sh:xone)/rdf:rest*/rdf:first)*/sh:property ?propertyShape .
+      ?propertyShape sh:path ?declaredPath .
+    }
     OPTIONAL { ?provider mui:facetProperty ?providerPath }
     FILTER (!BOUND(?providerPath) || ?providerPath = ?property)
     FILTER NOT EXISTS { ?provider mui:excludedFacetProperty ?property }
@@ -134,7 +136,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
     OPTIONAL { ?provider rdfs:label ?label }
     OPTIONAL { ?provider mui:applicabilityStage ?applicabilityStage }
     OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }
-    BIND (?property AS ?declaredPath)
+    FILTER ((BOUND(?declaredPath) && ?declaredPath = ?property) || ?applicabilityStage = "xslt")
   }
 } ORDER BY ?provider LIMIT 1000`;
     onQuery?.({ type: "facet-provider-discovery", property, label: "Provider discovery", query, addr: ctx.addr });
@@ -155,7 +157,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
         requestsClassTree: row.requestsClassTree?.value === "true",
       })).filter(row => valid(row.uri) && valid(row.shape) && valid(row.widget) &&
         row.stylesheet.length > 0 && row.stylesheet.length <= 250_000 &&
-        row.property === property && isProviderIconName(row.icon))
+        row.property === property && (row.declaredPath === property || row.applicabilityStage === "xslt") && isProviderIconName(row.icon))
         .map(row => [`${row.uri}|${row.property}|${row.widget}|${row.shape}|${row.declaredPath}`, row] as const)).values()];
     }, signal, "providers");
   }))).flat();

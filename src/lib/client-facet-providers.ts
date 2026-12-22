@@ -170,7 +170,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
     signal?.throwIfAborted();
     const evidence = populationEvidence.get(candidate.property);
     if (!evidence) continue;
-    let providerAnnotations: Array<{ name: string; value: string; kind?: "iri" | "literal" }> = [];
+    let providerAnnotations: Array<{ name: string; value: string; kind?: "iri" | "literal"; datatype?: string; lang?: string }> = [];
 
     if (candidate.applicabilityStage && candidate.applicabilityStage !== "xslt") {
       onFailure?.(`Provider applicability ${candidate.uri}: unsupported mui:applicabilityStage "${candidate.applicabilityStage}".`);
@@ -206,8 +206,12 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
           const evidenceRoot = evidenceDocument.documentElement;
           if (evidenceRoot.localName !== "provider-evidence" || evidenceRoot.getAttribute("applicable") !== "true") continue;
           providerAnnotations = Array.from(evidenceRoot.getElementsByTagNameNS(MCTX, "annotation"))
-            .map(annotation => ({ name: annotation.getAttribute("name") ?? "", value: annotation.getAttribute("value") ?? "",
-              kind: annotation.getAttribute("kind") === "iri" ? "iri" as const : "literal" as const }))
+            .map(annotation => ({
+              name: annotation.getAttribute("name") ?? "", value: annotation.getAttribute("value") ?? "",
+              kind: annotation.getAttribute("kind") === "iri" ? "iri" as const : "literal" as const,
+              ...(annotation.getAttribute("datatype") ? { datatype: annotation.getAttribute("datatype")! } : {}),
+              ...(annotation.getAttribute("xml:lang") ? { lang: annotation.getAttribute("xml:lang")! } : {}),
+            }))
             .filter(annotation => /^[A-Za-z][A-Za-z0-9_-]*$/.test(annotation.name) && annotation.value.length <= 4096);
           if (!providerAnnotations.length) throw new Error("The provider XSLT returned no applicability annotations.");
           applicable = true;
@@ -236,8 +240,25 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
       }
       const rows = await pending;
       assertSupportedNeighborhood(candidate.shape, rows);
+      const providerEvidenceTriples = providerAnnotations.flatMap(annotation => {
+        const predicate = `${MUI}${annotation.name}`;
+        if (!valid(predicate)) throw new Error(`Provider annotation ${annotation.name} is not a valid RDF predicate.`);
+        if (annotation.kind === "iri" && !valid(annotation.value))
+          throw new Error(`Provider annotation ${annotation.name} is not a valid RDF IRI value.`);
+        const datatype = annotation.datatype ?? (
+          annotation.kind !== "iri" && (annotation.value === "true" || annotation.value === "false")
+            ? "http://www.w3.org/2001/XMLSchema#boolean" : undefined
+        );
+        return evidence.focusNodes.map(focus => ({
+          subject: focus, subjectType: focus.startsWith("_:") ? "bnode" as const : "uri" as const,
+          predicate, object: annotation.value,
+          objectType: annotation.kind === "iri" ? "uri" as const : "literal" as const,
+          ...(datatype ? { datatype } : {}), ...(annotation.lang ? { lang: annotation.lang } : {}),
+        }));
+      });
+      const providerDataTriples = [...evidence.triples, ...providerEvidenceTriples];
       const validation = await validateClientShaclRows(candidate.shape, evidence.focusNodes[0], rows,
-        evidence.triples, evidence.focusNodes, personalShaclCacheScope(ctx));
+        providerDataTriples, evidence.focusNodes, personalShaclCacheScope(ctx));
       const details = validation.violations.map(item =>
         `${item.severity}: focus=${item.focusNode}; path=${item.path || "(node)"}; value=${item.value ?? "(none)"}; ${item.message}`
       ).join("\n");

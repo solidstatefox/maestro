@@ -11,8 +11,8 @@ test("Personal facet discovery is generic SHACL provider discovery", () => {
   assert.match(discovery, /\?shape sh:path \?property/);
   assert.match(discovery, /sh:property\/sh:path/);
   assert.match(discovery, /sh:or\/rdf:rest\*\/rdf:first\/sh:property\/sh:path/);
-  assert.match(discovery, /mui:accepts \\?shape/);
-  assert.match(discovery, /FILTER \\(!BOUND\\(\\?facetDirection\\)\\)/);
+  assert.match(discovery, /mui:accepts \?shape/);
+  assert.match(discovery, /FILTER \(!BOUND\(\?facetDirection\)\)/);
   assert.doesNotMatch(discovery, /acceptedEvidence|termKind === "literal"/);
   assert.match(discovery, /readClientPolicyApprovals/);
   assert.doesNotMatch(discovery, /DateRangeFacetWidget|NumericRangeFacetWidget|TagCloudFacetWidget|calendar-path|calendar-datatype|numericCoercion|numericPattern/);

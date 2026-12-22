@@ -1,0 +1,164 @@
+"use client";
+
+import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
+import { executeProviderDerivedQuery } from "@/lib/maestro-provider-query-executor";
+import { readClientShaclShapeTriples, validateClientShaclRows, type ShaclDataTriple } from "@/lib/client-record-shacl";
+import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
+import type { PersonalContext } from "@/lib/client-personal-sparql";
+import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
+
+const SH = "http://www.w3.org/ns/shacl#";
+const FCT_SCOPE: MaestroQueryScope = { tab: "shared", ribbon: "query" };
+
+export type FacetShaclQueryTrace = {
+  type: "facet-validation";
+  property: string;
+  label: string;
+  query: string;
+  addr: string;
+};
+
+export type FacetShaclEvidence = {
+  focusNodes: string[];
+  triples: ShaclDataTriple[];
+  traces: FacetShaclQueryTrace[];
+};
+
+type Cell = { value: string; type: "uri" | "bnode" | "literal"; datatype?: string; lang?: string };
+type Row = Map<string, Cell>;
+
+function xmlElements(root: Document | Element, localName: string): Element[] {
+  return Array.from(root.getElementsByTagName("*")).filter(element => element.localName === localName);
+}
+function cell(element: Element | undefined): Cell | undefined {
+  if (!element) return undefined;
+  const value = element.textContent ?? "";
+  const datatype = element.getAttribute("datatype") || undefined;
+  const lang = element.getAttribute("xml:lang") || element.getAttributeNS("http://www.w3.org/XML/1998/namespace", "lang") || undefined;
+  const type = datatype === "uri" ? "uri" : datatype === "bnode" ? "bnode" : "literal";
+  return { value: type === "bnode" && !value.startsWith("_:") ? `_:${value}` : value, type, ...(datatype && type === "literal" ? { datatype } : {}), ...(lang ? { lang } : {}) };
+}
+function parseFct(xml: string): { complete: boolean; query: string; rows: Row[] } {
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.querySelector("parsererror")) throw new Error("The FCT SHACL response is malformed XML.");
+  const error = xmlElements(doc, "error")[0];
+  if (error) throw new Error(error.textContent || "The FCT SHACL request failed.");
+  const complete = (xmlElements(doc, "complete")[0]?.textContent ?? "").trim() === "yes";
+  const query = xmlElements(doc, "sparql")[0]?.textContent?.trim() ?? "";
+  const result = xmlElements(doc, "result")[0];
+  const rows = result ? xmlElements(result, "row").map(row => {
+    const values = new Map<string, Cell>();
+    for (const column of Array.from(row.children).filter(child => child.localName === "column")) {
+      const name = column.getAttribute("var") ?? "";
+      const parsed = cell(column);
+      if (name && parsed) values.set(name, parsed);
+    }
+    return values;
+  }) : [];
+  return { complete, query, rows };
+}
+function withView(xml: string, type: string): string {
+  if (!xml || xml.length > 200_000) throw new Error("The facet has no bounded FCT population query.");
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.querySelector("parsererror") || doc.documentElement.localName !== "query")
+    throw new Error("The facet population is not a valid FCT query.");
+  const view = Array.from(doc.getElementsByTagName("*")).find(element => element.localName === "view");
+  if (!view) throw new Error("The facet population query has no FCT view to validate.");
+  view.setAttribute("type", type);
+  view.setAttribute("offset", "0");
+  view.setAttribute("limit", type === FCT_VIEW_TYPES.VALIDATE ? "1000" : "10001");
+  return new XMLSerializer().serializeToString(doc);
+}
+
+/** The browser SHACL processor receives only actual RDF from the exact facet
+ * population. A one-hop focus neighborhood is complete for simple predicate
+ * paths; shapes requiring nested value graphs or complex paths fail closed.
+ */
+function assertSupportedNeighborhood(shape: string, rows: Array<Record<string, { value?: string; type?: string }>>): void {
+  const unsupported = new Set([
+    `${SH}node`, `${SH}class`, `${SH}qualifiedValueShape`,
+    `${SH}zeroOrMorePath`, `${SH}oneOrMorePath`, `${SH}zeroOrOnePath`,
+  ]);
+  for (const row of rows) {
+    const predicate = row.p?.value ?? "";
+    if (unsupported.has(predicate))
+      throw new Error(`SHACL shape ${shape} uses ${predicate}; its required RDF neighborhood is not fully materialized, so conformance cannot be established.`);
+    if (predicate === `${SH}path` && row.o?.type !== "uri")
+      throw new Error(`SHACL shape ${shape} uses a non-simple property path; conformance cannot be established from a one-hop evidence graph.`);
+  }
+}
+
+export async function readFacetShaclEvidence(
+  property: string,
+  queryXml: string,
+  context: PersonalContext,
+  signal: AbortSignal,
+  onQuery?: (trace: FacetShaclQueryTrace) => void,
+): Promise<FacetShaclEvidence> {
+  const traces: FacetShaclQueryTrace[] = [];
+  const report = (label: string, query: string) => {
+    if (!query) return;
+    const trace: FacetShaclQueryTrace = { type: "facet-validation", property, label, query, addr: context.addr };
+    traces.push(trace);
+    onQuery?.(trace);
+  };
+  const targetXml = withView(queryXml, FCT_VIEW_TYPES.VALIDATE);
+  const targetResponse = await executeProviderDerivedQuery({ kind: "fct", queryXml: targetXml, requireComplete: true }, signal, FCT_SCOPE);
+  const target = parseFct(targetResponse);
+  report("SHACL target discovery", target.query);
+  if (!target.complete) throw new Error(`Facet ${property}: SHACL target discovery was incomplete.`);
+  if (target.rows.length >= 1000) throw new Error(`Facet ${property}: SHACL target discovery reached its 1000-row limit.`);
+
+  const evidenceXml = withView(queryXml, FCT_VIEW_TYPES.VALIDATE_DATA);
+  const evidenceResponse = await executeProviderDerivedQuery({ kind: "fct", queryXml: evidenceXml, requireComplete: true }, signal, FCT_SCOPE);
+  const evidence = parseFct(evidenceResponse);
+  report("Facet RDF population", evidence.query);
+  if (!evidence.complete) throw new Error(`Facet ${property}: RDF population evidence was incomplete.`);
+  if (evidence.rows.length >= 10001) throw new Error(`Facet ${property}: RDF population evidence reached its 10000-triple safety limit.`);
+
+  const focusNodes = [...new Set(evidence.rows.flatMap(row => {
+    const focus = row.get("c1");
+    return focus && (focus.type === "uri" || focus.type === "bnode") ? [focus.value] : [];
+  }))];
+  if (!focusNodes.length || focusNodes.length > 5000)
+    throw new Error(`Facet ${property}: no complete, bounded RDF focus-node population was returned.`);
+  const tripleMap = new Map<string, ShaclDataTriple>();
+  for (const row of evidence.rows) {
+    const subject = row.get("c2"), predicate = row.get("c3"), object = row.get("c4");
+    if (!subject || !predicate || !object) continue;
+    if ((subject.type !== "uri" && subject.type !== "bnode") || predicate.type !== "uri")
+      throw new Error(`Facet ${property}: malformed RDF subject or predicate in SHACL evidence.`);
+    const triple: ShaclDataTriple = {
+      subject: subject.value, subjectType: subject.type,
+      predicate: predicate.value, object: object.value, objectType: object.type,
+      ...(object.datatype ? { datatype: object.datatype } : {}),
+      ...(object.lang ? { lang: object.lang } : {}),
+    };
+    tripleMap.set(JSON.stringify(triple), triple);
+  }
+  const triples = [...tripleMap.values()];
+  if (triples.length > 10000) throw new Error(`Facet ${property}: RDF population exceeds the SHACL validation limit.`);
+
+  const targetFocus = new Map<string, Set<string>>();
+  for (const row of target.rows) {
+    const shape = row.get("c1"), focus = row.get("c5");
+    if (!shape || shape.type !== "uri" || !focus || (focus.type !== "uri" && focus.type !== "bnode")) continue;
+    const set = targetFocus.get(shape.value) ?? new Set<string>();
+    set.add(focus.value);
+    targetFocus.set(shape.value, set);
+  }
+  for (const [shape, focusSet] of targetFocus) {
+    signal.throwIfAborted();
+    const shapeRows = await readClientShaclShapeTriples(shape, signal, FCT_SCOPE, context);
+    assertSupportedNeighborhood(shape, shapeRows);
+    const shapeFocus = [...focusSet];
+    const validation = await validateClientShaclRows(shape, shapeFocus[0], shapeRows, triples, shapeFocus, personalShaclCacheScope(context));
+    if (!validation.complete || !validation.conforms) {
+      const details = validation.violations.map(item =>
+        `${item.severity}: focus=${item.focusNode}; path=${item.path || "(node)"}; value=${item.value ?? "(none)"}; ${item.message}`
+      ).join("\n");
+      throw new Error(`Facet ${property} failed SHACL Core validation for ${shape}.${details ? `\n${details}` : ""}`);
+    }
+  }
+  return { focusNodes, triples, traces };
+}

@@ -9,6 +9,9 @@ export type FacetProviderMatch = {
   widget?: string;
   label?: string;
   stylesheet: string;
+  /** Present only when this match passed SHACL against one exact facet-population evidence scope. */
+  evidenceScope?: string;
+  nodeId?: string;
 };
 export type ProviderMatches = { providers: FacetProviderMatch[] };
 export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "empty" | "failed";
@@ -128,6 +131,7 @@ export function selectProviderMatches(
     snapshot.context.requestKey === requestKey ? snapshot.value as ProviderDiscoveryPhase : "discovering";
   const verified = Boolean(applicabilityKey) && snapshot.context.applicabilityKey === applicabilityKey &&
     snapshot.context.validatedKey === applicabilityKey &&
+    (!_evidenceKey || snapshot.context.validatedEvidenceKey === _evidenceKey) &&
     (phase === "discovering" || phase === "failed" || phase === "ready");
   return { ...(verified ? snapshot.context.matches : noMatches()), phase,
     error: snapshot.context.requestKey === requestKey ? snapshot.context.error : "" };

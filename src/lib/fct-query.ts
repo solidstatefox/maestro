@@ -1339,6 +1339,7 @@ function findNode(node: FctQueryNode, nodeId: string): FctQueryNode | null {
     addProperty: addPropertyToNode,
     removeProperty: removePropertyFromNode,
     setPropertyValues,
+    setPropertyRange,
     setPropertyValue,
     setRoleValue,
     addNestedProperty,

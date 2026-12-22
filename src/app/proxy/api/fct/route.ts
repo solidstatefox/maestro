@@ -1597,7 +1597,7 @@ async function handlePost(request: Request) {
     // FCT <complete> reports execution completion, not whether another page
     // exists. Virtuoso uses HTTP 206 for partial results.
     const complete = !partial;
-    let datatypeEvidence: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; numericLexical?: boolean; dateFormat?: string; count: number }> = [];
+    let datatypeEvidence: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; count: number }> = [];
     let datatypeEvidenceUnavailable = false;
     let evidenceStatus: "cached" | "complete" | "unavailable" | "not-requested" = evidenceRequestedForView === true ? "cached" : "not-requested";
     if (compiled.datatypeEvidenceQuery && compiled.datatypeEvidenceViewId && evidenceRequestedForView === false && !countOnly && !partial) {

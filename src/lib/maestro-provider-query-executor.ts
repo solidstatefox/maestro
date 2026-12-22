@@ -14,6 +14,13 @@ import {inheritQueryQueueObservation} from "./query-queue-observation";
 import {inheritActorQueryAuthority} from "./app-lifecycle/actor-query-authority";
 import { sparqlBindingsToXml } from "@/lib/sparql-results-xml";
 
+export class ProviderFctExecutionError extends Error {
+  constructor(message: string, readonly responseXml: string, readonly status: number) {
+    super(message);
+    this.name = "ProviderFctExecutionError";
+  }
+}
+
 export type ProviderQueryRequest =
   | { kind: "fct"; queryXml: string; requireComplete?: boolean }
   | { kind: "sparql"; addr: string; sparql: string };
@@ -29,7 +36,12 @@ export async function executeProviderDerivedQuery(query: ProviderQueryRequest, s
       body: query.queryXml,
     });
     const xml = await response.text();
-    if (!response.ok || (query.requireComplete && (response.status !== 200 || response.headers.get("X-Maestro-Incomplete") === "true"))) throw new Error(`Provider FCT query failed (HTTP ${response.status}): ${sanitizeUpstreamDiagnostic(xml, Infinity)}`);
+    if (!response.ok || (query.requireComplete && (response.status !== 200 || response.headers.get("X-Maestro-Incomplete") === "true"))) {
+      throw new ProviderFctExecutionError(
+        `Provider FCT query failed (HTTP ${response.status}): ${sanitizeUpstreamDiagnostic(xml, Infinity)}`,
+        xml, response.status,
+      );
+    }
     return xml;
   }
   if (!query.addr || !query.sparql || query.sparql.length > 250000) throw new Error("A graph address and bounded SPARQL query are required.");

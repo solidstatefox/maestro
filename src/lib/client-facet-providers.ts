@@ -62,39 +62,30 @@ export async function discoverClientFacetProviders(
         item.annotations.nativeFinite === "true" || item.annotations.numericLexical === "true")
         ? [`${MUI}finiteNumericPopulation`] : []),
     ]).filter(valid);
+    // A facet provider is eligible only when the current occurrence supplies
+    // evidence that intersects its mui:accepts declarations. Do not fall back
+    // to treating mui:accepts as an InputShape link: that is the old contract
+    // and its nested SHACL property-path UNION also triggers Virtuoso SP031.
+    if (!acceptedEvidence.length) return [];
     const identity = JSON.stringify([personalShaclCacheScope(ctx), ctx.base, property, acceptedEvidence, namespaceQueryXml]);
     return getOrLoadPolicyRegistry("query", identity, "facet-provider-rows", async sharedSignal => {
       sharedSignal.throwIfAborted();
       const values = acceptedEvidence.map(value => `<${value}>`).join(" ");
-      const typedAcceptancePattern = values ? `{
-      ?provider mui:inputShape ?shape ; mui:accepts ?acceptedEvidence .
-      ?shape a mui:InputShape .
-      VALUES ?acceptedEvidence { ${values} }
-      BIND (?property AS ?declaredPath)
-      BIND (true AS ?evidenceBased)
-    }` : "{ FILTER(false) }";
       const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
 SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet ?applicabilityStage WHERE {
   VALUES ?property { <${property}> }
   GRAPH <${graph}> {
-    ?provider a mui:Provider ; mui:icon ?icon ; mui:widget ?widget .
+    ?provider a mui:Provider ; mui:icon ?icon ; mui:widget ?widget ;
+      mui:inputShape ?shape ; mui:accepts ?acceptedEvidence .
     ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
+    ?shape a mui:InputShape .
+    VALUES ?acceptedEvidence { ${values} }
+    BIND (?property AS ?declaredPath)
+    BIND (true AS ?evidenceBased)
     OPTIONAL { ?provider rdfs:label ?label }
     OPTIONAL { ?provider mui:applicabilityStage ?applicabilityStage }
-    ${typedAcceptancePattern}
-    UNION
-    {
-      ?provider mui:accepts ?shape .
-      ?shape a mui:InputShape .
-      {
-        { ?shape sh:path ?declaredPath }
-        UNION { ?shape sh:property/sh:path ?declaredPath }
-        UNION { ?shape sh:or/rdf:rest*/rdf:first/sh:property/sh:path ?declaredPath }
-      }
-      FILTER (?declaredPath = ?property)
-      BIND (false AS ?evidenceBased)
-    }
-    FILTER NOT EXISTS { ?shape mui:facetDirection ?facetDirection }
+    OPTIONAL { ?shape mui:facetDirection ?facetDirection }
+    FILTER (!BOUND(?facetDirection))
   }
 } ORDER BY ?provider LIMIT 1000`;
       onQuery?.({ id: `facet-provider:${encodeURIComponent(property)}`, label: `Personal facet provider discovery · ${property}`, query, addr: ctx.addr });

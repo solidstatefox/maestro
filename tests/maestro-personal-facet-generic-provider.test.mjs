@@ -9,10 +9,10 @@ test("Personal facet discovery is generic SHACL provider discovery", () => {
   assert.match(discovery, /\?provider a mui:Provider/);
   assert.match(discovery, /\?widget a mui:FacetWidget/);
   assert.match(discovery, /\?shape a mui:InputShape, sh:NodeShape/);
-  assert.match(discovery, /\?propertyShape sh:path \?property/);
+  assert.match(discovery, /\?propertyShape sh:path \?declaredPath/);
   assert.match(discovery, /\(sh:or\|sh:and\|sh:xone\)/);
   assert.doesNotMatch(discovery, /\?shape sh:path \?property/);
-  assert.match(discovery, /mui:accepts \?shape/);
+  assert.match(discovery, /\(mui:accepts\|mui:inputShape\) \?shape/);
   assert.match(discovery, /FILTER \(!BOUND\(\?facetDirection\)\)/);
   assert.doesNotMatch(discovery, /acceptedEvidence|termKind === "literal"/);
   assert.match(discovery, /readClientPolicyApprovals/);

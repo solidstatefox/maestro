@@ -94,7 +94,7 @@ test('generic provider discovery uses SHACL paths, approval, provenance and no d
  const queries=[],observed=[],failures=[],provider='urn:provider:facet',property='urn:property:label',widget='urn:widget:facet';
  const module=loadModule('src/lib/client-facet-providers.ts',{
    ...graphImports,
-   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal',addr:'urn:personal/query@https://example.org/sparql-auth'}),selectPersonal:async query=>{queries.push(query);return [{provider:val(provider),shape:val('urn:shape:facet'),property:val(property),icon:val('tags'),widget:val(widget),label:{type:'literal',value:'Facet widget'}}];}},
+   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal',addr:'urn:personal/query@https://example.org/sparql-auth'}),selectPersonal:async query=>{queries.push(query);return [{provider:val(provider),shape:val('urn:shape:facet'),property:val(property),icon:val('tags'),widget:val(widget),label:{type:'literal',value:'Facet widget'},stylesheet:{type:'literal',value:'<xsl:stylesheet/>'}}];}},
    '@/lib/client-policy-approvals':{readClientPolicyApprovals:async ids=>ids.map(uri=>({uri,status:'Approved'}))},
    '@/lib/client-provider-provenance':{writeClientProviderDiscovery:async uris=>observed.push(...uris)},
    '@/lib/maestro-ui-component-ids':{UI_COMPONENT:{personalPane:'urn:personalPane'}},
@@ -102,10 +102,14 @@ test('generic provider discovery uses SHACL paths, approval, provenance and no d
  const controller=new AbortController();
  const result=await module.discoverClientFacetProviders({properties:[property],queryXml:'<query/>'},controller.signal,
    matches=>observed.push(...matches.map(item=>'match:'+item.uri)),message=>failures.push(message),entry=>queries.push(entry.query));
- assert.deepEqual(plain(result),{providers:[{uri:provider,property,icon:'tags',widget,label:'Facet widget'}]});
+ assert.deepEqual(plain(result),{providers:[{uri:provider,property,icon:'tags',widget,label:'Facet widget',shapeUri:'urn:shape:facet',stylesheet:'<xsl:stylesheet/>'}]});
  assert.ok(queries.some(query=>query.includes('?widget a mui:FacetWidget')));
  assert.ok(queries.some(query=>query.includes('mui:accepts ?shape') && query.includes('sh:path ?property')));
  assert.ok(queries.some(query=>query.includes('FILTER (!BOUND(?facetDirection))')));
+ const classResult=await module.discoverClientFacetProviders({properties:[property],queryXml:'<query/>',direction:'class'},controller.signal);
+ assert.equal(classResult.providers.length,1);
+ assert.ok(queries.some(query=>query.includes('FILTER (?facetDirection = "class")')));
+ assert.ok(queries.every(query=>!query.includes('acceptedEvidence')));
  assert.ok(queries.every(query=>!query.includes('NumericRangeFacetWidget')&&!query.includes('DateRangeFacetWidget')));
  assert.ok(observed.includes('match:'+provider));
  assert.ok(observed.includes(provider));

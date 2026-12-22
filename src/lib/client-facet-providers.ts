@@ -91,7 +91,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
     FILTER (!BOUND(?facetDirection))
   }
 } ORDER BY ?provider LIMIT 1000`;
-      onQuery?.({ id: `facet-provider:${encodeURIComponent(property)}`, label: `Personal facet provider discovery · ${property}`, query, addr: ctx.addr });
+      onQuery?.({ type: "facet-provider-discovery", property, label: `Personal facet provider discovery · ${property}`, query, addr: ctx.addr });
       const rows = await selectPersonal(query, ctx, sharedSignal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });
       sharedSignal.throwIfAborted();
       return [...new Map(rows.map(row => ({

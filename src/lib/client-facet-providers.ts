@@ -73,8 +73,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
   }
   VALUES ?property { ${values} }
   FILTER (?declaredPath = ?property || ?declaredPath = mui:inferredDatatype)
-  BIND (?declaredPath = mui:inferredDatatype || BOUND(?populationEvidence) || BOUND(?applicabilityStage) ||
-    EXISTS { ?widget a mui:NumericRangeFacetWidget } || EXISTS { ?widget a mui:DateRangeFacetWidget } AS ?evidenceBased)
+  BIND (?declaredPath = mui:inferredDatatype || BOUND(?populationEvidence) || BOUND(?applicabilityStage) AS ?evidenceBased)
 } ORDER BY ?provider ?property LIMIT 1000`;
     onQuery?.({ id: "facet-provider", label: "Personal facet provider discovery", query, addr: ctx.addr });
     const rows = await selectPersonal(query, ctx, sharedSignal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });

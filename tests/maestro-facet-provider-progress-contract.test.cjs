@@ -94,7 +94,7 @@ test('generic provider discovery uses SHACL paths, approval, provenance and no d
  const queries=[],observed=[],failures=[],provider='urn:provider:facet',property='urn:property:label',widget='urn:widget:facet';
  const module=loadModule('src/lib/client-facet-providers.ts',{
    ...graphImports,
-   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal',addr:'urn:personal/query@https://example.org/sparql-auth'}),selectPersonal:async query=>{queries.push(query);return [{provider:val(provider),property:val(property),icon:val('tags'),widget:val(widget),label:{type:'literal',value:'Facet widget'}}];}},
+   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal',addr:'urn:personal/query@https://example.org/sparql-auth'}),selectPersonal:async query=>{queries.push(query);return [{provider:val(provider),shape:val('urn:shape:facet'),property:val(property),icon:val('tags'),widget:val(widget),label:{type:'literal',value:'Facet widget'}}];}},
    '@/lib/client-policy-approvals':{readClientPolicyApprovals:async ids=>ids.map(uri=>({uri,status:'Approved'}))},
    '@/lib/client-provider-provenance':{writeClientProviderDiscovery:async uris=>observed.push(...uris)},
    '@/lib/maestro-ui-component-ids':{UI_COMPONENT:{personalPane:'urn:personalPane'}},

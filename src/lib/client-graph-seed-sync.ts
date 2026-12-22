@@ -68,28 +68,30 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         await withGraphSeedLock(`maestro-graph-seed:${session.graphStore}:${session.graphPrefix}:${session.username}:${targetGraph}:${sink.archive}`,async()=>{
           signal.throwIfAborted();
           const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/");
-          const response=await observeProxyFetch(archiveUrl,{
-            method:"GET",cache:"no-cache",credentials:"same-origin",signal,
-          });
-          const etag=response.headers.get("ETag");
-          if(!etag)throw new Error(`Graph seed archive response omitted its ETag for ${sink.graph}; refusing to synchronize an unverified representation.`);
           const etagStorageKey=`maestro:graph-seed-etag:${targetGraph}:${sink.archive}`;
           let appliedEtag:string|null=null;
           try{appliedEtag=window.localStorage.getItem(etagStorageKey);}catch{/* Marker recovery remains available without localStorage. */}
+          // Fetch forbids application code from setting If-None-Match. Send the
+          // last successfully applied representation in Maestro's same-origin
+          // validator header so the archive route can return a real HTTP 304.
+          const headers=appliedEtag?{"X-Maestro-If-None-Match":appliedEtag}:undefined;
+          const response=await observeProxyFetch(archiveUrl,{
+            method:"GET",cache:"no-cache",credentials:"same-origin",signal,headers,
+          });
+          const etag=response.headers.get("ETag");
+          if(!etag)throw new Error(`Graph seed archive response omitted its ETag for ${sink.graph}; refusing to synchronize an unverified representation.`);
           const {stateGraph,subject}=seedStateIdentity(targetGraph,sink.archive);
-          if(appliedEtag===etag){
-            console.info("[Maestro] Graph seed unchanged; skipping RDF synchronization.",{graph:sink.graph,disposition:"etag-unchanged"});
-            return;
-          }
-          // Browsers normally expose a revalidated cached representation as
-          // 200, but handle a surfaced 304 without attempting to read a body.
           if(response.status===304){
             if(await readAppliedMarker(session,stateGraph,subject,signal)===etag){
               try{window.localStorage.setItem(etagStorageKey,etag);}catch{/* Server marker is authoritative. */}
-              console.info("[Maestro] Graph seed recovered from its server marker; skipping RDF synchronization.",{graph:sink.graph,disposition:"recovered-marker"});
+              console.info("[Maestro] Graph seed unchanged; server confirmed HTTP 304.",{graph:sink.graph,disposition:"not-modified"});
               return;
             }
             throw new Error(`Graph seed archive returned 304 without a matching applied ETag for ${sink.graph}.`);
+          }
+          if(appliedEtag===etag){
+            console.info("[Maestro] Graph seed unchanged; skipping RDF synchronization.",{graph:sink.graph,disposition:"etag-unchanged"});
+            return;
           }
           if(!response.ok)throw new Error(`Graph seed archive request failed for ${sink.graph}: HTTP ${response.status}`);
           // This marker is written in the same INSERT DATA operation as the

@@ -74,7 +74,7 @@
    <xsl:text>BIND (((isNumeric(</xsl:text><xsl:value-of select="$value"/>
    <xsl:text>) and bif:isfinitenumeric(</xsl:text><xsl:value-of select="$value"/>
    <xsl:text>) = 1) or (isLiteral(</xsl:text><xsl:value-of select="$value"/>
-   <xsl:text>) and not isNumeric(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>) and !isNumeric(</xsl:text><xsl:value-of select="$value"/>
    <xsl:text>) and REGEX(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
    <xsl:text>)), "</xsl:text><xsl:value-of select="$numeric-pattern"/>
    <xsl:text>") and bif:isfinitenumeric(?facetNumber) = 1)) AS ?facetEligible)</xsl:text>

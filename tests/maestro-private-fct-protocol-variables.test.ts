@@ -70,8 +70,8 @@ test('generic scalar count keeps its root-owned count alias and has no provider 
  ]};
  const query=buildFctCountSparql(tree);
  assert.ok(query);
- assert.match(query,/COUNT\\(DISTINCT \\?a\\) AS \\?a_ct/);
- assert.doesNotMatch(query,/\\b(?:MIN|MAX)\\s*\\(|facetNumber|facetLex/);
+ assert.match(query,/COUNT\(DISTINCT \?a\) AS \?a_ct/);
+ assert.doesNotMatch(query,/\b(?:MIN|MAX)\s*\(|facetNumber|facetLex/);
 });
 test('synset scoring also restores private c1, including when the population root itself is c1',async()=>{
   const xml=`<query xmlns="${BASE}" id="c1" addr="$ALL$@https://example.org/sparql">`+

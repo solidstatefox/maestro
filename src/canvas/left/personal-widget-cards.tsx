@@ -15,7 +15,6 @@ import type { FacetProviderMatch } from "@/lib/app-lifecycle/providers";
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
 import { fctTermKey, facetValueKey, groupValueBinding, distinctFacetValues, facetMembershipCount, type FctResult } from "@/canvas/utils/fct-response";
-import { personalFacetInspectorQueries } from "@/canvas/left/filter";
 import { GROUP_BY_FACET_HIGHLIGHT_CLASSES } from "@/canvas/utils/query-controller";
 
 import maestroLanguages from "@/data/maestro-languages.json";
@@ -40,7 +39,7 @@ import { Bot, CircleSlash, Trash2, UsersRound, Code2, Palette, Regex, Braces, Pi
 import hljs from "highlight.js/lib/core";
 import xmlLanguage from "highlight.js/lib/languages/xml";
 import sqlLanguage from "highlight.js/lib/languages/sql";
-import { serializeFctQuery, createPersonalFacetValuesQuery } from "@/lib/fct-query-api";
+import { serializeFctQuery } from "@/lib/fct-query-api";
 import { activeTransportedFacets, sameTransportedFacetIdentity } from "@/lib/fct-facet-alias";
 import type { FctQueryNode } from "@/lib/fct-query-api";
 
@@ -196,8 +195,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const groupOptionKey = alias ? `alias:${alias.id}` : `forward:${widget.uri}`;
           const isGroupByFacet = workspaceTab === "browse" && workspace.groupByPropertyUri === groupOptionKey;
           const canGroupByFacet = workspaceTab === "browse" && groupByOptions.some((option) => option.key === groupOptionKey);
-          const inspectorXml = widget.valuesQueryXml ?? serializeFctQuery(createPersonalFacetValuesQuery(queryTree, widget.uri, valueRelationship.direction,
-            { limit: workspace.leftWidgetLimits.personalFacets, offset: 0 }, undefined, valueRelationship.href));
           // Provider registries use RDF IRIs; keep widget.uri unchanged for FCT writes.
           const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
           const discoveryQueries = facetDiscovery?.participating?.has(widgetPropertyIri)

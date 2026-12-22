@@ -2405,7 +2405,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         { expression: termExpr(dataObject), as: object },
       ],
       where: graphTerm
-        ? [...where, { kind: "graph", graph: graphTerm, patterns: evidencePatterns }]
+        ? [
+            { kind: "graph", graph: graphTerm, patterns: [...where] },
+            { kind: "graph", graph: graphTerm, patterns: evidencePatterns },
+          ]
         : [...where, ...evidencePatterns],
       limit: 10001, offset: 0,
     });

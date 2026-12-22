@@ -8,6 +8,7 @@ test('both Sunbursts are independently seeded, curated, approval-gated mui:Facet
   const manifest=JSON.parse(read('graph/manifest.json'));
   const curator=read('graph/maestro-curation-providers.ttl');
   const host=read('src/canvas/left/facet-presentation.tsx');
+  const pipeline=read('src/lib/client-facet-providers.ts');
   assert.equal(manifest['sunburst/provider.ttl'], 'shacl-policies');
   assert.equal(manifest['sunburst-chartkit/provider.ttl'], 'shacl-policies');
   for (const name of providers) {
@@ -26,8 +27,10 @@ test('both Sunbursts are independently seeded, curated, approval-gated mui:Facet
     assert.match(rdf,/data-facet-value="\{@uri\}"/);
     assert.ok(curator.includes(`<gttp://ggg.maestro.ui/provider/${name}>`));
   }
-  assert.match(host,/readClientPolicyApprovals/);
-  assert.match(host,/candidates\.filter\(row=>approved\.has\(row\.uri\)\)/);
+  assert.match(host,/discoverClientFacetProviders/);
+  assert.match(pipeline,/readClientPolicyApprovals/);
+  assert.match(pipeline,/validatedCandidates\.filter\(item => approved\.has\(item\.uri\)\)/);
+  assert.match(pipeline,/validateClientShaclRows/);
   assert.match(host,/presentation\.providers\.map\(/);
   assert.match(host,/presentation\.select\(/);
 });

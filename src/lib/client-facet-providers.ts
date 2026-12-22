@@ -115,16 +115,13 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
           triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}inferredDatatype`,
             object:item.originalDatatype ?? item.datatype, objectType:"uri" });
         }
-        if (item.dateFormat) {
-          triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}inferredDateFormat`,
-            object:item.dateFormat, objectType:"uri" });
-          triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}inferredDatePredicate`,
-            object:item.predicate, objectType:"uri" });
+        for (const [name, value] of Object.entries(item.annotations ?? {})) {
+          const booleanValue = value === "true" || value === "false";
+          triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}${name}`,
+            object:value, objectType:"literal", datatype:booleanValue
+              ? "http://www.w3.org/2001/XMLSchema#boolean"
+              : "http://www.w3.org/2001/XMLSchema#string" });
         }
-        if (item.nativeFinite !== undefined) triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}nativeFinite`,
-          object:String(item.nativeFinite), objectType:"literal", datatype:"http://www.w3.org/2001/XMLSchema#boolean" });
-        if (item.numericLexical !== undefined) triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}numericLexical`,
-          object:String(item.numericLexical), objectType:"literal", datatype:"http://www.w3.org/2001/XMLSchema#boolean" });
         triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}populationCount`,
           object:String(item.count), objectType:"literal", datatype:"http://www.w3.org/2001/XMLSchema#integer" });
       }

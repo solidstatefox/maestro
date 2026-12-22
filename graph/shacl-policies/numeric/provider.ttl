@@ -225,9 +225,6 @@
     if (total === null || eligible === null || total <= 0 || eligible !== total)
       throw new Error('Every value in this facet population must be a finite native number or a valid finite numeric lexical value.');
     if (min === null || max === null || min > max) throw new Error('The current facet population has no complete finite numeric domain.');
-    const selectedSource = source.getElementsByTagName('*');
-    const selectedValue = Array.from(selectedSource).find(node =>
-      node.localName === 'property' || node.localName === 'property-of');
     const rangeValues = Array.from(selectedSource).filter(node =>
       node.localName === 'value' && (node.hasAttribute('rangeStart') || node.hasAttribute('rangeEnd')) &&
       node.parentElement?.getAttribute('id') === nodeId);
@@ -235,7 +232,6 @@
     const end = number(rangeValues[0]?.getAttribute('rangeEnd')) ?? max;
     const lower = Math.max(min, Math.min(max, start));
     const upper = Math.max(lower, Math.min(max, end));
-    const step = Number.isInteger(min) && Number.isInteger(max) ? 1 : (max - min) / 1000;
     const toUnit = v => max === min ? 0 : (v - min) / (max - min) * 10000;
     const fromUnit = v => min + (Number(v) / 10000) * (max - min);
     const current = () => {

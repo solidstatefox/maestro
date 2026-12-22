@@ -64,7 +64,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
   }
   VALUES ?property { ${values} }
   FILTER (?declaredPath = ?property || ?declaredPath = mui:inferredDatatype)
-  BIND (?declaredPath = mui:inferredDatatype AS ?evidenceBased)
+  BIND (?declaredPath = mui:inferredDatatype || EXISTS { ?shape mui:facetPopulationEvidence true } AS ?evidenceBased)
 } ORDER BY ?provider ?property LIMIT 1000`;
     onQuery?.({ id: "facet-provider", label: "Personal facet provider discovery", query, addr: ctx.addr });
     const rows = await selectPersonal(query, ctx, sharedSignal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });
@@ -100,9 +100,15 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
       item.evidence.items.length > 0 && item.evidence.scope.length <= 200_000);
     for (const [populationIndex, population] of populations.entries()) {
       signal?.throwIfAborted();
-      const focusUri = `urn:maestro:facet-evidence:${encodeURIComponent(candidate.uri)}:${populationIndex}`;
+      if (population.evidence.items.length > 5000) {
+        onFailure?.(`Provider applicability ${candidate.uri}: population evidence exceeds the SHACL validation limit.`);
+        continue;
+      }
+      const focusUris = population.evidence.items.map((_, itemIndex) =>
+        `urn:maestro:facet-evidence:${encodeURIComponent(candidate.uri)}:${populationIndex}:${itemIndex}`);
       const triples: ShaclDataTriple[] = [];
-      for (const item of population.evidence.items) {
+      for (const [itemIndex, item] of population.evidence.items.entries()) {
+        const focusUri = focusUris[itemIndex];
         if (item.termKind === "literal" && item.datatype) {
           triples.push({ subject:focusUri, subjectType:"uri", predicate:item.predicate,
             object:"facet-evidence", objectType:"literal", datatype:item.originalDatatype ?? item.datatype });
@@ -111,6 +117,8 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
         }
         if (item.dateFormat) triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}inferredDateFormat`,
           object:item.dateFormat, objectType:"uri" });
+        if (item.predicate) triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}inferredDatePredicate`,
+          object:item.predicate, objectType:"uri" });
         if (item.nativeFinite !== undefined) triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}nativeFinite`,
           object:String(item.nativeFinite), objectType:"literal", datatype:"http://www.w3.org/2001/XMLSchema#boolean" });
         if (item.numericLexical !== undefined) triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}numericLexical`,
@@ -125,7 +133,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
           shapeRows.set(candidate.shape, pending);
         }
         const rows = await pending;
-        const validation = await validateClientShaclRows(candidate.shape, focusUri, rows, triples, [focusUri], personalShaclCacheScope(ctx));
+        const validation = await validateClientShaclRows(candidate.shape, focusUris[0], rows, triples, focusUris, personalShaclCacheScope(ctx));
         if (validation.conforms) matches.push({ uri:candidate.uri, property:candidate.property, icon:candidate.icon,
           widget:candidate.widget, label:candidate.label, shapeUri:candidate.shape, stylesheet:candidate.stylesheet,
           evidenceScope:population.evidence.scope, nodeId:population.nodeId });

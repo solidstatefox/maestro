@@ -89,6 +89,9 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
 } ORDER BY ?provider LIMIT 1000`;
     // Report the exact query regardless of whether the result comes from cache.
     onQuery?.({ type: "facet-provider-discovery", property, label: `Personal facet provider discovery · ${property}`, query, addr: ctx.addr });
+    // No evidence means there can be no applicable provider. Retain the
+    // inspectable query, but do not send a guaranteed-empty request upstream.
+    if (!acceptedEvidence.length) return [];
     return getOrLoadPolicyRegistry("query", identity, "facet-provider-rows", async sharedSignal => {
       sharedSignal.throwIfAborted();
       const rows = await selectPersonal(query, ctx, sharedSignal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });

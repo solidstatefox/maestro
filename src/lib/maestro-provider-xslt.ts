@@ -18,10 +18,9 @@ export type ProviderPopulationEvidence = {
     datatype?: string;
     originalDatatype?: string;
     termKind: "literal" | "iri";
-    nativeFinite?: boolean;
-    numericLexical?: boolean;
-    dateFormat?: string;
     count: number;
+    /** Provider-neutral annotation values carried from the population evidence response. */
+    annotations: Record<string, string>;
   }>;
 };
 const xmlDoc = (text: string, label: string): XMLDocument => {
@@ -82,9 +81,12 @@ export function createProviderXsltContext(options: {
       entry.setAttribute("count", String(item.count));
       if (item.datatype) entry.setAttribute("datatype", item.datatype);
       if (item.originalDatatype) entry.setAttribute("original-datatype", item.originalDatatype);
-      if (item.nativeFinite !== undefined) entry.setAttribute("native-finite", String(item.nativeFinite));
-      if (item.numericLexical !== undefined) entry.setAttribute("numeric-lexical", String(item.numericLexical));
-      if (item.dateFormat) entry.setAttribute("date-format", item.dateFormat);
+      for (const [name, value] of Object.entries(item.annotations ?? {})) {
+        const annotation = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:annotation");
+        annotation.setAttribute("name", name);
+        annotation.setAttribute("value", value);
+        entry.appendChild(annotation);
+      }
       population.appendChild(entry);
     }
   }

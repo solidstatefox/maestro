@@ -60,10 +60,17 @@ export function useFacetPresentation({direction, predicate, queryXml, enabled, a
         ? {...current,discoveryQueries:[...current.discoveryQueries.filter(item => !(item.type===query.type && item.property===query.property && item.label===query.label)),query]}
         : current);
     };
-    const reportValidation = (result: {status:"passed"|"violation"|"indeterminate";message:string}) => {
-      if (!controller.signal.aborted) setState(current => current.key === key
-        ? {...current,validationStatus:result.status,validationMessage:result.message}
-        : current);
+    const reportValidation = (result: {property:string;addr:string;status:"passed"|"violation"|"indeterminate";message:string}) => {
+      if (!controller.signal.aborted) {
+        setState(current => current.key === key
+          ? {...current,validationStatus:result.status,validationMessage:result.message}
+          : current);
+        reportQuery({
+          type:"facet-validation",property:result.property,label:"SHACL Core validation report",
+          query:"# Client-side SHACL Core validation report for the executed Categories population.",
+          addr:result.addr,result:result.message,
+        });
+      }
     };
     void (async () => {
       try {

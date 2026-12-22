@@ -3,6 +3,7 @@ import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-b
 import { useFacetProviderQueue, useFacetProviderRendered } from "@/canvas/diagnostics/facet-provider-progress";
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
 import { discoverClientFacetProviders } from "@/lib/client-facet-providers";
+import type { FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
 
 /** A neutral host for approved, SHACL-applicable facet presentation providers.
  * Provider XSLT owns shapes, ordering, palette, labels, controls and geometry.
@@ -28,14 +29,22 @@ export type FacetPresentation = {
   active: boolean; provider: Provider | null; providers: Provider[];
   phase: "idle" | "loading" | "ready" | "error";
   activity: FacetProviderActivity;
-  error: string; wantsClassTree: boolean; toggle: () => void; select: (uri: string) => void;
+  error: string; wantsClassTree: boolean;
+  validationStatus: "idle" | "validating" | "passed" | "violation" | "indeterminate";
+  validationMessage: string;
+  discoveryQueries: readonly FacetDiscoveryQuery[];
+  toggle: () => void; select: (uri: string) => void;
 };
 
 export function useFacetPresentation({direction, predicate, queryXml, enabled, approvalRevision, sessionKey}: {
   direction: "class" | "forward" | "reverse"; predicate: string; queryXml: string;
   enabled: boolean; approvalRevision: number; sessionKey: string;
 }): FacetPresentation {
-  const [state, setState] = useState<{key: string; providers: Provider[]; phase: FacetPresentation["phase"]; error: string}>({key:"",providers:[],phase:"idle",error:""});
+  const [state, setState] = useState<{
+    key: string; providers: Provider[]; phase: FacetPresentation["phase"]; error: string;
+    validationStatus: FacetPresentation["validationStatus"]; validationMessage: string;
+    discoveryQueries: FacetDiscoveryQuery[];
+  }>({key:"",providers:[],phase:"idle",error:"",validationStatus:"idle",validationMessage:"",discoveryQueries:[]});
   const [choice, setChoice] = useState<{scope: string; uri: string; active: boolean}>({scope:"",uri:"",active:false});
   const scope = `${sessionKey}|${direction}|${predicate}`;
   const key = `${scope}|${approvalRevision}|${enabled}|${queryXml}`;
@@ -44,24 +53,42 @@ export function useFacetPresentation({direction, predicate, queryXml, enabled, a
     if (!enabled || !validIri(predicate)) return;
     const controller = new AbortController();
     const close = watch(controller.signal);
-    setState({key, providers:[], phase:"loading", error:""});
+    setState({key, providers:[], phase:"loading", error:"",validationStatus:"validating",validationMessage:"",discoveryQueries:[]});
+    const reportQuery = (query: FacetDiscoveryQuery) => {
+      if (!controller.signal.aborted) setState(current => current.key === key
+        ? {...current,discoveryQueries:[...current.discoveryQueries.filter(item => !(item.type===query.type && item.property===query.property && item.label===query.label)),query]}
+        : current);
+    };
+    const reportValidation = (result: {status:"passed"|"violation"|"indeterminate";message:string}) => {
+      if (!controller.signal.aborted) setState(current => current.key === key
+        ? {...current,validationStatus:result.status,validationMessage:result.message}
+        : current);
+    };
     void (async () => {
       try {
         const discovered = await discoverClientFacetProviders({
           properties: [predicate], queryXml, direction,
-        }, controller.signal);
+        }, controller.signal, undefined, message => {
+          if (!controller.signal.aborted) setState(current => current.key === key ? {...current,error:message} : current);
+        }, reportQuery, reportValidation);
         if (controller.signal.aborted) return;
         const candidates = discovered.providers.map(row => ({
           uri: row.uri, label: row.label ?? "Facet view", icon: row.icon,
           stylesheet: row.stylesheet, requestsClassTree: row.requestsClassTree === true,
         })).filter(row => validIri(row.uri) && isProviderIconName(row.icon) &&
           row.stylesheet.length > 0 && row.stylesheet.length <= 250000);
-        setState({key, providers:candidates
-          .sort((a,b)=>a.label.localeCompare(b.label)||a.uri.localeCompare(b.uri)), phase:"ready",error:""});
+        setState(current => ({...current,key, providers:candidates
+          .sort((a,b)=>a.label.localeCompare(b.label)||a.uri.localeCompare(b.uri)), phase:"ready",error:"",
+          validationStatus:current.key===key?current.validationStatus:"indeterminate",
+          validationMessage:current.key===key?current.validationMessage:"SHACL validation did not report a result.",
+          discoveryQueries:current.key===key?current.discoveryQueries:[]}));
       } catch (error) {
         if (controller.signal.aborted) return;
         browserLog.warn("facet-presentation.discovery.unavailable", error);
-        setState({key,providers:[],phase:"error",error:"Provider discovery unavailable"});
+        setState(current => ({...current,key,providers:[],phase:"error",error:"Provider discovery unavailable",
+          validationStatus:current.key===key && current.validationStatus!=="validating" ? current.validationStatus : "indeterminate",
+          validationMessage:current.key===key ? current.validationMessage : (error instanceof Error ? error.message : "SHACL validation did not complete."),
+          discoveryQueries:current.key===key?current.discoveryQueries:[]}));
       }
     })();
     return () => { controller.abort(); close(); };
@@ -70,6 +97,9 @@ export function useFacetPresentation({direction, predicate, queryXml, enabled, a
   const provider = providers.find(row=>choice.scope===scope && row.uri===choice.uri) ?? providers[0] ?? null;
   const active = !!provider && (choice.scope!==scope || choice.active);
   return {provider, providers, active, activity:{attempt,queued,discovering:state.key===key && state.phase==="loading"}, wantsClassTree:active && Boolean(provider?.requestsClassTree), phase:state.key === key ? state.phase : "idle", error:state.key === key ? state.error : "",
+    validationStatus:state.key===key?state.validationStatus:"idle",
+    validationMessage:state.key===key?state.validationMessage:"",
+    discoveryQueries:state.key===key?state.discoveryQueries:[],
     toggle:()=> { if (!provider) return; setChoice({scope, uri:provider.uri,active:!active}); },
     select:(uri:string)=> {if(providers.some(row=>row.uri===uri))setChoice({scope,uri,active:true});}};
 }

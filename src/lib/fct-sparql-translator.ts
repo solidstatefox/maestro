@@ -2,7 +2,7 @@ import { FCT_VIEW_TYPES, isFctViewType, MAX_PREDICATE_ANALYSIS_CANDIDATES, DEFAU
 import { isBlankNodeTerm, bnodeDescribeBounds, RDF_REST_IRI } from "./bnode";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { normalizeFctValue } from "./fct-value-policy";
-import { NUMERIC_LEXICAL_PATTERN, guardedNumericRangeFilter } from "./virtuoso-numeric-coercion";
+import { guardedNumericRangeFilter } from "./virtuoso-numeric-coercion";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { ALL_GRAPHS } from "./graph-address-mode";
 import { getPath, indexFctPaths, type FctPathHop } from "./fct-get-path";

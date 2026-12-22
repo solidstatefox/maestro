@@ -20,7 +20,7 @@ export type ProviderMatches = { providers: FacetProviderMatch[] };
 export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "empty" | "failed";
 const noMatches = (): ProviderMatches => ({ providers: [] });
 export type FacetDiscoveryQuery = {
-  id: "facet-provider";
+  id: string;
   label: string;
   query: string;
   addr: string;

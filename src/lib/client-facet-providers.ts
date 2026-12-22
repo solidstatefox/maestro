@@ -78,6 +78,7 @@ export async function discoverClientFacetProviders(
       const evidence = await readFacetShaclEvidence(property, sourceQuery, ctx, signal ?? new AbortController().signal,
         trace => onQuery?.(trace));
       populationEvidence.set(property, evidence);
+      onValidation?.({ property, status: "passed", message: "The facet population conforms to its applicable SHACL Core shapes." });
     } catch (error) {
       if (signal?.aborted) throw error;
       const message = error instanceof Error ? error.message : `Facet ${property}: SHACL Core validation failed.`;
@@ -86,7 +87,6 @@ export async function discoverClientFacetProviders(
       return empty;
     }
   }
-  onValidation?.({ property, status: "passed", message: "The facet population conforms to its applicable SHACL Core shapes." });
   signal?.throwIfAborted();
 
   const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);

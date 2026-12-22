@@ -139,9 +139,9 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
     FILTER ((BOUND(?declaredPath) && ?declaredPath = ?property) || ?applicabilityStage = "xslt")
   }
 } ORDER BY ?provider LIMIT 1000`;
-    onQuery?.({ type: "facet-provider-discovery", property, label: "Provider discovery", query, addr: ctx.addr });
     return getOrLoadPolicyRegistry("query", identity, "facet-provider-rows", async sharedSignal => {
       sharedSignal.throwIfAborted();
+      onQuery?.({ type: "facet-provider-discovery", property, label: "Provider discovery", query, addr: ctx.addr });
       const rows = await selectPersonal(query, ctx, sharedSignal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });
       sharedSignal.throwIfAborted();
       return [...new Map(rows.map(row => ({

@@ -56,12 +56,32 @@
  </xsl:template>
  <xsl:template match="fct:query" mode="domain-copy">
   <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
+  <xsl:variable name="view" select="(.//fct:view)[1]"/>
   <xsl:copy>
    <xsl:copy-of select="@*"/>
    <xsl:attribute name="mui:facet-node-id" namespace="gttp://ggg.maestro.ecosys/ns/ui#" select="$node-id"/>
-   <xsl:apply-templates select="node()" mode="domain-copy"/>
+   <xsl:apply-templates select="node()[not(self::fct:view)]" mode="domain-copy">
+    <xsl:with-param name="view" select="$view" tunnel="yes"/>
+   </xsl:apply-templates>
   </xsl:copy>
  </xsl:template>
+ <xsl:template match="fct:property | fct:property-of" mode="domain-copy">
+  <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
+  <xsl:param name="view" tunnel="yes"/>
+  <xsl:copy>
+   <xsl:copy-of select="@*[not(local-name() = 'exclude' and ../@id = $node-id)]"/>
+   <xsl:apply-templates select="node()" mode="domain-copy"/>
+   <xsl:if test="@id = $node-id and exists($view)">
+    <fct:view>
+     <xsl:copy-of select="$view/@*[not(local-name() = ('type','offset'))]"/>
+     <xsl:attribute name="type">list</xsl:attribute>
+     <xsl:attribute name="offset">0</xsl:attribute>
+     <xsl:copy-of select="$view/node()"/>
+    </fct:view>
+   </xsl:if>
+  </xsl:copy>
+ </xsl:template>
+ <xsl:template match="fct:view" mode="domain-copy"/>
  <xsl:template match="fct:value[@rangeStart or @rangeEnd]" mode="domain-copy">
   <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
   <xsl:if test="not(parent::*[@id = $node-id])">
@@ -128,32 +148,31 @@
   <xsl:variable name="shape-uri" select="string(mctx:metadata/mctx:entry[@name='shapeUri'])"/>
   <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
   <section class="relative min-w-0" data-maestro-numeric="true" data-component-urn="{mctx:component/@uri}"
-    data-node-id="{$node-id}" data-shape-uri="{$shape-uri}" data-property="{$property}" aria-busy="true">
-   <div data-numeric-loading="true" class="flex h-56 w-[104px] shrink-0 flex-col items-center gap-3 overflow-hidden border-r pr-2 text-[10px] leading-tight" aria-label="Loading numeric facet domain">
-    <span class="block w-full min-w-0 text-center">Updating range…</span>
-    <div class="mx-auto h-full w-1.5 animate-pulse rounded bg-muted"/>
+    data-node-id="{$node-id}" data-shape-uri="{$shape-uri}" data-property="{$property}" data-provider-phase="loading" aria-busy="true">
+   <div data-numeric-loading="true" class="flex h-56 w-[104px] shrink-0 flex-col items-center justify-center gap-3 overflow-hidden border-r pr-2" aria-label="Loading numeric facet domain">
+    <svg class="size-4 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/><path d="m19 14 1.2 2.8L23 18l-2.8 1.2L19 22l-1.2-2.8L15 18l2.8 1.2L19 14z"/></svg>
    </div>
    <div data-numeric-error="true" role="alert" hidden="hidden" class="w-[104px] break-words px-1 py-2 text-center text-[10px] text-destructive"/>
-   <div data-numeric-controls="true" hidden="hidden" class="flex h-56 w-[104px] shrink-0 flex-col items-center gap-1 border-r pr-2 text-[10px] tabular-nums">
-   <div data-numeric-range-ui="true">
+   <div data-numeric-controls="true" hidden="hidden">
+   <div data-numeric-range-ui="true" class="flex h-56 w-[104px] shrink-0 flex-col items-center gap-1 border-r pr-2 text-[10px] tabular-nums">
    <div class="w-full text-center leading-tight" aria-label="Numeric domain maximum and selected upper bound">
     <div class="text-muted-foreground" data-numeric-max="true">Max —</div>
     <button type="button" data-upper-label="true" class="w-full rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">To —</button>
     <input data-upper-edit="true" type="text" inputmode="decimal" hidden="hidden"
       class="w-full rounded border border-input bg-background px-0.5 text-center text-[10px]" aria-label="Edit selected upper bound"/>
    </div>
-   <div class="min-h-0 flex-1 py-1 w-full">
-    <div data-range-track="true" class="relative flex h-full w-auto flex-col items-center touch-none select-none">
-     <div class="relative h-full w-1.5 grow overflow-hidden rounded-full bg-secondary">
-      <div data-range-fill="true" class="absolute bottom-0 w-full bg-primary"/>
-     </div>
-     <button type="button" data-lower-thumb="true" role="slider" aria-orientation="vertical" aria-label="Lower numeric range bound" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
-       class="absolute left-1/2 block size-3.5 -translate-x-1/2 translate-y-1/2 rounded-full border border-primary/50 bg-background shadow-sm ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50" style="bottom:0%"/>
-     <button type="button" data-upper-thumb="true" role="slider" aria-orientation="vertical" aria-label="Upper numeric range bound" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"
-       class="absolute left-1/2 block size-3.5 -translate-x-1/2 translate-y-1/2 rounded-full border border-primary/50 bg-background shadow-sm ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50" style="bottom:100%"/>
-     <input type="hidden" data-lower-range="true" value="0"/>
-     <input type="hidden" data-upper-range="true" value="10000"/>
-    </div>
+   <div class="min-h-0 flex-1 py-1">
+    <span data-slot="slider" data-orientation="vertical" data-range-track="true" dir="ltr" aria-label="Numeric range for {$property}" class="relative flex w-full touch-none select-none items-center data-[orientation=vertical]:h-full data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col">
+     <span data-slot="slider-track" data-orientation="vertical" class="relative h-1.5 w-full grow overflow-hidden rounded-full bg-secondary data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5">
+      <span data-slot="slider-range" data-orientation="vertical" data-range-fill="true" class="absolute bg-primary data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full"/>
+     </span>
+     <span data-slot="slider-thumb" data-orientation="vertical" data-lower-thumb="true" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Numeric range for {$property}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+       class="block size-3.5 rounded-full border border-primary/50 bg-background shadow-sm ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50" style="position:absolute;left:50%;bottom:0%;transform:translate(-50%,50%)"/>
+     <span data-slot="slider-thumb" data-orientation="vertical" data-upper-thumb="true" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Numeric range for {$property}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"
+       class="block size-3.5 rounded-full border border-primary/50 bg-background shadow-sm ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50" style="position:absolute;left:50%;bottom:100%;transform:translate(-50%,50%)"/>
+    </span>
+    <input type="hidden" data-lower-range="true" value="0"/>
+    <input type="hidden" data-upper-range="true" value="10000"/>
    </div>
    <div class="w-full text-center leading-tight" aria-label="Selected lower bound and numeric domain minimum">
     <button type="button" data-lower-label="true" class="w-full rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">From —</button>
@@ -195,6 +214,7 @@
   const queryXml = field('queryXml');
   const nodeId = root.dataset.nodeId;
   const shapeUri = root.dataset.shapeUri;
+  const track = root.querySelector("[data-slot=slider-track]");
   const host = api.getComponent(urn);
   const stylesheet = host?.dataset.maestroStylesheet || '';
   const parse = source => {
@@ -223,6 +243,7 @@
     const loading = root.querySelector('[data-numeric-loading]');
     const controls = root.querySelector('[data-numeric-controls]');
     const errorNode = root.querySelector('[data-numeric-error]');
+    root.dataset.providerPhase = 'failed';
     if (loading) loading.hidden = true;
     if (controls) controls.hidden = true;
     if (errorNode) { errorNode.hidden = false; errorNode.textContent = message; }
@@ -260,17 +281,27 @@
     requestDiagnostic = 'Address: ' + addr + '\\n\\nNumeric domain SPARQL:\\n' + compiled.sparql;
     const evidence = await api.executeEvidenceQuery({
       addr, sparql: compiled.sparql, timeoutMs: compiled.timeoutMs,
-      maxResponseBytes: 4000000, allowPartial: false
+      maxResponseBytes: 4000000, allowPartial: true
     }, signal);
     signal.throwIfAborted();
     const payload = JSON.parse(new TextDecoder().decode(evidence.bytes));
     const response = parse(api.bindingsToXml(payload));
-    if (evidence.status !== 200 || evidence.partial) throw new Error('The numeric population evidence was incomplete.');
+    if (evidence.status < 200 || evidence.status >= 300) throw new Error('Numeric domain HTTP ' + evidence.status + '.');
+    if (evidence.partial) root.dispatchEvent(new CustomEvent('maestro:provider-incomplete', {
+      bubbles:true, detail:{componentUrn:urn,incomplete:true,message:evidence.message || 'Virtuoso returned incomplete numeric domain evidence.'}
+    }));
     const min = number(value(response, '__maestro_min'));
     const max = number(value(response, '__maestro_max'));
     const total = number(value(response, '__maestro_total'));
     const eligible = number(value(response, '__maestro_eligible'));
-    if (total === null || eligible === null || total <= 0 || eligible !== total)
+    if (evidence.partial && (min === null || max === null)) {
+      root.querySelector('[data-numeric-loading]').hidden = true;
+      root.dataset.providerPhase = 'incomplete';
+      root.removeAttribute('aria-busy');
+      renderReady();
+      return;
+    }
+    if (!evidence.partial && (total === null || eligible === null || total <= 0 || eligible !== total))
       throw new Error('Every value in this facet population must be a finite native number or a valid finite numeric lexical value.');
     if (min === null || max === null || min > max) throw new Error('The current facet population has no complete finite numeric domain.');
     if (min === max) {
@@ -281,6 +312,7 @@
       root.querySelector('[data-numeric-loading]').hidden = true;
       root.querySelector('[data-numeric-error]').hidden = true;
       root.querySelector('[data-numeric-controls]').hidden = false;
+      root.dataset.providerPhase = 'ready';
       root.removeAttribute('aria-busy');
       renderReady();
       return;
@@ -294,6 +326,8 @@
     const upper = Math.max(lower, Math.min(max, end));
     const toUnit = v => max === min ? 0 : (v - min) / (max - min) * 10000;
     const fromUnit = v => min + (Number(v) / 10000) * (max - min);
+    const step = Number.isInteger(min) && Number.isInteger(max) ? 1 : (max - min) / 1000;
+    const snap = candidate => Math.max(min, Math.min(max, min + Math.round((candidate - min) / step) * step));
     const current = () => {
       const lo = Math.max(min, Math.min(max, fromUnit(lowerRange.value)));
       const hi = Math.max(lo, Math.min(max, fromUnit(upperRange.value)));
@@ -309,12 +343,14 @@
       lowerThumb.setAttribute('aria-valuemin',format(min));
       lowerThumb.setAttribute('aria-valuemax',format(upperValue));
       lowerThumb.setAttribute('aria-valuenow',format(lowerValue));
-      lowerThumb.setAttribute('aria-valuetext',format(lowerValue));
       upperThumb.setAttribute('aria-valuemin',format(lowerValue));
       upperThumb.setAttribute('aria-valuemax',format(max));
       upperThumb.setAttribute('aria-valuenow',format(upperValue));
-      upperThumb.setAttribute('aria-valuetext',format(upperValue));
-      lowerThumb.disabled = max === min; upperThumb.disabled = max === min;
+      const disabled = max === min;
+      [lowerThumb,upperThumb].forEach(thumb => {
+        thumb.setAttribute('aria-disabled',String(disabled));
+        thumb.tabIndex = disabled ? -1 : 0;
+      });
     };
     const updateLabels = () => {
       const [lo, hi] = current();
@@ -337,14 +373,14 @@
     const moveThumb = (thumb, bound) => {
       let move = null, finish = null;
       thumb.addEventListener('pointerdown', event => {
-        if (thumb.disabled) return;
+        if (thumb.getAttribute('aria-disabled') === 'true') return;
         event.preventDefault();
         thumb.setPointerCapture(event.pointerId);
         move = nextEvent => {
           const rect = rangeTrack.getBoundingClientRect();
           const ratio = Math.max(0,Math.min(1,(rect.bottom-nextEvent.clientY)/Math.max(1,rect.height)));
           const [lo,hi] = current();
-          const proposed = min + ratio*(max-min);
+          const proposed = snap(min + ratio*(max-min));
           const nextLo = bound === 'lower' ? Math.min(hi,Math.max(min,proposed)) : lo;
           const nextHi = bound === 'upper' ? Math.max(nextLo,Math.min(max,proposed)) : hi;
           lowerRange.value=String(toUnit(nextLo));upperRange.value=String(toUnit(nextHi));
@@ -362,14 +398,15 @@
       });
       thumb.addEventListener('keydown',event=>{
         const [lo,hi]=current();
-        const step=Number.isInteger(min)&&Number.isInteger(max)?1:(max-min)/1000;
         let proposed=bound==='lower'?lo:hi;
         if(event.key==='ArrowUp'||event.key==='ArrowRight')proposed+=step;
         else if(event.key==='ArrowDown'||event.key==='ArrowLeft')proposed-=step;
+        else if(event.key==='PageUp')proposed+=step*10;
+        else if(event.key==='PageDown')proposed-=step*10;
         else if(event.key==='Home')proposed=min;
         else if(event.key==='End')proposed=max;
         else return;
-        event.preventDefault();
+        event.preventDefault();proposed=snap(proposed);
         const nextLo=bound==='lower'?Math.max(min,Math.min(hi,proposed)):lo;
         const nextHi=bound==='upper'?Math.min(max,Math.max(nextLo,proposed)):hi;
         lowerRange.value=String(toUnit(nextLo));upperRange.value=String(toUnit(nextHi));
@@ -377,6 +414,18 @@
       });
     };
     moveThumb(lowerThumb,'lower');moveThumb(upperThumb,'upper');
+    track.addEventListener('pointerdown',event=>{
+      if(event.target.closest('[data-slot="slider-thumb"]'))return;
+      event.preventDefault();
+      const rect=track.getBoundingClientRect();
+      const ratio=Math.max(0,Math.min(1,(rect.bottom-event.clientY)/Math.max(1,rect.height)));
+      const proposed=snap(min+ratio*(max-min)),[lo,hi]=current();
+      const bound=Math.abs(proposed-lo)<=Math.abs(proposed-hi)?'lower':'upper';
+      const nextLo=bound==='lower'?Math.min(hi,Math.max(min,proposed)):lo;
+      const nextHi=bound==='upper'?Math.max(nextLo,Math.min(max,proposed)):hi;
+      lowerRange.value=String(toUnit(nextLo));upperRange.value=String(toUnit(nextHi));
+      updateLabels();commit(nextLo,nextHi);
+    });
     const editBound = (button, input, bound) => {
       button.addEventListener('click', () => showEdit(button, input, input.value));
       input.addEventListener('keydown', event => {
@@ -401,6 +450,7 @@
     root.querySelector('[data-numeric-loading]').hidden = true;
     root.querySelector('[data-numeric-error]').hidden = true;
     root.querySelector('[data-numeric-controls]').hidden = false;
+    root.dataset.providerPhase = 'ready';
     root.removeAttribute('aria-busy');
     renderReady();
   } catch (error) {

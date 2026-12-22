@@ -195,14 +195,34 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
   <xsl:param name="kind" as="xs:string" tunnel="yes"/>
   <xsl:param name="formats" as="xs:string" tunnel="yes"/>
+  <xsl:variable name="view" select="(.//fct:view)[1]"/>
   <xsl:copy>
    <xsl:copy-of select="@*"/>
    <xsl:attribute name="mui:facet-node-id" namespace="gttp://ggg.maestro.ecosys/ns/ui#" select="$node-id"/>
    <xsl:attribute name="mui:temporal-query-kind" namespace="gttp://ggg.maestro.ecosys/ns/ui#" select="$kind"/>
    <xsl:attribute name="mui:date-formats" namespace="gttp://ggg.maestro.ecosys/ns/ui#" select="$formats"/>
-   <xsl:apply-templates select="node()" mode="domain-copy"/>
+   <xsl:apply-templates select="node()[not(self::fct:view)]" mode="domain-copy">
+    <xsl:with-param name="view" select="$view" tunnel="yes"/>
+   </xsl:apply-templates>
   </xsl:copy>
  </xsl:template>
+ <xsl:template match="fct:property | fct:property-of" mode="domain-copy">
+  <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
+  <xsl:param name="view" tunnel="yes"/>
+  <xsl:copy>
+   <xsl:copy-of select="@*[not(local-name() = 'exclude' and ../@id = $node-id)]"/>
+   <xsl:apply-templates select="node()" mode="domain-copy"/>
+   <xsl:if test="@id = $node-id and exists($view)">
+    <fct:view>
+     <xsl:copy-of select="$view/@*[not(local-name() = ('type','offset'))]"/>
+     <xsl:attribute name="type">list</xsl:attribute>
+     <xsl:attribute name="offset">0</xsl:attribute>
+     <xsl:copy-of select="$view/node()"/>
+    </fct:view>
+   </xsl:if>
+  </xsl:copy>
+ </xsl:template>
+ <xsl:template match="fct:view" mode="domain-copy"/>
  <xsl:template match="fct:value[@rangeStart or @rangeEnd]" mode="domain-copy">
   <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
   <xsl:if test="not(parent::*[@id = $node-id])"><xsl:next-match/></xsl:if>
@@ -335,41 +355,71 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
   <section class="flex min-w-0 flex-col gap-2" data-maestro-calendar="true"
     data-component-urn="{mctx:component/@uri}" data-node-id="{$node-id}" data-shape-uri="{$shape-uri}"
-    data-property="{$property}" data-date-formats="{$formats}" aria-busy="true">
-   <div data-calendar-loading="true" class="flex min-w-0 flex-col gap-3 py-2 text-xs text-muted-foreground" aria-label="Loading calendar population">
-    <span>Updating calendar…</span>
-    <div class="h-1.5 w-full animate-pulse rounded bg-muted"/>
+    data-property="{$property}" data-date-formats="{$formats}" data-provider-phase="loading" aria-label="Date/time calendar and range" aria-busy="true">
+   <div data-calendar-loading="true" class="flex min-w-0 items-center justify-center py-2 text-muted-foreground" aria-label="Loading calendar population">
+    <svg class="size-4 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/><path d="m19 14 1.2 2.8L23 18l-2.8 1.2L19 22l-1.2-2.8L15 18l2.8 1.2L19 14z"/></svg>
    </div>
-   <div data-calendar-controls="true" hidden="hidden">
+   <div data-calendar-controls="true">
    <div class="flex flex-col gap-2">
     <div class="relative flex min-w-0 flex-col gap-1" data-date-picker="from">
      <span class="text-xs text-muted-foreground" data-picker-label="from">From</span>
-     <button type="button" data-picker-trigger="from" aria-label="Choose From date and time"
+     <button type="button" data-slot="popover-trigger" data-picker-trigger="from" data-state="closed" aria-expanded="false" aria-haspopup="dialog" aria-label="Choose From date and time"
        class="flex h-9 min-w-0 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs hover:bg-accent">
       <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg><span class="truncate" data-picker-display="from">Select date and time</span>
      </button>
-     <div data-picker-popup="from" hidden="hidden" class="absolute left-0 top-full z-50 mt-1 w-72 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg">
+     <div data-slot="popover-positioner" data-picker-popup="from" hidden="hidden" class="absolute left-0 top-full z-50 mt-1.5"><div data-slot="popover-popup" role="dialog" class="w-72 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg outline-none">
       <div class="mb-2 flex items-center justify-between text-sm font-medium">
-       <button type="button" data-picker-prev="from" class="rounded p-1 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-30" aria-label="Previous month"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+       <button type="button" data-picker-prev="from" class="rounded p-1 hover:bg-accent disabled:cursor-not-allowed disabled:cursor-not-allowed disabled:opacity-30" aria-label="Previous month"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
        <span data-picker-month="from"/>
        <button type="button" data-picker-next="from" class="rounded p-1 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-30" aria-label="Next month"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
       </div>
       <div class="grid grid-cols-7 gap-1 text-center text-xs" data-picker-grid="from"/>
       <div class="mt-3 flex items-center gap-2 border-t pt-3 text-xs">
        <span class="text-muted-foreground">Time</span>
-       <select data-picker-hour="from" aria-label="From hour" class="rounded-md border bg-background px-2 py-1"/>
+       <div class="relative" data-picker-time-select="from-hour">
+        <button type="button" data-picker-select-trigger="true" data-picker-hour="from" data-value="00" data-slot="select-trigger" data-size="sm" data-state="closed" dir="ltr" role="combobox" aria-expanded="false" aria-label="From hour" aria-controls="maestro-date-{$node-id}-from-hour-options" class="flex h-8 w-auto min-w-[4.5rem] items-center justify-between gap-1.5 rounded-md border border-input bg-background px-2 text-xs text-foreground shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 [&>svg]:shrink-0">
+         <span data-slot="select-value" data-picker-select-value="true" style="pointer-events:none">00</span>
+         <svg class="ml-auto size-3.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="maestro-date-{$node-id}-from-hour-options" data-picker-select-content="true" data-picker-hour-content="from" data-slot="select-content" data-state="closed" role="listbox" hidden="hidden" class="absolute left-0 top-full z-50 max-h-80 min-w-[4.5rem] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md">
+         <div data-slot="select-viewport" class="max-h-72 overflow-y-auto p-1">
+          <xsl:for-each select="0 to 23">
+           <button type="button" role="option" aria-selected="{. = 0}" data-slot="select-item" data-value="{format-number(., '00')}" data-state="{if (. = 0) then 'checked' else 'unchecked'}" class="relative flex min-h-8 w-full cursor-default select-none items-center rounded-md py-1 pl-2 pr-8 text-xs outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
+            <span data-slot="select-item-text"><xsl:value-of select="format-number(., '00')"/></span>
+            <span data-slot="select-item-indicator" hidden="hidden" class="absolute right-2 inline-flex items-center"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg></span>
+           </button>
+          </xsl:for-each>
+         </div>
+        </div>
+       </div>
        <span>:</span>
-       <select data-picker-minute="from" aria-label="From minute" class="rounded-md border bg-background px-2 py-1"/>
+       <div class="relative" data-picker-time-select="from-minute">
+        <button type="button" data-picker-select-trigger="true" data-picker-minute="from" data-value="00" data-slot="select-trigger" data-size="sm" data-state="closed" role="combobox" aria-expanded="false" aria-label="From minute" aria-controls="maestro-date-{$node-id}-from-minute-options" class="flex h-8 w-auto min-w-[4.5rem] items-center justify-between gap-1.5 rounded-md border border-input bg-background px-2 text-xs text-foreground shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 [&>svg]:shrink-0">
+         <span data-slot="select-value" data-picker-select-value="true" style="pointer-events:none">00</span>
+         <svg class="ml-auto size-3.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="maestro-date-{$node-id}-from-minute-options" data-picker-select-content="true" data-picker-minute-content="from" data-slot="select-content" data-state="closed" role="listbox" hidden="hidden" class="absolute left-0 top-full z-50 max-h-80 min-w-[4.5rem] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md">
+         <div data-slot="select-viewport" class="p-1">
+          <xsl:for-each select="0 to 59">
+           <button type="button" role="option" aria-selected="{. = 0}" data-slot="select-item" data-value="{format-number(., '00')}" data-state="{if (. = 0) then 'checked' else 'unchecked'}" class="relative flex min-h-8 w-full cursor-default select-none items-center rounded-md py-1 pl-2 pr-8 text-xs outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
+            <span data-slot="select-item-text"><xsl:value-of select="format-number(., '00')"/></span>
+            <span data-slot="select-item-indicator" hidden="hidden" class="absolute right-2 inline-flex items-center"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg></span>
+           </button>
+          </xsl:for-each>
+         </div>
+        </div>
+       </div>
       </div>
      </div>
+      </div>
     </div>
     <div class="relative flex min-w-0 flex-col gap-1" data-date-picker="to">
      <span class="text-xs text-muted-foreground" data-picker-label="to">To</span>
-     <button type="button" data-picker-trigger="to" aria-label="Choose To date and time"
+     <button type="button" data-slot="popover-trigger" data-picker-trigger="to" data-state="closed" aria-expanded="false" aria-haspopup="dialog" aria-label="Choose To date and time"
        class="flex h-9 min-w-0 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs hover:bg-accent">
       <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg><span class="truncate" data-picker-display="to">Select date and time</span>
      </button>
-     <div data-picker-popup="to" hidden="hidden" class="absolute left-0 top-full z-50 mt-1 w-72 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg">
+     <div data-slot="popover-positioner" data-picker-popup="to" hidden="hidden" class="absolute left-0 top-full z-50 mt-1"><div data-slot="popover-popup" class="w-72 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg outline-none">
       <div class="mb-2 flex items-center justify-between text-sm font-medium">
        <button type="button" data-picker-prev="to" class="rounded p-1 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-30" aria-label="Previous month"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
        <span data-picker-month="to"/>
@@ -378,11 +428,42 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
       <div class="grid grid-cols-7 gap-1 text-center text-xs" data-picker-grid="to"/>
       <div class="mt-3 flex items-center gap-2 border-t pt-3 text-xs">
        <span class="text-muted-foreground">Time</span>
-       <select data-picker-hour="to" aria-label="To hour" class="rounded-md border bg-background px-2 py-1"/>
+       <div class="relative" data-picker-time-select="to-hour">
+        <button type="button" data-picker-select-trigger="true" data-picker-hour="to" data-value="00" data-slot="select-trigger" data-size="sm" data-state="closed" role="combobox" aria-expanded="false" aria-label="To hour" aria-controls="maestro-date-{$node-id}-to-hour-options" class="flex h-8 w-auto min-w-[4.5rem] items-center justify-between gap-1.5 rounded-md border border-input bg-background px-2 text-xs text-foreground shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 [&>svg]:shrink-0">
+         <span data-slot="select-value" data-picker-select-value="true" style="pointer-events:none">00</span>
+         <svg class="ml-auto size-3.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="maestro-date-{$node-id}-to-hour-options" data-picker-select-content="true" data-picker-hour-content="to" data-slot="select-content" data-state="closed" role="listbox" hidden="hidden" class="absolute left-0 top-full z-50 max-h-80 min-w-[4.5rem] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md">
+         <div data-slot="select-viewport" class="p-1">
+          <xsl:for-each select="0 to 23">
+           <button type="button" role="option" aria-selected="{. = 0}" data-slot="select-item" data-value="{format-number(., '00')}" data-state="{if (. = 0) then 'checked' else 'unchecked'}" class="relative flex min-h-8 w-full cursor-default select-none items-center rounded-md py-1 pl-2 pr-8 text-xs outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
+            <span data-slot="select-item-text"><xsl:value-of select="format-number(., '00')"/></span>
+            <span data-slot="select-item-indicator" hidden="hidden" class="absolute right-2 inline-flex items-center"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg></span>
+           </button>
+          </xsl:for-each>
+         </div>
+        </div>
+       </div>
        <span>:</span>
-       <select data-picker-minute="to" aria-label="To minute" class="rounded-md border bg-background px-2 py-1"/>
+       <div class="relative" data-picker-time-select="to-minute">
+        <button type="button" data-picker-select-trigger="true" data-picker-minute="to" data-value="00" data-slot="select-trigger" data-size="sm" data-state="closed" role="combobox" aria-expanded="false" aria-label="To minute" aria-controls="maestro-date-{$node-id}-to-minute-options" class="flex h-8 w-auto min-w-[4.5rem] items-center justify-between gap-1.5 rounded-md border border-input bg-background px-2 text-xs text-foreground shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 [&>svg]:shrink-0">
+         <span data-slot="select-value" data-picker-select-value="true" style="pointer-events:none">00</span>
+         <svg class="ml-auto size-3.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="maestro-date-{$node-id}-to-minute-options" data-picker-select-content="true" data-picker-minute-content="to" data-slot="select-content" data-state="closed" role="listbox" hidden="hidden" class="absolute left-0 top-full z-50 max-h-80 min-w-[4.5rem] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md">
+         <div data-slot="select-viewport" class="p-1">
+          <xsl:for-each select="0 to 59">
+           <button type="button" role="option" aria-selected="{. = 0}" data-slot="select-item" data-value="{format-number(., '00')}" data-state="{if (. = 0) then 'checked' else 'unchecked'}" class="relative flex min-h-8 w-full cursor-default select-none items-center rounded-md py-1 pl-2 pr-8 text-xs outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
+            <span data-slot="select-item-text"><xsl:value-of select="format-number(., '00')"/></span>
+            <span data-slot="select-item-indicator" hidden="hidden" class="absolute right-2 inline-flex items-center"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg></span>
+           </button>
+          </xsl:for-each>
+         </div>
+        </div>
+       </div>
       </div>
      </div>
+      </div>
     </div>
     <input type="hidden" data-calendar-from="true" value="{substring(string($selected/@rangeStart),1,16)}"/>
     <input type="hidden" data-calendar-to="true" value="{substring(string($selected/@rangeEnd),1,16)}"/>
@@ -392,20 +473,20 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
      </button>
     </div>
     <div class="mt-2 flex flex-col gap-2 border-t pt-2" aria-label="Temporal calendar">
-     <div class="flex w-full items-stretch" role="group" aria-label="Calendar resolution">
-      <div class="inline-flex w-full items-center gap-0">
-       <button type="button" data-resolution="years" data-state="off" aria-pressed="false" class="inline-flex h-8 min-w-0 flex-1 items-center justify-center rounded-l-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground disabled:opacity-50">Year</button>
-       <button type="button" data-resolution="months" data-state="off" aria-pressed="false" class="inline-flex h-8 min-w-0 flex-1 items-center justify-center rounded-none px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground disabled:opacity-50">Month</button>
-       <button type="button" data-resolution="weeks" data-state="off" aria-pressed="false" class="inline-flex h-8 min-w-0 flex-1 items-center justify-center rounded-none px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground disabled:opacity-50">Week</button>
-       <button type="button" data-resolution="days" data-state="off" aria-pressed="false" class="inline-flex h-8 min-w-0 flex-1 items-center justify-center rounded-r-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground disabled:opacity-50">Day</button>
+     <div data-slot="button-group" class="flex w-full items-stretch [&>button]:focus-visible:relative [&>button]:focus-visible:z-10" role="group" data-orientation="horizontal" aria-label="Calendar resolution">
+      <div data-slot="toggle-group" class="inline-flex w-full items-center gap-0">
+       <button type="button" data-slot="toggle-group-item" data-resolution="years" data-state="off" aria-pressed="false" class="inline-flex h-8 min-w-0 items-center justify-center px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground disabled:opacity-50 flex-1">Year</button>
+       <button type="button" data-slot="toggle-group-item" data-resolution="months" data-state="off" aria-pressed="false" class="inline-flex h-8 min-w-0 items-center justify-center px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground disabled:opacity-50 flex-1">Month</button>
+       <button type="button" data-slot="toggle-group-item" data-resolution="weeks" data-state="off" aria-pressed="false" class="inline-flex h-8 min-w-0 items-center justify-center px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground disabled:opacity-50 flex-1">Week</button>
+       <button type="button" data-slot="toggle-group-item" data-resolution="days" data-state="off" aria-pressed="false" class="inline-flex h-8 min-w-0 items-center justify-center px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground disabled:opacity-50 flex-1">Day</button>
       </div>
      </div>
      <div class="flex items-center justify-between gap-2 text-xs">
-      <button type="button" data-calendar-prev="true" aria-label="Previous calendar period" class="rounded p-1 hover:bg-accent disabled:opacity-30"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+      <button type="button" data-calendar-prev="true" aria-label="Previous month" class="rounded p-1 hover:bg-accent disabled:opacity-30"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
       <span data-calendar-heading="true" class="font-medium">Calendar</span>
-      <button type="button" data-calendar-next="true" aria-label="Next calendar period" class="rounded p-1 hover:bg-accent disabled:opacity-30"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+      <button type="button" data-calendar-next="true" aria-label="Next month" class="rounded p-1 hover:bg-accent disabled:opacity-30"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
      </div>
-     <div data-calendar-grid="true" class="grid grid-cols-3 gap-1"/>
+     <div data-calendar-grid="true" class="grid gap-1 grid-cols-3"/>
 
     </div>
    </div>
@@ -430,10 +511,9 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   const formats = root.dataset.dateFormats || '';
   const host = api.getComponent(urn);
   const stylesheet = host?.dataset.maestroStylesheet || '';
-  const incomplete = root.querySelector('[data-calendar-incomplete]');
+  const markIncomplete = message => root.dispatchEvent(new CustomEvent('maestro:provider-incomplete',{bubbles:true,detail:{componentUrn:urn,incomplete:true,message}}));
   const errorNode = root.querySelector('[data-calendar-error]');
   const loadingNode = root.querySelector('[data-calendar-loading]');
-  const controlsNode = root.querySelector('[data-calendar-controls]');
   const fromInput = root.querySelector('[data-calendar-from]');
   const toInput = root.querySelector('[data-calendar-to]');
   const grid = root.querySelector('[data-calendar-grid]');
@@ -490,11 +570,12 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     if (!addr) throw new Error('The current FCT query has no graph address.');
     const result = await api.executeEvidenceQuery({
       addr, sparql: compiled.sparql, timeoutMs: compiled.timeoutMs,
-      maxResponseBytes: 8000000, allowPartial: kind === 'buckets'
+      maxResponseBytes: 8000000, allowPartial: true
     }, signal);
     signal.throwIfAborted();
     const payload = JSON.parse(new TextDecoder().decode(result.bytes));
-    return { xml: api.bindingsToXml(payload), partial: result.partial, message: result.message, sparql: compiled.sparql };
+    if (result.status < 200 || result.status >= 300) throw new Error('Calendar evidence HTTP ' + result.status + '.\\nAddress: ' + addr + '\\nSPARQL:\\n' + compiled.sparql);
+    return { xml: api.bindingsToXml(payload), status: result.status, partial: result.partial, message: result.message, sparql: compiled.sparql };
   };
   const dayDomain = (value, edge) => {
     const m = /^([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?/.exec(value || '');
@@ -516,34 +597,50 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     const next = root.querySelector('[data-picker-next="' + which + '"]');
     const hour = root.querySelector('[data-picker-hour="' + which + '"]');
     const minute = root.querySelector('[data-picker-minute="' + which + '"]');
+    const hourContent = root.querySelector('[data-picker-hour-content="' + which + '"]');
+    const minuteContent = root.querySelector('[data-picker-minute-content="' + which + '"]');
     const label = root.querySelector('[data-picker-label="' + which + '"]');
     const display = root.querySelector('[data-picker-display="' + which + '"]');
     const initial = input.value || '';
     let shown = parseDay(initial) || new Date();
-    let year = shown.getUTCFullYear(), month = shown.getUTCMonth();
+    let year = initial ? shown.getUTCFullYear() : shown.getFullYear();
+    let month = initial ? shown.getUTCMonth() : shown.getMonth();
     const pad2 = value => String(value).padStart(2, '0');
-    for (let value = 0; value < 24; value++) {
-      const option = document.createElement('option');
-      option.value = pad2(value); option.textContent = pad2(value); hour.append(option);
-    }
-    for (let value = 0; value < 60; value++) {
-      const option = document.createElement('option');
-      option.value = pad2(value); option.textContent = pad2(value); minute.append(option);
-    }
-    hour.value = initial.slice(11,13) || '00';
-    minute.value = initial.slice(14,16) || '00';
+    const readTime = trigger => trigger.dataset.value || '00';
+    const writeTime = (trigger, content, value) => {
+      trigger.dataset.value = value;
+      trigger.querySelector('[data-picker-select-value]').textContent = value;
+      content.querySelectorAll('[data-value]').forEach(option => {
+        const active = option.dataset.value === value;
+        option.dataset.state = active ? 'checked' : 'unchecked';
+        option.setAttribute('aria-selected',String(active));
+        option.tabIndex = active ? 0 : -1;
+        const indicator = option.querySelector('[data-slot="select-item-indicator"]');
+        if (indicator) indicator.hidden = !active;
+      });
+    };
+    const closeTimeSelects = () => {
+      wrapper.querySelectorAll('[data-picker-select-content]').forEach(content => {
+        content.hidden = true; content.dataset.state = 'closed';
+      });
+      wrapper.querySelectorAll('[data-picker-select-trigger]').forEach(trigger => {
+        trigger.setAttribute('aria-expanded','false'); trigger.dataset.state = 'closed';
+      });
+    };
+    writeTime(hour,hourContent,initial.slice(11,13) || '00');
+    writeTime(minute,minuteContent,initial.slice(14,16) || '00');
     const selected = () => input.value.slice(0,10);
     const allowed = day => !domain || (day >= domain.min && day <= domain.max);
     const updateDisplay = () => {
       display.textContent = input.value ? input.value.replace('T',' · ') : 'Select date and time';
       label.textContent = which === 'from'
-        ? 'From (min: ' + (domain?.min || 'unknown') + ')'
-        : 'To (max: ' + (domain?.max || 'unknown') + ')';
+        ? 'From (min: ' + (domain?.min || (domainLoading ? 'loading…' : 'unknown')) + ')'
+        : 'To (max: ' + (domain?.max || (domainLoading ? 'loading…' : 'unknown')) + ')';
     };
     const render = () => {
-      const first = dateAt(year,month,1);
-      const monthKey = iso(first).slice(0,7);
-      monthLabel.textContent = new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',timeZone:'UTC'}).format(first);
+      const first = new Date(year,month,1);
+      const monthKey = year + '-' + pad2(month + 1);
+      monthLabel.textContent = new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric'}).format(first);
       previous.disabled = Boolean(domain && monthKey <= domain.min.slice(0,7));
       next.disabled = Boolean(domain && monthKey >= domain.max.slice(0,7));
       grid.replaceChildren();
@@ -551,27 +648,36 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
         const cell = document.createElement('span');
         cell.className = 'py-1 text-muted-foreground'; cell.textContent = day; grid.append(cell);
       });
-      const offset = (first.getUTCDay()+6)%7;
+      const offset = (first.getDay()+6)%7;
       for (let i=0;i<offset;i++) grid.append(document.createElement('span'));
-      const total = new Date(Date.UTC(year,month+1,0)).getUTCDate();
+      const total = new Date(year,month+1,0).getDate();
       for (let dayNumber=1;dayNumber<=total;dayNumber++) {
-        const day = iso(dateAt(year,month,dayNumber));
+        const day = year + '-' + pad2(month + 1) + '-' + pad2(dayNumber);
         const button = document.createElement('button');
         button.type = 'button'; button.textContent = String(dayNumber);
         button.setAttribute('aria-label',day); button.setAttribute('aria-pressed',String(selected()===day));
         button.disabled = !allowed(day);
         button.className = 'size-8 rounded-md hover:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:bg-transparent';
         button.addEventListener('click',()=>{
-          input.value = day + 'T' + hour.value + ':' + minute.value;
-          updateDisplay(); popup.hidden = true; updateRange();
+          input.value = day + 'T' + readTime(hour) + ':' + readTime(minute);
+          updateDisplay(); popup.hidden = true; trigger.setAttribute('aria-expanded','false');trigger.dataset.state='closed';updateRange();
         });
         grid.append(button);
       }
     };
     trigger.addEventListener('click',()=>{
       root.querySelectorAll('[data-picker-popup]').forEach(other=>{if(other!==popup)other.hidden=true;});
+      root.querySelectorAll('[data-picker-trigger]').forEach(other=>{
+        if(other!==trigger){other.setAttribute('aria-expanded','false');other.dataset.state='closed';}
+      });
+      root.querySelectorAll('[data-picker-select-content]').forEach(content=>{content.hidden=true;content.dataset.state='closed';});
+      root.querySelectorAll('[data-picker-select-trigger]').forEach(other=>{
+        other.setAttribute('aria-expanded','false');other.dataset.state='closed';
+      });
       popup.hidden = !popup.hidden;
-      if (!popup.hidden) render();
+      trigger.setAttribute('aria-expanded',String(!popup.hidden));
+      trigger.dataset.state = popup.hidden ? 'closed' : 'open';
+      if (!popup.hidden) { closeTimeSelects(); render(); }
     });
     previous.addEventListener('click',()=>{
       if(previous.disabled)return;
@@ -583,17 +689,64 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     });
     const changeTime = () => {
       if (!selected()) return;
-      input.value = selected() + 'T' + hour.value + ':' + minute.value;
+      input.value = selected() + 'T' + readTime(hour) + ':' + readTime(minute);
       updateDisplay(); updateRange();
     };
-    hour.addEventListener('change',changeTime);
-    minute.addEventListener('change',changeTime);
+    const bindTimeSelect = (trigger, content) => {
+      const open = () => {
+        closeTimeSelects();
+        content.hidden = false; content.dataset.state = 'open';
+        trigger.setAttribute('aria-expanded','true'); trigger.dataset.state = 'open';
+        const selected = Array.from(content.querySelectorAll('[data-value]')).find(option=>option.dataset.value===readTime(trigger));
+        (selected || content.querySelector('[data-value]'))?.focus();
+      };
+      trigger.addEventListener('click',()=>{
+        if (content.hidden) open();
+        else closeTimeSelects();
+      });
+      trigger.addEventListener('keydown',event=>{
+        if (event.key==='ArrowDown' || event.key==='Enter' || event.key===' ') {
+          event.preventDefault(); open();
+        }
+      });
+      content.addEventListener('keydown',event=>{
+        const options=Array.from(content.querySelectorAll('[data-value]'));
+        const index=options.indexOf(document.activeElement);
+        let nextIndex=index;
+        if(event.key==='ArrowDown')nextIndex=Math.min(options.length-1,index+1);
+        else if(event.key==='ArrowUp')nextIndex=Math.max(0,index-1);
+        else if(event.key==='Home')nextIndex=0;
+        else if(event.key==='End')nextIndex=options.length-1;
+        else if(event.key==='Escape'){event.preventDefault();closeTimeSelects();trigger.focus();return;}
+        else return;
+        event.preventDefault();options[nextIndex]?.focus();
+      });
+      content.querySelectorAll('[data-value]').forEach(option=>option.addEventListener('click',()=>{
+        writeTime(trigger,content,option.dataset.value || '00');
+        closeTimeSelects();
+        changeTime();
+        trigger.focus();
+      }));
+    };
+    bindTimeSelect(hour,hourContent);
+    bindTimeSelect(minute,minuteContent);
     document.addEventListener('pointerdown',event=>{
-      if (!wrapper.contains(event.target)) popup.hidden=true;
+      if (!wrapper.contains(event.target)) { popup.hidden=true;trigger.setAttribute('aria-expanded','false');trigger.dataset.state='closed';closeTimeSelects(); }
     });
     const refresh = () => {
       const date = parseDay(selected());
       if (date) { year=date.getUTCFullYear();month=date.getUTCMonth(); }
+      else if (domain) {
+        const currentMonth = year + '-' + pad2(month + 1);
+        if (currentMonth < domain.min.slice(0,7) || currentMonth > domain.max.slice(0,7)) {
+          const firstAvailable = parseDay(domain.min);
+          if (firstAvailable) { year=firstAvailable.getUTCFullYear();month=firstAvailable.getUTCMonth(); }
+        }
+      }
+      if (input.value.length >= 16) {
+        writeTime(hour,hourContent,input.value.slice(11,13) || '00');
+        writeTime(minute,minuteContent,input.value.slice(14,16) || '00');
+      }
       updateDisplay(); render();
     };
     refresh();
@@ -612,6 +765,11 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   let domain = null;
   let counts = new Map();
   let incompleteMessage = '';
+  let countsLoaded = false;
+  let fetching = true;
+  let domainLoading = true;
+  let bucketError = '';
+  let domainError = '';
   let currentYear, currentMonth, weekStart;
   let fromPicker = null, toPicker = null;
   let updateRange = () => {};
@@ -625,7 +783,6 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   };
   const fail = (message, request) => {
     if (loadingNode) loadingNode.hidden = true;
-    if (controlsNode) controlsNode.hidden = true;
     errorNode.hidden = false;
     errorNode.textContent = message;
     root.removeAttribute('aria-busy');
@@ -658,11 +815,13 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     return sum;
   };
   const intervalSelected = (start, endExclusive) => {
-    if (!savedStart && !savedEnd && !fromInput.value && !toInput.value) return false;
-    const a = (savedStart || utcDate(fromInput.value)).slice(0,10);
-    const b = (savedEnd || utcDate(toInput.value)).slice(0,10);
-    return Boolean(a && b && iso(start) <= b && iso(new Date(endExclusive.getTime()-DAY)) >= a);
+    const selectionFrom = (savedStart || utcDate(fromInput.value)).slice(0,10);
+    const selectionTo = (savedEnd || utcDate(toInput.value)).slice(0,10);
+    return Boolean(selectionFrom && selectionTo &&
+      iso(start) <= selectionTo && iso(new Date(endExclusive.getTime()-DAY)) >= selectionFrom);
   };
+  const mutedIfZero = count => countsLoaded && !fetching && !bucketError && count === 0
+    ? 'bg-muted/30 text-muted-foreground/50 opacity-50' : 'hover:bg-accent';
   const selectInterval = (start, endExclusive, cell) => {
     if (!intervalIntersects(start,endExclusive)) return;
     const clamped = clampInterval(start,endExclusive);
@@ -675,21 +834,25 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     setAction(bounds[0],bounds[1],resolution,cell);
     render();
   };
-  const makeButton = (label, count, start, endExclusive, cell, selected) => {
+  const makeButton = (label, count, start, endExclusive, cell, dayCell=false) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'flex min-h-12 flex-col items-center justify-center rounded border px-1 py-2 text-xs hover:bg-accent disabled:opacity-30';
+    button.className = dayCell
+      ? 'flex flex-col items-center rounded border px-1 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-25'
+      : 'flex flex-col items-center rounded border px-1 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-25';
     button.disabled = !intervalIntersects(start,endExclusive);
     const title = document.createElement('span'); title.textContent = label;
     const total = document.createElement('span'); total.className = 'text-muted-foreground'; total.textContent = String(count);
     button.append(title,total);
-    if (selected || selectedCell === cell) button.classList.add('border-primary','bg-primary/10','text-foreground');
-    if (!count) button.classList.add('opacity-50');
+    const key = selectedCell === cell;
+    const selected = intervalSelected(start,endExclusive);
+    if (key) button.className += ' border-border bg-muted/70 text-foreground ring-1 ring-border/60 dark:border-border dark:bg-muted/50 dark:text-foreground';
+    else if (selected) button.className += ' border-primary/60 bg-primary/10 text-foreground';
+    else button.className += ' ' + mutedIfZero(count);
     button.addEventListener('click',()=>selectInterval(start,endExclusive,cell));
     return button;
   };
   const render = () => {
-    if (!domain) return;
     grid.replaceChildren();
     root.querySelectorAll('[data-resolution]').forEach(button => {
       const active = button.dataset.resolution === resolution;
@@ -706,29 +869,35 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
       : [dateAt(date.getUTCFullYear(),date.getUTCMonth()),dateAt(date.getUTCFullYear(),date.getUTCMonth()+1)];
     previous.disabled = !intervalIntersects(...pageInterval(prevDate));
     next.disabled = !intervalIntersects(...pageInterval(nextDate));
+    const unit = resolution === 'years' ? 'year' : resolution === 'weeks' ? 'week' : 'month';
+    previous.setAttribute('aria-label','Previous ' + unit);
+    next.setAttribute('aria-label','Next ' + unit);
     heading.textContent = resolution === 'years' ? String(currentYear) :
       resolution === 'weeks' ? 'Week of ' + iso(weekStart) : fmtMonth(dateAt(currentYear,currentMonth,1)) + ' ' + currentYear;
     if (resolution === 'years') {
-      grid.className = 'grid grid-cols-3 gap-1';
+      grid.className = 'grid gap-1 grid-cols-3';
       for (let m=0;m<12;m++) {
         const start = dateAt(currentYear,m,1), end = dateAt(currentYear,m+1,1);
         const count = countInterval(start,end);
         const cell = 'month:' + currentYear + '-' + m;
-        grid.append(makeButton(new Intl.DateTimeFormat(undefined,{month:'short',timeZone:'UTC'}).format(start),count,start,end,cell,selectedCell===cell));
+        grid.append(makeButton(new Intl.DateTimeFormat(undefined,{month:'short',timeZone:'UTC'}).format(start),count,start,end,cell));
       }
     } else if (resolution === 'months') {
-      grid.className = 'grid grid-cols-3 gap-1';
+      grid.className = 'grid gap-1 grid-cols-3';
       const first = dateAt(currentYear,currentMonth,1);
       let start = monday(first);
       while (start < dateAt(currentYear,currentMonth+1,1)) {
         const end = new Date(start.getTime()+7*DAY);
+        const count = Array.from({length:7},(_,i)=>new Date(start.getTime()+i*DAY))
+          .filter(day=>day.getUTCFullYear()===currentYear&&day.getUTCMonth()===currentMonth)
+          .reduce((sum,day)=>sum+dayCount(day),0);
         const label = iso(start).slice(5);
         const cell = 'week:' + iso(start);
-        grid.append(makeButton(label,countInterval(start,end),start,end,cell,selectedCell===cell));
+        grid.append(makeButton(label,count,start,end,cell));
         start = end;
       }
     } else {
-      grid.className = 'grid grid-cols-7 gap-1';
+      grid.className = 'grid gap-1 grid-cols-7';
       let days = [];
       if (resolution === 'weeks') {
         for (let i=0;i<7;i++) days.push(new Date(weekStart.getTime()+i*DAY));
@@ -744,7 +913,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
         const start = day, end = new Date(day.getTime()+DAY);
         const label = resolution === 'weeks' ? new Intl.DateTimeFormat(undefined,{weekday:'short',timeZone:'UTC'}).format(day) : String(day.getUTCDate());
         const cell = 'day:' + iso(day);
-        grid.append(makeButton(label,dayCount(day),start,end,cell,selectedCell===cell));
+        grid.append(makeButton(label,dayCount(day),start,end,cell,true));
       });
     }
   };
@@ -761,70 +930,140 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   };
   try {
     signal.throwIfAborted();
-    const domainResult = await execute('domain');
-    if (domainResult.partial) throw new Error('The complete date population could not be measured; Calendar cannot safely infer a partial domain.');
-    const domainDoc = parseXml(domainResult.xml);
-    const domainRow = Array.from(domainDoc.getElementsByTagName('*')).find(n=>n.localName==='result');
-    const minText = domainRow ? binding(domainDoc,domainRow,'__maestro_min') : '';
-    const maxText = domainRow ? binding(domainDoc,domainRow,'__maestro_max') : '';
-    const total = Number(domainRow ? binding(domainDoc,domainRow,'__maestro_total') : '');
-    const eligible = Number(domainRow ? binding(domainDoc,domainRow,'__maestro_eligible') : '');
-    if (!Number.isSafeInteger(total) || total <= 0 || !Number.isSafeInteger(eligible) || eligible !== total)
-      throw new Error('Every value in this facet population must have a supported valid date/time lexical form.');
-    const min = dayDomain(minText,'min'), max = dayDomain(maxText,'max');
-    if (!min || !max || min > max) throw new Error('No valid date domain returned for this property.');
-    domain = {min,max};
-    const bucketResult = await execute('buckets');
-    const bucketDoc = parseXml(bucketResult.xml);
-    counts = new Map();
-    Array.from(bucketDoc.getElementsByTagName('*')).filter(n=>n.localName==='result').forEach(row => {
-      const day = binding(bucketDoc,row,'__maestro_calendar_day');
-      const count = Number(binding(bucketDoc,row,'__maestro_calendar_count'));
-      if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day) && Number.isFinite(count) && count >= 0) counts.set(day,(counts.get(day)||0)+count);
-    });
-    const observed = [...counts.entries()].filter(([day,count])=>count>0).map(([day])=>day).sort();
-    if (observed.length) {
-      if (observed[0] < domain.min) domain.min = observed[0];
-      if (observed[observed.length-1] > domain.max) domain.max = observed[observed.length-1];
-    }
-    // Partial bucket responses remain usable; the domain itself must be complete.
     const focus = restoredFocus();
     currentYear = focus.getUTCFullYear(); currentMonth = focus.getUTCMonth(); weekStart = monday(focus);
     fromInput.value = localDate(savedStart);
     toInput.value = localDate(savedEnd);
     clearButton.hidden = !(savedStart || savedEnd);
-    fromPicker = createDatePicker('from', fromInput);
-    toPicker = createDatePicker('to', toInput);
-    fromPicker.refresh(); toPicker.refresh();
+    const validateRange = () => {
+      const from = fromInput.value, to = toInput.value;
+      const a = utcDate(from), b = utcDate(to);
+      if (from && to && a > b) {
+        errorNode.hidden=false;errorNode.textContent='From must not be after To.';
+      } else if (domain && ((from && (a.slice(0,10)<domain.min || a.slice(0,10)>domain.max)) ||
+          (to && (b.slice(0,10)<domain.min || b.slice(0,10)>domain.max)))) {
+        errorNode.hidden=false;errorNode.textContent='Date selection is outside the available range.';
+      } else {
+        errorNode.hidden=true;errorNode.textContent='';
+      }
+    };
     updateRange = () => {
       const from = fromInput.value, to = toInput.value;
-      if (!from || !to) return;
-      const a = utcDate(from), b = utcDate(to);
-      if (a > b) { errorNode.hidden=false;errorNode.textContent='From must not be after To.';return; }
-      if (domain && (a.slice(0,10)<domain.min || b.slice(0,10)>domain.max)) {
-        errorNode.hidden=false;errorNode.textContent='Date selection is outside the available range.';return;
+      selectedCell = '';
+      validateRange();
+      if (from && to && errorNode.hidden) {
+        clearButton.hidden=false;
+        setAction(utcDate(from),utcDate(to),resolution,'');
       }
-      errorNode.hidden=true;selectedCell='';clearButton.hidden=false;
-      setAction(a,b,resolution,'');
     };
     fromInput.addEventListener('change',updateRange);
     toInput.addEventListener('change',updateRange);
-    root.querySelector('[data-calendar-clear]').addEventListener('click',()=>{
-      fromInput.value='';toInput.value='';selectedCell='';clearButton.hidden=true;fromPicker.refresh();toPicker.refresh();setAction('','','','');render();
+    clearButton.addEventListener('click',()=>{
+      fromInput.value='';toInput.value='';selectedCell='';clearButton.hidden=true;
+      fromPicker.refresh();toPicker.refresh();setAction('','','','');render();
     });
-    root.querySelectorAll('[data-resolution]').forEach(button=>button.addEventListener('click',()=>{
-      const nextResolution=button.dataset.resolution;
-      if (!nextResolution) return;
-      resolution=nextResolution;
-      if (savedStart && savedEnd) setAction(savedStart,savedEnd,resolution,selectedCell);
-      render();
-    }));
+    const resolutionButtons = Array.from(root.querySelectorAll('[data-resolution]'));
+    resolutionButtons.forEach((button,index)=> {
+      button.addEventListener('click',()=>{
+        const nextResolution=button.dataset.resolution;
+        if (!nextResolution) return;
+        resolution=nextResolution;
+        if (savedStart && savedEnd) setAction(savedStart,savedEnd,resolution,selectedCell);
+        render();
+      });
+      button.addEventListener('keydown',event=>{
+        let nextIndex=index;
+        if(event.key==='ArrowRight'||event.key==='ArrowDown')nextIndex=(index+1)%resolutionButtons.length;
+        else if(event.key==='ArrowLeft'||event.key==='ArrowUp')nextIndex=(index+resolutionButtons.length-1)%resolutionButtons.length;
+        else if(event.key==='Home')nextIndex=0;
+        else if(event.key==='End')nextIndex=resolutionButtons.length-1;
+        else return;
+        event.preventDefault();resolutionButtons[nextIndex].focus();resolutionButtons[nextIndex].click();
+      });
+    });
     previous.addEventListener('click',()=>navigate(-1));
     next.addEventListener('click',()=>navigate(1));
+    fromPicker = createDatePicker('from',fromInput);
+    toPicker = createDatePicker('to',toInput);
+    render();
+    const domainWork = (async () => {
+      try {
+        const domainResult = await execute('domain');
+        if (domainResult.partial) {
+          incompleteMessage = domainResult.message || 'Virtuoso returned incomplete temporal-domain evidence.';
+          markIncomplete(incompleteMessage);
+        }
+        const domainDoc = parseXml(domainResult.xml);
+        const domainRow = Array.from(domainDoc.getElementsByTagName('*')).find(n=>n.localName==='result');
+        const minText = domainRow ? binding(domainDoc,domainRow,'__maestro_min') : '';
+        const maxText = domainRow ? binding(domainDoc,domainRow,'__maestro_max') : '';
+        const total = Number(domainRow ? binding(domainDoc,domainRow,'__maestro_total') : '');
+        const eligible = Number(domainRow ? binding(domainDoc,domainRow,'__maestro_eligible') : '');
+        const min = dayDomain(minText,'min'), max = dayDomain(maxText,'max');
+        if (!domainResult.partial && (!Number.isSafeInteger(total) || total <= 0 || !Number.isSafeInteger(eligible) || eligible !== total))
+          throw new Error('Every value in this facet population must have a supported valid date/time lexical form.');
+        if (min && max && min <= max) domain = {min,max};
+        else if (!domainResult.partial) throw new Error('No valid date domain returned for this property.');
+      } catch (cause) {
+        domainError = cause instanceof Error ? cause.message : 'Date domain unavailable.';
+      } finally {
+        domainLoading = false;
+        if (!signal.aborted && fromPicker) {
+          fromPicker.refresh(); toPicker.refresh();
+          validateRange(); render();
+        }
+      }
+    })();
+    const bucketWork = (async () => {
+      try {
+        const bucketResult = await execute('buckets');
+        if (bucketResult.partial) {
+          incompleteMessage = bucketResult.message || 'Virtuoso returned incomplete calendar bucket results.';
+          markIncomplete(incompleteMessage);
+        }
+        const bucketDoc = parseXml(bucketResult.xml);
+        counts = new Map();
+        Array.from(bucketDoc.getElementsByTagName('*')).filter(n=>n.localName==='result').forEach(row => {
+          const day = binding(bucketDoc,row,'__maestro_calendar_day');
+          const count = Number(binding(bucketDoc,row,'__maestro_calendar_count'));
+          if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day) && Number.isFinite(count) && count >= 0) counts.set(day,(counts.get(day)||0)+count);
+        });
+        countsLoaded = true;
+      } catch (cause) {
+        bucketError = cause instanceof Error ? cause.message : 'Calendar counts unavailable.';
+        counts = new Map();
+      } finally {
+        fetching = false;
+        if (!signal.aborted) render();
+      }
+    })();
+    await Promise.all([domainWork,bucketWork]);
+    signal.throwIfAborted();
+    const observed = [...counts.entries()].filter(([day,count])=>count>0).map(([day])=>day).sort();
+    if (observed.length) {
+      if (!domain) domain = {min:observed[0],max:observed[observed.length-1]};
+      else {
+        if (observed[0] < domain.min) domain.min = observed[0];
+        if (observed[observed.length-1] > domain.max) domain.max = observed[observed.length-1];
+      }
+    }
+    if (domainError || bucketError) {
+      errorNode.hidden = false;
+      errorNode.textContent = (domainError ? 'Date domain: ' + domainError : '') +
+        (domainError && bucketError ? ' · ' : '') + (bucketError ? 'Calendar: ' + bucketError : '');
+    }
+    if (domainError || bucketError) {
+      const diagnostic = (domainError ? 'Date domain (calendar remains available): ' + domainError : '') +
+        (domainError && bucketError ? '\\n\\n' : '') + (bucketError ? 'Calendar: ' + bucketError : '');
+      root.dispatchEvent(new CustomEvent('maestro:provider-error',{bubbles:true,detail:{message:diagnostic}}));
+    }
+    fromPicker.refresh(); toPicker.refresh();
+    validateRange();
     render();
     if (loadingNode) loadingNode.hidden = true;
-    if (controlsNode) controlsNode.hidden = false;
-    if (errorNode) errorNode.hidden = true;
+    root.dataset.providerPhase = 'ready';
+    root.removeAttribute('aria-busy');
+    root.dispatchEvent(new CustomEvent('maestro:provider-rendered',{bubbles:true,detail:{componentUrn:urn}}));
     root.removeAttribute('aria-busy');
     root.dispatchEvent(new CustomEvent('maestro:provider-rendered',{bubbles:true,detail:{componentUrn:urn}}));
   } catch (error) {

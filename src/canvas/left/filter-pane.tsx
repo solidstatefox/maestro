@@ -207,7 +207,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     return () => workspace.reportProviderLifecycle("unobserved");
   }, [workspace.reportProviderLifecycle, personalFacetProviders.phase]);
   const classPresentation = useFacetPresentation({
-    direction: "class", predicate: RDF_TYPE_URI,
+    direction: "class", predicate: RDF_TYPE_URI, queryXml: workspace.classFacetQueryXml,
     enabled: workspace.accessCapabilities.canUsePersonalStore,
     approvalRevision: workspace.policyApprovalRevision,
     sessionKey: workspace.accessController.getSnapshot().context.sessionKey,

@@ -70,10 +70,9 @@ export async function discoverClientFacetProviders(
     const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
 SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet ?applicabilityStage WHERE {
   VALUES ?property { <${property}> }
-  # Keep VALUES outside GRAPH: Virtuoso otherwise fails to join this evidence
-  # restriction with mui:accepts inside the named graph.
-  VALUES ?acceptedEvidence { ${values} }
   GRAPH <${graph}> {
+    # Keep the accepted-evidence restriction inside the policies graph.
+    VALUES ?acceptedEvidence { ${values} }
     ?provider a mui:Provider, mui:FacetProvider ; mui:icon ?icon ; mui:widget ?widget ;
       mui:inputShape ?shape ; mui:accepts ?acceptedEvidence .
     ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .

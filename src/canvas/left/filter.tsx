@@ -125,13 +125,6 @@ export type PersonalWidget = {
   excluded: boolean;
   values: FctResult[];
   datatypeEvidence?: string[];
-  /** Whole-population lexical Calendar format counts, independent of RDF datatype. */
-  dateFormatEvidence?: Array<{ format: string; count: number }>;
-  nativeFiniteEvidence?: boolean;
-  numericFiniteEvidence?: boolean;
-  numericLexicalEvidence?: boolean;
-  /** Exact live FCT query whose complete facet population produced the evidence. */
-  datatypeEvidenceScope?: string;
   /** Unmerged evidence from this facet request; never predicate-global. */
   populationEvidence?: ProviderPopulationEvidence;
   selectedValues: string[];
@@ -547,20 +540,13 @@ export function PersonalWidgetQueryListener({
                   values,
                   valuesQuerySparql: data.sparql,
                   datatypeEvidence: [...new Set((data.datatypeEvidence ?? []).filter(item=>item.termKind==="literal").flatMap(item=>[item.datatype,item.originalDatatype]).filter((item):item is string=>Boolean(item)))],
-                  dateFormatEvidence: (() => {
-                    const counts = new Map<string, number>();
-                    for (const item of data.datatypeEvidence ?? []) if (item.dateFormat) counts.set(item.dateFormat, (counts.get(item.dateFormat) ?? 0) + item.count);
-                    return [...counts].map(([format, count]) => ({ format, count }));
-                  })(),
-                  nativeFiniteEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.length) && Boolean(data.datatypeEvidence?.every(item=>item.nativeFinite===true && isNativeNumericDatatype(item.originalDatatype) && Number.isSafeInteger(item.count) && item.count>0)),
-                  numericFiniteEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.length) && Boolean(data.datatypeEvidence?.every(item=>Number.isSafeInteger(item.count) && item.count>0 && ((item.nativeFinite===true && isNativeNumericDatatype(item.originalDatatype)) || item.numericLexical===true))),
-                  numericLexicalEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.some(item=>item.numericLexical===true && Number.isSafeInteger(item.count) && item.count>0)),
-                  datatypeEvidenceScope: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") ? liveQueryScopeXml : undefined,
                   populationEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable")
                     ? { scope: liveQueryScopeXml, complete: true, items: (data.datatypeEvidence ?? []).map(item => ({
                         predicate: item.predicate, datatype: item.datatype, originalDatatype: item.originalDatatype,
-                        termKind: item.termKind, nativeFinite: item.nativeFinite, numericLexical: item.numericLexical,
-                        dateFormat: item.dateFormat, count: item.count,
+                        termKind: item.termKind, count: item.count,
+                        annotations: Object.fromEntries(Object.entries(item).filter(([name, value]) =>
+                          !["predicate","datatype","originalDatatype","termKind","count"].includes(name) && value !== undefined && value !== null
+                        ).map(([name, value]) => [name, String(value)])),
                       })) }
                     : undefined,
                   loading: false,

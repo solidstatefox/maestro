@@ -2279,6 +2279,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // NOT suppress the node's property shapes (e.g. sh:minCount).
     // This is built entirely in the compiler AST; generated SPARQL is opaque.
     const SH = "http://www.w3.org/ns/shacl#";
+    const facetFocus = state.focusParent?.direction === "reverse"
+      ? target
+      : state.focusParent?.term ?? target;
     const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
     const shapeGraph = federation?.validateShapesGraph ?? "urn:maestro:validate:context-required";
     if (!iri(shapeGraph)) throw new Error("The SHACL graph for validate must be an IRI.");
@@ -2308,19 +2311,19 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       ],
     });
     const branchList: SparqlPattern[][] = [
-      [...data([]), target("targetNode", state.target ?? variable(rootId))],
+      [...data([]), target("targetNode", facetFocus)],
       // The W3C RDFS universal class applies even when the source endpoint
       // does not expose a materialized rdf:type rdfs:Resource assertion.
       // This is essential for generic StateMachineProvider policies and
       // is independent of whether Virtuoso has a configured inference set.
       [...data([]), target("targetClass", iriTerm("http://www.w3.org/2000/01/rdf-schema#Resource"))],
       [...data([
-        { kind: "triple", subject: state.target ?? variable(rootId), predicate: iriTerm(RDF_TYPE), object: observed },
+        { kind: "triple", subject: facetFocus, predicate: iriTerm(RDF_TYPE), object: observed },
         { kind: "path", subject: observed, predicate: iriTerm(RDFS_SUBCLASS_OF), modifier: "*", object: cls },
       ]), target("targetClass", cls)],
-      [...data([{ kind: "triple", subject: state.target ?? variable(rootId), predicate, object: value }]),
+      [...data([{ kind: "triple", subject: facetFocus, predicate, object: value }]),
         target("targetSubjectsOf", predicate)],
-      [...data([{ kind: "triple", subject, predicate, object: state.target ?? variable(rootId) }]),
+      [...data([{ kind: "triple", subject, predicate, object: facetFocus }]),
         target("targetObjectsOf", predicate)],
     ];
     // SHACL property paths are RDF terms, not necessarily predicate IRIs.
@@ -2353,6 +2356,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         { expression: termExpr(propShape), as: outputVariable("c2") },
         { expression: termExpr(path), as: outputVariable("c3") },
         { expression: termExpr(direction), as: outputVariable("c4") },
+        { expression: termExpr(facetFocus), as: outputVariable("c5") },
       ],
       where: [
         { kind: "union", branches: branchList },

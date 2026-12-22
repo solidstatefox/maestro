@@ -9,6 +9,7 @@ import { OrUidLabel } from "@/components/ui/or-uid-label";
 import { NamedRegexCreateButton, NamedRegexList } from "@/canvas/left/named-regex-facet";
 import { PersonalFacetButtonTray } from "@/canvas/left/derived-facet-button";
 import { PersonalFacetProvider } from "@/canvas/left/personal-facet-provider";
+import { FacetValidationIndicator } from "@/canvas/left/facet-presentation";
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
 import type { FacetProviderMatch } from "@/lib/app-lifecycle/providers";
 
@@ -131,6 +132,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
   discoveryQueries?: readonly import("@/lib/app-lifecycle/providers").FacetDiscoveryQuery[];
   participating?: ReadonlySet<string>;
   potential?: ReadonlySet<string>;
+  validationByProperty?: Readonly<Record<string,{status:"validating"|"passed"|"violation"|"indeterminate";message:string}>>;
   requests?: ReadonlyMap<string, import("@/lib/app-lifecycle/facet-requests").PersonalFacetRequest>;
   progressEnabled?: boolean;
   queryXml: string;
@@ -197,6 +199,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const canGroupByFacet = workspaceTab === "browse" && groupByOptions.some((option) => option.key === groupOptionKey);
           // Provider registries use RDF IRIs; keep widget.uri unchanged for FCT writes.
           const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
+          const facetValidation = facetDiscovery?.validationByProperty?.[widgetPropertyIri];
           const discoveryQueries = facetDiscovery?.participating?.has(widgetPropertyIri)
             ? (facetDiscovery.discoveryQueries ?? []).filter(item => item.property === widgetPropertyIri)
             : [];
@@ -271,6 +274,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             <WidgetHeader className={`${isGroupByFacet ? `rounded-t-md ${GROUP_BY_FACET_HIGHLIGHT_CLASSES}` : ""} ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === widget.uri && facetHoverPreview.direction === "forward" ? "border-purple-500/80" : ""}`}>
               <div className="flex min-w-0 items-center gap-1">
                   <IncompleteWidgetIndicator source={`personal:${widgetKey}`} />
+                  <FacetValidationIndicator status={facetValidation?.status ?? "idle"} message={facetValidation?.message ?? ""}/>
                   <Tooltip><TooltipTrigger render={<button
                     type="button"
                     about={widget.uri}

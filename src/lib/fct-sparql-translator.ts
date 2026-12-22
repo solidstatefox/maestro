@@ -654,7 +654,7 @@ function toNode(name: string, value: unknown, inheritedNamespaces: Readonly<Reco
   })();
   // FCT IRI-valued attributes are ordinary strings in XML. Resolve their
   // QName/CURIE values explicitly against the declarations in scope here.
-  const iriAttributes = new Set(["iri", "property", "predicate", "datatype", "sourceValuePredicate"]);
+  const iriAttributes = new Set(["iri", "property", "predicate", "datatype", "sourceValuePredicate", "src"]);
   for (const [attribute, lexical] of Object.entries(attributes)) {
     if (!iriAttributes.has(attribute)) continue;
     attributes[attribute] = iriContext.expand(lexical, namespaceBindings);

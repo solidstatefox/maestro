@@ -16,7 +16,10 @@ type DigestManifest = { version: number; archives: Record<string, ArchiveRecord>
 
 function isNotModified(request: Request, etag: string, lastModified: string): boolean {
   // If-None-Match takes precedence over If-Modified-Since under HTTP semantics.
-  const ifNoneMatch = request.headers.get("if-none-match");
+  // The browser forbids application code from setting If-None-Match directly.
+  // Seed synchronization therefore supplies its persisted validator through
+  // this same-origin application header; ordinary browser revalidation remains supported.
+  const ifNoneMatch = request.headers.get("x-maestro-if-none-match") ?? request.headers.get("if-none-match");
   if (ifNoneMatch !== null) {
     return ifNoneMatch.split(",").some(value => {
       const candidate = value.trim();

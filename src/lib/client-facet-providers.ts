@@ -190,11 +190,19 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
       let applicable = false;
       for (const population of populations) {
         signal?.throwIfAborted();
+        let applicabilityQuery = "";
+        const applicabilityAddr = population.addr ?? ctx.addr;
         try {
           const sourceQuery = population.queryXml ?? input.queryXml;
           if (!sourceQuery || sourceQuery.length > 200_000) throw new Error("The population has no bounded source FCT query.");
           const derived = await compileProviderXsltQuery(sourceQuery, candidate.shape, candidate.stylesheet, signal,
             { nodeId: population.nodeId!, property: candidate.property });
+          applicabilityQuery = derived.sparql;
+          onQuery?.({
+            type: "facet-provider-discovery", property: candidate.property,
+            label: `Provider XSLT applicability ${candidate.uri}`,
+            query: applicabilityQuery, addr: applicabilityAddr,
+          });
           const evidenceSignal = signal ?? new AbortController().signal;
           const response = await executeProviderEvidenceQuery({
             addr: population.addr ?? ctx.addr, sparql: derived.sparql, timeoutMs: derived.timeoutMs,
@@ -204,7 +212,15 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
           const payload = JSON.parse(new TextDecoder().decode(response.bytes)) as SparqlJsonResults;
           const evidenceDocument = await transformProviderQueryResults(payload, candidate.stylesheet, signal);
           const evidenceRoot = evidenceDocument.documentElement;
-          if (evidenceRoot.localName !== "provider-evidence" || evidenceRoot.getAttribute("applicable") !== "true") continue;
+          if (evidenceRoot.localName !== "provider-evidence" || evidenceRoot.getAttribute("applicable") !== "true") {
+            onQuery?.({
+              type: "facet-provider-discovery", property: candidate.property,
+              label: `Provider XSLT applicability ${candidate.uri}`,
+              query: applicabilityQuery || "# XSLT applicability query compilation failed.",
+              addr: applicabilityAddr, result: "Not applicable to this complete facet population.",
+            });
+            continue;
+          }
           providerAnnotations = Array.from(evidenceRoot.getElementsByTagNameNS(MCTX, "annotation"))
             .map(annotation => ({
               name: annotation.getAttribute("name") ?? "", value: annotation.getAttribute("value") ?? "",
@@ -214,10 +230,22 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
             }))
             .filter(annotation => /^[A-Za-z][A-Za-z0-9_-]*$/.test(annotation.name) && annotation.value.length <= 4096);
           if (!providerAnnotations.length) throw new Error("The provider XSLT returned no applicability annotations.");
+          onQuery?.({
+            type: "facet-provider-discovery", property: candidate.property,
+            label: `Provider XSLT applicability ${candidate.uri}`,
+            query: applicabilityQuery, addr: applicabilityAddr,
+            result: `Applicable. Derived annotations: ${providerAnnotations.map(item => item.name + "=" + item.value).join(", ")}.`,
+          });
           applicable = true;
           break;
         } catch (error) {
           if (signal?.aborted) throw error;
+          onQuery?.({
+            type: "facet-provider-discovery", property: candidate.property,
+            label: `Provider XSLT applicability ${candidate.uri}`,
+            query: applicabilityQuery || "# XSLT applicability query compilation failed.",
+            addr: applicabilityAddr, result: error instanceof Error ? error.message : String(error),
+          });
           onFailure?.(`Provider XSLT applicability ${candidate.uri}: ${error instanceof Error ? error.message : String(error)}`);
         }
       }

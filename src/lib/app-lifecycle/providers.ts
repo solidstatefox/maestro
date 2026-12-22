@@ -28,6 +28,7 @@ export type FacetDiscoveryQuery = {
   label: string;
   query: string;
   addr: string;
+  result?: string;
 };
 type DiscoveryContext = {
   discoveryQueries: readonly FacetDiscoveryQuery[];

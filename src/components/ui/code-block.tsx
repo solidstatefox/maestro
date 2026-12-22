@@ -96,11 +96,23 @@ export function CodeBlock({
   const lightTheme = resolvedColorMode === "light";
   const [wrap, setWrap] = useState(false);
   const [shiftExecute, setShiftExecute] = useState(false);
+  const [executeHovered, setExecuteHovered] = useState(false);
   const [urlBuilderRequest, setUrlBuilderRequest] = useState<{ url?: string; source: "network" | "cache" } | null>(null);
   useEffect(() => {
     setUrlBuilderRequest(getUrlBuilderRequest());
     return subscribeUrlBuilderRequest(setUrlBuilderRequest);
   }, []);
+  useEffect(() => {
+    if (!executeHovered) return;
+    const syncShift = (event: KeyboardEvent) => setShiftExecute(event.shiftKey);
+    window.addEventListener("keydown", syncShift);
+    window.addEventListener("keyup", syncShift);
+    window.addEventListener("blur", () => setShiftExecute(false));
+    return () => {
+      window.removeEventListener("keydown", syncShift);
+      window.removeEventListener("keyup", syncShift);
+    };
+  }, [executeHovered]);
   const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
     ? sparqlEditorUrl(executionAddr, code, urlBuilderRequest?.source === "network" ? urlBuilderRequest.url : undefined)
     : null, [executionAddr, language, code, urlBuilderRequest]);
@@ -216,14 +228,21 @@ export function CodeBlock({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {editorUrl && <a href={shiftExecute && resultsUrl ? resultsUrl : editorUrl} target="_blank" rel="noopener noreferrer"
-            onMouseEnter={event => setShiftExecute(event.shiftKey)}
-            onMouseMove={event => setShiftExecute(event.shiftKey)}
-            onMouseLeave={() => setShiftExecute(false)}
+            onPointerEnter={event => { setExecuteHovered(true); setShiftExecute(event.shiftKey); }}
+            onPointerMove={event => setShiftExecute(event.shiftKey)}
+            onPointerLeave={() => { setExecuteHovered(false); setShiftExecute(false); }}
             onClick={event => {
               if (event.shiftKey && resultsUrl) {
                 event.preventDefault();
-                // Open a normal _blank browsing context; do not request a popup window.
-                window.open(resultsUrl, "_blank");
+                // Use ordinary link navigation semantics for _blank. Do not pass
+                // window features to window.open (which can request a popup window).
+                const resultsLink = document.createElement("a");
+                resultsLink.href = resultsUrl;
+                resultsLink.target = "_blank";
+                resultsLink.rel = "noopener noreferrer";
+                document.body.appendChild(resultsLink);
+                resultsLink.click();
+                resultsLink.remove();
               }
             }}
             className="inline-flex h-7 items-center gap-1 rounded border border-input bg-background px-2 text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

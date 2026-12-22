@@ -88,7 +88,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
   }
 } ORDER BY ?provider LIMIT 1000`;
     // Report the exact query regardless of whether the result comes from cache.
-    onQuery?.({ type: "facet-provider-discovery", property, label: `Personal facet provider discovery · ${property}`, query, addr: ctx.addr });
+    onQuery?.({ type: "facet-provider-discovery", property, label: "Provider discovery", query, addr: ctx.addr });
     // No evidence means there can be no applicable provider. Retain the
     // inspectable query, but do not send a guaranteed-empty request upstream.
     if (!acceptedEvidence.length) return [];

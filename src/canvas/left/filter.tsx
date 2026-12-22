@@ -110,6 +110,7 @@ const FACET_ITEM_GAP_CLASS = "space-y-0.5";
 
 import type { TransportedFacet } from "@/lib/fct-facet-alias";
 import { activeTransportedFacets } from "@/lib/fct-facet-alias";
+import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
 
 export type PersonalWidget = {
   /** Unique occurrence key, distinct from a repeated RDF predicate URI. */
@@ -131,6 +132,8 @@ export type PersonalWidget = {
   numericLexicalEvidence?: boolean;
   /** Exact live FCT query whose complete facet population produced the evidence. */
   datatypeEvidenceScope?: string;
+  /** Unmerged evidence from this facet request; never predicate-global. */
+  populationEvidence?: ProviderPopulationEvidence;
   selectedValues: string[];
   page: number;
   loading: boolean;
@@ -553,6 +556,13 @@ export function PersonalWidgetQueryListener({
                   numericFiniteEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.length) && Boolean(data.datatypeEvidence?.every(item=>Number.isSafeInteger(item.count) && item.count>0 && ((item.nativeFinite===true && isNativeNumericDatatype(item.originalDatatype)) || item.numericLexical===true))),
                   numericLexicalEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.some(item=>item.numericLexical===true && Number.isSafeInteger(item.count) && item.count>0)),
                   datatypeEvidenceScope: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") ? liveQueryScopeXml : undefined,
+                  populationEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable")
+                    ? { scope: liveQueryScopeXml, complete: true, items: (data.datatypeEvidence ?? []).map(item => ({
+                        predicate: item.predicate, datatype: item.datatype, originalDatatype: item.originalDatatype,
+                        termKind: item.termKind, nativeFinite: item.nativeFinite, numericLexical: item.numericLexical,
+                        dateFormat: item.dateFormat, count: item.count,
+                      })) }
+                    : undefined,
                   loading: false,
                   error: "",
                   page: Math.min(

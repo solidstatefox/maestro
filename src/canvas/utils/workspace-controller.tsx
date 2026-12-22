@@ -10799,7 +10799,20 @@ useEffect(() => {
     }
     // The existing Connect dialog owns the authentication interaction. Keep
     // the intent and do not reopen a competing modal until it closes.
-    if (loginDialogOpen || !urlStateInitialized) return;
+    // A countdown tick enters "checking" before this effect runs. If URL
+    // hydration or the Connect dialog temporarily prevents a readiness sample,
+    // explicitly re-arm the wait state; otherwise the actor remains stranded
+    // in "checking" at (typically) 9 seconds forever.
+    if (loginDialogOpen || !urlStateInitialized) {
+      if (pending.matches("checking") && pending.context.mode === "wait") {
+        restoredViewWaitController.send({
+          type: "CHECKED",
+          target,
+          decision: { status: "browse", mode: "wait", reason: pending.context.reason },
+        });
+      }
+      return;
+    }
     const access = accessController.getSnapshot();
     const current = queryViewController.getSnapshot();
     const analysisUri = typeof target.selectedAnalysisUri === "string" ? target.selectedAnalysisUri : "";

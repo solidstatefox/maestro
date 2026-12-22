@@ -10,20 +10,20 @@ test('Status compilation reads the universal graph with no approval-value split'
   assert.doesNotMatch(source, /policyApprovalGraph|policy-approvals/);
 });
 
-test('numeric detection uses unpaginated datatype aggregate, not sampled facet values', () => {
+test('population evidence is provider-neutral; Numeric and Calendar prove eligibility in XSLT', () => {
   const compiler = read('src/lib/fct-sparql-translator.ts');
-  const discovery = read('src/lib/client-facet-providers.ts');
   const route = read('src/app/proxy/api/fct/route.ts');
+  const numeric = read('graph/shacl-policies/numeric/provider.ttl');
+  const calendar = read('graph/shacl-policies/maestro-personal-perspectives.ttl');
   assert.match(compiler, /datatypeEvidenceQuery = buildStatusSelect/);
-  assert.match(compiler, /groupBy: \[inferred, original, nativeFinite\]/);
-  assert.match(compiler, /expression: nativeFinite, as: outputVariable\("nativeFinite"\)/);
-  assert.match(compiler, /const nativeFinite: SparqlExpression = \{kind:"function",name:"isNumeric",args:\[termExpr\(target\)\]\}/);
+  assert.match(compiler, /groupBy: \[termExpr\(predicateTerm\), inferred, original, termKind\]/);
+  assert.doesNotMatch(compiler, /nativeFinite|numericLexical|dateFormat|CALENDAR_DATE_FORMATS/);
   assert.match(route, /compiled\.datatypeEvidenceQuery/);
-  assert.match(route, /datatypeEvidence/);
-  assert.doesNotMatch(discovery, /numericExamples|hasObservedNumeric|slice\(0, 20\)/);
-  assert.match(discovery, /validateClientShaclRows\(/);
-  assert.match(discovery, /readClientPolicyApprovals\(/);
-  assert.match(discovery, /input\.datatypeEvidence/);
+  assert.doesNotMatch(route, /nativeFinite|numericLexical|dateFormat/);
+  assert.match(numeric, /bif:isfinitenumeric/);
+  assert.match(numeric, /AS \?eligible/);
+  assert.match(calendar, /AS \?dateValid/);
+  assert.match(calendar, /AS \?eligible/);
 });
 
 test('numeric provider matches datatype evidence through SHACL qualified values', () => {

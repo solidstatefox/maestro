@@ -100,7 +100,8 @@ def main() -> None:
             uncompressed_bytes = len(stream.read())
         target = GRAPH_ROOT / filename
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
+        if not target.exists() or target.read_bytes() != data:
+            target.write_bytes(data)
         archive_records[filename] = {
             "graph": graph,
             "file": filename,
@@ -115,7 +116,9 @@ def main() -> None:
     payload: dict[str, object] = {"version": 1, "archives": archive_records}
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     payload["manifestDigest"] = digest(canonical)
-    DIGEST_MANIFEST.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    manifest_bytes = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    if not DIGEST_MANIFEST.exists() or DIGEST_MANIFEST.read_bytes() != manifest_bytes:
+        DIGEST_MANIFEST.write_bytes(manifest_bytes)
     print("Generated and byte-verified seven deterministic graph archives and graph/digests.json.")
 
 

@@ -119,39 +119,34 @@
   <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'])"/>
   <xsl:variable name="shape-uri" select="string(mctx:metadata/mctx:entry[@name='shapeUri'])"/>
   <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
-  <section class="flex min-h-0 w-full flex-col gap-2 px-2 py-2"
+  <section class="flex h-56 w-[104px] shrink-0 flex-col items-center gap-1 border-r pr-2 text-[10px] tabular-nums"
     data-maestro-numeric="true" data-component-urn="{mctx:component/@uri}"
-    data-node-id="{$node-id}" data-shape-uri="{$shape-uri}"
-    data-property="{$property}">
-   <div class="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
-    <span data-numeric-domain="true"/>
+    data-node-id="{$node-id}" data-shape-uri="{$shape-uri}" data-property="{$property}">
+   <div class="w-full text-center leading-tight" aria-label="Numeric domain maximum and selected upper bound">
+    <div class="text-muted-foreground" data-numeric-max="true">Max —</div>
+    <button type="button" data-upper-label="true" class="w-full rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">To —</button>
+    <input data-upper-edit="true" type="text" inputmode="decimal" hidden="hidden"
+      class="w-full rounded border border-input bg-background px-0.5 text-center text-[10px]" aria-label="Edit selected upper bound"/>
    </div>
-   <div class="flex min-h-0 items-stretch gap-3">
-    <div class="flex min-w-0 flex-1 flex-col justify-between gap-1 text-xs tabular-nums">
-     <label class="flex items-center justify-between gap-2"><span>To</span>
-      <input data-upper-edit="true" type="text" inputmode="decimal" value="{string($selected/@rangeEnd)}"
-       class="w-24 rounded border border-input bg-background px-1 py-0.5 text-right text-xs" aria-label="Edit upper numeric bound"/>
-     </label>
-     <div class="relative flex min-h-36 flex-1 items-center justify-center">
-      <input data-lower-range="true" type="range" min="0" max="100" value="0" disabled="disabled"
-       class="absolute h-36 w-3 accent-primary" style="writing-mode: vertical-lr; direction: rtl" aria-label="Lower numeric range bound"/>
-      <input data-upper-range="true" type="range" min="0" max="100" value="100" disabled="disabled"
-       class="absolute h-36 w-3 accent-primary" style="writing-mode: vertical-lr; direction: rtl" aria-label="Upper numeric range bound"/>
-     </div>
-     <label class="flex items-center justify-between gap-2"><span>From</span>
-      <input data-lower-edit="true" type="text" inputmode="decimal" value="{string($selected/@rangeStart)}"
-       class="w-24 rounded border border-input bg-background px-1 py-0.5 text-right text-xs" aria-label="Edit lower numeric bound"/>
-     </label>
-     <div class="flex items-center justify-between gap-2">
-      <span class="text-muted-foreground" data-numeric-min="true">Min —</span>
-      <span class="text-muted-foreground" data-numeric-max="true">Max —</span>
-     </div>
-     <div class="flex items-center justify-end gap-2">
-      <button type="button" data-reset="true" class="rounded px-2 py-1 text-xs text-muted-foreground underline">Reset</button>
-      <button type="button" data-apply="true" class="rounded border px-2 py-1 text-xs">Apply</button>
-     </div>
+   <div class="min-h-0 flex-1 py-1 w-full">
+    <div data-range-track="true" class="relative mx-auto h-full w-8">
+     <div class="absolute inset-y-0 left-1/2 w-1.5 -translate-x-1/2 rounded-full bg-secondary"/>
+     <div data-range-fill="true" class="absolute bottom-0 left-1/2 w-1.5 -translate-x-1/2 rounded-full bg-primary"/>
+     <button type="button" data-lower-thumb="true" role="slider" aria-orientation="vertical" aria-label="Lower numeric range bound" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+       class="absolute left-1/2 size-3.5 -translate-x-1/2 translate-y-1/2 rounded-full border border-primary/50 bg-background shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" style="bottom:0%"/>
+     <button type="button" data-upper-thumb="true" role="slider" aria-orientation="vertical" aria-label="Upper numeric range bound" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"
+       class="absolute left-1/2 size-3.5 -translate-x-1/2 translate-y-1/2 rounded-full border border-primary/50 bg-background shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" style="bottom:100%"/>
+     <input type="hidden" data-lower-range="true" value="0"/>
+     <input type="hidden" data-upper-range="true" value="10000"/>
     </div>
    </div>
+   <div class="w-full text-center leading-tight" aria-label="Selected lower bound and numeric domain minimum">
+    <button type="button" data-lower-label="true" class="w-full rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">From —</button>
+    <input data-lower-edit="true" type="text" inputmode="decimal" hidden="hidden"
+      class="w-full rounded border border-input bg-background px-0.5 text-center text-[10px]" aria-label="Edit selected lower bound"/>
+    <div class="text-muted-foreground" data-numeric-min="true">Min —</div>
+   </div>
+   <button type="button" data-reset="true" class="rounded px-1 text-muted-foreground underline hover:text-foreground">Reset</button>
    <button type="button" hidden="hidden" data-range-action="true"
      mui:action="fctQueryTreeApi.setPropertyRange(undefined, event.currentTarget.dataset.nodeId, event.currentTarget.dataset.start, event.currentTarget.dataset.end, &quot;decimal&quot;, &quot;&quot;, &quot;&quot;, &quot;numeric&quot;)"/>
    <textarea hidden="hidden" data-provider-field="queryXml"><xsl:value-of select="mctx:query-text"/></textarea>
@@ -167,8 +162,14 @@
   const field = name => root.querySelector('[data-provider-field="' + name + '"]')?.value || '';
   const lowerRange = root.querySelector('[data-lower-range]');
   const upperRange = root.querySelector('[data-upper-range]');
+  const rangeTrack = root.querySelector('[data-range-track]');
+  const rangeFill = root.querySelector('[data-range-fill]');
+  const lowerThumb = root.querySelector('[data-lower-thumb]');
+  const upperThumb = root.querySelector('[data-upper-thumb]');
   const lowerEdit = root.querySelector('[data-lower-edit]');
   const upperEdit = root.querySelector('[data-upper-edit]');
+  const lowerLabel = root.querySelector('[data-lower-label]');
+  const upperLabel = root.querySelector('[data-upper-label]');
   const action = root.querySelector('[data-range-action]');
   const queryXml = field('queryXml');
   const nodeId = root.dataset.nodeId;
@@ -199,7 +200,7 @@
   }));
   const fail = (message, request) => {
     root.dispatchEvent(new CustomEvent('maestro:provider-error', {
-      bubbles: true, detail: { message: message + (request ? '\n\n' + request : '') }
+      bubbles: true, detail: { message: message + (request ? '\\n\\n' + request : '') }
     }));
     renderReady();
   };
@@ -208,6 +209,13 @@
     action.dataset.start = start == null ? '' : format(start);
     action.dataset.end = end == null ? '' : format(end);
     action.click();
+  };
+  const showEdit = (button, input, currentValue) => {
+    button.hidden = true;
+    input.hidden = false;
+    input.value = currentValue;
+    input.focus();
+    input.select();
   };
   let requestDiagnostic = "";
   try {
@@ -221,7 +229,7 @@
     const compiled = await api.compileQuery(domainQueryXml, shapeUri, stylesheet, signal);
     const addr = source.documentElement.getAttribute('addr') || '';
     if (!addr) throw new Error('The current FCT query has no graph address.');
-    requestDiagnostic = 'Address: ' + addr + '\n\nNumeric domain SPARQL:\n' + compiled.sparql;
+    requestDiagnostic = 'Address: ' + addr + '\\n\\nNumeric domain SPARQL:\\n' + compiled.sparql;
     const evidence = await api.executeEvidenceQuery({
       addr, sparql: compiled.sparql, timeoutMs: compiled.timeoutMs,
       maxResponseBytes: 4000000, allowPartial: false
@@ -251,51 +259,104 @@
       const hi = Math.max(lo, Math.min(max, fromUnit(upperRange.value)));
       return [lo, hi];
     };
-    lowerRange.min = '0'; lowerRange.max = '10000'; lowerRange.step = '1';
-    upperRange.min = '0'; upperRange.max = '10000'; upperRange.step = '1';
-    lowerRange.value = String(toUnit(lower));
-    upperRange.value = String(toUnit(upper));
-    lowerRange.disabled = max === min;
-    upperRange.disabled = max === min;
-    lowerEdit.value = format(lower);
-    upperEdit.value = format(upper);
+    const updateSlider = () => {
+      const lo = Number(lowerRange.value) / 10000, hi = Number(upperRange.value) / 10000;
+      lowerThumb.style.bottom = (lo * 100) + '%';
+      upperThumb.style.bottom = (hi * 100) + '%';
+      rangeFill.style.bottom = (lo * 100) + '%';
+      rangeFill.style.height = Math.max(0, (hi - lo) * 100) + '%';
+      const [lowerValue, upperValue] = current();
+      lowerThumb.setAttribute('aria-valuemin',format(min));
+      lowerThumb.setAttribute('aria-valuemax',format(upperValue));
+      lowerThumb.setAttribute('aria-valuenow',format(lowerValue));
+      lowerThumb.setAttribute('aria-valuetext',format(lowerValue));
+      upperThumb.setAttribute('aria-valuemin',format(lowerValue));
+      upperThumb.setAttribute('aria-valuemax',format(max));
+      upperThumb.setAttribute('aria-valuenow',format(upperValue));
+      upperThumb.setAttribute('aria-valuetext',format(upperValue));
+      lowerThumb.disabled = max === min; upperThumb.disabled = max === min;
+    };
+    const updateLabels = () => {
+      const [lo, hi] = current();
+      lowerLabel.textContent = 'From ' + display(lo);
+      upperLabel.textContent = 'To ' + display(hi);
+      lowerEdit.value = format(lo);
+      upperEdit.value = format(hi);
+      updateSlider();
+    };
+    lowerRange.value = String(toUnit(lower)); upperRange.value = String(toUnit(upper));
+    updateSlider();
     root.querySelector('[data-numeric-min]').textContent = 'Min ' + display(min);
     root.querySelector('[data-numeric-max]').textContent = 'Max ' + display(max);
-    root.querySelector('[data-numeric-domain]').textContent = display(min) + ' – ' + display(max);
-    const updateDraft = () => {
-      const [lo, hi] = current();
-      lowerEdit.value = format(lo);
-      upperEdit.value = format(hi);
-    };
-    lowerRange.addEventListener('input', updateDraft);
-    upperRange.addEventListener('input', updateDraft);
+    updateLabels();
     const commitDraft = () => {
       const [lo, hi] = current();
-      lowerRange.value = String(toUnit(lo));
-      upperRange.value = String(toUnit(hi));
-      lowerEdit.value = format(lo);
-      upperEdit.value = format(hi);
-      commit(lo, hi);
+      lowerRange.value = String(toUnit(lo)); upperRange.value = String(toUnit(hi));
+      updateLabels(); commit(lo, hi);
     };
-    lowerRange.addEventListener('change', commitDraft);
-    upperRange.addEventListener('change', commitDraft);
-    const editBound = (input, bound) => {
+    const moveThumb = (thumb, bound) => {
+      let move = null, finish = null;
+      thumb.addEventListener('pointerdown', event => {
+        if (thumb.disabled) return;
+        event.preventDefault();
+        thumb.setPointerCapture(event.pointerId);
+        move = nextEvent => {
+          const rect = rangeTrack.getBoundingClientRect();
+          const ratio = Math.max(0,Math.min(1,(rect.bottom-nextEvent.clientY)/Math.max(1,rect.height)));
+          const [lo,hi] = current();
+          const proposed = min + ratio*(max-min);
+          const nextLo = bound === 'lower' ? Math.min(hi,Math.max(min,proposed)) : lo;
+          const nextHi = bound === 'upper' ? Math.max(nextLo,Math.min(max,proposed)) : hi;
+          lowerRange.value=String(toUnit(nextLo));upperRange.value=String(toUnit(nextHi));
+          updateLabels();
+        };
+        finish = () => {
+          thumb.removeEventListener('pointermove',move);
+          thumb.removeEventListener('pointerup',finish);
+          thumb.removeEventListener('pointercancel',finish);
+          const [lo,hi]=current();commit(lo,hi);
+        };
+        thumb.addEventListener('pointermove',move);
+        thumb.addEventListener('pointerup',finish,{once:true});
+        thumb.addEventListener('pointercancel',finish,{once:true});
+      });
+      thumb.addEventListener('keydown',event=>{
+        const [lo,hi]=current();
+        const step=Number.isInteger(min)&&Number.isInteger(max)?1:(max-min)/1000;
+        let proposed=bound==='lower'?lo:hi;
+        if(event.key==='ArrowUp'||event.key==='ArrowRight')proposed+=step;
+        else if(event.key==='ArrowDown'||event.key==='ArrowLeft')proposed-=step;
+        else if(event.key==='Home')proposed=min;
+        else if(event.key==='End')proposed=max;
+        else return;
+        event.preventDefault();
+        const nextLo=bound==='lower'?Math.max(min,Math.min(hi,proposed)):lo;
+        const nextHi=bound==='upper'?Math.min(max,Math.max(nextLo,proposed)):hi;
+        lowerRange.value=String(toUnit(nextLo));upperRange.value=String(toUnit(nextHi));
+        updateLabels();commit(nextLo,nextHi);
+      });
+    };
+    moveThumb(lowerThumb,'lower');moveThumb(upperThumb,'upper');
+    const editBound = (button, input, bound) => {
+      button.addEventListener('click', () => showEdit(button, input, input.value));
+      input.addEventListener('keydown', event => {
+        if (event.key === 'Enter') input.blur();
+        if (event.key === 'Escape') { input.hidden = true; button.hidden = false; updateLabels(); }
+      });
       input.addEventListener('blur', () => {
+        if (input.hidden) return;
         const parsed = number(input.value);
-        if (parsed === null) { updateDraft(); return; }
+        input.hidden = true; button.hidden = false;
+        if (parsed === null) { updateLabels(); return; }
         const [lo, hi] = current();
         const nextLo = bound === 'lower' ? Math.max(min, Math.min(hi, parsed)) : lo;
         const nextHi = bound === 'upper' ? Math.min(max, Math.max(nextLo, parsed)) : hi;
-        lowerRange.value = String(toUnit(nextLo));
-        upperRange.value = String(toUnit(nextHi));
-        lowerEdit.value = format(nextLo);
-        upperEdit.value = format(nextHi);
-        commit(nextLo, nextHi);
+        lowerRange.value = String(toUnit(nextLo)); upperRange.value = String(toUnit(nextHi));
+        updateLabels(); commit(nextLo, nextHi);
       });
     };
-    editBound(lowerEdit, 'lower');
-    editBound(upperEdit, 'upper');
-    root.querySelector('[data-apply]').addEventListener('click', commitDraft);
+    editBound(lowerLabel, lowerEdit, 'lower');
+    editBound(upperLabel, upperEdit, 'upper');
     root.querySelector('[data-reset]').addEventListener('click', () => commit(null, null));
     renderReady();
   } catch (error) {
@@ -305,6 +366,7 @@
 })();
 ]]></script>
   </section>
+
  </xsl:template>
 </xsl:stylesheet>
 """ .

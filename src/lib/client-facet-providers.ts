@@ -53,7 +53,7 @@ export async function discoverClientFacetProviders(
     const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
     const values = properties.map(value => `<${value}>`).join(" ");
     const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet ?applicabilityStage WHERE {
+SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet ?applicabilityStage ?facetWidgetKind WHERE {
   GRAPH <${graph}> {
     ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
     ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
@@ -66,6 +66,11 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
     OPTIONAL { ?provider rdfs:label ?label }
     OPTIONAL { ?provider mui:applicabilityStage ?applicabilityStage }
     OPTIONAL {
+      { ?widget a mui:NumericRangeFacetWidget . BIND("numeric" AS ?facetWidgetKind) }
+      UNION
+      { ?widget a mui:DateRangeFacetWidget . BIND("date" AS ?facetWidgetKind) }
+    }
+    OPTIONAL {
       ?shape mui:facetPopulationEvidence ?populationEvidence .
       FILTER (?populationEvidence = true)
     }
@@ -73,7 +78,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
   }
   VALUES ?property { ${values} }
   FILTER (?declaredPath = ?property || ?declaredPath = mui:inferredDatatype)
-  BIND (?declaredPath = mui:inferredDatatype || BOUND(?populationEvidence) || BOUND(?applicabilityStage) AS ?evidenceBased)
+  BIND (?declaredPath = mui:inferredDatatype || BOUND(?populationEvidence) || BOUND(?applicabilityStage) || BOUND(?facetWidgetKind) AS ?evidenceBased)
 } ORDER BY ?provider ?property LIMIT 1000`;
     onQuery?.({ id: "facet-provider", label: "Personal facet provider discovery", query, addr: ctx.addr });
     const rows = await selectPersonal(query, ctx, sharedSignal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });
@@ -89,17 +94,28 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
       label: row.label?.value ?? "",
       stylesheet: row.stylesheet?.value ?? "",
       applicabilityStage: row.applicabilityStage?.value ?? "",
+      facetWidgetKind: row.facetWidgetKind?.value ?? "",
     })).filter(row => valid(row.uri) && valid(row.shape) && valid(row.widget) && row.stylesheet.length > 0 && row.stylesheet.length <= 250_000 && properties.includes(row.property) &&
       isProviderIconName(row.icon)).map(row => [`${row.uri}|${row.property}|${row.widget}|${row.shape}|${row.declaredPath}|${row.evidenceBased}`, row] as const)).values()];
   }, signal, "providers");
   signal?.throwIfAborted();
+  // Prefer an exact path-scoped Calendar policy over the generic inferred-datatype
+  // Calendar for that same property. This prevents duplicate Calendar choices.
   const uris = unique(candidates.map(item => item.uri)).sort();
   const decisions = await readClientPolicyApprovals(uris, signal, "client-facet-providers:discovery-approval", { tab: "shared", ribbon: "query" });
   signal?.throwIfAborted();
   const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
+  // Prefer an approved exact path-scoped Calendar policy over the generic
+  // inferred-datatype Calendar for that same property.
+  const pathScopedCalendarProperties = new Set(candidates
+    .filter(item => item.facetWidgetKind === "date" && item.declaredPath === item.property && approved.has(item.uri))
+    .map(item => item.property));
+  const applicableCandidates = candidates.filter(item =>
+    !(item.facetWidgetKind === "date" && item.declaredPath === `${MUI}inferredDatatype` &&
+      pathScopedCalendarProperties.has(item.property)));
   const matches: FacetProviderMatch[] = [];
   const shapeRows = new Map<string, Promise<PersonalRows>>();
-  for (const candidate of candidates) {
+  for (const candidate of applicableCandidates) {
     if (!approved.has(candidate.uri)) continue;
     if (!candidate.evidenceBased) {
       matches.push({ uri:candidate.uri, property:candidate.property, icon:candidate.icon,

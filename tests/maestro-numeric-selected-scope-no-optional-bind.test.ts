@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { buildFctCountSparql } from '../src/lib/fct-count-sparql';
 import type { FctQueryTree } from '../src/lib/fct-query';
 
@@ -24,15 +25,15 @@ const tree: FctQueryTree = {
 test('generic scalar count preserves the active FCT population and emits no provider-specific domain projection',()=>{
  const query=buildFctCountSparql(tree);
  assert.ok(query);
- assert.match(query,/COUNT\\(DISTINCT \\?a\\) AS \\?a_ct/);
- assert.match(query,/<http:\\/\\/dbpedia.org\\/ontology\\/Band>/);
- assert.match(query,/<http:\\/\\/dbpedia.org\\/ontology\\/genre>/);
+ assert.match(query,/COUNT\(DISTINCT \?a\) AS \?a_ct/);
+ assert.match(query,/<http:\/\/dbpedia.org\/ontology\/Band>/);
+ assert.match(query,/<http:\/\/dbpedia.org\/ontology\/genre>/);
  assert.match(query,/Dream_pop/);
- assert.doesNotMatch(query,/\\b(?:MIN|MAX)\\s*\\(|facetNumber|facetLex|numericCoercion|dateFormat/);
+ assert.doesNotMatch(query,/\b(?:MIN|MAX)\s*\(|facetNumber|facetLex|numericCoercion|dateFormat/);
 });
 
 test('generic count compiler has no caller-supplied predicate projection extension',()=>{
- const source = require('node:fs').readFileSync('src/lib/fct-count-sparql.ts','utf8');
- assert.match(source,/export function buildFctCountSparql\\(tree: FctQueryTree, kindDirection\\?/);
+ const source = readFileSync('src/lib/fct-count-sparql.ts','utf8');
+ assert.match(source,/export function buildFctCountSparql\(tree: FctQueryTree, kindDirection\?/);
  assert.doesNotMatch(source,/FacetCountExtension|numericDomain|temporalDomain|nativeFiniteScope/);
 });

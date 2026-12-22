@@ -36,7 +36,7 @@ function sparqlCodeUrl(executionAddr: string | undefined, query: string, paramet
   const parsed = parseFctExecutionAddress(executionAddr);
   if (!parsed) return null;
   const endpoint = new URL(parsed.endpoint);
-  if (!/\\/sparql(?:-auth)?\\/?$/i.test(endpoint.pathname)) return null;
+  if (!/\/sparql(?:-auth)?\/?$/i.test(endpoint.pathname)) return null;
   let url = endpoint;
   if (dispatchedRequestUrl) {
     try {

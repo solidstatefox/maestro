@@ -13,13 +13,13 @@ test("Personal provider applicability remains bound to the exact FCT property oc
   const cards = read("src/canvas/left/personal-widget-cards.tsx");
   const context = read("src/lib/maestro-provider-xslt.ts");
 
-  assert.match(compiler, /datatypeEvidenceNodeId = viewParent\\?\\.attributes\\.id/);
-  assert.match(route, /evidenceNodeId: compiled\\.datatypeEvidenceNodeId/);
-  assert.match(route, /node-id=\\\"\\$\\{xmlText\\(args\\.evidenceNodeId\\)\\}\\\"/);
-  assert.match(response, /getAttribute\\(\\\"node-id\\\"\\)/);
-  assert.match(filter, /nodeId: data\\.evidenceNodeId/);
-  assert.match(pane, /nodeId: widget\\.populationEvidence\\.nodeId/);
-  assert.doesNotMatch(pane, /nodeId: widget\\.key/);
-  assert.match(cards, /item\\.nodeId === widget\\.populationEvidence\\?\\.nodeId/);
-  assert.match(context, /population\\.setAttribute\\(\\\"node-id\\\", options\\.populationEvidence\\.nodeId\\)/);
+  assert.match(compiler, /datatypeEvidenceNodeId = viewParent\?\.attributes\.id/);
+  assert.match(route, /evidenceNodeId: compiled\.datatypeEvidenceNodeId/);
+  assert.match(route, /node-id=\\"\$\{xmlText\(args\.evidenceNodeId\)\}\\"/);
+  assert.match(response, /getAttribute\(\\"node-id\\"\)/);
+  assert.match(filter, /nodeId: data\.evidenceNodeId/);
+  assert.match(pane, /nodeId: widget\.populationEvidence\.nodeId/);
+  assert.doesNotMatch(pane, /nodeId: widget\.key/);
+  assert.match(cards, /item\.nodeId === widget\.populationEvidence\?\.nodeId/);
+  assert.match(context, /population\.setAttribute\(\\"node-id\\", options\.populationEvidence\.nodeId\)/);
 });

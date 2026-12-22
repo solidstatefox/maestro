@@ -110,8 +110,6 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> a mui:InputShape, sh:NodeShape ;
-  # Current-scope datatype or strict lexical-format evidence authorizes Calendar.
-  # Full Gregorian validation remains client-side before consuming a value.
   # Generic literal datatype evidence admits the provider candidate.
   # The provider XSLT validates every value in the exact current population.
   sh:property [ sh:path mui:inferredDatatype ; sh:minCount 1 ] .

@@ -10,6 +10,7 @@ export type FacetProviderMatch = {
   label?: string;
   shapeUri: string;
   stylesheet: string;
+  requestsClassTree?: boolean;
   /** Present only when this match passed SHACL against one exact facet-population evidence scope. */
   evidenceScope?: string;
   nodeId?: string;

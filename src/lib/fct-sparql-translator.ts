@@ -308,13 +308,24 @@ export function bindFctFilterExpression(raw:string, operand:string):string {
   return result;
 }
 function withoutNodeRangeFilters(patterns: SparqlPattern[], nodeIds: ReadonlySet<string>): SparqlPattern[] {
-  return patterns.flatMap(pattern => {
-    if (pattern.kind === "filter" && Boolean(pattern.diagnosticCallerId && nodeIds.has(pattern.diagnosticCallerId))) return [];
-    if (pattern.kind === "union") return [{ ...pattern, branches: pattern.branches.map(branch => withoutNodeRangeFilters(branch, nodeIds)) }];
-    if (pattern.kind === "subquery") return [{ ...pattern, query: { ...pattern.query, where: withoutNodeRangeFilters(pattern.query.where, nodeIds) } }];
-    if ("patterns" in pattern) return [{ ...pattern, patterns: withoutNodeRangeFilters(pattern.patterns, nodeIds) }];
-    return [pattern];
-  });
+  const result: SparqlPattern[] = [];
+  for (const pattern of patterns) {
+    if (pattern.kind === "filter" && pattern.diagnosticCallerId && nodeIds.has(pattern.diagnosticCallerId)) continue;
+    if (pattern.kind === "union") {
+      result.push({ ...pattern, branches: pattern.branches.map(branch => withoutNodeRangeFilters(branch, nodeIds)) });
+      continue;
+    }
+    if (pattern.kind === "subquery") {
+      result.push({ ...pattern, query: { ...pattern.query, where: withoutNodeRangeFilters(pattern.query.where, nodeIds) } });
+      continue;
+    }
+    if ("patterns" in pattern) {
+      result.push({ ...pattern, patterns: withoutNodeRangeFilters(pattern.patterns, nodeIds) });
+      continue;
+    }
+    result.push(pattern);
+  }
+  return result;
 }
 
 function viewValueFilter(attributes:Record<string,string>|undefined, term:SparqlTerm, iriContext: FctIriContext = createFctIriContext()):SparqlPattern[] {

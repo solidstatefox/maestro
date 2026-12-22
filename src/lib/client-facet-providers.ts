@@ -72,7 +72,7 @@ export async function discoverClientFacetProviders(
     if (!sourceQuery) {
       const message = `Facet ${property}: no exact FCT population query was supplied; provider discovery was stopped before candidate lookup.`;
       onValidation?.({ property, addr: ctx.addr, status: "indeterminate", message });
-      return empty;
+      continue;
     }
     try {
       const evidence = await readFacetShaclEvidence(property, sourceQuery, ctx, signal ?? new AbortController().signal,
@@ -83,13 +83,15 @@ export async function discoverClientFacetProviders(
       if (signal?.aborted) throw error;
       const message = error instanceof Error ? error.message : `Facet ${property}: SHACL Core validation failed.`;
       onValidation?.({ property, addr: ctx.addr, status: error instanceof FacetShaclValidationError ? "violation" : "indeterminate", message });
-      return empty;
+      continue;
     }
   }
   signal?.throwIfAborted();
+  const validatedProperties = [...populationEvidence.keys()];
+  if (!validatedProperties.length) return empty;
 
   const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
-  const candidates = (await Promise.all(properties.map(async property => {
+  const candidates = (await Promise.all(validatedProperties.map(async property => {
     signal?.throwIfAborted();
     const identity = JSON.stringify([personalShaclCacheScope(ctx), ctx.base, property, input.direction ?? "generic", namespaceQueryXml]);
     const directionPattern = input.direction

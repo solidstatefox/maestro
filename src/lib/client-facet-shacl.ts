@@ -1,7 +1,7 @@
 "use client";
 
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
-import { executeProviderDerivedQuery } from "@/lib/maestro-provider-query-executor";
+import { executeProviderDerivedQuery, ProviderFctExecutionError } from "@/lib/maestro-provider-query-executor";
 import { readClientShaclShapeTriples, validateClientShaclRows, type ShaclDataTriple } from "@/lib/client-record-shacl";
 import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 import type { PersonalContext } from "@/lib/client-personal-sparql";
@@ -31,6 +31,21 @@ export type FacetShaclEvidence = {
 
 type Cell = { value: string; type: "uri" | "bnode" | "literal"; datatype?: string; lang?: string };
 type Row = Map<string, Cell>;
+class FacetFctResponseError extends Error {
+  constructor(message: string, readonly query: string) { super(message); this.name = "FacetFctResponseError"; }
+}
+function queryFromXml(xml: string): string {
+  try {
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    return xmlElements(doc, "sparql")[0]?.textContent?.trim() ?? "";
+  } catch { return ""; }
+}
+function queryFromError(error: unknown): string {
+  if (error instanceof ProviderFctExecutionError) return queryFromXml(error.responseXml);
+  if (error instanceof FacetFctResponseError) return error.query;
+  return "";
+}
+
 
 function xmlElements(root: Document | Element, localName: string): Element[] {
   return Array.from(root.getElementsByTagName("*")).filter(element => element.localName === localName);
@@ -46,10 +61,10 @@ function cell(element: Element | undefined): Cell | undefined {
 function parseFct(xml: string): { complete: boolean; query: string; rows: Row[] } {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   if (doc.querySelector("parsererror")) throw new Error("The FCT SHACL response is malformed XML.");
-  const error = xmlElements(doc, "error")[0];
-  if (error) throw new Error(error.textContent || "The FCT SHACL request failed.");
-  const complete = (xmlElements(doc, "complete")[0]?.textContent ?? "").trim() === "yes";
   const query = xmlElements(doc, "sparql")[0]?.textContent?.trim() ?? "";
+  const error = xmlElements(doc, "error")[0];
+  if (error) throw new FacetFctResponseError(error.textContent || "The FCT SHACL request failed.", query);
+  const complete = (xmlElements(doc, "complete")[0]?.textContent ?? "").trim() === "yes";
   const result = xmlElements(doc, "result")[0];
   const rows = result ? xmlElements(result, "row").map(row => {
     const values = new Map<string, Cell>();
@@ -108,15 +123,27 @@ export async function readFacetShaclEvidence(
     onQuery?.(trace);
   };
   const targetXml = withView(queryXml, FCT_VIEW_TYPES.VALIDATE);
-  const targetResponse = await executeProviderDerivedQuery({ kind: "fct", queryXml: targetXml, requireComplete: true }, signal, FCT_SCOPE);
-  const target = parseFct(targetResponse);
+  let target: ReturnType<typeof parseFct>;
+  try {
+    const targetResponse = await executeProviderDerivedQuery({ kind: "fct", queryXml: targetXml, requireComplete: true }, signal, FCT_SCOPE);
+    target = parseFct(targetResponse);
+  } catch (error) {
+    report("SHACL target discovery", queryFromError(error));
+    throw error;
+  }
   report("SHACL target discovery", target.query);
   if (!target.complete) throw new Error(`Facet ${property}: SHACL target discovery was incomplete.`);
   if (target.rows.length >= 1000) throw new Error(`Facet ${property}: SHACL target discovery reached its 1000-row limit.`);
 
   const evidenceXml = withView(queryXml, FCT_VIEW_TYPES.VALIDATE_DATA);
-  const evidenceResponse = await executeProviderDerivedQuery({ kind: "fct", queryXml: evidenceXml, requireComplete: true }, signal, FCT_SCOPE);
-  const evidence = parseFct(evidenceResponse);
+  let evidence: ReturnType<typeof parseFct>;
+  try {
+    const evidenceResponse = await executeProviderDerivedQuery({ kind: "fct", queryXml: evidenceXml, requireComplete: true }, signal, FCT_SCOPE);
+    evidence = parseFct(evidenceResponse);
+  } catch (error) {
+    report("Facet RDF population", queryFromError(error));
+    throw error;
+  }
   report("Facet RDF population", evidence.query);
   if (!evidence.complete) throw new Error(`Facet ${property}: RDF population evidence was incomplete.`);
   if (evidence.rows.length >= 10001) throw new Error(`Facet ${property}: RDF population evidence reached its 10000-triple safety limit.`);

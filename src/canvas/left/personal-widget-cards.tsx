@@ -215,7 +215,13 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             annotations: item.annotations,
           }));
           const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviders[widgetKey + "|provider"]) ?? providerChoices[0];
+          const facetValidationQueries = discoveryQueries.filter(item => item.type === "facet-validation");
           const providerDiscoveryQueries = discoveryQueries.filter(item => item.type === "facet-provider-discovery");
+          const traceCode = (items: typeof discoveryQueries) => items.map(item =>
+            `# ${item.label} — ${item.property}\n${item.query}`
+          ).join("\n\n");
+          const validationCode = traceCode(facetValidationQueries) || "# SHACL validation has not executed for this facet yet.";
+          const discoveryCode = traceCode(providerDiscoveryQueries) || "# Provider discovery has not executed for this facet yet.";
           const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.key : "";
           const providerEnabled = Boolean(selectedProviderChoice) && providerFeatures[providerFeatureKey] !== false;
           const provider = providerEnabled ? selectedProviderChoice?.uri ?? "" : "";
@@ -302,16 +308,16 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     sessionActive={workspace.accessCapabilities.canUsePersonalStore} actions={[
                     ...(providerToggleAction ? [providerToggleAction] : []),
                      { id: "inspector", label: "Inspect facet query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton
-                      query={inspectorXml}
-                      filename={`facet-${facetHeaderLabel.replace(/[^a-z0-9_-]+/gi, "-")}.xml`}
+                      query={validationCode}
+                      filename={`facet-${facetHeaderLabel.replace(/[^a-z0-9_-]+/gi, "-")}-validation.sparql`}
                       codeOwner={`Personal facet: ${facetHeaderLabel}`}
-                      codeDescription="FCT and SPARQL used to retrieve values and provider metadata for this predicate."
-                      language="xml"
-                      primaryTabLabel="XML"
+                      codeDescription="Actual SHACL Core validation and provider-discovery SPARQL executed for this facet population."
+                      language="sparql"
+                      primaryTabLabel="Validation"
+                      primaryExecutable={false}
+                      addr={facetValidationQueries[0]?.addr}
                       executionScope={{tab:"shared",ribbon:"query"}}
-                      extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql), 
-                      ...(providerDiscoveryQueries.length && facetDiscovery?.queryXml ? [{id:"provider-scope-xml",label:"Provider scope XML",query:facetDiscovery.queryXml,filename:"provider-scope.xml",language:"xml" as const,executable:false}] : []),
-                      ...providerDiscoveryQueries.map(item=>({id:"provider-discovery",label:item.label,query:item.query,filename:`provider-discovery-${encodeURIComponent(item.property)}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}
+                      extraQueries={[{id:"facet-discovery",label:"Discovery",query:discoveryCode,filename:"facet-discovery.sparql",language:"sparql" as const,addr:providerDiscoveryQueries[0]?.addr,executable:false}]}
                     /> },
                     { id: "group", label: isGroupByFacet ? "Stop grouping" : "Group results", icon: <UsersRound className="size-4"/>,
                       when: workspaceTab === "browse" && !widget.excluded, disabled: !canGroupByFacet, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<UsersRound className="size-4" aria-hidden="true" />), {"type":"button", "disabled":(!canGroupByFacet), "aria-pressed":(isGroupByFacet), "onClick":(() => {

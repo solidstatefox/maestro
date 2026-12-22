@@ -759,7 +759,7 @@ function findNode(node: FctQueryNode, nodeId: string): FctQueryNode | null {
       .filter(node => node.name === "value")
       .flatMap(node => {
         const attributes = Object.fromEntries(Object.entries(node.attributes).filter(([name]) =>
-          !["datatype", "xml:lang", "op", "rangeStart", "rangeEnd"].includes(name)));
+          !["datatype", "xml:lang", "op", "rangeStart", "rangeEnd", "uiResolution", "uiCell"].includes(name)));
         const text = node.text ?? "";
         if (!text.trim() && !node.attributes.op && Object.keys(attributes).length === 0) return [];
         return [{

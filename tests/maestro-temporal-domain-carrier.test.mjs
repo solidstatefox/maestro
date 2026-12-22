@@ -13,7 +13,7 @@ test("Calendar XSLT targets the exact selected property occurrence", () => {
 test("Calendar domain cloning removes only the selected occurrence's existing range", () => {
   assert.match(source, /match="fct:value\[@rangeStart or @rangeEnd\]"/);
   assert.match(source, /not\(parent::\*\[@id = \$node-id\]\)/);
-  assert.match(source, /remove only this property's existing range/);
+  assert.match(source, /remove only this property's\\s+existing range/);
   assert.match(source, /fct:query/);
 });
 

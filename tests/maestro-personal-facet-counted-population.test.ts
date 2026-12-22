@@ -214,9 +214,9 @@ test("Calendar performs strict date-format and whole-population checks in its pr
   assert.match(evidence, /DATATYPE\\(\\?f\\)/);
   assert.doesNotMatch(evidence, /REGEX|XMLSchema#double|urn:maestro:date-format/);
   assert.doesNotMatch(compiler, /CALENDAR_DATE_FORMATS|dateFormat|nativeFinite|numericLexical/);
-  assert.match(calendar, /AS \\?__maestro_date_valid/);
-  assert.match(calendar, /COUNT\\(\\*\\) AS \\?__maestro_total/);
-  assert.match(calendar, /SUM\\(IF\\(\\?__maestro_date_valid, 1, 0\\)\\) AS \\?__maestro_eligible/);
+  assert.match(calendar, /AS \?__maestro_date_valid/);
+  assert.match(calendar, /COUNT\(\*\) AS \?__maestro_total/);
+  assert.match(calendar, /SUM\(IF\(\?__maestro_date_valid, 1, 0\)\) AS \?__maestro_eligible/);
 });
 
 test("CopyButton factory leaves native tooltip presentation to its caller", () => {

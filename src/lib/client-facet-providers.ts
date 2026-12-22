@@ -70,12 +70,14 @@ export async function discoverClientFacetProviders(
     const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
 SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet ?applicabilityStage WHERE {
   VALUES ?property { <${property}> }
+  # Keep VALUES outside GRAPH: Virtuoso otherwise fails to join this evidence
+  # restriction with mui:accepts inside the named graph.
+  VALUES ?acceptedEvidence { ${values} }
   GRAPH <${graph}> {
     ?provider a mui:Provider, mui:FacetProvider ; mui:icon ?icon ; mui:widget ?widget ;
       mui:inputShape ?shape ; mui:accepts ?acceptedEvidence .
     ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
     ?shape a mui:InputShape .
-    VALUES ?acceptedEvidence { ${values} }
     OPTIONAL { ?provider mui:facetProperty ?providerPath }
     FILTER (!BOUND(?providerPath) || ?providerPath = ?property)
     FILTER NOT EXISTS { ?provider mui:excludedFacetProperty ?property }

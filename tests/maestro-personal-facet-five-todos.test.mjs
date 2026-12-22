@@ -191,9 +191,10 @@ test('SHACL provider discovery expands query-local CURIEs before SPARQL VALUES a
   assert.ok(iri.includes('export function fctQueryIriContext(queryXml: string)'));
   assert.ok(providers.includes('fctQueryIriContext(namespaceQueryXml)'));
   assert.ok(providers.includes('mui:accepts ?shape'));
-  assert.ok(providers.includes('?shape sh:path ?property'));
-  assert.ok(providers.includes('sh:property/sh:path ?property'));
-  assert.ok(providers.includes('sh:or/rdf:rest*/rdf:first/sh:property/sh:path ?property'));
+  assert.ok(providers.includes('?shape a mui:InputShape, sh:NodeShape'));
+  assert.ok(providers.includes('?propertyShape sh:path ?property'));
+  assert.ok(providers.includes('sh:property|sh:node|sh:not'));
+  assert.ok(!providers.includes('?shape sh:path ?property'));
   assert.ok(providers.includes('FILTER (!BOUND(?facetDirection))'));
   assert.ok(providers.includes('BOUND(?applicabilityStage) AS ?evidenceBased'));
   assert.ok(reads.includes('classes.map(value => iriContext.expand(value.trim()))'));

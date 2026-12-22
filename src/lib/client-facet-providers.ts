@@ -199,22 +199,35 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
     }
 
     try {
+      let shapeQuery = "";
       let pending = shapeRows.get(candidate.shape);
       if (!pending) {
         pending = readClientShaclShapeTriples(candidate.shape, signal, { tab: "shared", ribbon: "query" }, ctx,
-          undefined, "", 60_000, query => onQuery?.({
-            type: "facet-validation", property: candidate.property, label: "Provider input-shape closure", query, addr: ctx.addr,
-          }));
+          undefined, "", 60_000, query => {
+            shapeQuery = query;
+            onQuery?.({
+              type: "facet-provider-discovery", property: candidate.property,
+              label: "Provider input-shape closure", query, addr: ctx.addr,
+            });
+          });
         shapeRows.set(candidate.shape, pending);
       }
       const rows = await pending;
       assertSupportedNeighborhood(candidate.shape, rows);
       const validation = await validateClientShaclRows(candidate.shape, evidence.focusNodes[0], rows,
         evidence.triples, evidence.focusNodes, personalShaclCacheScope(ctx));
+      const details = validation.violations.map(item =>
+        `${item.severity}: focus=${item.focusNode}; path=${item.path || "(node)"}; value=${item.value ?? "(none)"}; ${item.message}`
+      ).join("\n");
+      onQuery?.({
+        type: "facet-provider-discovery", property: candidate.property,
+        label: "Provider input-shape validation", query: shapeQuery || "# Provider shape graph was served from the prepared cache.",
+        addr: ctx.addr,
+        result: validation.complete && validation.conforms
+          ? `Conforms: ${candidate.shape} validated against ${evidence.focusNodes.length} actual focus nodes.`
+          : `Nonconforming or incomplete: ${details || "The SHACL processor did not establish conformance."}`,
+      });
       if (!validation.complete || !validation.conforms) {
-        const details = validation.violations.map(item =>
-          `${item.severity}: focus=${item.focusNode}; path=${item.path || "(node)"}; value=${item.value ?? "(none)"}; ${item.message}`
-        ).join("\n");
         onFailure?.(`Provider input shape ${candidate.shape} failed SHACL Core validation.${details ? `\n${details}` : ""}`);
         continue;
       }

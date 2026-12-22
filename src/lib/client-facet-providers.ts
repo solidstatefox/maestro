@@ -61,7 +61,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
       mui:accepts ?shape .
     ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
     ?shape a mui:InputShape, sh:NodeShape .
-    ?shape (sh:property|sh:node|sh:not|sh:qualifiedValueShape|sh:or/rdf:rest*/rdf:first|sh:and/rdf:rest*/rdf:first|sh:xone/rdf:rest*/rdf:first)+ ?propertyShape .
+    ?shape ((sh:or|sh:and|sh:xone)/rdf:rest*/rdf:first)*/sh:property ?propertyShape .
     ?propertyShape sh:path ?property .
     OPTIONAL { ?provider mui:facetProperty ?providerPath }
     FILTER (!BOUND(?providerPath) || ?providerPath = ?property)

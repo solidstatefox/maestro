@@ -63,22 +63,16 @@ test('protocol normalization rejects two internal aliases mapping to one externa
     {a_ct:'n'}),/Duplicate external/i);
 });
 
-test('scalar numeric domain uses root-owned output aliases, not ?ct, ?min, or ?max',()=>{
+test('generic scalar count keeps its root-owned count alias and has no provider domain projection',()=>{
  const tree: FctQueryTree = {name:'query',attributes:{id:'a',addr:'urn:g@https://example.org/sparql'},children:[
    {name:'class' as const,id:'n',attributes:{iri:'urn:Record'},children:[]},
    {name:'view' as const,id:'v',uiKey:'query-view',attributes:{type:'list'},children:[]},
  ]};
- const query=buildFctCountSparql(tree,{predicate:'urn:population',projections:[
-   {aggregate:'MIN',expression:'xsd:decimal(?facetValue)',alias:'min'},
-   {aggregate:'MAX',expression:'xsd:decimal(?facetValue)',alias:'max'}
- ]});
+ const query=buildFctCountSparql(tree);
  assert.ok(query);
- assert.match(query,/COUNT\(DISTINCT \?a\) AS \?a_out_ct/);
- assert.match(query,/AS \?a_out_min/);
- assert.match(query,/AS \?a_out_max/);
- assert.doesNotMatch(query,/AS \?(?:ct|min|max)\b/);
+ assert.match(query,/COUNT\\(DISTINCT \\?a\\) AS \\?a_ct/);
+ assert.doesNotMatch(query,/\\b(?:MIN|MAX)\\s*\\(|facetNumber|facetLex/);
 });
-
 test('synset scoring also restores private c1, including when the population root itself is c1',async()=>{
   const xml=`<query xmlns="${BASE}" id="c1" addr="$ALL$@https://example.org/sparql">`+
    `<class id="b" iri="urn:Record"/><property id="n" iri="urn:carrier">`+

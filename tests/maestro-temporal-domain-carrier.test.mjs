@@ -20,6 +20,6 @@ test("Calendar domain cloning removes only the selected occurrence's existing ra
 test("Temporal discovery and rendering contain no TypeScript-specific provider adapter", () => {
   assert.match(source, /mui:templateContent/);
   assert.match(source, /api\.compileQuery/);
-  assert.match(source, /api\.executeQuery/);
+  assert.match(source, /api\.executeEvidenceQuery/);
   assert.doesNotMatch(source, /findTemporalPropertyCarrier|personal-date-facet\.tsx/);
 });

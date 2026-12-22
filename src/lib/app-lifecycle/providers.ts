@@ -8,6 +8,7 @@ export type FacetProviderMatch = {
   icon: string;
   widget?: string;
   label?: string;
+  shapeUri: string;
   stylesheet: string;
   /** Present only when this match passed SHACL against one exact facet-population evidence scope. */
   evidenceScope?: string;

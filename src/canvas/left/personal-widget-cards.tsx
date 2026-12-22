@@ -213,7 +213,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             annotations: item.annotations,
           }));
           const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviders[widgetKey + "|provider"]) ?? providerChoices[0];
-          const providerDiscoveryQueries = discoveryQueries.filter(item => item.id.startsWith("facet-provider:"));
+          const providerDiscoveryQueries = discoveryQueries.filter(item => item.id === "facet-provider");
           const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.key : "";
           const providerEnabled = Boolean(selectedProviderChoice) && providerFeatures[providerFeatureKey] !== false;
           const provider = providerEnabled ? selectedProviderChoice?.uri ?? "" : "";

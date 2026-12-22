@@ -79,7 +79,7 @@ function withView(xml: string, type: string): string {
  * population. A one-hop focus neighborhood is complete for simple predicate
  * paths; shapes requiring nested value graphs or complex paths fail closed.
  */
-export function assertSupportedNeighborhood(shape: string, rows: Array<Record<string, { value?: string; type?: string }>>): void {
+export function assertSupportedNeighborhood(shape: string, rows: ReadonlyArray<{ p?: { value?: string }; o?: { type?: string } }>): void {
   const unsupported = new Set([
     `${SH}node`, `${SH}class`, `${SH}qualifiedValueShape`,
     `${SH}zeroOrMorePath`, `${SH}oneOrMorePath`, `${SH}zeroOrOnePath`,

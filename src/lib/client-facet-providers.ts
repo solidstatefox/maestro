@@ -216,7 +216,8 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
         if (validation.conforms) {
           const match = { uri:candidate.uri, property:candidate.property, icon:candidate.icon,
             widget:candidate.widget, label:candidate.label, shapeUri:candidate.shape, stylesheet:candidate.stylesheet,
-            requestsClassTree:candidate.requestsClassTree, evidenceScope:population.evidence.scope, nodeId:population.nodeId, annotations:providerAnnotations };
+            ...(candidate.requestsClassTree ? { requestsClassTree: true } : {}),
+            evidenceScope:population.evidence.scope, nodeId:population.nodeId, annotations:providerAnnotations };
           matches.push(match);
         }
       } catch (error) {

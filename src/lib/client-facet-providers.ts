@@ -30,6 +30,20 @@ export type FacetPopulationValidation = {
   status: "passed" | "violation" | "indeterminate";
   message: string;
 };
+function facetDirectionFromQuery(queryXml: string): "class" | "forward" | "reverse" | undefined {
+  if (!queryXml) return undefined;
+  const doc = new DOMParser().parseFromString(queryXml, "application/xml");
+  if (doc.querySelector("parsererror")) return undefined;
+  const view = Array.from(doc.getElementsByTagName("*")).find(node => node.localName === "view");
+  let parent = view?.parentElement ?? null;
+  while (parent) {
+    if (parent.localName === "property") return "forward";
+    if (parent.localName === "property-of") return "reverse";
+    parent = parent.parentElement;
+  }
+  return view?.getAttribute("type") === "classes" ? "class" : undefined;
+}
+
 export function facetProviderDiscoveryProperties(properties: string[], queryXml = ""): string[] {
   const iriContext = fctQueryIriContext(queryXml);
   return unique(properties.map(value => iriContext.expand(value.trim())).filter(valid)).slice(0, 200);
@@ -64,11 +78,13 @@ export async function discoverClientFacetProviders(
   // The SHACL Core population gate is first. Each ordinary facet must supply
   // its own exact population query; Categories uses its dedicated classes query.
   const populationEvidence = new Map<string, Awaited<ReturnType<typeof readFacetShaclEvidence>>>();
+  const facetDirections = new Map<string, "class" | "forward" | "reverse" | undefined>();
   for (const property of properties) {
     signal?.throwIfAborted();
     const population = input.populations?.find(item =>
       iriContext.expand(item.property) === property && typeof item.queryXml === "string" && item.queryXml.length > 0);
     const sourceQuery = population?.queryXml ?? (input.direction === "class" ? input.queryXml : "");
+    facetDirections.set(property, input.direction ?? facetDirectionFromQuery(sourceQuery));
     if (!sourceQuery) {
       const message = `Facet ${property}: no exact FCT population query was supplied; provider discovery was stopped before candidate lookup.`;
       onValidation?.({ property, addr: ctx.addr, status: "indeterminate", message });
@@ -94,9 +110,12 @@ export async function discoverClientFacetProviders(
   const candidates = (await Promise.all(validatedProperties.map(async property => {
     signal?.throwIfAborted();
     const identity = JSON.stringify([personalShaclCacheScope(ctx), ctx.base, property, input.direction ?? "generic", namespaceQueryXml]);
-    const directionPattern = input.direction
-      ? `FILTER (?facetDirection = "${input.direction}")`
-      : `FILTER (!BOUND(?facetDirection))`;
+    const direction = facetDirections.get(property);
+    const directionPattern = direction === "class"
+      ? `FILTER (?facetDirection = "class")`
+      : direction
+        ? `FILTER (!BOUND(?facetDirection) || ?facetDirection = "${direction}")`
+        : `FILTER (!BOUND(?facetDirection))`;
     const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
 SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?stylesheet ?applicabilityStage ?requestsClassTree WHERE {
   VALUES ?property { <${property}> }

@@ -219,10 +219,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const provider = providerEnabled ? selectedProviderChoice?.uri ?? "" : "";
           const toggleSelectedProvider = () => setProviderFeatures(current=>({...current,[providerFeatureKey]:!providerEnabled}));
           const providerTrigger = selectedProviderChoice ? completeFacetButton(facetButtonFactory(
-            <span className="inline-flex min-w-0 items-center gap-1">
-              <ProviderIcon name={selectedProviderChoice.icon} fallbackName="sliders-horizontal" className="size-3.5 shrink-0"/>
-              <span className="max-w-32 truncate text-xs">{selectedProviderChoice.label}</span>
-            </span>
+            <ProviderIcon name={selectedProviderChoice.icon} fallbackName="sliders-horizontal" className="size-4 shrink-0" aria-hidden="true"/>
           ), {"type":"button", "onMouseEnter":(()=>providerChoices.length>1&&setProviderMenuOpen(widgetKey+"|provider")),
             "onFocus":(()=>providerChoices.length>1&&setProviderMenuOpen(widgetKey+"|provider")),
             "onClick":toggleSelectedProvider,

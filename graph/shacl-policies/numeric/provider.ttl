@@ -12,20 +12,9 @@
   mui:numericPattern "^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$" .
 
 <gttp://ggg.maestro.ui/provider/numeric-range-input> a mui:InputShape, sh:NodeShape ;
-  sh:or (
-    [ sh:property [
-        sh:path mui:inferredDatatype ;
-        sh:qualifiedValueShape [ sh:in (
-          xsd:integer xsd:int xsd:long xsd:short xsd:byte
-          xsd:decimal xsd:float xsd:double
-          xsd:positiveInteger xsd:nonNegativeInteger
-          xsd:unsignedInt xsd:unsignedLong xsd:unsignedShort xsd:unsignedByte
-          xsd:nonPositiveInteger xsd:negativeInteger
-        ) ] ;
-        sh:qualifiedMinCount 1
-      ] ]
-    [ sh:property [ sh:path mui:numericLexical ; sh:hasValue true ] ]
-  ) .
+  # Generic literal datatype evidence admits the provider candidate.
+  # The provider XSLT proves complete finite-numeric eligibility for this exact population.
+  sh:property [ sh:path mui:inferredDatatype ; sh:minCount 1 ] .
 
 <gttp://ggg.maestro.ui/widget/numeric-range> a mui:NumericRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Numeric range slider"@en ;
@@ -48,16 +37,13 @@
  <xsl:template match="/numeric-domain-query">
   <xsl:apply-templates select="fct:query" mode="domain-copy">
    <xsl:with-param name="node-id" select="string(@node-id)" tunnel="yes"/>
-   <xsl:with-param name="native-finite" select="string(@native-finite)" tunnel="yes"/>
   </xsl:apply-templates>
  </xsl:template>
  <xsl:template match="fct:query" mode="domain-copy">
   <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
-  <xsl:param name="native-finite" as="xs:string" tunnel="yes"/>
   <xsl:copy>
    <xsl:copy-of select="@*"/>
    <xsl:attribute name="mui:facet-node-id" namespace="gttp://ggg.maestro.ecosys/ns/ui#" select="$node-id"/>
-   <xsl:attribute name="mui:native-finite-scope" namespace="gttp://ggg.maestro.ecosys/ns/ui#" select="$native-finite"/>
    <xsl:apply-templates select="node()" mode="domain-copy"/>
   </xsl:copy>
  </xsl:template>
@@ -73,37 +59,30 @@
  <xsl:template match="/mctx:context[mctx:compiled]">
   <xsl:variable name="query" select="mctx:query/fct:query"/>
   <xsl:variable name="node-id" select="string($query/@mui:facet-node-id)"/>
-  <xsl:variable name="native" select="$query/@mui:native-finite-scope = 'true'"/>
   <xsl:variable name="node" select="$query//*[(@id = $node-id) and (self::fct:property or self::fct:property-of)][1]"/>
   <xsl:variable name="value" select="concat('?', $node-id)"/>
   <xsl:variable name="where" select="string(mctx:compiled/mctx:where)"/>
   <xsl:variable name="binding">
-   <xsl:choose>
-    <xsl:when test="$native">
-     <xsl:text>BIND (</xsl:text><xsl:value-of select="$value"/><xsl:text> AS ?facetNumber) FILTER (bif:isfinitenumeric(?facetNumber) = 1)</xsl:text>
-    </xsl:when>
-    <xsl:otherwise>
-     <xsl:text>BIND (IF(bif:isfinitenumeric(</xsl:text><xsl:value-of select="$value"/>
-     <xsl:text>) = 1, </xsl:text><xsl:value-of select="$value"/>
-     <xsl:text>, &lt;http://www.w3.org/2001/XMLSchema#double&gt;(IF(isLiteral(</xsl:text><xsl:value-of select="$value"/>
-     <xsl:text>) &amp;&amp; !isNumeric(</xsl:text><xsl:value-of select="$value"/>
-     <xsl:text>) &amp;&amp; REGEX(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
-     <xsl:text>)), "</xsl:text><xsl:value-of select="$numeric-pattern"/>
-     <xsl:text>"), bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
-     <xsl:text>)), "0"))) AS ?facetNumber) FILTER ((bif:isfinitenumeric(</xsl:text>
-     <xsl:value-of select="$value"/>
-     <xsl:text>) = 1 || (isLiteral(</xsl:text><xsl:value-of select="$value"/>
-     <xsl:text>) &amp;&amp; !isNumeric(</xsl:text><xsl:value-of select="$value"/>
-     <xsl:text>) &amp;&amp; REGEX(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
-     <xsl:text>)), "</xsl:text><xsl:value-of select="$numeric-pattern"/>
-     <xsl:text>"))) &amp;&amp; bif:isfinitenumeric(?facetNumber) = 1)</xsl:text>
-    </xsl:otherwise>
-   </xsl:choose>
+   <xsl:text>BIND (IF(isLiteral(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>) and REGEX(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>)), "</xsl:text><xsl:value-of select="$numeric-pattern"/>
+   <xsl:text>"), bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>)), "0") AS ?safeLexical)&#10;</xsl:text>
+   <xsl:text>BIND (IF(isNumeric(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>), </xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>, &lt;http://www.w3.org/2001/XMLSchema#double&gt;(?safeLexical)) AS ?facetNumber)&#10;</xsl:text>
+   <xsl:text>BIND (((isNumeric(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>) and bif:isfinitenumeric(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>) = 1) or (isLiteral(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>) and not isNumeric(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>) and REGEX(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>)), "</xsl:text><xsl:value-of select="$numeric-pattern"/>
+   <xsl:text>") and bif:isfinitenumeric(?facetNumber) = 1)) AS ?facetEligible)</xsl:text>
   </xsl:variable>
   <query-request timeout="{mctx:compiled/@timeout}" valid="{exists($node) and $where != ''}">
    <sparql>
     <xsl:value-of select="mctx:compiled/mctx:prefix"/>
-    <xsl:text>SELECT (MIN(?facetNumber) AS ?min) (MAX(?facetNumber) AS ?max) WHERE {&#10;</xsl:text>
+    <xsl:text>SELECT (MIN(?facetNumber) AS ?min) (MAX(?facetNumber) AS ?max) (COUNT(*) AS ?total) (SUM(IF(?facetEligible, 1, 0)) AS ?eligible) WHERE {&#10;</xsl:text>
     <xsl:value-of select="$where"/><xsl:text>&#10;</xsl:text>
     <xsl:value-of select="$binding"/>
     <xsl:text>&#10;}</xsl:text>
@@ -117,18 +96,11 @@
   <xsl:variable name="property" select="string(mctx:metadata/mctx:entry[@name='property'])"/>
   <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'])"/>
   <xsl:variable name="shape-uri" select="string(mctx:metadata/mctx:entry[@name='shapeUri'])"/>
-  <xsl:variable name="native-finite" as="xs:boolean"
-   select="mctx:population-evidence/@complete = 'true'
-     and exists(mctx:population-evidence/mctx:predicate)
-     and (every $p in mctx:population-evidence/mctx:predicate satisfies
-       ($p/@term-kind = 'literal' and $p/mctx:annotation[@name='nativeFinite']/@value = 'true'
-        and matches(string(($p/@original-datatype, $p/@datatype)[1]),
-          '^https?://www[.]w3[.]org/2001/XMLSchema#(integer|int|long|short|byte|decimal|float|double|positiveInteger|nonNegativeInteger|nonPositiveInteger|negativeInteger|unsignedInt|unsignedLong|unsignedShort|unsignedByte)
   <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
   <section class="flex min-h-0 w-full flex-col gap-2 px-2 py-2"
     data-maestro-numeric="true" data-component-urn="{mctx:component/@uri}"
     data-node-id="{$node-id}" data-shape-uri="{$shape-uri}"
-    data-native-finite="{$native-finite}" data-property="{$property}">
+    data-property="{$property}">
    <div class="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
     <span data-numeric-status="true" role="status">Measuring numeric range…</span>
     <span data-numeric-domain="true"/>
@@ -233,7 +205,6 @@
     const source = parse(queryXml);
     const envelope = parse('<numeric-domain-query/>');
     envelope.documentElement.setAttribute('node-id', nodeId);
-    envelope.documentElement.setAttribute('native-finite', root.dataset.nativeFinite);
     envelope.documentElement.appendChild(envelope.importNode(source.documentElement, true));
     const domainQueryXml = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(envelope), signal);
     signal.throwIfAborted();
@@ -248,8 +219,13 @@
     signal.throwIfAborted();
     const payload = JSON.parse(new TextDecoder().decode(evidence.bytes));
     const response = parse(api.bindingsToXml(payload));
+    if (evidence.status !== 200 || evidence.partial) throw new Error('The numeric population evidence was incomplete.');
     const min = number(value(response, 'min'));
     const max = number(value(response, 'max'));
+    const total = number(value(response, 'total'));
+    const eligible = number(value(response, 'eligible'));
+    if (total === null || eligible === null || total <= 0 || eligible !== total)
+      throw new Error('Every value in this facet population must be a finite native number or a valid finite numeric lexical value.');
     if (min === null || max === null || min > max) throw new Error('The current facet population has no complete finite numeric domain.');
     const selectedSource = source.getElementsByTagName('*');
     const selectedValue = Array.from(selectedSource).find(node =>
@@ -321,197 +297,6 @@
   } catch (error) {
     if (signal.aborted) return;
     fail(error instanceof Error ? error.message : 'Numeric range failed.', requestDiagnostic);
-  }
-})();
-]]></script>
-  </section>
- </xsl:template>
-</xsl:stylesheet>
-""" .
-)))"/>
-  <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
-  <section class="flex min-h-0 w-full flex-col gap-2 px-2 py-2"
-    data-maestro-numeric="true" data-component-urn="{mctx:component/@uri}"
-    data-node-id="{$node-id}" data-shape-uri="{$shape-uri}"
-    data-native-finite="{$native-finite}" data-property="{$property}">
-   <div class="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
-    <span data-numeric-status="true" role="status">Measuring numeric range…</span>
-    <span data-numeric-domain="true"/>
-   </div>
-   <div class="flex min-h-0 items-stretch gap-3">
-    <div class="flex min-w-0 flex-1 flex-col justify-between gap-1 text-xs tabular-nums">
-     <label class="flex items-center justify-between gap-2"><span>To</span>
-      <input data-upper-edit="true" type="text" inputmode="decimal" value="{string($selected/@rangeEnd)}"
-       class="w-24 rounded border border-input bg-background px-1 py-0.5 text-right text-xs" aria-label="Edit upper numeric bound"/>
-     </label>
-     <div class="relative flex min-h-36 flex-1 items-center justify-center">
-      <input data-lower-range="true" type="range" min="0" max="100" value="0" disabled="disabled"
-       class="absolute h-3 w-full accent-primary" aria-label="Lower numeric range bound"/>
-      <input data-upper-range="true" type="range" min="0" max="100" value="100" disabled="disabled"
-       class="absolute h-3 w-full accent-primary" aria-label="Upper numeric range bound"/>
-     </div>
-     <label class="flex items-center justify-between gap-2"><span>From</span>
-      <input data-lower-edit="true" type="text" inputmode="decimal" value="{string($selected/@rangeStart)}"
-       class="w-24 rounded border border-input bg-background px-1 py-0.5 text-right text-xs" aria-label="Edit lower numeric bound"/>
-     </label>
-     <div class="flex items-center justify-between gap-2">
-      <span class="text-muted-foreground" data-numeric-min="true">Min —</span>
-      <span class="text-muted-foreground" data-numeric-max="true">Max —</span>
-     </div>
-     <div class="flex items-center justify-end gap-2">
-      <button type="button" data-reset="true" class="rounded px-2 py-1 text-xs text-muted-foreground underline">Reset</button>
-      <button type="button" data-apply="true" class="rounded border px-2 py-1 text-xs">Apply</button>
-     </div>
-    </div>
-   </div>
-   <button type="button" hidden="hidden" data-range-action="true"
-     mui:action="fctQueryTreeApi.setPropertyRange(undefined, event.currentTarget.dataset.nodeId, event.currentTarget.dataset.start, event.currentTarget.dataset.end)"/>
-   <textarea hidden="hidden" data-provider-field="queryXml"><xsl:value-of select="mctx:query-text"/></textarea>
-   <script type="text/javascript"><![CDATA[
-(async function () {
-  const script = document.currentScript;
-  const root = script && script.closest('[data-maestro-numeric]');
-  const api = window.MaestroProvider;
-  if (!root || !api) return;
-  const urn = root.dataset.componentUrn;
-  const signal = api.getMountSignal(urn);
-  if (!signal || signal.aborted) return;
-  const field = name => root.querySelector('[data-provider-field="' + name + '"]')?.value || '';
-  const status = root.querySelector('[data-numeric-status]');
-  const lowerRange = root.querySelector('[data-lower-range]');
-  const upperRange = root.querySelector('[data-upper-range]');
-  const lowerEdit = root.querySelector('[data-lower-edit]');
-  const upperEdit = root.querySelector('[data-upper-edit]');
-  const action = root.querySelector('[data-range-action]');
-  const queryXml = field('queryXml');
-  const nodeId = root.dataset.nodeId;
-  const shapeUri = root.dataset.shapeUri;
-  const host = api.getComponent(urn);
-  const stylesheet = host?.dataset.maestroStylesheet || '';
-  const parse = source => {
-    const doc = new DOMParser().parseFromString(source, 'application/xml');
-    if (doc.querySelector('parsererror')) throw new Error('Invalid numeric provider XML.');
-    return doc;
-  };
-  const value = (doc, name) => {
-    const binding = Array.from(doc.getElementsByTagName('*')).find(node =>
-      node.localName === 'binding' && node.getAttribute('name') === name);
-    return binding?.firstElementChild?.textContent ?? '';
-  };
-  const format = number => Number(number.toPrecision(10)).toString();
-  const display = number => new Intl.NumberFormat(navigator.language || 'en-US', {
-    notation: 'compact', maximumSignificantDigits: 5
-  }).format(number);
-  const number = source => {
-    if (source == null || !String(source).trim()) return null;
-    const parsed = Number(source);
-    return Number.isFinite(parsed) ? parsed : null;
-  };
-  const renderReady = () => root.dispatchEvent(new CustomEvent('maestro:provider-rendered', {
-    bubbles: true, detail: { componentUrn: urn }
-  }));
-  const fail = message => {
-    status.textContent = 'Numeric range unavailable';
-    status.setAttribute('aria-label', message);
-    root.dispatchEvent(new CustomEvent('maestro:provider-error', {
-      bubbles: true, detail: { message }
-    }));
-    renderReady();
-  };
-  const commit = (start, end) => {
-    action.dataset.nodeId = nodeId;
-    action.dataset.start = start == null ? '' : format(start);
-    action.dataset.end = end == null ? '' : format(end);
-    action.click();
-  };
-  try {
-    signal.throwIfAborted();
-    const source = parse(queryXml);
-    const envelope = parse('<numeric-domain-query/>');
-    envelope.documentElement.setAttribute('node-id', nodeId);
-    envelope.documentElement.setAttribute('native-finite', root.dataset.nativeFinite);
-    envelope.documentElement.appendChild(envelope.importNode(source.documentElement, true));
-    const domainQueryXml = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(envelope), signal);
-    signal.throwIfAborted();
-    const compiled = await api.compileQuery(domainQueryXml, shapeUri, stylesheet, signal);
-    const addr = source.documentElement.getAttribute('addr') || '';
-    if (!addr) throw new Error('The current FCT query has no graph address.');
-    const responseXml = await api.executeQuery({kind:'sparql', addr, sparql:compiled.sparql}, signal);
-    signal.throwIfAborted();
-    const response = parse(responseXml);
-    const min = number(value(response, 'min'));
-    const max = number(value(response, 'max'));
-    if (min === null || max === null || min > max) throw new Error('The current facet population has no complete finite numeric domain.');
-    const selectedSource = source.getElementsByTagName('*');
-    const selectedValue = Array.from(selectedSource).find(node =>
-      node.localName === 'property' || node.localName === 'property-of');
-    const rangeValues = Array.from(selectedSource).filter(node =>
-      node.localName === 'value' && (node.hasAttribute('rangeStart') || node.hasAttribute('rangeEnd')) &&
-      node.parentElement?.getAttribute('id') === nodeId);
-    const start = number(rangeValues[0]?.getAttribute('rangeStart')) ?? min;
-    const end = number(rangeValues[0]?.getAttribute('rangeEnd')) ?? max;
-    const lower = Math.max(min, Math.min(max, start));
-    const upper = Math.max(lower, Math.min(max, end));
-    const step = Number.isInteger(min) && Number.isInteger(max) ? 1 : (max - min) / 1000;
-    const toUnit = v => max === min ? 0 : (v - min) / (max - min) * 10000;
-    const fromUnit = v => min + (Number(v) / 10000) * (max - min);
-    const current = () => {
-      const lo = Math.max(min, Math.min(max, fromUnit(lowerRange.value)));
-      const hi = Math.max(lo, Math.min(max, fromUnit(upperRange.value)));
-      return [lo, hi];
-    };
-    lowerRange.min = '0'; lowerRange.max = '10000'; lowerRange.step = '1';
-    upperRange.min = '0'; upperRange.max = '10000'; upperRange.step = '1';
-    lowerRange.value = String(toUnit(lower));
-    upperRange.value = String(toUnit(upper));
-    lowerRange.disabled = max === min;
-    upperRange.disabled = max === min;
-    lowerEdit.value = format(lower);
-    upperEdit.value = format(upper);
-    root.querySelector('[data-numeric-min]').textContent = 'Min ' + display(min);
-    root.querySelector('[data-numeric-max]').textContent = 'Max ' + display(max);
-    root.querySelector('[data-numeric-domain]').textContent = display(min) + ' – ' + display(max);
-    status.textContent = 'Numeric range';
-    const updateDraft = () => {
-      const [lo, hi] = current();
-      lowerEdit.value = format(lo);
-      upperEdit.value = format(hi);
-    };
-    lowerRange.addEventListener('input', updateDraft);
-    upperRange.addEventListener('input', updateDraft);
-    const commitDraft = () => {
-      const [lo, hi] = current();
-      lowerRange.value = String(toUnit(lo));
-      upperRange.value = String(toUnit(hi));
-      lowerEdit.value = format(lo);
-      upperEdit.value = format(hi);
-      commit(lo, hi);
-    };
-    lowerRange.addEventListener('change', commitDraft);
-    upperRange.addEventListener('change', commitDraft);
-    const editBound = (input, bound) => {
-      input.addEventListener('blur', () => {
-        const parsed = number(input.value);
-        if (parsed === null) { updateDraft(); return; }
-        const [lo, hi] = current();
-        const nextLo = bound === 'lower' ? Math.max(min, Math.min(hi, parsed)) : lo;
-        const nextHi = bound === 'upper' ? Math.min(max, Math.max(nextLo, parsed)) : hi;
-        lowerRange.value = String(toUnit(nextLo));
-        upperRange.value = String(toUnit(nextHi));
-        lowerEdit.value = format(nextLo);
-        upperEdit.value = format(nextHi);
-        commit(nextLo, nextHi);
-      });
-    };
-    editBound(lowerEdit, 'lower');
-    editBound(upperEdit, 'upper');
-    root.querySelector('[data-apply]').addEventListener('click', commitDraft);
-    root.querySelector('[data-reset]').addEventListener('click', () => commit(null, null));
-    if (min === max) status.textContent = 'Constant numeric value';
-    renderReady();
-  } catch (error) {
-    if (signal.aborted) return;
-    fail(error instanceof Error ? error.message : 'Numeric range failed.');
   }
 })();
 ]]></script>

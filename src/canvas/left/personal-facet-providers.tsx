@@ -43,7 +43,7 @@ export function usePersonalFacetProviders(
   );
   const enabled = options.enabled !== false && Boolean(options.sessionKey ?? "local");
   const populations = options.populations ?? [];
-  const evidenceKey = JSON.stringify(populations.map(item => [item.property,item.nodeId ?? "",item.evidence.scope,item.evidence.complete,item.evidence.items]));
+  const evidenceKey = JSON.stringify(populations.map(item => [item.property,item.nodeId ?? "",item.addr ?? "",item.queryXml ?? "",item.evidence.scope,item.evidence.complete,item.evidence.items]));
   const applicabilityKey = useMemo(
     () => enabled && discoveryProperties.length
       ? JSON.stringify([

@@ -7,9 +7,7 @@
   rdfs:label "Numeric range"@en ;
   mui:icon "sliders-horizontal" ;
   mui:accepts <gttp://ggg.maestro.ui/provider/numeric-range-input> ;
-  mui:widget <gttp://ggg.maestro.ui/widget/numeric-range> ;
-  mui:numericCoercion "finite-lexical-v1" ;
-  mui:numericPattern "^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$" .
+  mui:widget <gttp://ggg.maestro.ui/widget/numeric-range> .
 
 <gttp://ggg.maestro.ui/provider/numeric-range-input> a mui:InputShape, sh:NodeShape ;
   # Generic literal datatype evidence admits the provider candidate.

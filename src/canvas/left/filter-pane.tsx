@@ -35,7 +35,6 @@ import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import { getUriLabelRevision, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
 import { selectedFacetCount } from "@/lib/selected-facet-presentation";
 
-import { buildFctCountSparql } from "@/lib/fct-count-sparql";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -54,7 +53,7 @@ import { formatPagePosition } from "@/canvas/utils/pagination";
 
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
 
-import { serializeFctQuery, createPersonalFacetValuesQuery, createDistinctCountQuery } from "@/lib/fct-query-api";
+import { serializeFctQuery, createPersonalFacetValuesQuery } from "@/lib/fct-query-api";
 
 import type { FilterPaneWorkspace } from "@/canvas/controllers/workspace-interfaces";
 

@@ -22,8 +22,6 @@ const noMatches = (): ProviderMatches => ({ providers: [] });
 export type FacetDiscoveryQuery = {
   /** Application-side purpose shared by all facet-provider discovery queries. */
   type: "facet-provider-discovery";
-  /** Legacy application-record field accepted for older typed callers; never emitted or used for identity. */
-  id?: string;
   /** Facet property whose occurrence produced this query. */
   property: string;
   label: string;

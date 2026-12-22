@@ -28,10 +28,10 @@ export function facetProviderDiscoveryProperties(properties: string[], queryXml 
   return unique(properties.map(value => iriContext.expand(value.trim())).filter(valid)).slice(0, 200);
 }
 
-/** Discover approved Personal facet providers independently for each property.
- * mui:accepts matches the observed intrinsic datatype and extrinsic evidence IRIs;
- * mui:inputShape supplies the separate SHACL validation shape. XSLT applicability
- * remains a distinct provider-owned stage before SHACL validation. */
+/** Discover approved Personal facet providers from their declared SHACL input shapes.
+ * mui:accepts links a provider to its mui:InputShape; SHACL property paths establish
+ * which facet property the shape describes. RDF term kinds are not pre-filtered.
+ * XSLT applicability remains a separate provider-owned stage before SHACL validation. */
 export async function discoverClientFacetProviders(
   input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Array<{property:string;nodeId?:string;addr?:string;queryXml?:string;evidence:ProviderPopulationEvidence}> },
   signal?: AbortSignal,

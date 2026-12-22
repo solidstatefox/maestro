@@ -31,8 +31,8 @@ test('datatype evidence remains population-scoped and provider-neutral', () => {
   assert.match(compiler, /datatypeEvidenceQuery = buildStatusSelect\(/);
   assert.match(compiler, /groupBy: \[termExpr\(predicateTerm\), inferred, original, termKind\]/);
   assert.doesNotMatch(compiler, /nativeFinite|numericLexical|dateFormat|CALENDAR_DATE_FORMATS/);
-  assert.match(numeric, /AS \?eligible/);
-  assert.match(calendar, /AS \?dateValid/);
+  assert.match(numeric, /AS \?__maestro_eligible/);
+  assert.match(calendar, /AS \?__maestro_date_valid/);
 });
 
 test('an auxiliary datatype query failure no longer changes the successful LIST response into HTTP 500', () => {

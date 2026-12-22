@@ -136,7 +136,7 @@
     </div>
    </div>
    <button type="button" hidden="hidden" data-range-action="true"
-     mui:action="fctQueryTreeApi.setPropertyRange(undefined, event.currentTarget.dataset.nodeId, event.currentTarget.dataset.start, event.currentTarget.dataset.end)"/>
+     mui:action="fctQueryTreeApi.setPropertyRange(undefined, event.currentTarget.dataset.nodeId, event.currentTarget.dataset.start, event.currentTarget.dataset.end, &quot;decimal&quot;, &quot;&quot;, &quot;&quot;, &quot;numeric&quot;)"/>
    <textarea hidden="hidden" data-provider-field="queryXml"><xsl:value-of select="mctx:query-text"/></textarea>
    <script type="text/javascript"><![CDATA[
 (async function () {

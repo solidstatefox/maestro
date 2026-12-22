@@ -18,6 +18,11 @@ export type FacetShaclQueryTrace = {
   addr: string;
 };
 
+export class FacetShaclValidationError extends Error {
+  readonly kind = "violation";
+  constructor(message: string) { super(message); this.name = "FacetShaclValidationError"; }
+}
+
 export type FacetShaclEvidence = {
   focusNodes: string[];
   triples: ShaclDataTriple[];
@@ -157,7 +162,7 @@ export async function readFacetShaclEvidence(
       const details = validation.violations.map(item =>
         `${item.severity}: focus=${item.focusNode}; path=${item.path || "(node)"}; value=${item.value ?? "(none)"}; ${item.message}`
       ).join("\n");
-      throw new Error(`Facet ${property} failed SHACL Core validation for ${shape}.${details ? `\n${details}` : ""}`);
+      throw new FacetShaclValidationError(`Facet ${property} failed SHACL Core validation for ${shape}.${details ? `\n${details}` : ""}`);
     }
   }
   return { focusNodes, triples, traces };

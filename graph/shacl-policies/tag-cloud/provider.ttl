@@ -1,28 +1,32 @@
 @prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 
-# Facet presentation is opt-in through the standard provider approval gate.
-# SHACL InputShape paths are the sole provider applicability declaration.
+# Tag Cloud is scoped to known label, subject, title, keyword and name paths.
+# Its XSLT checks the complete occurrence; SHACL validates that result.
 <gttp://ggg.maestro.ui/provider/tag-cloud> a mui:Provider, mui:FacetProvider ;
   rdfs:label "Tag cloud"@en ;
   mui:icon "tags" ;
-  mui:accepts <gttp://ggg.maestro.ui/provider/tag-cloud-input> ;
-  mui:widget <gttp://ggg.maestro.ui/widget/tag-cloud> .
+  mui:inputShape <gttp://ggg.maestro.ui/provider/tag-cloud-input> ;
+  mui:accepts xsd:string, rdf:langString ;
+  mui:facetProperty
+    <http://www.w3.org/2004/02/skos/core#prefLabel>,
+    <http://www.w3.org/2004/02/skos/core#altLabel>,
+    <http://www.w3.org/2000/01/rdf-schema#label>,
+    <http://purl.org/dc/terms/subject>,
+    <http://purl.org/dc/terms/title>,
+    <https://schema.org/keywords>,
+    <http://schema.org/keywords>,
+    <https://schema.org/name>,
+    <http://schema.org/name>,
+    <http://xmlns.com/foaf/0.1/name> ;
+  mui:widget <gttp://ggg.maestro.ui/widget/tag-cloud> ;
+  mui:applicabilityStage "xslt" .
 
 <gttp://ggg.maestro.ui/provider/tag-cloud-input> a mui:InputShape, sh:NodeShape ;
-  sh:or (
-    [ sh:property [ sh:path <http://www.w3.org/2004/02/skos/core#prefLabel> ] ]
-    [ sh:property [ sh:path <http://www.w3.org/2004/02/skos/core#altLabel> ] ]
-    [ sh:property [ sh:path <http://www.w3.org/2000/01/rdf-schema#label> ] ]
-    [ sh:property [ sh:path <http://purl.org/dc/terms/subject> ] ]
-    [ sh:property [ sh:path <http://purl.org/dc/terms/title> ] ]
-    [ sh:property [ sh:path <https://schema.org/keywords> ] ]
-    [ sh:property [ sh:path <http://schema.org/keywords> ] ]
-    [ sh:property [ sh:path <https://schema.org/name> ] ]
-    [ sh:property [ sh:path <http://schema.org/name> ] ]
-    [ sh:property [ sh:path <http://xmlns.com/foaf/0.1/name> ] ]
-  ) .
+  sh:property [ sh:path mui:tagPopulation ; sh:hasValue true ] .
 
 <gttp://ggg.maestro.ui/widget/tag-cloud> a mui:FacetWidget ;
   rdfs:label "Weighted tag cloud"@en ;
@@ -35,12 +39,46 @@
   xmlns:mctx="gttp://ggg.maestro.ui/context"
   xmlns:mui="gttp://ggg.maestro.ecosys/ns/ui#"
   xmlns:map="http://www.w3.org/2005/xpath-functions/map"
-  exclude-result-prefixes="xs math fct mctx mui map">
+  xmlns:s="http://www.w3.org/2005/sparql-results#"
+  exclude-result-prefixes="xs math fct mctx mui map s">
   <xsl:output method="html" omit-xml-declaration="yes"/>
   <xsl:mode name="query-copy" on-no-match="shallow-copy"/>
 
   <!-- The standard provider envelope carries the detached live FCT query and
        the FCT result XML. No bespoke JS object model is the provider input. -->
+  <!-- Stage 1: compile an occurrence-scoped check for a complete
+       population consisting entirely of plain or language-tagged strings. -->
+  <xsl:template match="/mctx:context[mctx:compiled]">
+    <xsl:variable name="node-id" select="string(mctx:population-evidence/@node-id)"/>
+    <xsl:variable name="where" select="string(mctx:compiled/mctx:where)"/>
+    <query-request timeout="{mctx:compiled/@timeout}" valid="{matches($node-id, '^[a-z][a-z0-9]*$') and $where != ''}">
+      <sparql>
+        <xsl:value-of select="mctx:compiled/mctx:prefix"/>
+        <xsl:text>SELECT (COUNT(*) AS ?__maestro_total) (SUM(IF(isLiteral(?</xsl:text>
+        <xsl:value-of select="$node-id"/>
+        <xsl:text>) &amp;&amp; (DATATYPE(?</xsl:text>
+        <xsl:value-of select="$node-id"/>
+        <xsl:text>) = &lt;http://www.w3.org/2001/XMLSchema#string&gt; || DATATYPE(?</xsl:text>
+        <xsl:value-of select="$node-id"/>
+        <xsl:text>) = &lt;http://www.w3.org/1999/02/22-rdf-syntax-ns#langString&gt;), 1, 0)) AS ?__maestro_eligible) WHERE {&#10;</xsl:text>
+        <xsl:value-of select="$where"/>
+        <xsl:text>&#10;}</xsl:text>
+      </sparql>
+    </query-request>
+  </xsl:template>
+
+  <!-- Stage 2: only an entirely string-valued occurrence is applicable. -->
+  <xsl:template match="/mctx:provider-results">
+    <xsl:variable name="bindings" select="mctx:sparql-results/s:sparql/s:results/s:result/s:binding"/>
+    <xsl:variable name="total" select="number($bindings[@name='__maestro_total']/*)"/>
+    <xsl:variable name="eligible" select="number($bindings[@name='__maestro_eligible']/*)"/>
+    <provider-evidence applicable="{exists($bindings) and $total gt 0 and $eligible = $total}">
+      <xsl:if test="$total gt 0 and $eligible = $total">
+        <mctx:annotation name="tagPopulation" value="true"/>
+      </xsl:if>
+    </provider-evidence>
+  </xsl:template>
+
   <xsl:template match="/mctx:context">
     <xsl:variable name="query" select="mctx:query/fct:query"/>
     <xsl:variable name="results" select="mctx:results/*"/>

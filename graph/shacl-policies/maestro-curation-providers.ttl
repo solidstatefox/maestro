@@ -1,5 +1,4 @@
 @prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
-@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix dct: <http://purl.org/dc/terms/> .
 
@@ -24,7 +23,6 @@
         <gttp://ggg.maestro.ecosys/shacl/provider/bookmarks-perspective>
         <gttp://ggg.maestro.ecosys/shacl/provider/curator-approval-machine>
         <gttp://ggg.maestro.ecosys/shacl/provider/entrypoint>
-        <gttp://ggg.maestro.ecosys/shacl/provider/graph-manager>
         <gttp://ggg.maestro.ecosys/shacl/provider/history-perspective>
         <gttp://ggg.maestro.ecosys/shacl/provider/kinds>
         <gttp://ggg.maestro.ecosys/shacl/provider/provider-approval-machine>

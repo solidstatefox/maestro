@@ -752,7 +752,7 @@ function findNode(node: FctQueryNode, nodeId: string): FctQueryNode | null {
   }
 
   /** Set the range on one exact property occurrence while preserving its other value filters. */
-  function setPropertyRange(nodeId: string, start: string, end: string) {
+  function setPropertyRange(nodeId: string, start: string, end: string, resolution = "", cell = "") {
     const property = findNodeInTree(state.tree, nodeId);
     if (!property || (property.name !== "property" && property.name !== "property-of")) return;
     const values: FctValueInput[] = property.children
@@ -773,7 +773,7 @@ function findNode(node: FctQueryNode, nodeId: string): FctQueryNode | null {
     if (start || end) values.push({
       text: "",
       datatype: "decimal",
-      attributes: { ...(start ? { rangeStart: start } : {}), ...(end ? { rangeEnd: end } : {}) },
+      attributes: { ...(start ? { rangeStart: start } : {}), ...(end ? { rangeEnd: end } : {}), ...(resolution ? { uiResolution: resolution } : {}), ...(cell ? { uiCell: cell } : {}) },
     });
     setValue(property.id, values, {
       replaceExisting: true,
@@ -1439,8 +1439,8 @@ export const fctQueryTreeApi = {
   setPropertyValues(tree: FctQueryTree | undefined, parentId: string | null, uri: string, values: FctValueInput[]): FctQueryTree {
     return applyTreeOperation(tree, (store) => store.setPropertyValues(parentId, uri, values));
   },
-  setPropertyRange(tree: FctQueryTree | undefined, nodeId: string, start: string, end: string): FctQueryTree {
-    return applyTreeOperation(tree, (store) => store.setPropertyRange(nodeId, start, end));
+  setPropertyRange(tree: FctQueryTree | undefined, nodeId: string, start: string, end: string, resolution = "", cell = ""): FctQueryTree {
+    return applyTreeOperation(tree, (store) => store.setPropertyRange(nodeId, start, end, resolution, cell));
   },
   setPropertyValue(tree: FctQueryTree | undefined, parentId: string | null, uri: string, value: FctValueInput, checked: boolean, nodeId?: string): FctQueryTree {
     return applyTreeOperation(tree, (store) => store.setPropertyValue(parentId, uri, value, checked, nodeId));

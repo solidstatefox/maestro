@@ -26,6 +26,7 @@ const valid = (value: string) => value.length > 0 && value.length < 4096 &&
 const unique = <T,>(values: T[]) => [...new Set(values)];
 export type FacetPopulationValidation = {
   property: string;
+  addr: string;
   status: "passed" | "violation" | "indeterminate";
   message: string;
 };
@@ -70,7 +71,7 @@ export async function discoverClientFacetProviders(
     const sourceQuery = population?.queryXml ?? (input.direction === "class" ? input.queryXml : "");
     if (!sourceQuery) {
       const message = `Facet ${property}: no exact FCT population query was supplied; provider discovery was stopped before candidate lookup.`;
-      onValidation?.({ property, status: "indeterminate", message });
+      onValidation?.({ property, addr: ctx.addr, status: "indeterminate", message });
       onFailure?.(message);
       return empty;
     }
@@ -78,11 +79,11 @@ export async function discoverClientFacetProviders(
       const evidence = await readFacetShaclEvidence(property, sourceQuery, ctx, signal ?? new AbortController().signal,
         trace => onQuery?.(trace));
       populationEvidence.set(property, evidence);
-      onValidation?.({ property, status: "passed", message: "The facet population conforms to its applicable SHACL Core shapes." });
+      onValidation?.({ property, addr: ctx.addr, status: "passed", message: "The facet population conforms to its applicable SHACL Core shapes." });
     } catch (error) {
       if (signal?.aborted) throw error;
       const message = error instanceof Error ? error.message : `Facet ${property}: SHACL Core validation failed.`;
-      onValidation?.({ property, status: error instanceof FacetShaclValidationError ? "violation" : "indeterminate", message });
+      onValidation?.({ property, addr: ctx.addr, status: error instanceof FacetShaclValidationError ? "violation" : "indeterminate", message });
       onFailure?.(message);
       return empty;
     }

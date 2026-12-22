@@ -49,8 +49,8 @@ test('The /fct response parser is the sole append-only datatype registry writer'
   assert.match(parser, /if \(evidenceStatus === "complete" && datatypeEvidence\.length\) \{[\s\S]*?updatePredicateDatatypeEvidence\(datatypeEvidence\)/);
   assert.match(parser, /await flushPredicateDatatypeEvidenceWrites\(\)/);
   assert.match(client, /await flushPredicateDatatypeEvidenceWrites\(\)/);
-  assert.match(storage, /dateFormats: PredicateDateFormatEvidence\[\]/);
-  assert.match(storage, /nativeFinite: boolean \| null/);
+  assert.match(storage, /type PredicateDatatypeEvidence =/);
+  assert.doesNotMatch(storage, /dateFormats|nativeFinite|numericLexical/);
   assert.match(storage, /Only \/fct response parsing may write the predicate datatype registry/);
   assert.match(storage, /The predicate datatype registry can only be removed by clearing the entire Maestro IndexedDB/);
   assert.match(storage, /const protectedKeys = keys\.filter\(key => key !== PREDICATE_DATATYPE_REGISTRY_KEY\)/);

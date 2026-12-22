@@ -115,10 +115,12 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
           triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}inferredDatatype`,
             object:item.originalDatatype ?? item.datatype, objectType:"uri" });
         }
-        if (item.dateFormat) triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}inferredDateFormat`,
-          object:item.dateFormat, objectType:"uri" });
-        if (item.predicate) triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}inferredDatePredicate`,
-          object:item.predicate, objectType:"uri" });
+        if (item.dateFormat) {
+          triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}inferredDateFormat`,
+            object:item.dateFormat, objectType:"uri" });
+          triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}inferredDatePredicate`,
+            object:item.predicate, objectType:"uri" });
+        }
         if (item.nativeFinite !== undefined) triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}nativeFinite`,
           object:String(item.nativeFinite), objectType:"literal", datatype:"http://www.w3.org/2001/XMLSchema#boolean" });
         if (item.numericLexical !== undefined) triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}numericLexical`,

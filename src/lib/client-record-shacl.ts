@@ -124,7 +124,7 @@ SELECT DISTINCT ?s ?p ?o WHERE {
 export async function validateClientShaclRecord(
   shapeUri: string, focusUri: string, triples: ShaclDataTriple[], signal?: AbortSignal, operationClockId?: string,
 ): Promise<StandardShaclResult> {
-  if (!goodIri(shapeUri) || !(goodIri(focusUri) || /^_:[^\\s<>]+$/.test(focusUri))) throw new Error("A valid shape and RDF focus node are required.");
+  if (!goodIri(shapeUri) || !(goodIri(focusUri) || /^_:[^\s<>]+$/.test(focusUri))) throw new Error("A valid shape and RDF focus node are required.");
   if (!Array.isArray(triples) || triples.length > 10000) throw new Error("A bounded DESCRIBE triple list is required.");
   const context=await personalContext();
   const rows = await readClientShaclShapeTriples(shapeUri, signal, {tab:"record",ribbon:"session"},context,operationClockId);
@@ -138,7 +138,7 @@ export async function validateClientShaclRows(
   shapeUri: string, focusUri: string, rows: BindingRow[], triples: ShaclDataTriple[],
   focusUris: readonly string[] = [focusUri], cacheScope = "",
 ): Promise<StandardShaclResult> {
-  const validFocus = (value: string) => goodIri(value) || /^_:[^\\s<>]+$/.test(value);
+  const validFocus = (value: string) => goodIri(value) || /^_:[^\s<>]+$/.test(value);
   if (!goodIri(shapeUri) || !validFocus(focusUri)) throw new Error("A valid shape and RDF focus node are required.");
   if (!Array.isArray(triples) || triples.length > 10000) throw new Error("A bounded RDF triple list is required.");
   if (!focusUris.length || focusUris.length > 5000 || focusUris.some(uri => !validFocus(uri))) throw new Error("A bounded list of valid SHACL focus nodes is required.");

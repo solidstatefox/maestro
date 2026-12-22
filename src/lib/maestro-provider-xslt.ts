@@ -9,6 +9,21 @@ import { getPredicateDatatypeEvidence } from "@/lib/maestro-storage";
  * provided on demand, not duplicated in ad-hoc JS data models.
  */
 export const MAESTRO_CONTEXT_NS = "gttp://ggg.maestro.ui/context";
+
+export type ProviderPopulationEvidence = {
+  scope: string;
+  complete: boolean;
+  items: Array<{
+    predicate: string;
+    datatype?: string;
+    originalDatatype?: string;
+    termKind: "literal" | "iri";
+    nativeFinite?: boolean;
+    numericLexical?: boolean;
+    dateFormat?: string;
+    count: number;
+  }>;
+};
 const xmlDoc = (text: string, label: string): XMLDocument => {
   const doc = new DOMParser().parseFromString(text, "application/xml");
   if (doc.querySelector("parsererror")) throw new Error(`Invalid ${label} XML.`);
@@ -23,6 +38,7 @@ export function createProviderXsltContext(options: {
   metadata?: Record<string, string>;
   facetValues?: Record<string, string[]>;
   datatypeEvidence?: Record<string, { original: string[]; discovered: string[] }>;
+  populationEvidence?: ProviderPopulationEvidence;
 }): string {
   // Keep the exact live XML only for resolving viewer-plane <a> references.
   // No <a> is ever passed as a data-plane WHERE constraint to a provider.
@@ -30,7 +46,7 @@ export function createProviderXsltContext(options: {
   const detachedQueryXml = snapshotFctQueryXml(options.queryXml, "data");
   const live = xmlDoc(detachedQueryXml, "FCT query snapshot");
   if (live.documentElement.localName !== "query") throw new Error("The provider requires an FCT query root.");
-  const context = xmlDoc(`<mctx:context xmlns:mctx="${MAESTRO_CONTEXT_NS}"><mctx:query/><mctx:describe/><mctx:results/><mctx:component/><mctx:metadata/><mctx:facet-values/><mctx:transported-facets/><mctx:query-text/><mctx:query-specification/><mctx:datatype-evidence/></mctx:context>`, "provider context");
+  const context = xmlDoc(`<mctx:context xmlns:mctx="${MAESTRO_CONTEXT_NS}"><mctx:query/><mctx:describe/><mctx:results/><mctx:component/><mctx:metadata/><mctx:facet-values/><mctx:transported-facets/><mctx:query-text/><mctx:query-specification/><mctx:datatype-evidence/><mctx:population-evidence/></mctx:context>`, "provider context");
   const attach = (name: string, source?: XMLDocument): void => {
     if (source) context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, name)[0].appendChild(context.importNode(source.documentElement, true));
   };
@@ -54,6 +70,23 @@ export function createProviderXsltContext(options: {
       value.textContent = datatype; entry.appendChild(value);
     }
     datatypeEvidence.appendChild(entry);
+  }
+  const population = context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "population-evidence")[0];
+  if (options.populationEvidence) {
+    population.setAttribute("scope", options.populationEvidence.scope);
+    population.setAttribute("complete", options.populationEvidence.complete ? "true" : "false");
+    for (const item of options.populationEvidence.items) {
+      const entry = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:predicate");
+      entry.setAttribute("iri", item.predicate);
+      entry.setAttribute("term-kind", item.termKind);
+      entry.setAttribute("count", String(item.count));
+      if (item.datatype) entry.setAttribute("datatype", item.datatype);
+      if (item.originalDatatype) entry.setAttribute("original-datatype", item.originalDatatype);
+      if (item.nativeFinite !== undefined) entry.setAttribute("native-finite", String(item.nativeFinite));
+      if (item.numericLexical !== undefined) entry.setAttribute("numeric-lexical", String(item.numericLexical));
+      if (item.dateFormat) entry.setAttribute("date-format", item.dateFormat);
+      population.appendChild(entry);
+    }
   }
   const metadata = context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "metadata")[0];
   for (const [name, value] of Object.entries(options.metadata ?? {})) {

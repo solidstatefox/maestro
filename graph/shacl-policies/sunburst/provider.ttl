@@ -13,7 +13,6 @@
   mui:widget <gttp://ggg.maestro.ui/widget/category-sunburst> .
 
 <gttp://ggg.maestro.ui/provider/category-sunburst-input> a mui:InputShape, sh:NodeShape ;
-  sh:path rdf:type ;
   mui:facetDirection "class" ;
   sh:property [ sh:path rdf:type ] .
 

@@ -23,7 +23,7 @@ export function usePersonalFacetProviders(
     refreshRevision?: number;
     sessionKey?: string;
     provenanceQueryXml?: string;
-    populations?: Array<{property:string;nodeId?:string;evidence:ProviderPopulationEvidence}>;
+    populations?: Array<{property:string;nodeId?:string;addr?:string;queryXml?:string;evidence:ProviderPopulationEvidence}>;
   } = {},
 ): {
   providers: Map<string, FacetProviderMatch[]>;

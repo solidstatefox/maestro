@@ -195,6 +195,7 @@ export function escapeXmlText(value: string): string {
 export type ParsedFctResponse = {
   datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; count: number }>;
   evidenceViewId?: string;
+  evidenceNodeId?: string;
   evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   sparql: string;
   /** SPARQL SELECT variables advertised by the FCT result, including empty result sets. */
@@ -270,6 +271,7 @@ const dbActivity = getText("db-activity");
   if (error) return { sparql: getText("sparql"), executionAddr, columnVars: [], viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
   const evidenceNode = byLocalName(root, "evidence")[0];
   const evidenceViewId = evidenceNode?.getAttribute("view-id") ?? undefined;
+  const evidenceNodeId = evidenceNode?.getAttribute("node-id") ?? undefined;
   const evidenceStatus = evidenceNode?.getAttribute("status") as ParsedFctResponse["evidenceStatus"];
   const datatypeEvidence = evidenceNode ? byLocalName(evidenceNode, "datatype").map(e => ({
     predicate: e.getAttribute("predicate") ?? "", datatype: e.getAttribute("iri") || undefined,
@@ -427,6 +429,7 @@ const dbActivity = getText("db-activity");
   return {
     datatypeEvidence,
     evidenceViewId,
+    evidenceNodeId,
     evidenceStatus,
     sparql: getText("sparql"),
     columnVars: columnVars.length ? columnVars : (rowColumns[0] ?? []).map(column => column.attributes?.var ?? "").filter(Boolean),

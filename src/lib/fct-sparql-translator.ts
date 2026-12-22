@@ -2988,6 +2988,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     statusBindings: state.statusBindings,
     datatypeEvidenceQuery,
     datatypeEvidenceViewId,
+    datatypeEvidenceNodeId,
     datatypeEvidencePredicate,
     datatypeLiteralProbeQuery,
     describeLiteral,

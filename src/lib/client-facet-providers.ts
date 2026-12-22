@@ -65,11 +65,15 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
     }
     OPTIONAL { ?provider rdfs:label ?label }
     OPTIONAL { ?provider mui:applicabilityStage ?applicabilityStage }
+    OPTIONAL {
+      ?shape mui:facetPopulationEvidence ?populationEvidence .
+      FILTER (?populationEvidence = true)
+    }
     FILTER NOT EXISTS { ?shape mui:facetDirection ?facetDirection }
   }
   VALUES ?property { ${values} }
   FILTER (?declaredPath = ?property || ?declaredPath = mui:inferredDatatype)
-  BIND (?declaredPath = mui:inferredDatatype || EXISTS { ?shape mui:facetPopulationEvidence true } AS ?evidenceBased)
+  BIND (?declaredPath = mui:inferredDatatype || BOUND(?populationEvidence) AS ?evidenceBased)
 } ORDER BY ?provider ?property LIMIT 1000`;
     onQuery?.({ id: "facet-provider", label: "Personal facet provider discovery", query, addr: ctx.addr });
     const rows = await selectPersonal(query, ctx, sharedSignal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });

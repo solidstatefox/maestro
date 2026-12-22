@@ -514,7 +514,7 @@ export function PersonalWidgetQueryListener({
         const evidenceViewId = (() => {
           const visit = (nodes: FctQueryNode[]): string | undefined => {
             for (const node of nodes) {
-              if (node.name === "view" && node.attributes.id) return node.attributes.id;
+              if (node.name === "view" && node.id) return node.id;
               const nested = visit(node.children);
               if (nested) return nested;
             }

@@ -7,7 +7,7 @@ import type { FctQueryNode, FctQueryTree } from "./fct-query";
 import { normalizeFctValue } from "./fct-value-policy";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { guardedNumericRangeFilter } from "./virtuoso-numeric-coercion";
-import { fctCountVar, fctOutputCountVar, fctOutputColumnVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
+import { fctCountVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext } from "./fct-iri";
 import { getCachedGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";

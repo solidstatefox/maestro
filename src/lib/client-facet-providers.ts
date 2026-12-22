@@ -105,12 +105,12 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
     }, signal, "providers");
   }))).flat();
   signal?.throwIfAborted();
-  // Candidates are scoped to one facet property and its observed evidence.
+  // Candidates are scoped to the requested property and its declared SHACL path.
   const uris = unique(candidates.map(item => item.uri)).sort();
   const decisions = await readClientPolicyApprovals(uris, signal, "client-facet-providers:discovery-approval", { tab: "shared", ribbon: "query" });
   signal?.throwIfAborted();
   const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
-  // Each accepted candidate is validated against its own complete occurrence.
+  // XSLT-applicable candidates are validated against their own complete population occurrence.
   const matches: FacetProviderMatch[] = [];
   const shapeRows = new Map<string, Promise<PersonalRows>>();
   const currentPopulationScope = facetProviderApplicabilityKey(namespaceQueryXml, properties);

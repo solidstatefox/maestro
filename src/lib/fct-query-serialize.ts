@@ -45,7 +45,7 @@ function serializeNode(node: FctQueryNode, iriContext: ReturnType<typeof createF
   // only the prefixes actually used by the serialized query.
   const nodeAttributes = Object.fromEntries(Object.entries({ ...node.attributes, id: node.id }).map(([name, value]) => [
     name,
-    ["iri", "property", "predicate", "datatype", "sourceValuePredicate"].includes(name) ? compactIri(value) : value,
+    ["iri", "property", "predicate", "datatype", "sourceValuePredicate", "src"].includes(name) ? compactIri(value) : value,
   ]));
   const attributes = Object.entries(nodeAttributes)
     .filter(([name]) => !(node.name === "view" && ["indexLang", "order"].includes(name)))
@@ -89,7 +89,7 @@ export function serializeFctQuery(tree: FctQueryTree, requirements?: FctQueryDep
   const xmlBody = serializedTree.children.map(node => serializeNode(node, iriContext, queryNamespaces)).join("");
   const usedPrefixes = new Set<string>();
   const expressionAttributes = new Set(["addr", "inference", "sort-asc", "sort-desc", "bucket-expr", "expression", "kindFilter", "kindFilter-property", "kindFilter-role"]);
-  const iriAttributes = new Set(["iri", "property", "predicate", "datatype", "sourceValuePredicate"]);
+  const iriAttributes = new Set(["iri", "property", "predicate", "datatype", "sourceValuePredicate", "src"]);
   const addExpressionPrefixes = (source: string) => {
     for (const prefix of iriContext.collectExpressionPrefixes(source)) usedPrefixes.add(prefix);
   };

@@ -72,13 +72,13 @@ test("Coercible numeric mode recognizes finite signed decimal and scientific val
 test("Numeric range behavior is implemented by the provider stylesheet through the generic host", () => {
   const ttl = read("graph/shacl-policies/numeric/provider.ttl");
   assert.match(ttl, /mui:templateContent/);
-  assert.match(ttl, /api\\.transformXml/);
-  assert.match(ttl, /api\\.compileQuery/);
-  assert.match(ttl, /api\\.executeEvidenceQuery/);
-  assert.match(ttl, /fctQueryTreeApi\\.setPropertyRange/);
+  assert.match(ttl, /api\.transformXml/);
+  assert.match(ttl, /api\.compileQuery/);
+  assert.match(ttl, /api\.executeEvidenceQuery/);
+  assert.match(ttl, /fctQueryTreeApi\.setPropertyRange/);
   const client = read("src/lib/client-facet-providers.ts");
-  assert.match(client, /validateClientShaclRows\\(/);
-  assert.match(client, /Object\\.entries\\(item\\.annotations \\?\\? \\{\\}\\)/);
+  assert.match(client, /validateClientShaclRows\(/);
+  assert.match(client, /Object\.entries\(item\.annotations \?\? \{\}\)/);
   assert.doesNotMatch(client, /COERCIBLE_NUMERIC_MODE|eligibleNumeric|numericFacetBinding|NUMERIC_FACET_PROJECTION/i);
 });
 

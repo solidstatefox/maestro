@@ -71,7 +71,7 @@ function withView(xml: string, type: string): string {
   if (!view) throw new Error("The facet population query has no FCT view to validate.");
   view.setAttribute("type", type);
   view.setAttribute("offset", "0");
-  view.setAttribute("limit", type === FCT_VIEW_TYPES.VALIDATE ? "1000" : "10001");
+  view.setAttribute("limit", type === FCT_VIEW_TYPES.VALIDATE ? "1000" : "10000");
   return new XMLSerializer().serializeToString(doc);
 }
 
@@ -130,7 +130,7 @@ export async function readFacetShaclEvidence(
   const tripleMap = new Map<string, ShaclDataTriple>();
   for (const row of evidence.rows) {
     const subject = row.get("c2"), predicate = row.get("c3"), object = row.get("c4");
-    if (!subject || !predicate || !object) continue;
+    if (!subject || !predicate || !object || !subject.value || !predicate.value) continue;
     if ((subject.type !== "uri" && subject.type !== "bnode") || predicate.type !== "uri")
       throw new Error(`Facet ${property}: malformed RDF subject or predicate in SHACL evidence.`);
     const triple: ShaclDataTriple = {
@@ -147,7 +147,11 @@ export async function readFacetShaclEvidence(
   const targetFocus = new Map<string, Set<string>>();
   for (const row of target.rows) {
     const shape = row.get("c1"), focus = row.get("c5");
-    if (!shape || shape.type !== "uri" || !focus || (focus.type !== "uri" && focus.type !== "bnode")) continue;
+    if (!shape) throw new Error("Facet " + property + ": SHACL target discovery returned a row without a shape term.");
+    if (shape.type !== "uri")
+      throw new Error("Facet " + property + ": a blank-node SHACL target shape cannot be retrieved with stable identity; validation is indeterminate.");
+    if (!focus || (focus.type !== "uri" && focus.type !== "bnode"))
+      throw new Error("Facet " + property + ": SHACL target discovery returned a shape without a valid focus node.");
     const set = targetFocus.get(shape.value) ?? new Set<string>();
     set.add(focus.value);
     targetFocus.set(shape.value, set);

@@ -34,6 +34,8 @@ export function usePersonalFacetProviders(
   potential: ReadonlySet<string>;
   providersResolved: boolean;
   discoveryQueries: readonly FacetDiscoveryQuery[];
+  validationStatus: "idle" | "validating" | "passed" | "violation" | "indeterminate";
+  validationMessage: string;
 } {
   const propertiesKey = [...new Set(properties)].sort().join("\n");
   const discoveryProperties = facetProviderDiscoveryProperties(
@@ -58,6 +60,7 @@ export function usePersonalFacetProviders(
   const requestKey = enabled && applicabilityKey
     ? JSON.stringify([applicabilityKey, queryXml, options.refreshRevision ?? 0])
     : "";
+  const [validation, setValidation] = useState<{key:string;status:"idle"|"validating"|"passed"|"violation"|"indeterminate";message:string}>({key:"",status:"idle",message:""});
   const [registry] = useState(createMaestroProviderDiscoveryController);
   const snapshot = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
   const { attempt, queued, watch } = useFacetProviderQueue(requestKey);
@@ -72,10 +75,12 @@ export function usePersonalFacetProviders(
   useEffect(() => {
     if (!requestKey) {
       registry.send({ type: "DISCOVERY_INACTIVE" });
+      setValidation({key:"",status:"idle",message:""});
       return;
     }
     const controller = new AbortController();
     const close = watch(controller.signal);
+    setValidation({key:requestKey,status:"validating",message:""});
     registry.send({ type: "DISCOVERY_STARTED", requestKey, applicabilityKey, evidenceKey });
     const reportQuery = (query: FacetDiscoveryQuery) => {
       if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_QUERY", requestKey, query });
@@ -90,14 +95,24 @@ export function usePersonalFacetProviders(
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_DIAGNOSTIC", requestKey, error });
       },
       reportQuery,
+      result => {
+        if (!controller.signal.aborted) setValidation({
+          key: requestKey, status: result.status, message: result.message,
+        });
+      },
     ).then(matches => {
       if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_RESOLVED", requestKey, matches, evidenceKey });
     }).catch(error => {
-      if (!controller.signal.aborted) registry.send({
-        type: "DISCOVERY_FAILED",
-        requestKey,
-        error: error instanceof Error ? error.message : "Facet provider discovery failed",
-      });
+      if (!controller.signal.aborted) {
+        setValidation(current => current.key === requestKey && current.status === "validating"
+          ? {key:requestKey,status:"indeterminate",message:error instanceof Error ? error.message : "Facet validation did not complete."}
+          : current);
+        registry.send({
+          type: "DISCOVERY_FAILED",
+          requestKey,
+          error: error instanceof Error ? error.message : "Facet provider discovery failed",
+        });
+      }
     });
     return () => { controller.abort(); close(); };
   }, [registry, requestKey, applicabilityKey, propertiesKey, queryXml, options.provenanceQueryXml, watch, evidenceKey]);
@@ -122,5 +137,7 @@ export function usePersonalFacetProviders(
     potential: new Set(snapshot.context.requestKey === requestKey ? snapshot.context.positiveProperties : []),
     providersResolved: snapshot.context.requestKey === requestKey && snapshot.context.providersResolved,
     discoveryQueries: requestKey && snapshot.context.requestKey === requestKey ? snapshot.context.discoveryQueries : [],
+    validationStatus: validation.key === requestKey ? validation.status : "idle",
+    validationMessage: validation.key === requestKey ? validation.message : "",
   };
 }

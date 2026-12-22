@@ -13,7 +13,7 @@ export function isCoercibleNumericLexical(value: string): boolean {
 }
 
 /** Sanitize the argument of the standard SPARQL cast itself. Do not depend
- * on FILTER/BIND execution order to protect a throwing SQL bif:number call.
+ * on FILTER/BIND execution order to protect a throwing XSD double cast.
  * Native numeric terms never need lexical conversion; reject invalid/nonfinite
  * lexical values rather than interpreting a fallback zero as evidence. */
 export function numericLexicalEligible(term: string): string {

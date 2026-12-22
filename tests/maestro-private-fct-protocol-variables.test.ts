@@ -298,7 +298,8 @@ test("FCT QName values remain prefixed names and carry only used XML namespaces 
     assert.match(compiled.query, /PREFIX skos: <http:\/\/www\.w3\.org\/2004\/02\/skos\/core#>/);
     assert.match(compiled.query, /skos:broader/);
     assert.doesNotMatch(compiled.query, /<http:\/\/www\.w3\.org\/2004\/02\/skos\/core#broader>/);
-    assert.doesNotMatch(compiled.query, /PREFIX rdf:/);
+    if (type === "classes") assert.match(compiled.query, /PREFIX rdf: <http:\/\/www\.w3\.org\/1999\/02\/22-rdf-syntax-ns#>/);
+    else assert.doesNotMatch(compiled.query, /PREFIX rdf:/);
   }
 });
 

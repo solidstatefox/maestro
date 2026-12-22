@@ -64,6 +64,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
       UNION { ?shape sh:or/rdf:rest*/rdf:first/sh:property/sh:path ?declaredPath }
     }
     OPTIONAL { ?provider rdfs:label ?label }
+    OPTIONAL { ?provider mui:applicabilityStage ?applicabilityStage }
     FILTER NOT EXISTS { ?shape mui:facetDirection ?facetDirection }
   }
   VALUES ?property { ${values} }
@@ -82,6 +83,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
       widget: row.widget?.value ?? "",
       label: row.label?.value ?? "",
       stylesheet: row.stylesheet?.value ?? "",
+      applicabilityStage: row.applicabilityStage?.value ?? "",
     })).filter(row => valid(row.uri) && valid(row.shape) && valid(row.widget) && row.stylesheet.length > 0 && row.stylesheet.length <= 250_000 && properties.includes(row.property) &&
       isProviderIconName(row.icon)).map(row => [`${row.uri}|${row.property}|${row.widget}|${row.shape}|${row.evidenceBased}`, row] as const)).values()];
   }, signal, "providers");

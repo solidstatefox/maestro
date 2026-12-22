@@ -271,10 +271,11 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   <xsl:variable name="property" select="string(mctx:metadata/mctx:entry[@name='property'])"/>
   <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'])"/>
   <xsl:variable name="shape-uri" select="string(mctx:metadata/mctx:entry[@name='shapeUri'])"/>
+  <xsl:variable name="formats" select="string-join(distinct-values(mctx:population-evidence/mctx:predicate/mctx:annotation[@name='dateFormat']/@value), ' ')"/>
   <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
   <section class="flex min-w-0 flex-col gap-2 px-2 py-2" data-maestro-calendar="true"
     data-component-urn="{mctx:component/@uri}" data-node-id="{$node-id}" data-shape-uri="{$shape-uri}"
-    data-property="{$property}">
+    data-property="{$property}" data-date-formats="{$formats}">
    <div class="flex items-center justify-between gap-2 text-xs">
     <span data-calendar-status="true" role="status">Measuring date domain…</span>
     <span data-calendar-incomplete="true" class="text-amber-600" hidden="hidden"/>

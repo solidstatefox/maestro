@@ -11,8 +11,12 @@ import { isProviderIconName } from "@/components/ui/provider-icon";
 import type { ProviderMatches, FacetProviderMatch, FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
 import { fctQueryIriContext } from "@/lib/fct-iri";
 import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
+import { compileProviderXsltQuery, transformProviderQueryResults } from "@/lib/provider-xslt-query";
+import { executeProviderEvidenceQuery } from "@/lib/maestro-provider-query-executor";
+import type { SparqlJsonResults } from "@/lib/fct-sparql-translator";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
+const MCTX = "gttp://ggg.maestro.ui/context";
 const SH = "http://www.w3.org/ns/shacl#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
@@ -27,9 +31,10 @@ export function facetProviderDiscoveryProperties(properties: string[], queryXml 
 
 /** Generic Personal facet provider discovery. Every provider is selected by
  * mui:Provider + mui:FacetWidget + its declared SHACL input paths, then passed
- * through the normal approval gate. Applicability comes only from SHACL paths. */
+ * through the normal approval gate. XSLT applicability stages are generic: the
+ * provider stylesheet derives a query and emits generic SHACL annotations. */
 export async function discoverClientFacetProviders(
-  input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Array<{property:string;nodeId?:string;evidence:ProviderPopulationEvidence}> },
+  input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Array<{property:string;nodeId?:string;addr?:string;queryXml?:string;evidence:ProviderPopulationEvidence}> },
   signal?: AbortSignal,
   onProviders?: (approvedProviders: FacetProviderMatch[]) => void,
   onFailure?: (message: string) => void,
@@ -48,7 +53,7 @@ export async function discoverClientFacetProviders(
     const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
     const values = properties.map(value => `<${value}>`).join(" ");
     const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet WHERE {
+SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet ?applicabilityStage WHERE {
   GRAPH <${graph}> {
     ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
     ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
@@ -106,6 +111,35 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
       const focusUris = population.evidence.items.map((_, itemIndex) =>
         `urn:maestro:facet-evidence:${encodeURIComponent(candidate.uri)}:${populationIndex}:${itemIndex}`);
       const triples: ShaclDataTriple[] = [];
+      let providerAnnotations: Array<{ name: string; value: string }> = [];
+      if (candidate.applicabilityStage === "xslt") {
+        try {
+          const sourceQuery = population.queryXml ?? input.queryXml;
+          if (!sourceQuery || sourceQuery.length > 200_000) throw new Error("The population has no bounded source FCT query.");
+          const derived = await compileProviderXsltQuery(sourceQuery, candidate.shape, candidate.stylesheet, signal);
+          const evidenceSignal = signal ?? new AbortController().signal;
+          const response = await executeProviderEvidenceQuery({
+            addr: population.addr ?? ctx.addr,
+            sparql: derived.sparql,
+            timeoutMs: derived.timeoutMs,
+            maxResponseBytes: 8_000_000,
+            allowPartial: false,
+          }, evidenceSignal, { tab: "shared", ribbon: "query" });
+          if (response.status !== 200 || response.partial) throw new Error("The provider XSLT returned incomplete population evidence.");
+          const payload = JSON.parse(new TextDecoder().decode(response.bytes)) as SparqlJsonResults;
+          const evidenceDocument = await transformProviderQueryResults(payload, candidate.stylesheet, signal);
+          const evidenceRoot = evidenceDocument.documentElement;
+          if (evidenceRoot.localName !== "provider-evidence" || evidenceRoot.getAttribute("applicable") !== "true") continue;
+          providerAnnotations = Array.from(evidenceRoot.getElementsByTagNameNS(MCTX, "annotation"))
+            .map(annotation => ({ name: annotation.getAttribute("name") ?? "", value: annotation.getAttribute("value") ?? "" }))
+            .filter(annotation => /^[A-Za-z][A-Za-z0-9_-]*$/.test(annotation.name) && annotation.value.length <= 4096);
+          if (!providerAnnotations.length) throw new Error("The provider XSLT returned no SHACL applicability annotations.");
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          onFailure?.(`Provider XSLT applicability ${candidate.uri}: ${error instanceof Error ? error.message : String(error)}`);
+          continue;
+        }
+      }
       for (const [itemIndex, item] of population.evidence.items.entries()) {
         const focusUri = focusUris[itemIndex];
         if (item.termKind === "literal" && item.datatype) {
@@ -123,6 +157,14 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
         }
         triples.push({ subject:focusUri, subjectType:"uri", predicate:`${MUI}populationCount`,
           object:String(item.count), objectType:"literal", datatype:"http://www.w3.org/2001/XMLSchema#integer" });
+      }
+      for (const annotation of providerAnnotations) {
+        const booleanValue = annotation.value === "true" || annotation.value === "false";
+        for (const focusUri of focusUris) triples.push({
+          subject:focusUri, subjectType:"uri", predicate:`${MUI}${annotation.name}`,
+          object:annotation.value, objectType:"literal",
+          datatype:booleanValue ? "http://www.w3.org/2001/XMLSchema#boolean" : "http://www.w3.org/2001/XMLSchema#string",
+        });
       }
       try {
         let pending = shapeRows.get(candidate.shape);

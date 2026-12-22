@@ -33,7 +33,7 @@ export function facetProviderDiscoveryProperties(properties: string[], queryXml 
  * which facet property the shape describes. RDF term kinds are not pre-filtered.
  * XSLT applicability remains a separate provider-owned stage before SHACL validation. */
 export async function discoverClientFacetProviders(
-  input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Array<{property:string;nodeId?:string;addr?:string;queryXml?:string;evidence:ProviderPopulationEvidence}> },
+  input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; direction?: "class" | "forward" | "reverse"; populations?: Array<{property:string;nodeId?:string;addr?:string;queryXml?:string;evidence:ProviderPopulationEvidence}> },
   signal?: AbortSignal,
   onProviders?: (approvedProviders: FacetProviderMatch[]) => void,
   onFailure?: (message: string) => void,
@@ -49,50 +49,39 @@ export async function discoverClientFacetProviders(
   const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
   const candidates = (await Promise.all(properties.map(async property => {
     signal?.throwIfAborted();
-    const populationsForProperty = (input.populations ?? []).filter(item =>
-      iriContext.expand(item.property) === property && item.evidence.complete &&
-      item.evidence.items.length > 0 && item.evidence.scope.length <= 200_000);
-    const items = populationsForProperty.flatMap(item => item.evidence.items.filter(evidence => iriContext.expand(evidence.predicate) === property));
-    const literalItems = items.filter(item => item.termKind === "literal");
-    const acceptedEvidence = unique([
-      ...literalItems.flatMap(item => [item.originalDatatype, item.datatype]).filter((value): value is string => Boolean(value && valid(value))),
-      ...(literalItems.some(item => item.annotations.numericLexical === "true") ? [`${MUI}numericalLexical`] : []),
-      ...(literalItems.some(item => Boolean(item.annotations.dateFormat)) ? [`${MUI}dateFormat`] : []),
-      ...(literalItems.length > 0 && literalItems.every(item =>
-        item.annotations.nativeFinite === "true" || item.annotations.numericLexical === "true")
-        ? [`${MUI}finiteNumericPopulation`] : []),
-    ]).filter(valid);
-    // An empty evidence set is a normal negative discovery input, not a
-    // discovery failure. Keep the same discovery query available to the
-    // inspector; an empty VALUES block simply produces no candidate rows.
-    const identity = JSON.stringify([personalShaclCacheScope(ctx), ctx.base, property, acceptedEvidence, namespaceQueryXml]);
-    const values = acceptedEvidence.map(value => `<${value}>`).join(" ");
+    const identity = JSON.stringify([personalShaclCacheScope(ctx), ctx.base, property, input.direction ?? "generic", namespaceQueryXml]);
+    const directionPattern = input.direction
+      ? `FILTER (?facetDirection = "${input.direction}")`
+      : `FILTER (!BOUND(?facetDirection))`;
     const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet ?applicabilityStage WHERE {
+SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?widget ?label ?stylesheet ?applicabilityStage ?requestsClassTree WHERE {
   VALUES ?property { <${property}> }
   GRAPH <${graph}> {
-    # Keep the accepted-evidence restriction inside the policies graph.
-    VALUES ?acceptedEvidence { ${values} }
     ?provider a mui:Provider, mui:FacetProvider ; mui:icon ?icon ; mui:widget ?widget ;
-      mui:inputShape ?shape ; mui:accepts ?acceptedEvidence .
+      mui:accepts ?shape .
     ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
     ?shape a mui:InputShape .
+    {
+      ?shape sh:path ?property .
+    } UNION {
+      ?shape sh:property/sh:path ?property .
+    } UNION {
+      ?shape sh:or/rdf:rest*/rdf:first/sh:property/sh:path ?property .
+    }
     OPTIONAL { ?provider mui:facetProperty ?providerPath }
     FILTER (!BOUND(?providerPath) || ?providerPath = ?property)
     FILTER NOT EXISTS { ?provider mui:excludedFacetProperty ?property }
-    BIND (?property AS ?declaredPath)
-    BIND (true AS ?evidenceBased)
+    OPTIONAL { ?shape mui:facetDirection ?facetDirection }
+    ${directionPattern}
     OPTIONAL { ?provider rdfs:label ?label }
     OPTIONAL { ?provider mui:applicabilityStage ?applicabilityStage }
-    OPTIONAL { ?shape mui:facetDirection ?facetDirection }
-    FILTER (!BOUND(?facetDirection))
+    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }
+    BIND (?property AS ?declaredPath)
+    BIND (BOUND(?applicabilityStage) AS ?evidenceBased)
   }
 } ORDER BY ?provider LIMIT 1000`;
     // Report the exact query regardless of whether the result comes from cache.
     onQuery?.({ type: "facet-provider-discovery", property, label: "Provider discovery", query, addr: ctx.addr });
-    // No evidence means there can be no applicable provider. Retain the
-    // inspectable query, but do not send a guaranteed-empty request upstream.
-    if (!acceptedEvidence.length) return [];
     return getOrLoadPolicyRegistry("query", identity, "facet-provider-rows", async sharedSignal => {
       sharedSignal.throwIfAborted();
       const rows = await selectPersonal(query, ctx, sharedSignal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });
@@ -108,6 +97,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
         label: row.label?.value ?? "",
         stylesheet: row.stylesheet?.value ?? "",
         applicabilityStage: row.applicabilityStage?.value ?? "",
+        requestsClassTree: row.requestsClassTree?.value === "true",
       })).filter(row => valid(row.uri) && valid(row.shape) && valid(row.widget) &&
         row.stylesheet.length > 0 && row.stylesheet.length <= 250_000 &&
         row.property === property && isProviderIconName(row.icon))
@@ -226,7 +216,7 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
         if (validation.conforms) {
           const match = { uri:candidate.uri, property:candidate.property, icon:candidate.icon,
             widget:candidate.widget, label:candidate.label, shapeUri:candidate.shape, stylesheet:candidate.stylesheet,
-            evidenceScope:population.evidence.scope, nodeId:population.nodeId, annotations:providerAnnotations };
+            requestsClassTree:candidate.requestsClassTree, evidenceScope:population.evidence.scope, nodeId:population.nodeId, annotations:providerAnnotations };
           matches.push(match);
         }
       } catch (error) {

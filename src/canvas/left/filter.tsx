@@ -1,5 +1,4 @@
 "use client";
-import { isNativeNumericDatatype } from "@/lib/virtuoso-numeric-coercion";
 import { browserLog } from "@/lib/maestro-client-logging";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";

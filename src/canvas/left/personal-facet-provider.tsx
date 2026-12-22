@@ -34,7 +34,7 @@ function facetResultsXml(values: readonly FctResult[]): string {
   return `<fct:response xmlns:fct="${FCT_NS}"><fct:result type="list-count" columns="c1 ct c2">${rows}</fct:result></fct:response>`;
 }
 
-export function PersonalFacetProvider({ property, values, tree, selected, busy, error, stylesheet, providerUri, populationEvidence,
+export function PersonalFacetProvider({ property, values, tree, selected, busy, error, stylesheet, providerUri, shapeUri, populationEvidence,
   componentUrn, foregroundCoordinator, foregroundOwner, foregroundGeneration, foregroundReady }: {
   property: string;
   values: FctResult[];
@@ -44,6 +44,7 @@ export function PersonalFacetProvider({ property, values, tree, selected, busy, 
   error?: string;
   stylesheet: string;
   providerUri: string;
+  shapeUri: string;
   populationEvidence?: ProviderPopulationEvidence;
   componentUrn: string;
   foregroundCoordinator: MaestroQueryViewCoordinator;
@@ -58,7 +59,8 @@ export function PersonalFacetProvider({ property, values, tree, selected, busy, 
     nodeId: selected?.id ?? "",
     busy: busy ? "true" : "false",
     error: error ?? "",
-  }), [property, selected?.id, busy, error]);
+    shapeUri,
+  }), [property, selected?.id, busy, error, shapeUri]);
   const renderIdentity = JSON.stringify([stylesheet, providerUri, componentUrn, queryXml, resultXml, property, selected?.id ?? "", busy, error ?? "", populationEvidence?.scope ?? "", populationEvidence?.complete ?? false]);
   const [rendered, setRendered] = useState<{identity:string;ready:boolean}>({identity:"",ready:false});
   const onRendered = useCallback(() => setRendered({identity:renderIdentity,ready:true}), [renderIdentity]);

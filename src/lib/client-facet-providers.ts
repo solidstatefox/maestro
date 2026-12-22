@@ -60,14 +60,9 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?evidenceBased ?icon ?w
     ?provider a mui:Provider, mui:FacetProvider ; mui:icon ?icon ; mui:widget ?widget ;
       mui:accepts ?shape .
     ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
-    ?shape a mui:InputShape .
-    {
-      ?shape sh:path ?property .
-    } UNION {
-      ?shape sh:property/sh:path ?property .
-    } UNION {
-      ?shape sh:or/rdf:rest*/rdf:first/sh:property/sh:path ?property .
-    }
+    ?shape a mui:InputShape, sh:NodeShape .
+    ?shape (sh:property|sh:node|sh:not|sh:qualifiedValueShape|sh:or/rdf:rest*/rdf:first|sh:and/rdf:rest*/rdf:first|sh:xone/rdf:rest*/rdf:first)+ ?propertyShape .
+    ?propertyShape sh:path ?property .
     OPTIONAL { ?provider mui:facetProperty ?providerPath }
     FILTER (!BOUND(?providerPath) || ?providerPath = ?property)
     FILTER NOT EXISTS { ?provider mui:excludedFacetProperty ?property }

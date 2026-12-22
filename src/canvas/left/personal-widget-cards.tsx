@@ -200,7 +200,9 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             { limit: workspace.leftWidgetLimits.personalFacets, offset: 0 }, undefined, valueRelationship.href));
           // Provider registries use RDF IRIs; keep widget.uri unchanged for FCT writes.
           const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
-          const discoveryQueries = facetDiscovery?.participating?.has(widgetPropertyIri) ? facetDiscovery.discoveryQueries ?? [] : [];
+          const discoveryQueries = facetDiscovery?.participating?.has(widgetPropertyIri)
+            ? (facetDiscovery.discoveryQueries ?? []).filter(item => item.property === widgetPropertyIri)
+            : [];
           const facetProviders = (facetDiscovery?.providers?.get(widgetPropertyIri) ?? []).filter(item => !item.evidenceScope || (item.evidenceScope === widget.populationEvidence?.scope && (!item.nodeId || item.nodeId === widget.populationEvidence?.nodeId)));
           const providerChoices = facetProviders.map(item => ({
             key: item.uri + "|" + (item.widget ?? ""),

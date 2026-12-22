@@ -213,7 +213,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             annotations: item.annotations,
           }));
           const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviders[widgetKey + "|provider"]) ?? providerChoices[0];
-          const providerDiscoveryQueries = discoveryQueries.filter(item => item.id.startsWith("facet-provider:"));
+          const providerDiscoveryQueries = discoveryQueries.filter(item => item.type === "facet-provider-discovery");
           const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.key : "";
           const providerEnabled = Boolean(selectedProviderChoice) && providerFeatures[providerFeatureKey] !== false;
           const provider = providerEnabled ? selectedProviderChoice?.uri ?? "" : "";
@@ -309,7 +309,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                       executionScope={{tab:"shared",ribbon:"query"}}
                       extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql), 
                       ...(providerDiscoveryQueries.length && facetDiscovery?.queryXml ? [{id:"provider-scope-xml",label:"Provider scope XML",query:facetDiscovery.queryXml,filename:"provider-scope.xml",language:"xml" as const,executable:false}] : []),
-                      ...providerDiscoveryQueries.map(item=>({id:`provider-discovery-${item.id}`,label:item.label,query:item.query,filename:`provider-discovery-${item.id}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}
+                      ...providerDiscoveryQueries.map(item=>({id:`provider-discovery-${encodeURIComponent(item.property)}`,label:item.label,query:item.query,filename:`provider-discovery-${encodeURIComponent(item.property)}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}
                     /> },
                     { id: "group", label: isGroupByFacet ? "Stop grouping" : "Group results", icon: <UsersRound className="size-4"/>,
                       when: workspaceTab === "browse" && !widget.excluded, disabled: !canGroupByFacet, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<UsersRound className="size-4" aria-hidden="true" />), {"type":"button", "disabled":(!canGroupByFacet), "aria-pressed":(isGroupByFacet), "onClick":(() => {

@@ -22,7 +22,6 @@ import { ChevronDown } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ProviderIcon, isProviderIconName } from "@/components/ui/provider-icon";
 
-const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const validIri = (value: string) => value.length > 0 && value.length <= 4096 && /^[a-z][a-z0-9+.-]*:[^\s<>\"{}|^`\\]+$/i.test(value);
 type Provider = { uri: string; label: string; icon: string; stylesheet: string; requestsClassTree: boolean };
 export type FacetPresentation = {

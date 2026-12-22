@@ -62,12 +62,9 @@ export async function discoverClientFacetProviders(
         item.annotations.nativeFinite === "true" || item.annotations.numericLexical === "true")
         ? [`${MUI}finiteNumericPopulation`] : []),
     ]).filter(valid);
-    // A provider query requires occurrence evidence to intersect mui:accepts.
-    // Report the absence explicitly: no SPARQL query exists for this property.
-    if (!acceptedEvidence.length) {
-      onFailure?.(`No facet provider discovery query was generated for ${property}: the current population supplied no accepted evidence.`);
-      return [];
-    }
+    // An empty evidence set is a normal negative discovery input, not a
+    // discovery failure. Keep the same discovery query available to the
+    // inspector; an empty VALUES block simply produces no candidate rows.
     const identity = JSON.stringify([personalShaclCacheScope(ctx), ctx.base, property, acceptedEvidence, namespaceQueryXml]);
     const values = acceptedEvidence.map(value => `<${value}>`).join(" ");
     const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>

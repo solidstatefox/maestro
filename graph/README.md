@@ -139,7 +139,7 @@ The generic Personal facet discovery query in [`client-facet-providers.ts`](../s
 - an accepted resource typed `mui:InputShape`;
 - a SHACL path matching one of the current Personal facet properties.
 
-The accepted shape may express a path directly with `sh:path`, through `sh:property/sh:path`, or through alternatives in an RDF list at `sh:or/rdf:rest*/rdf:first/sh:property/sh:path`. The discovery code expands CURIEs using the FCT query's namespace context before comparing the paths. It then calls the normal policy-approval reader. A matching SHACL path makes a provider applicable; it does **not** approve the provider.
+The accepted input is a SHACL Core `sh:NodeShape`. Its facet property is declared by a `sh:PropertyShape` linked through `sh:property`; nested node shapes and the Core `sh:node`, `sh:not`, `sh:qualifiedValueShape`, `sh:or`, `sh:and`, and `sh:xone` relationships are traversed when locating those property shapes. The discovery code compares their simple predicate paths after expanding CURIEs using the FCT query's namespace context. A `sh:path` belongs on the property shape, not directly on the node shape. It then calls the normal policy-approval reader. A matching SHACL path makes a provider applicable; it does **not** approve the provider.
 
 The generic facet discovery excludes shapes declaring `mui:facetDirection`; those belong to direction-specific/specialized discovery. A provider can declare multiple SHACL alternatives with `sh:or`.
 

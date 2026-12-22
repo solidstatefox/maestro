@@ -20,7 +20,10 @@ export type ProviderMatches = { providers: FacetProviderMatch[] };
 export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "empty" | "failed";
 const noMatches = (): ProviderMatches => ({ providers: [] });
 export type FacetDiscoveryQuery = {
-  id: string;
+  /** Application-side purpose shared by all facet-provider discovery queries. */
+  type: "facet-provider-discovery";
+  /** Facet property whose occurrence produced this query. */
+  property: string;
   label: string;
   query: string;
   addr: string;
@@ -76,7 +79,7 @@ export const maestroProviderDiscoveryMachine = setup({
     DISCOVERY_QUERY: {
       guard: ({ context, event }) => context.requestKey === event.requestKey && Boolean(context.requestKey),
       actions: assign(({ context, event }) => ({ discoveryQueries: [
-        ...context.discoveryQueries.filter(item => item.id !== event.query.id), event.query,
+        ...context.discoveryQueries.filter(item => !(item.type === event.query.type && item.property === event.query.property)), event.query,
       ] })),
     },
     DISCOVERY_DIAGNOSTIC: {

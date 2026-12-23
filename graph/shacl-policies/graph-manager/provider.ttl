@@ -6,7 +6,8 @@
   rdfs:label "Graph Manager"@en ; mui:icon "folder-tree" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/graph-manager-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/template#GraphManagerPerspective> .
-<gttp://ggg.maestro.ecosys/shacl/provider/graph-manager-input> a mui:InputShape, sh:NodeShape ; sh:targetClass vfct:query .
+<gttp://ggg.maestro.ecosys/shacl/provider/graph-manager-input>
+    a mui:InputShape; sh:targetClass vfct:query .
 <gttp://ggg.maestro.ecosys/shacl/template#GraphManagerPerspective> a mui:PerspectiveWidget ;
   mui:perspectiveExecution mui:ApprovedProviderHost ;
   mui:templateContent """<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="3.0">

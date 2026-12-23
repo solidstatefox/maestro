@@ -35,8 +35,8 @@ type DiscoveryContext = {
   requestKey: string;
   applicabilityKey: string;
   matches: ProviderMatches;
-  validatedKey: string;
-  validatedEvidenceKey: string;
+  resolvedKey: string;
+  resolvedEvidenceKey: string;
   error: string;
   providersResolved: boolean;
   positiveProperties: readonly string[];
@@ -51,7 +51,7 @@ export type ProviderDiscoveryEvent =
   | { type: "DISCOVERY_FAILED"; requestKey: string; error: string };
 const empty: DiscoveryContext = {
   discoveryQueries: [], requestKey: "", applicabilityKey: "", matches: noMatches(),
-  validatedKey: "", validatedEvidenceKey: "", error: "", providersResolved: false, positiveProperties: [],
+  resolvedKey: "", resolvedEvidenceKey: "", error: "", providersResolved: false, positiveProperties: [],
 };
 export const maestroProviderDiscoveryMachine = setup({
   types: { context: {} as DiscoveryContext, events: {} as ProviderDiscoveryEvent },
@@ -64,16 +64,16 @@ export const maestroProviderDiscoveryMachine = setup({
     DISCOVERY_STARTED: { target: ".discovering", actions: assign(({ context, event }) => ({
       requestKey: event.requestKey,
       applicabilityKey: event.applicabilityKey,
-      matches: context.validatedKey === event.applicabilityKey ? context.matches : noMatches(),
-      validatedKey: context.validatedKey === event.applicabilityKey ? context.validatedKey : "",
-      validatedEvidenceKey: context.validatedKey === event.applicabilityKey ? context.validatedEvidenceKey : "",
+      matches: context.resolvedKey === event.applicabilityKey ? context.matches : noMatches(),
+      resolvedKey: context.resolvedKey === event.applicabilityKey ? context.resolvedKey : "",
+      resolvedEvidenceKey: context.resolvedKey === event.applicabilityKey ? context.resolvedEvidenceKey : "",
       error: "", providersResolved: false, positiveProperties: [], discoveryQueries: [],
     })) },
     DISCOVERY_PROVIDERS_RESOLVED: {
       guard: ({ context, event }) => context.requestKey === event.requestKey,
       actions: assign(({ context, event }) => ({
         matches: { providers: event.providers },
-        validatedKey: context.applicabilityKey,
+        resolvedKey: context.applicabilityKey,
         providersResolved: true,
         positiveProperties: [...new Set(event.providers.map(item => item.property))],
       })),
@@ -91,14 +91,14 @@ export const maestroProviderDiscoveryMachine = setup({
     DISCOVERY_RESOLVED: [
       { guard: ({ context, event }) => context.requestKey === event.requestKey && event.matches.providers.length > 0,
         target: ".ready", actions: assign(({ context, event }) => ({
-          matches: event.matches, validatedKey: context.applicabilityKey,
-          validatedEvidenceKey: event.evidenceKey, providersResolved: true,
+          matches: event.matches, resolvedKey: context.applicabilityKey,
+          resolvedEvidenceKey: event.evidenceKey, providersResolved: true,
           positiveProperties: [...new Set(event.matches.providers.map(item => item.property))],
         })) },
       { guard: ({ context, event }) => context.requestKey === event.requestKey,
         target: ".empty", actions: assign(({ context, event }) => ({
-          matches: noMatches(), validatedKey: context.applicabilityKey,
-          validatedEvidenceKey: event.evidenceKey, providersResolved: true, positiveProperties: [],
+          matches: noMatches(), resolvedKey: context.applicabilityKey,
+          resolvedEvidenceKey: event.evidenceKey, providersResolved: true, positiveProperties: [],
         })) },
     ],
     DISCOVERY_FAILED: { guard: ({ context, event }) => context.requestKey === event.requestKey,
@@ -138,8 +138,8 @@ export function selectProviderMatches(
   const phase: ProviderDiscoveryPhase = !requestKey ? "inactive" :
     snapshot.context.requestKey === requestKey ? snapshot.value as ProviderDiscoveryPhase : "discovering";
   const verified = Boolean(applicabilityKey) && snapshot.context.applicabilityKey === applicabilityKey &&
-    snapshot.context.validatedKey === applicabilityKey &&
-    (!_evidenceKey || snapshot.context.validatedEvidenceKey === _evidenceKey) &&
+    snapshot.context.resolvedKey === applicabilityKey &&
+    (!_evidenceKey || snapshot.context.resolvedEvidenceKey === _evidenceKey) &&
     (phase === "discovering" || phase === "failed" || phase === "ready");
   // Tag Cloud is property/shape structural discovery, not population evidence
   // discovery. Publish those approved matches while Calendar/Numeric evidence

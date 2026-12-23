@@ -17,52 +17,52 @@
     [ sh:property [
         sh:path <http://www.w3.org/2004/02/skos/core#prefLabel> ;
         sh:minCount 1 ;
-        mui:datatype mui:string
+        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
       ] ]
     [ sh:property [
         sh:path <http://www.w3.org/2004/02/skos/core#altLabel> ;
         sh:minCount 1 ;
-        mui:datatype mui:string
+        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
       ] ]
     [ sh:property [
         sh:path <http://www.w3.org/2000/01/rdf-schema#label> ;
         sh:minCount 1 ;
-        mui:datatype mui:string
+        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
       ] ]
     [ sh:property [
         sh:path <http://purl.org/dc/terms/subject> ;
         sh:minCount 1 ;
-        mui:datatype mui:string
+        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
       ] ]
     [ sh:property [
         sh:path <http://purl.org/dc/terms/title> ;
         sh:minCount 1 ;
-        mui:datatype mui:string
+        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
       ] ]
     [ sh:property [
         sh:path <https://schema.org/keywords> ;
         sh:minCount 1 ;
-        mui:datatype mui:string
+        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
       ] ]
     [ sh:property [
         sh:path <http://schema.org/keywords> ;
         sh:minCount 1 ;
-        mui:datatype mui:string
+        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
       ] ]
     [ sh:property [
         sh:path <https://schema.org/name> ;
         sh:minCount 1 ;
-        mui:datatype mui:string
+        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
       ] ]
     [ sh:property [
         sh:path <http://schema.org/name> ;
         sh:minCount 1 ;
-        mui:datatype mui:string
+        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
       ] ]
     [ sh:property [
         sh:path <http://xmlns.com/foaf/0.1/name> ;
         sh:minCount 1 ;
-        mui:datatype mui:string
+        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
       ] ]
   ) .
 

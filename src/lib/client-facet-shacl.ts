@@ -183,7 +183,12 @@ export async function readFacetShaclEvidence(
     set.add(focus.value);
     targetFocus.set(shape.value, set);
   }
+  const evidenceFocusSet = new Set(focusNodes);
   for (const [shape, focusSet] of targetFocus) {
+    for (const focus of focusSet) {
+      if (!evidenceFocusSet.has(focus))
+        throw new Error(`Facet ${property}: target discovery focus ${focus} was absent from the complete RDF evidence query.`);
+    }
     signal.throwIfAborted();
     const shapeRows = await readClientShaclShapeTriples(shape, signal, FCT_SCOPE, context, undefined, "", 60_000, query => report("SHACL shape closure", query));
     assertSupportedNeighborhood(shape, shapeRows);

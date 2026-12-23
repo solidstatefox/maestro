@@ -8,6 +8,8 @@ test("Personal facets use one mui:accepts query driven by occurrence datatype ev
   const discovery = read("src/lib/client-facet-providers.ts");
   assert.match(discovery, /function acceptedEvidenceDiscoveryQuery/);
   assert.match(discovery, /mui:accepts \?shape/);
+  assert.match(discovery, /rdf:type\/rdfs:subClassOf\* mui:Provider/);
+  assert.doesNotMatch(discovery, /a mui:Provider,\s*mui:FacetProvider/);
   assert.match(discovery, /VALUES \?acceptedType/);
   assert.match(discovery, /populationAcceptanceGroups/);
   assert.match(discovery, /item\.annotations\?\.numericLexical/);
@@ -55,7 +57,9 @@ test("Personal facets no longer mount Date or Numeric provider renderers", () =>
 
 test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
   const tag = read("graph/shacl-policies/tag-cloud/provider.ttl");
-  assert.match(tag, /a mui:FacetProvider/);\n  assert.doesNotMatch(tag, /a mui:Provider,\\s*mui:FacetProvider/);
+  assert.match(tag, /a mui:FacetProvider/);
+  assert.doesNotMatch(tag, /a mui:Provider,\s*mui:FacetProvider/);
+  assert.doesNotMatch(tag, /a mui:Provider,\\s*mui:FacetProvider/);
   assert.match(tag, /mui:accepts <gttp:\/\/ggg\.maestro\.ui\/provider\/tag-cloud-input>/);
   assert.match(tag, /a mui:InputShape, sh:NodeShape/);
   assert.match(tag, /sh:path mui:facetValue/);
@@ -77,6 +81,8 @@ test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
   assert.doesNotMatch(calendar, /mui:inputShape/);
 
   const email = read("graph/shacl-policies/email-regex/provider.ttl");
+  assert.doesNotMatch(email, /a mui:Provider,\s*mui:FacetProvider/);
+  assert.doesNotMatch(calendar, /a mui:Provider,\s*mui:FacetProvider/);
   assert.match(email, /mui:accepts <gttp:\/\/ggg\.maestro\.ui\/provider\/email-regex-input>/);
   assert.match(email, /sh:datatype xsd:string/);
 

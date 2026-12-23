@@ -6,20 +6,20 @@ const providers = ['category-sunburst','category-sunburst-chartkit'];
 
 test('both Sunbursts are independently seeded, curated, approval-gated mui:FacetProvider instances', () => {
   const manifest=JSON.parse(read('graph/manifest.json'));
-  const curator=read('graph/maestro-curation-providers.ttl');
+  const curator=read('graph/shacl-policies/maestro-curation-providers.ttl');
   const host=read('src/canvas/left/facet-presentation.tsx');
   const pipeline=read('src/lib/client-facet-providers.ts');
-  assert.equal(manifest['sunburst/provider.ttl'], 'shacl-policies');
-  assert.equal(manifest['sunburst-chartkit/provider.ttl'], 'shacl-policies');
+  assert.equal(manifest['shacl-policies/sunburst/provider.ttl'], 'shacl-policies');
+  assert.equal(manifest['shacl-policies/sunburst-chartkit/provider.ttl'], 'shacl-policies');
   for (const name of providers) {
-    const path = name === 'category-sunburst' ? 'graph/sunburst/provider.ttl' : 'graph/sunburst-chartkit/provider.ttl';
+    const path = name === 'category-sunburst' ? 'graph/shacl-policies/sunburst/provider.ttl' : 'graph/shacl-policies/sunburst-chartkit/provider.ttl';
     const rdf=read(path);
     assert.match(rdf, new RegExp(`<gttp://ggg\\.maestro\\.ui/provider/${name}> a mui:Provider, mui:FacetProvider`));
     assert.match(rdf,/mui:accepts/);
     assert.match(rdf,/a mui:InputShape, sh:NodeShape/);
     assert.match(rdf,/sh:property \[ sh:path rdf:type \]/);
     assert.doesNotMatch(rdf,/a mui:InputShape, sh:NodeShape ;\s*sh:path rdf:type/);
-    assert.match(rdf,/mui:facetDirection "class"/);
+    assert.doesNotMatch(rdf,/mui:facetDirection/);
     assert.match(rdf,/a mui:FacetWidget/);
     assert.match(rdf,/mui:templateContent """<\?xml/);
     assert.match(rdf,/hierarchy\/node/);
@@ -30,7 +30,7 @@ test('both Sunbursts are independently seeded, curated, approval-gated mui:Facet
   assert.match(host,/discoverClientFacetProviders/);
   assert.match(pipeline,/readClientPolicyApprovals/);
   assert.match(pipeline,/validatedCandidates\.filter\(item => approved\.has\(item\.uri\)\)/);
-  assert.match(pipeline,/validateClientShaclRows/);
+  assert.match(pipeline,/classEvidenceDiscoveryQuery/);
   assert.match(host,/presentation\.providers\.map\(/);
   assert.match(host,/presentation\.select\(/);
 });

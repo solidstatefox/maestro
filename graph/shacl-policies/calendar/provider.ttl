@@ -405,7 +405,7 @@
   <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
   <section xmlns="http://www.w3.org/1999/xhtml" class="flex min-w-0 flex-col gap-2" data-maestro-calendar="true"
     data-component-urn="{mctx:component/@uri}" data-node-id="{$node-id}" data-shape-uri="{$shape-uri}"
-    data-property="{$property}" data-date-formats="{$formats}" data-provider-phase="loading" aria-label="Date/time calendar and range" aria-busy="true">
+    data-property="{$property}" data-date-formats="{$formats}" data-initial-start="{string($selected/@rangeStart)}" data-initial-end="{string($selected/@rangeEnd)}" data-initial-resolution="{string($selected/@uiResolution)}" data-initial-cell="{string($selected/@uiCell)}" data-provider-phase="loading" aria-label="Date/time calendar and range" aria-busy="true">
    <div data-calendar-loading="true" class="flex min-w-0 items-center justify-center py-2 text-muted-foreground" aria-label="Loading calendar population">
     <svg xmlns="http://www.w3.org/2000/svg" class="size-4 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/><path d="m19 14 1.2 2.8L23 18l-2.8 1.2L19 22l-1.2-2.8L15 18l2.8 1.2L19 14z"/></svg>
    </div>
@@ -589,7 +589,7 @@
     return doc;
   };
   const execute = async kind => {
-    const source = parseXml(queryXml);
+     const source = parseXml(api.cloneQuery(queryXml, signal, 'exact'));
     const envelope = parseXml('<temporal-query/>');
     envelope.documentElement.setAttribute('node-id', nodeId);
     envelope.documentElement.setAttribute('kind', kind);
@@ -781,14 +781,10 @@
     void refresh();
     return {refresh};
   };
-  const savedValues = Array.from(parseXml(queryXml).getElementsByTagName('*')).filter(node =>
-    node.localName === 'value' && (node.hasAttribute('rangeStart') || node.hasAttribute('rangeEnd')) &&
-    node.parentElement?.getAttribute('id') === nodeId);
-  const saved = savedValues[0];
-  const savedStart = saved?.getAttribute('rangeStart') || '';
-  const savedEnd = saved?.getAttribute('rangeEnd') || '';
-  const savedResolution = saved?.getAttribute('uiResolution') || '';
-  const savedCell = saved?.getAttribute('uiCell') || '';
+   const savedStart = root.dataset.initialStart || '';
+   const savedEnd = root.dataset.initialEnd || '';
+   const savedResolution = root.dataset.initialResolution || '';
+   const savedCell = root.dataset.initialCell || '';
   let resolution = ['years','months','weeks','days'].includes(savedResolution) ? savedResolution : 'years';
   let selectedCell = savedCell;
   let domain = null;
@@ -1013,8 +1009,6 @@
     render();
     if (loadingNode) loadingNode.hidden = true;
     root.dataset.providerPhase = 'ready';
-    root.removeAttribute('aria-busy');
-    root.dispatchEvent(new CustomEvent('maestro:provider-rendered',{bubbles:true,detail:{componentUrn:urn}}));
     root.removeAttribute('aria-busy');
     root.dispatchEvent(new CustomEvent('maestro:provider-rendered',{bubbles:true,detail:{componentUrn:urn}}));
   } catch (error) {

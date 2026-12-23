@@ -22,7 +22,7 @@ const providerActionRoots = new WeakSet<HTMLElement>();
 
 /** Mount provider-authored HTML. Inline scripts must be replaced by executable
  * nodes because browser HTML parsing deliberately leaves them inert. */
-export function mountMaestroProviderHtml(componentUrn: string, html: string): HTMLElement {
+export function mountMaestroProviderHtml(componentUrn: string, html: string, outputFormat: "html" | "xhtml" = "html"): HTMLElement {
   const target = resolveMaestroComponent(componentUrn);
   if (!target) throw new Error(`Maestro component ${componentUrn} is not mounted.`);
   if (!providerActionRoots.has(target)) {
@@ -44,9 +44,17 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string): HT
     });
     providerActionRoots.add(target);
   }
-  const parsed = new DOMParser().parseFromString(html, "text/html");
+  const parsed = new DOMParser().parseFromString(html, outputFormat === "xhtml" ? "application/xhtml+xml" : "text/html");
   const fragment = document.createDocumentFragment();
-  while (parsed.body.firstChild) fragment.appendChild(parsed.body.firstChild);
+  if (outputFormat === "xhtml") {
+    const root = parsed.documentElement;
+    if (!root || root.localName === "parsererror" || root.namespaceURI !== "http://www.w3.org/1999/xhtml") {
+      throw new Error("Calendar provider returned invalid XHTML.");
+    }
+    fragment.appendChild(document.importNode(root, true));
+  } else {
+    while (parsed.body.firstChild) fragment.appendChild(parsed.body.firstChild);
+  }
   // DOMParser-created script nodes are inert. Mount the ordinary markup first,
   // then replace placeholders with freshly created, *connected* script nodes.
   // This makes document.currentScript and sibling component lookups reliable.

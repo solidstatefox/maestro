@@ -103,7 +103,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
 # One Calendar facet provider. Its accepted evidence is explicit: native
 # temporal RDF datatypes and supported extrinsic date-format evidence.
 # The provider remains subject to the independent approval policy.
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred> a mui:Provider, mui:FacetProvider ;
+<gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred> a mui:FacetProvider ;
   rdfs:label "Calendar (date/time)"@en ;
   mui:icon "calendar-days" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> ;
@@ -126,7 +126,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   sh:property [ sh:path mui:dateFormat ; sh:minCount 1 ] .
 # Preserve PR10's path-scoped string-date policies. These providers are
 # still checked by the same occurrence-scoped XSLT before SHACL approval.
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-created> a mui:Provider, mui:FacetProvider ;
+<gttp://ggg.maestro.ecosys/shacl/provider/temporal-created> a mui:FacetProvider ;
   rdfs:label "Date/time"@en ;
   mui:icon "calendar-days" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> ;
@@ -144,7 +144,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   sh:property [ sh:path mui:validatedTemporalPopulation ; sh:hasValue true ] ;
   sh:property [ sh:path mui:dateFormat ; sh:minCount 1 ] .
 
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-history> a mui:Provider, mui:FacetProvider ;
+<gttp://ggg.maestro.ecosys/shacl/provider/temporal-history> a mui:FacetProvider ;
   rdfs:label "Date/time"@en ;
   mui:icon "calendar-days" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input> ;

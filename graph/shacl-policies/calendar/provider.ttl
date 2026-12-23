@@ -786,7 +786,7 @@
   let resolution = ['years','months','weeks','days'].includes(savedResolution) ? savedResolution : 'years';
   let selectedCell = savedCell;
   let domain = null;
-  let counts = new Map();
+  let bucketRows = [];
   let incompleteMessage = '';
   let countsLoaded = false;
   let fetching = true;
@@ -812,149 +812,81 @@
     root.dispatchEvent(new CustomEvent('maestro:provider-error', {bubbles:true,detail:{message:message + (request ? '\\n\\n' + request : '')}}));
     root.dispatchEvent(new CustomEvent('maestro:provider-rendered', {bubbles:true,detail:{componentUrn:urn}}));
   };
-  const restoredFocus = () => {
-    const chosen = parseDay(savedStart) || parseDay(savedEnd) || new Date();
-    let value = chosen;
-    if (domain) {
-      const min = parseDay(domain.min), max = parseDay(domain.max);
-      if (min && value < min) value = min;
-      if (max && value > max) value = max;
+  let bucketRenderRevision = 0;
+  const render = async (direction = 0) => {
+    const revision = ++bucketRenderRevision;
+    try {
+      const stateDoc = document.implementation.createDocument("", "calendar-buckets-state", null);
+      const state = stateDoc.documentElement;
+      const set = (name, value) => state.setAttribute(name, String(value ?? ""));
+      set("resolution", resolution);
+      set("direction", direction);
+      set("focus-date", (savedStart || savedEnd).slice(0,10));
+      if (Number.isInteger(currentYear)) set("year", currentYear);
+      if (Number.isInteger(currentMonth)) set("month", currentMonth + 1);
+      if (weekStart) set("week-start", weekStart);
+      set("minimum", domain?.min || "");
+      set("maximum", domain?.max || "");
+      set("selection-start", (savedStart || utcDate(fromInput.value)).slice(0,10));
+      set("selection-end", (savedEnd || utcDate(toInput.value)).slice(0,10));
+      set("selected-cell", selectedCell);
+      set("counts-loaded", countsLoaded);
+      set("fetching", fetching);
+      set("bucket-error", bucketError);
+      for (const row of bucketRows) {
+        const count = stateDoc.createElement("count");
+        count.setAttribute("day", row.day);
+        count.setAttribute("value", row.count);
+        state.appendChild(count);
+      }
+      const rendered = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(stateDoc), signal);
+      signal.throwIfAborted();
+      if (revision !== bucketRenderRevision) return;
+      const outputDoc = parseXml(rendered);
+      const output = outputDoc.documentElement;
+      if (output.localName !== "div" || output.getAttribute("data-bucket-render") !== "true")
+        throw new Error("Calendar bucket XSLT returned an invalid rendering.");
+      currentYear = Number(output.getAttribute("data-year"));
+      currentMonth = Number(output.getAttribute("data-month")) - 1;
+      weekStart = output.getAttribute("data-week-start") || "";
+      heading.textContent = output.getAttribute("data-heading") || "";
+      previous.disabled = output.getAttribute("data-prev-disabled") === "true";
+      next.disabled = output.getAttribute("data-next-disabled") === "true";
+      previous.setAttribute("aria-label", output.getAttribute("data-prev-label") || "Previous period");
+      next.setAttribute("aria-label", output.getAttribute("data-next-label") || "Next period");
+      grid.className = output.getAttribute("data-grid-class") || "grid gap-1 grid-cols-3";
+      grid.replaceChildren(...Array.from(output.children, child => document.importNode(child, true)));
+      root.querySelectorAll("[data-resolution]").forEach(button => {
+        const active = button.dataset.resolution === resolution;
+        button.setAttribute("aria-pressed", String(active));
+        button.setAttribute("data-state", active ? "on" : "off");
+      });
+    } catch (error) {
+      if (signal.aborted) return;
+      const message = error instanceof Error ? error.message : "Calendar bucket rendering failed.";
+      root.dispatchEvent(new CustomEvent("maestro:provider-error",{bubbles:true,detail:{message}}));
     }
-    return value;
   };
-  const monday = date => new Date(date.getTime() - ((date.getUTCDay()+6)%7)*DAY);
-  const fmtMonth = date => new Intl.DateTimeFormat(undefined,{month:'long',timeZone:'UTC'}).format(date);
-  const dayCount = date => counts.get(iso(date)) || 0;
-  const intervalIntersects = (start, endExclusive) => !domain ||
-    (iso(start) <= domain.max && iso(new Date(endExclusive.getTime()-DAY)) >= domain.min);
-  const clampInterval = (start, endExclusive) => {
-    if (domain && iso(start) < domain.min) start = new Date(domain.min + 'T00:00:00Z');
-    if (domain && iso(new Date(endExclusive.getTime()-DAY)) > domain.max) endExclusive = new Date(Date.parse(domain.max + 'T00:00:00Z') + DAY);
-    return [start, endExclusive];
-  };
-  const countInterval = (start, endExclusive) => {
-    let sum = 0;
-    for (let d = new Date(start); d < endExclusive; d = new Date(d.getTime()+DAY)) sum += dayCount(d);
-    return sum;
-  };
-  const intervalSelected = (start, endExclusive) => {
-    const selectionFrom = (savedStart || utcDate(fromInput.value)).slice(0,10);
-    const selectionTo = (savedEnd || utcDate(toInput.value)).slice(0,10);
-    return Boolean(selectionFrom && selectionTo &&
-      iso(start) <= selectionTo && iso(new Date(endExclusive.getTime()-DAY)) >= selectionFrom);
-  };
-  const mutedIfZero = count => countsLoaded && !fetching && !bucketError && count === 0
-    ? 'bg-muted/30 text-muted-foreground/50 opacity-50' : 'hover:bg-accent';
-  const selectInterval = (start, endExclusive, cell) => {
-    if (!intervalIntersects(start,endExclusive)) return;
-    const clamped = clampInterval(start,endExclusive);
-    const bounds = selectionBounds(clamped[0],clamped[1]);
+  const navigate = direction => { void render(direction); };
+  grid.addEventListener("click", event => {
+    const button = event.target instanceof Element ? event.target.closest("button[data-calendar-bucket]") : null;
+    if (!button || !grid.contains(button) || button.disabled) return;
+    const start = button.getAttribute("data-start") || "";
+    const end = button.getAttribute("data-end") || "";
+    const cell = button.getAttribute("data-cell") || "";
+    if (!start || !end) return;
     selectedCell = cell;
     clearButton.hidden = false;
-    fromInput.value = localDate(bounds[0]);
-    toInput.value = localDate(bounds[1]);
-    fromPicker.refresh(); toPicker.refresh();
-    setAction(bounds[0],bounds[1],resolution,cell);
-    render();
-  };
-  const makeButton = (label, count, start, endExclusive, cell, dayCell=false) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = dayCell
-      ? 'flex flex-col items-center rounded border px-1 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-25'
-      : 'flex flex-col items-center rounded border px-1 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-25';
-    button.disabled = !intervalIntersects(start,endExclusive);
-    const title = document.createElement('span'); title.textContent = label;
-    const total = document.createElement('span'); total.className = 'text-muted-foreground'; total.textContent = String(count);
-    button.append(title,total);
-    const key = selectedCell === cell;
-    const selected = intervalSelected(start,endExclusive);
-    if (key) button.className += ' border-border bg-muted/70 text-foreground ring-1 ring-border/60 dark:border-border dark:bg-muted/50 dark:text-foreground';
-    else if (selected) button.className += ' border-primary/60 bg-primary/10 text-foreground';
-    else button.className += ' ' + mutedIfZero(count);
-    button.addEventListener('click',()=>selectInterval(start,endExclusive,cell));
-    return button;
-  };
-  const render = () => {
-    grid.replaceChildren();
-    root.querySelectorAll('[data-resolution]').forEach(button => {
-      const active = button.dataset.resolution === resolution;
-      button.setAttribute('aria-pressed',String(active));
-      button.setAttribute('data-state',active ? 'on' : 'off');
-    });
-    const prevDate = resolution === 'years' ? dateAt(currentYear-1,0) :
-      resolution === 'weeks' ? new Date(weekStart.getTime()-7*DAY) : dateAt(currentYear,currentMonth-1);
-    const nextDate = resolution === 'years' ? dateAt(currentYear+1,0) :
-      resolution === 'weeks' ? new Date(weekStart.getTime()+7*DAY) : dateAt(currentYear,currentMonth+1);
-    const pageInterval = date => resolution === 'years'
-      ? [dateAt(date.getUTCFullYear(),0),dateAt(date.getUTCFullYear()+1,0)]
-      : resolution === 'weeks' ? [date,new Date(date.getTime()+7*DAY)]
-      : [dateAt(date.getUTCFullYear(),date.getUTCMonth()),dateAt(date.getUTCFullYear(),date.getUTCMonth()+1)];
-    previous.disabled = !intervalIntersects(...pageInterval(prevDate));
-    next.disabled = !intervalIntersects(...pageInterval(nextDate));
-    const unit = resolution === 'years' ? 'year' : resolution === 'weeks' ? 'week' : 'month';
-    previous.setAttribute('aria-label','Previous ' + unit);
-    next.setAttribute('aria-label','Next ' + unit);
-    heading.textContent = resolution === 'years' ? String(currentYear) :
-      resolution === 'weeks' ? 'Week of ' + iso(weekStart) : fmtMonth(dateAt(currentYear,currentMonth,1)) + ' ' + currentYear;
-    if (resolution === 'years') {
-      grid.className = 'grid gap-1 grid-cols-3';
-      for (let m=0;m<12;m++) {
-        const start = dateAt(currentYear,m,1), end = dateAt(currentYear,m+1,1);
-        const count = countInterval(start,end);
-        const cell = 'month:' + currentYear + '-' + m;
-        grid.append(makeButton(new Intl.DateTimeFormat(undefined,{month:'short',timeZone:'UTC'}).format(start),count,start,end,cell));
-      }
-    } else if (resolution === 'months') {
-      grid.className = 'grid gap-1 grid-cols-3';
-      const first = dateAt(currentYear,currentMonth,1);
-      let start = monday(first);
-      while (start < dateAt(currentYear,currentMonth+1,1)) {
-        const end = new Date(start.getTime()+7*DAY);
-        const count = Array.from({length:7},(_,i)=>new Date(start.getTime()+i*DAY))
-          .filter(day=>day.getUTCFullYear()===currentYear&&day.getUTCMonth()===currentMonth)
-          .reduce((sum,day)=>sum+dayCount(day),0);
-        const label = iso(start).slice(5);
-        const cell = 'week:' + iso(start);
-        grid.append(makeButton(label,count,start,end,cell));
-        start = end;
-      }
-    } else {
-      grid.className = 'grid gap-1 grid-cols-7';
-      let days = [];
-      if (resolution === 'weeks') {
-        for (let i=0;i<7;i++) days.push(new Date(weekStart.getTime()+i*DAY));
-      } else {
-        const count = new Date(Date.UTC(currentYear,currentMonth+1,0)).getUTCDate();
-        for (let i=1;i<=count;i++) days.push(dateAt(currentYear,currentMonth,i));
-      }
-      if (resolution === 'days') {
-        const labels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-        labels.forEach(label => { const el=document.createElement('span');el.className='text-center text-[10px] text-muted-foreground';el.textContent=label;grid.append(el); });
-      }
-      days.forEach(day => {
-        const start = day, end = new Date(day.getTime()+DAY);
-        const label = resolution === 'weeks' ? new Intl.DateTimeFormat(undefined,{weekday:'short',timeZone:'UTC'}).format(day) : String(day.getUTCDate());
-        const cell = 'day:' + iso(day);
-        grid.append(makeButton(label,dayCount(day),start,end,cell,true));
-      });
-    }
-  };
-  const navigate = direction => {
-    if (resolution === 'years') currentYear += direction;
-    else if (resolution === 'weeks') {
-      weekStart = new Date(weekStart.getTime()+direction*7*DAY);
-      currentYear = weekStart.getUTCFullYear(); currentMonth = weekStart.getUTCMonth();
-    } else {
-      const nextMonth = dateAt(currentYear,currentMonth+direction,1);
-      currentYear = nextMonth.getUTCFullYear(); currentMonth = nextMonth.getUTCMonth();
-    }
-    render();
-  };
+    fromInput.value = localDate(start);
+    toInput.value = localDate(end);
+    fromPicker.refresh();
+    toPicker.refresh();
+    setAction(start,end,resolution,cell);
+    void render();
+  });
   try {
     signal.throwIfAborted();
-    const focus = restoredFocus();
-    currentYear = focus.getUTCFullYear(); currentMonth = focus.getUTCMonth(); weekStart = monday(focus);
+    currentYear = null; currentMonth = null; weekStart = '';
     fromInput.value = localDate(savedStart);
     toInput.value = localDate(savedEnd);
     clearButton.hidden = !(savedStart || savedEnd);
@@ -1045,16 +977,14 @@
           markIncomplete(incompleteMessage);
         }
         const bucketDoc = parseXml(bucketResult.xml);
-        counts = new Map();
-        Array.from(bucketDoc.getElementsByTagName('*')).filter(n=>n.localName==='result').forEach(row => {
-          const day = binding(bucketDoc,row,'__maestro_calendar_day');
-          const count = Number(binding(bucketDoc,row,'__maestro_calendar_count'));
-          if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day) && Number.isFinite(count) && count >= 0) counts.set(day,(counts.get(day)||0)+count);
-        });
+        bucketRows = Array.from(bucketDoc.getElementsByTagName('*')).filter(n=>n.localName==='result').map(row => ({
+          day: binding(bucketDoc,row,'__maestro_calendar_day'),
+          count: binding(bucketDoc,row,'__maestro_calendar_count'),
+        }));
         countsLoaded = true;
       } catch (cause) {
         bucketError = cause instanceof Error ? cause.message : 'Calendar counts unavailable.';
-        counts = new Map();
+        bucketRows = [];
       } finally {
         fetching = false;
         if (!signal.aborted) render();
@@ -1062,7 +992,7 @@
     })();
     await Promise.all([domainWork,bucketWork]);
     signal.throwIfAborted();
-    const observed = [...counts.entries()].filter(([day,count])=>count>0).map(([day])=>day).sort();
+    const observed = bucketRows.filter(row=>Number(row.count)>0 && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(row.day)).map(row=>row.day).sort();
     if (observed.length) {
       if (!domain) domain = {min:observed[0],max:observed[observed.length-1]};
       else {

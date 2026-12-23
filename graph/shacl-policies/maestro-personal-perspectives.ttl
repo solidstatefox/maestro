@@ -115,16 +115,13 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input>
     a mui:InputShape;
   sh:property [
-    sh:path mui:facetValue ;
     sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
       [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
       [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
       [ sh:datatype mui:dateFormat ] )
   ] ;
-  # The Calendar XSLT validates the complete population and emits supported
-  # dateFormat evidence; intrinsic temporal datatypes are accepted directly.
-  sh:property [ sh:path mui:validatedTemporalPopulation ; sh:hasValue true ] ;
-  sh:property [ sh:path mui:dateFormat ; sh:minCount 1 ] .
+  # Intrinsic temporal datatypes and dateFormat datatype evidence drive matching.
+  .
 # Preserve PR10's path-scoped string-date policies. These providers are
 # still checked by the same occurrence-scoped XSLT before SHACL approval.
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created> a mui:FacetProvider ;
@@ -143,8 +140,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
       [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
       [ sh:datatype mui:dateFormat ] )
   ] ;
-  sh:property [ sh:path mui:validatedTemporalPopulation ; sh:hasValue true ] ;
-  sh:property [ sh:path mui:dateFormat ; sh:minCount 1 ] .
+  .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history> a mui:FacetProvider ;
   rdfs:label "Date/time"@en ;
@@ -345,7 +341,6 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   <xsl:variable name="us-count" select="number($bindings[@name='__maestro_us_date_count']/*)"/>
   <provider-evidence applicable="{exists($bindings) and $total gt 0 and $eligible = $total}">
    <xsl:if test="$total gt 0 and $eligible = $total">
-    <mctx:annotation name="validatedTemporalPopulation" value="true"/>
     <xsl:if test="$iso-count gt 0"><mctx:annotation name="dateFormat" value="urn:maestro:date-format:iso-date" kind="iri"/></xsl:if>
     <xsl:if test="$date-time-count gt 0"><mctx:annotation name="dateFormat" value="urn:maestro:date-format:xsd-dateTime" kind="iri"/></xsl:if>
     <xsl:if test="$rfc-count gt 0"><mctx:annotation name="dateFormat" value="urn:maestro:date-format:rfc3339" kind="iri"/></xsl:if>

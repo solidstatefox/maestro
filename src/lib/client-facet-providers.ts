@@ -21,6 +21,15 @@ type Population = { property: string; nodeId?: string; addr?: string; queryXml?:
 type Binding = { value?: string; type?: string };
 type Row = Record<string, Binding | undefined>;
 
+export function facetProviderDiscoveryProperties(properties: string[], queryXml = ""): string[] {
+  const iriContext = fctQueryIriContext(queryXml);
+  return unique(properties.map(value => iriContext.expand(value.trim())).filter(valid)).slice(0, 200);
+}
+
+function populationItems(population: Population, property: string) {
+  return population.evidence.items.filter(item => item.predicate === property && item.count > 0);
+}
+
 function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, nodeId?: string): FacetProviderMatch[] {
   return [...new Map(rows.map(row => ({
     uri: row.provider?.value ?? "", property,

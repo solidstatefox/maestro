@@ -848,7 +848,7 @@
         throw new Error("Calendar bucket XSLT returned an invalid rendering.");
       currentYear = Number(output.getAttribute("data-year"));
       currentMonth = Number(output.getAttribute("data-month")) - 1;
-      weekStart = output.getAttribute("data-week-start") || "";
+      if (resolution === "weeks") weekStart = output.getAttribute("data-week-start") || "";
       heading.textContent = output.getAttribute("data-heading") || "";
       previous.disabled = output.getAttribute("data-prev-disabled") === "true";
       next.disabled = output.getAttribute("data-next-disabled") === "true";

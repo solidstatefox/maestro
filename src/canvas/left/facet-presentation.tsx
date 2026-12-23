@@ -37,8 +37,8 @@ export type FacetPresentation = {
   toggle: () => void; select: (uri: string) => void;
 };
 
-export function useFacetPresentation({direction, predicate, queryXml, enabled, approvalRevision, sessionKey}: {
-  direction: "class" | "forward" | "reverse"; predicate: string; queryXml: string;
+export function useFacetPresentation({predicate, queryXml, enabled, approvalRevision, sessionKey}: {
+  predicate: string; queryXml: string;
   enabled: boolean; approvalRevision: number; sessionKey: string;
 }): FacetPresentation {
   const [state, setState] = useState<{
@@ -47,7 +47,7 @@ export function useFacetPresentation({direction, predicate, queryXml, enabled, a
     discoveryQueries: FacetDiscoveryQuery[];
   }>({key:"",providers:[],phase:"idle",error:"",validationStatus:"idle",validationMessage:"",discoveryQueries:[]});
   const [choice, setChoice] = useState<{scope: string; uri: string; active: boolean}>({scope:"",uri:"",active:false});
-  const scope = `${sessionKey}|${direction}|${predicate}`;
+  const scope = `${sessionKey}|${predicate}`;
   const key = `${scope}|${approvalRevision}|${enabled}|${queryXml}`;
   const { attempt, queued, watch } = useFacetProviderQueue(enabled && validIri(predicate) ? key : "");
   useEffect(() => {
@@ -75,7 +75,7 @@ export function useFacetPresentation({direction, predicate, queryXml, enabled, a
     void (async () => {
       try {
         const discovered = await discoverClientFacetProviders({
-          properties: [predicate], queryXml, direction,
+          properties: [predicate], queryXml,
         }, controller.signal, undefined, message => {
           if (!controller.signal.aborted) setState(current => current.key === key
             ? {...current,error:message,
@@ -105,7 +105,7 @@ export function useFacetPresentation({direction, predicate, queryXml, enabled, a
       }
     })();
     return () => { controller.abort(); close(); };
-  }, [key, predicate, direction, queryXml, enabled, watch]);
+  }, [key, predicate, queryXml, enabled, watch]);
   const providers = enabled && state.key === key && state.phase === "ready" ? state.providers : [];
   const provider = providers.find(row=>choice.scope===scope && row.uri===choice.uri) ?? providers[0] ?? null;
   const active = !!provider && (choice.scope!==scope || choice.active);

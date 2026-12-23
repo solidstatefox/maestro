@@ -62,7 +62,7 @@ function values(iris: string[]): string {
 
 /** The single provider-discovery query. mui:accepts is the only provider
  * entry point; the accepted SHACL NodeShape declares datatype/class evidence.
- * Personal facet shapes use mui:facetValue, while Categories uses rdf:type. */
+ * RDFS subclass traversal includes FacetProvider subclasses of Provider.\n * Personal facet shapes use mui:facetValue, while Categories uses rdf:type. */
 function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string): string {
   const acceptedValues = values(acceptedTypes);
   if (!acceptedValues) return "";
@@ -71,7 +71,7 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
     "  VALUES ?property { <"+property+"> }\n" +
     "  VALUES ?acceptedType { "+acceptedValues+" }\n" +
     "  GRAPH <"+graph+"> {\n" +
-    "    ?provider a mui:Provider, mui:FacetProvider ; mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
+    "    ?provider rdf:type/rdfs:subClassOf* mui:Provider ; mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
     "    ?shape a mui:InputShape, sh:NodeShape .\n" +
     "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first/sh:property|sh:and/rdf:rest*/rdf:first/sh:property|sh:xone/rdf:rest*/rdf:first/sh:property) ?propertyShape .\n" +
     "    ?propertyShape sh:path ?shapePath .\n" +

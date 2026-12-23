@@ -7,13 +7,13 @@ const read = path => fs.readFileSync(new URL("../" + path, import.meta.url), "ut
 test("Personal facets generate the fixed SHACL datatype core with only whitelisted metadata", () => {
   const discovery = read("src/lib/client-facet-providers.ts");
   assert.ok(discovery.includes("function acceptedEvidenceDiscoveryQuery"));
-  assert.ok(discovery.includes('"SELECT DISTINCT ?provider ?shape ?datatype ?icon ?widget ?label ?stylesheet ?requestsClassTree\\\\n"'));
-  assert.ok(discovery.includes('"            mui:facetProperty <"+property+"> ;\\\\n"'));
-  assert.ok(discovery.includes('"  ?shape sh:property/sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype .\\\\n\\\\n"'));
-  assert.ok(discovery.includes('"  VALUES ?datatype {\\\\n"'));
-  assert.ok(discovery.includes('"  ?widget mui:templateContent ?stylesheet .\\\\n"'));
-  assert.ok(discovery.includes('"  OPTIONAL { ?widget rdfs:label ?label }\\\\n"'));
-  assert.ok(discovery.includes('"  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\\\n"'));
+  assert.ok(discovery.includes('"SELECT DISTINCT ?provider ?shape ?datatype ?icon ?widget ?label ?stylesheet ?requestsClassTree\\n"'));
+  assert.ok(discovery.includes('"            mui:facetProperty <"+property+"> ;\\n"'));
+  assert.ok(discovery.includes('"  ?shape sh:property/sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype .\\n\\n"'));
+  assert.ok(discovery.includes('"  VALUES ?datatype {\\n"'));
+  assert.ok(discovery.includes('"  ?widget mui:templateContent ?stylesheet .\\n"'));
+  assert.ok(discovery.includes('"  OPTIONAL { ?widget rdfs:label ?label }\\n"'));
+  assert.ok(discovery.includes('"  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n"'));
   assert.doesNotMatch(discovery, /mui:excludedFacetProperty|OPTIONAL \\{ \\?provider mui:facetProperty|sh:class \\?acceptedType|sh:path \\?shapePath|sh:and|sh:xone/);
   assert.doesNotMatch(discovery, /ontologyGraph|providerClass|shapeClass|rdfs:subClassOf/);
   assert.doesNotMatch(discovery, /mui:facetValue|finiteNumericPopulation|validatedTemporalPopulation|facetDirection/);

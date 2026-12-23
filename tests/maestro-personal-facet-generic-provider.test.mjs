@@ -4,33 +4,24 @@ import fs from "node:fs";
 
 const read = path => fs.readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
-test("Personal facets use one mui:accepts query driven by accepted SHACL evidence", () => {
+test("Personal facets generate the fixed SHACL datatype core with only whitelisted metadata", () => {
   const discovery = read("src/lib/client-facet-providers.ts");
   assert.ok(discovery.includes("function acceptedEvidenceDiscoveryQuery"));
-  assert.ok(discovery.includes("mui:accepts ?shape"));
-  assert.ok(discovery.includes("OPTIONAL { ?provider mui:facetProperty ?declaredProperty }"));
-  assert.ok(discovery.includes("!BOUND(?declaredProperty) || ?declaredProperty = ?property"));
-  assert.ok(discovery.includes("mui:excludedFacetProperty ?property"));
-  assert.ok(!discovery.includes("mui:facetValue"));
+  assert.ok(discovery.includes('"SELECT DISTINCT ?provider ?shape ?datatype ?icon ?widget ?label ?stylesheet ?requestsClassTree\\\\n"'));
+  assert.ok(discovery.includes('"            mui:facetProperty <"+property+"> ;\\\\n"'));
+  assert.ok(discovery.includes('"  ?shape sh:property/sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype .\\\\n\\\\n"'));
+  assert.ok(discovery.includes('"  VALUES ?datatype {\\\\n"'));
+  assert.ok(discovery.includes('"  ?widget mui:templateContent ?stylesheet .\\\\n"'));
+  assert.ok(discovery.includes('"  OPTIONAL { ?widget rdfs:label ?label }\\\\n"'));
+  assert.ok(discovery.includes('"  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\\\n"'));
+  assert.doesNotMatch(discovery, /mui:excludedFacetProperty|OPTIONAL \\{ \\?provider mui:facetProperty|sh:class \\?acceptedType|sh:path \\?shapePath|sh:and|sh:xone/);
   assert.doesNotMatch(discovery, /ontologyGraph|providerClass|shapeClass|rdfs:subClassOf/);
-  assert.ok(discovery.includes("sh:datatype ?acceptedType"));
-  assert.ok(discovery.includes("sh:class ?acceptedType"));
-  assert.ok(discovery.includes("?shape sh:property ?propertyShape"));
-  assert.ok(discovery.includes("?propertyShape sh:or ?orList"));
-  assert.ok(discovery.includes("?orList rdf:rest* ?orMember"));
-  assert.ok(discovery.includes("?orMember rdf:first ?alternative"));
-  assert.ok(!discovery.includes("sh:property|sh:or/"));
-  assert.ok(!discovery.includes("sh:and/rdf:rest*"));
-  assert.ok(!discovery.includes("sh:xone/rdf:rest*"));
-  assert.ok(!discovery.includes("rdf:rest*/rdf:first"));
-  assert.ok(discovery.includes("OPTIONAL { ?propertyShape sh:path ?shapePath }"));
-  assert.ok(discovery.includes("!BOUND(?shapePath) || ?shapePath = ?property"));
+  assert.doesNotMatch(discovery, /mui:facetValue|finiteNumericPopulation|validatedTemporalPopulation|facetDirection/);
   assert.ok(discovery.includes("populationAcceptanceGroups"));
   assert.ok(discovery.includes("acceptedTypes?: string[]"));
   assert.ok(discovery.includes("input.acceptedTypes"));
   assert.ok(discovery.includes("item.annotations?.numericLexical"));
   assert.ok(discovery.includes("item.annotations?.dateFormat"));
-  assert.doesNotMatch(discovery, /finiteNumericPopulation|validatedTemporalPopulation|facetDirection/);
   assert.ok(discovery.includes("matchesAcceptedEvidence"));
   assert.ok(discovery.includes("readClientPolicyApprovals"));
   assert.doesNotMatch(discovery, /calendarDiscoveryQuery|numericDiscoveryQuery|tagDiscoveryQuery|calendarContractMatches|numericContractMatches/);
@@ -41,7 +32,7 @@ test("Categories uses the same accepted-evidence query with rdfs:Class", () => {
   const presentation = read("src/canvas/left/facet-presentation.tsx");
   assert.ok(presentation.includes("acceptedTypes: [RDFS_CLASS]"));
   assert.ok(presentation.includes('const RDFS_CLASS = "http://www.w3.org/2000/01/rdf-schema#Class"'));
-  assert.ok(discovery.includes("sh:class ?acceptedType"));
+  assert.doesNotMatch(discovery, /sh:class \\?acceptedType/);
   const sunburst = read("graph/shacl-policies/sunburst/provider.ttl");
   assert.ok(sunburst.includes("mui:accepts <gttp://ggg.maestro.ui/provider/category-sunburst-input>"));
   assert.ok(sunburst.includes("mui:facetProperty rdf:type"));

@@ -79,11 +79,11 @@ const FORBIDDEN_EXTENSIONS = /(?:http:\/\/saxon\.sf\.net\/|http:\/\/saxonica\.co
  * applying sandbox token checks. Comment text is not executable code.
  */
 function stylesheetWithoutComments(source: string): string {
-  const withoutXmlComments = source.replace(/<!--[\\s\\S]*?-->/g, "");
-  return withoutXmlComments.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, (_match, body: string) =>
+  const withoutXmlComments = source.replace(/<!--[\s\S]*?-->/g, "");
+  return withoutXmlComments.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_match, body: string) =>
     "<![CDATA[" + body
-      .replace(/^[\\t ]*\\/\\/[^\\r\\n]*/gm, "")
-      .replace(/\\/\\*[\\s\\S]*?\\*\\//g, "") + "]]>");
+      .replace(/^[\t ]*\/\/[^\r\n]*/gm, "")
+      .replace(/\/\*[\s\S]*?\*\//g, "") + "]]>");
 }
 
 export async function transformWithMaestroSaxon(

@@ -225,6 +225,7 @@ export function selectMaestroCapabilities(snapshot: MaestroAccessSnapshot, input
     canShowStatusFacet: bookmarked,
     canShowRecordStatusActions: bookmarked && Boolean(input.recordSelected),
     canApproveProvider: bookmarked && policyReady && Boolean(input.providersActive),
+    bookmarkChecking: policyReady && queryMatches && snapshot.context.bookmark === "checking",
     bookmarkVerified: policyReady && queryMatches && (snapshot.context.bookmark === "bookmarked" || snapshot.context.bookmark === "unbookmarked"),
     bookmarkId: bookmarked ? snapshot.context.bookmarkId : "",
   };

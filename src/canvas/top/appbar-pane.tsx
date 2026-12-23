@@ -38,7 +38,7 @@ import { toast } from "@/components/ui/toast";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
-import { Check, Copy, ChevronDown, Network, Link, CirclePlay, AtSign, X, LoaderCircle, ArrowLeft, ArrowRight, ClockArrowRight, Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12, Home, Broom, CornerDownLeft, RotateCw, RefreshCw, Bookmark, User, LogOut, KeyRound, Eye, EyeOff, Info, WandSparkles } from "lucide-react";
+import { Check, Copy, ChevronDown, Network, Link, CirclePlay, AtSign, X, LoaderCircle, ArrowLeft, ArrowRight, ClockArrowRight, Clock1, Clock2, Clock3, Clock4, Clock5, Clock6, Clock7, Clock8, Clock9, Clock10, Clock11, Clock12, Home, Broom, CornerDownLeft, RotateCw, RefreshCw, Bookmark, User, LogOut, KeyRound, Eye, EyeOff, Info, WandSparkles, BookmarkOff } from "lucide-react";
 import { shortenCount } from "@/lib/utils";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { AuthType, clearPersonalAuthSession, graphForPrefix } from "@/lib/personal-auth";
@@ -896,8 +896,8 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
               aria-pressed={isQueryBookmarked}
               id="maestro-bookmark-button"
               disabled={bookmarkOpening || editingMetadata || bookmarkDialogOpen}
-              aria-label={bookmarkOpening ? "Opening bookmark dialog" : isQueryBookmarked ? "Remove this query bookmark" : "Bookmark this query"}
-              className={`text-muted-foreground hover:bg-accent hover:text-foreground aria-pressed:text-amber-500 ${bookmarkBounce && policyBookmarkVisible && !isQueryBookmarked ? "animate-bounce !border-amber-400 text-amber-500" : ""}`}
+              aria-label={bookmarkOpening ? "Opening bookmark dialog" : workspace.accessCapabilities.bookmarkChecking ? "Checking bookmark status" : isQueryBookmarked ? "Remove this query bookmark" : "Bookmark this query"}
+              className={`text-muted-foreground hover:bg-accent hover:text-foreground aria-pressed:text-amber-500 ${!workspace.accessCapabilities.bookmarkChecking && bookmarkBounce && policyBookmarkVisible && !isQueryBookmarked ? "animate-bounce !border-amber-400 text-amber-500" : ""}`}
               onClick={async () => {
                 setBookmarkAttention(false);
                 setBookmarkBounce(false);
@@ -951,14 +951,14 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                   setBookmarkOpening(false);
                 }
               }}
-            >{bookmarkOpening ? <span className="inline-flex min-w-0 items-center justify-center gap-1 whitespace-nowrap text-xs tabular-nums" aria-label={`Opening bookmark dialog, ${Math.floor(bookmarkOpeningTenths / 10)} seconds elapsed`}><BookmarkLoadingClock className="size-4 shrink-0" aria-hidden="true" /></span> : <Bookmark aria-hidden="true"
+            >{bookmarkOpening ? <span className="inline-flex min-w-0 items-center justify-center gap-1 whitespace-nowrap text-xs tabular-nums" aria-label={`Opening bookmark dialog, ${Math.floor(bookmarkOpeningTenths / 10)} seconds elapsed`}><BookmarkLoadingClock className="size-4 shrink-0" aria-hidden="true" /></span> : workspace.accessCapabilities.bookmarkChecking ? <BookmarkOff className="size-4 animate-pulse motion-reduce:animate-none" aria-hidden="true" /> : <Bookmark aria-hidden="true"
               className={`size-4 ${isQueryBookmarked ? "fill-current text-amber-500" : bookmarkBounce && policyBookmarkVisible ? "text-amber-500" : ""}`}
               onAnimationIteration={() => {
                 const visible = Boolean(document.querySelector('[data-policy-bookmark-banner="true"]'));
                 if (!visible || !policyBookmarkVisible || isQueryBookmarked) setBookmarkBounce(false);
               }} />}</Button>
           } />
-          <TooltipContent>{bookmarkOpening ? `Opening bookmark dialog · ${Math.floor(bookmarkOpeningTenths / 10)}s` : bookmarkAttention && !isQueryBookmarked ? "Bookmark this query to continue" : isQueryBookmarked ? "Remove this query bookmark" : "Bookmark this query"}</TooltipContent>
+          <TooltipContent>{bookmarkOpening ? `Opening bookmark dialog · ${Math.floor(bookmarkOpeningTenths / 10)}s` : workspace.accessCapabilities.bookmarkChecking ? "Checking bookmark status" : bookmarkAttention && !isQueryBookmarked ? "Bookmark this query to continue" : isQueryBookmarked ? "Remove this query bookmark" : "Bookmark this query"}</TooltipContent>
         </Tooltip>
         </ButtonGroup>
         {appbarButtons.length > 0 && (

@@ -83,8 +83,10 @@ test("only the confirmed exact bookmark enables Status, Record, and Providers ap
   const check = deferred<BookmarkCheckResult>();
   c.send({ type: "BOOKMARK_CHECK_REQUESTED", queryKey: a, sessionKey: session, execute: () => check.promise });
   assert.equal(c.getSnapshot().context.bookmark, "checking");
+  assert.equal(caps(c).bookmarkChecking, true, "the appbar indicator follows the XState verification state");
   check.resolve({ bookmarked: true, bookmarkId: "book-1" });
   await settleActor();
+  assert.equal(caps(c).bookmarkChecking, false, "the pulse ends when verification resolves");
   assert.equal(caps(c).canShowStatusFacet, true);
   assert.equal(caps(c).canShowRecordStatusActions, true);
   assert.equal(caps(c).canApproveProvider, true);
@@ -101,6 +103,7 @@ test("late bookmark results and stale confirmations cannot unlock a changed quer
   const oldCheck = deferred<BookmarkCheckResult>();
   c.send({ type: "BOOKMARK_CHECK_REQUESTED", queryKey: a, sessionKey: session, execute: () => oldCheck.promise });
   c.send({ type: "QUERY_CHANGED", queryKey: b });
+  assert.equal(caps(c, b).bookmarkChecking, true, "a newly selected query waits for its own bookmark lookup");
   c.send({ type: "BOOKMARK_CONFIRMED", queryKey: a, bookmarkId: "old" });
   oldCheck.resolve({ bookmarked: true, bookmarkId: "old" });
   await settleActor();

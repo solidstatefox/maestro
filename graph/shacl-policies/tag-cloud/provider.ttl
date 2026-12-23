@@ -9,8 +9,7 @@
 <gttp://ggg.maestro.ui/provider/tag-cloud> a mui:Provider, mui:FacetProvider ;
   rdfs:label "Tag cloud"@en ;
   mui:icon "tags" ;
-  mui:inputShape <gttp://ggg.maestro.ui/provider/tag-cloud-input> ;
-  mui:accepts xsd:string, rdf:langString ;
+  mui:accepts <gttp://ggg.maestro.ui/provider/tag-cloud-input> ;
   mui:facetProperty
     <http://www.w3.org/2004/02/skos/core#prefLabel>,
     <http://www.w3.org/2004/02/skos/core#altLabel>,
@@ -26,6 +25,10 @@
   mui:applicabilityStage "xslt" .
 
 <gttp://ggg.maestro.ui/provider/tag-cloud-input> a mui:InputShape, sh:NodeShape ;
+  sh:property [
+    sh:path mui:facetValue ;
+    sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
+  ] ;
   sh:property [ sh:path mui:tagPopulation ; sh:hasValue true ] .
 
 <gttp://ggg.maestro.ui/widget/tag-cloud> a mui:FacetWidget ;

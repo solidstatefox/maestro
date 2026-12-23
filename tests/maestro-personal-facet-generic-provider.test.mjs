@@ -8,6 +8,7 @@ test("Personal facets use one mui:accepts query driven by occurrence datatype ev
   const discovery = read("src/lib/client-facet-providers.ts");
   assert.match(discovery, /function acceptedEvidenceDiscoveryQuery/);
   assert.match(discovery, /mui:accepts \?shape/);
+  assert.doesNotMatch(discovery, /mui:facetValue/);
   assert.match(discovery, /rdf:type \?providerClass/);
   assert.match(discovery, /GRAPH <"\+ontologyGraph\+">/);
   assert.match(discovery, /\?providerClass rdfs:subClassOf\* mui:Provider/);

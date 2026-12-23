@@ -145,7 +145,7 @@ async function runDiscoveryQuery(query: string, property: string, label: string,
     "view", { tab: "shared", ribbon: "query" }) as Promise<Row[]>;
 }
 
-function calendarContractMatches(matches: FacetProviderMatch[], rows: Row[], evidence: Evidence): FacetProviderMatch[] {
+function calendarContractMatches(matches: FacetProviderMatch[], rows: Row[]): FacetProviderMatch[] {
   return matches.filter(match => rows.some(row => {
     if (row.provider?.value !== match.uri) return false;
     const accepted = row.acceptedType?.value ?? "";
@@ -251,7 +251,7 @@ export async function discoverClientFacetProviders(
       if (dateQuery) {
         try {
           const rows = await runDiscoveryQuery(dateQuery, property, "Calendar provider discovery", addr, ctx, signal, onQuery);
-          const matches = calendarContractMatches(rowsToMatches(rows, property, scope, nodeId), rows, evidence);
+          const matches = calendarContractMatches(rowsToMatches(rows, property, scope, nodeId), rows);
           candidates.push(...matches);
           onQuery?.({ type: "facet-provider-discovery", property, label: "Calendar discovery result",
             query: "# Calendar candidates matched current-occurrence temporal datatype or date-format evidence.",

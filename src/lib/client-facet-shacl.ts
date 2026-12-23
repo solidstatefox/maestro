@@ -96,7 +96,7 @@ function withView(xml: string, type: string): string {
  */
 export function assertSupportedNeighborhood(shape: string, rows: ReadonlyArray<{ p?: { value?: string }; o?: { type?: string } }>): void {
   const unsupported = new Set([
-    `${SH}node`, `${SH}class`, `${SH}qualifiedValueShape`,
+    `${SH}node`, `${SH}qualifiedValueShape`,
     `${SH}zeroOrMorePath`, `${SH}oneOrMorePath`, `${SH}zeroOrOnePath`,
   ]);
   for (const row of rows) {

@@ -132,7 +132,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
   discoveryQueries?: readonly import("@/lib/app-lifecycle/providers").FacetDiscoveryQuery[];
   participating?: ReadonlySet<string>;
   potential?: ReadonlySet<string>;
-  validationByProperty?: Readonly<Record<string,{status:"validating"|"passed"|"violation"|"indeterminate";message:string}>>;
+  evidenceStatusByProperty?: Readonly<Record<string,{status:"validating"|"passed"|"violation"|"indeterminate";message:string}>>;
   requests?: ReadonlyMap<string, import("@/lib/app-lifecycle/facet-requests").PersonalFacetRequest>;
   progressEnabled?: boolean;
   queryXml: string;
@@ -199,7 +199,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const canGroupByFacet = workspaceTab === "browse" && groupByOptions.some((option) => option.key === groupOptionKey);
           // Provider registries use RDF IRIs; keep widget.uri unchanged for FCT writes.
           const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
-          const facetValidation = facetDiscovery?.validationByProperty?.[widgetPropertyIri];
+          const facetEvidenceStatus = facetDiscovery?.evidenceStatusByProperty?.[widgetPropertyIri];
           const discoveryQueries = facetDiscovery?.participating?.has(widgetPropertyIri)
             ? (facetDiscovery.discoveryQueries ?? []).filter(item => item.property === widgetPropertyIri)
             : [];
@@ -306,7 +306,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     sessionActive={workspace.accessCapabilities.canUsePersonalStore} actions={[
                     ...(providerToggleAction ? [providerToggleAction] : []),
                      { id: "inspector", label: "Inspect facet discovery", icon: <Code2 className="size-4"/>, render: <div className="inline-flex items-center gap-1">
-                      <FacetEvidenceIndicator status={facetValidation?.status ?? "idle"} message={facetValidation?.message ?? ""}/>
+                      <FacetEvidenceIndicator status={facetEvidenceStatus?.status ?? "idle"} message={facetEvidenceStatus?.message ?? ""}/>
                       <QueryInspectorButton
                         query={discoveryCode}
                         filename={`facet-${facetHeaderLabel.replace(/[^a-z0-9_-]+/gi, "-")}-discovery.sparql`}

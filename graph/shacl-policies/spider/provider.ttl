@@ -14,7 +14,8 @@
   ma:stylesheet <gttp://ggg.maestro.ecosys/analyze/spider#xslt> ;
   ma:pageValidationShape <gttp://ggg.maestro.ecosys/analyze/spider/numeric-query-validator> .
 
-<gttp://ggg.maestro.ecosys/analyze/spider/input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/analyze/spider/input>
+    a mui:InputShape;
   # Must carry precisely one live FCT view. The stylesheet derives the
   # projected relationships from the view carrier, not RDFS/OWL declarations.
   sh:property [ sh:path mui:query ; sh:minCount 1 ; sh:maxCount 1 ] ;

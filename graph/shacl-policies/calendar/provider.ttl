@@ -669,7 +669,6 @@
          state.setAttribute("month", String(month + 1));
        }
        const rendered = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(stateDoc), signal);
-      const rendered = await api.transformXml(stylesheet, state, signal);
       signal.throwIfAborted();
       if (revision !== renderRevision) return;
       const document = parseXml(rendered);
@@ -918,7 +917,6 @@
        const valid = await validateRange();
        if (from && to && valid) { clearButton.hidden=false; setAction(utcDate(from),utcDate(to),resolution,''); }
      };
-     fromInput.addEventListener('change',updateRange);
     fromInput.addEventListener('change',updateRange);
     toInput.addEventListener('change',updateRange);
     clearButton.addEventListener('click',()=>{

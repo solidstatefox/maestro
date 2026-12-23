@@ -112,15 +112,17 @@ function matchesAcceptedEvidence(rows: Row[], property: string, acceptanceGroups
   const acceptedByProvider = new Map<string, Set<string>>();
   for (const row of rows) {
     const uri = row.provider?.value ?? "";
+    const shape = row.shape?.value ?? "";
     const accepted = row.acceptedType?.value ?? "";
-    if (!uri || !accepted) continue;
-    const types = acceptedByProvider.get(uri) ?? new Set<string>();
+    if (!uri || !shape || !accepted) continue;
+    const key = uri + "|" + shape;
+    const types = acceptedByProvider.get(key) ?? new Set<string>();
     types.add(accepted);
-    acceptedByProvider.set(uri, types);
+    acceptedByProvider.set(key, types);
   }
   const matches = rowsToMatches(rows, property, evidenceScope, nodeId);
   return matches.filter(match => {
-    const accepted = acceptedByProvider.get(match.uri);
+    const accepted = acceptedByProvider.get(match.uri + "|" + match.shapeUri);
     return Boolean(accepted && acceptanceGroups.length > 0 &&
       acceptanceGroups.every(group => group.length > 0 && group.some(type => accepted.has(type))));
   });

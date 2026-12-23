@@ -46,6 +46,7 @@ function populationAcceptanceGroups(population: Population): string[][] {
 function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, nodeId?: string): FacetProviderMatch[] {
   return [...new Map(rows.map(row => ({
     uri: row.provider?.value ?? "", property: row.property?.value ?? property,
+    predicateMatch: row.predicateMatch?.value === "true",
     icon: row.icon?.value ?? "", widget: row.widget?.value ?? "", label: row.label?.value ?? "",
     shapeUri: row.shape?.value ?? "", stylesheet: row.stylesheet?.value ?? "",
     requestsClassTree: row.requestsClassTree?.value === "true",
@@ -155,7 +156,7 @@ function matchesAcceptedEvidence(rows: Row[], property: string, acceptanceGroups
     const accepted = acceptedByProvider.get(key);
     return Boolean(accepted && acceptanceGroups.length > 0 &&
       acceptanceGroups.every(group => group.length > 0 && group.some(type => accepted.has(type))));
-  });
+  }).sort((left, right) => Number(right.predicateMatch === true) - Number(left.predicateMatch === true));
 }
 export async function discoverClientFacetProviders(
   input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Population[]; acceptedTypes?: string[] },

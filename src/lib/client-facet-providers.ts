@@ -94,12 +94,6 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
     "} ORDER BY ?provider ?acceptedType";
 }
 
-/** Categories supplies rdfs:Class evidence; it uses the same query and
- * provider lifecycle as a Personal facet datatype. */
-function classEvidenceDiscoveryQuery(property: string, graph: string, ontologyGraph: string): string {
-  return acceptedEvidenceDiscoveryQuery(property, [RDFS+"Class"], graph, ontologyGraph);
-}
-
 async function runDiscoveryQuery(query: string, property: string, label: string, addr: string,
   ctx: Awaited<ReturnType<typeof personalContext>>, signal?: AbortSignal,
   onQuery?: (query: FacetDiscoveryQuery) => void): Promise<Row[]> {
@@ -132,7 +126,7 @@ function matchesAcceptedEvidence(rows: Row[], property: string, acceptanceGroups
 }
 
 export async function discoverClientFacetProviders(
-  input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Population[]; direction?: "class" | "forward" | "reverse" },
+  input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Population[] },
   signal?: AbortSignal,
   onProviders?: (approvedProviders: FacetProviderMatch[]) => void,
   onFailure?: (message: string) => void,
@@ -152,64 +146,49 @@ export async function discoverClientFacetProviders(
   const candidates: FacetProviderMatch[] = [];
   const errors: string[] = [];
 
-  if (input.direction === "class") {
-    const property = properties[0];
-    const query = classEvidenceDiscoveryQuery(property, graph, ontologyGraph);
+  const occurrences = (input.populations ?? []).filter(item => {
+    const property = iriContext.expand(item.property);
+    return properties.includes(property) && item.evidence.complete &&
+      typeof item.nodeId === "string" && /^[a-z][a-z0-9]*$/.test(item.nodeId) &&
+      item.evidence.nodeId === item.nodeId && item.evidence.items.length > 0 &&
+      item.evidence.scope.length <= 200_000;
+  });
+  const completedProperties = new Set(occurrences.map(item => iriContext.expand(item.property)));
+
+  for (const occurrence of occurrences) {
+    signal?.throwIfAborted();
+    const property = iriContext.expand(occurrence.property);
+    const acceptanceGroups = populationAcceptanceGroups(occurrence);
+    const acceptedTypes = unique(acceptanceGroups.flat());
+    const addr = occurrence.addr ?? ctx.addr;
+    if (!acceptedTypes.length || acceptanceGroups.some(group => !group.length)) {
+      onStatus?.({ property, addr, status: "indeterminate",
+        message: "This population has no usable datatype evidence for provider matching." });
+      continue;
+    }
+    const query = acceptedEvidenceDiscoveryQuery(property, acceptedTypes, graph, ontologyGraph);
     try {
-      const rows = await runDiscoveryQuery(query, property, "Categories class-evidence provider discovery",
-        ctx.addr, ctx, signal, onQuery);
-      candidates.push(...matchesAcceptedEvidence(rows, property, [[RDFS+"Class"]]));
-      onStatus?.({ property, addr: ctx.addr, status: "passed",
-        message: "Categories datatype evidence: rdfs:Class. Provider input shapes were matched through mui:accepts." });
+      const rows = await runDiscoveryQuery(query, property, "Facet provider discovery", addr, ctx, signal, onQuery);
+      const matches = matchesAcceptedEvidence(rows, property, acceptanceGroups,
+        occurrence.evidence.scope, occurrence.nodeId);
+      candidates.push(...matches);
+      onQuery?.({ type: "facet-provider-discovery", property, label: "Facet evidence match result",
+        query: "# Providers whose accepted input shapes cover this occurrence's datatype evidence.",
+        addr, result: matches.length + " provider candidate(s); evidence=" + acceptedTypes.join(", ") + "." });
+      onStatus?.({ property, addr, status: "passed",
+        message: "Datatype evidence was matched against provider input shapes through mui:accepts." });
     } catch (error) {
       if (signal?.aborted) throw error;
-      errors.push("Categories " + property + ": " + (error instanceof Error ? error.message : String(error)));
+      const message = error instanceof Error ? error.message : String(error);
+      errors.push(property + " (" + occurrence.nodeId + "): " + message);
+      onStatus?.({ property, addr, status: "indeterminate", message });
+      onQuery?.({ type: "facet-provider-discovery", property, label: "Facet provider discovery", query, addr, result: message });
     }
-  } else {
-    const occurrences = (input.populations ?? []).filter(item => {
-      const property = iriContext.expand(item.property);
-      return properties.includes(property) && item.evidence.complete &&
-        typeof item.nodeId === "string" && /^[a-z][a-z0-9]*$/.test(item.nodeId) &&
-        item.evidence.nodeId === item.nodeId && item.evidence.items.length > 0 &&
-        item.evidence.scope.length <= 200_000;
-    });
-    const completedProperties = new Set(occurrences.map(item => iriContext.expand(item.property)));
+  }
 
-    for (const occurrence of occurrences) {
-      signal?.throwIfAborted();
-      const property = iriContext.expand(occurrence.property);
-      const acceptanceGroups = populationAcceptanceGroups(occurrence);
-      const acceptedTypes = unique(acceptanceGroups.flat());
-      const addr = occurrence.addr ?? ctx.addr;
-      if (!acceptedTypes.length || acceptanceGroups.some(group => !group.length)) {
-        onStatus?.({ property, addr, status: "indeterminate",
-          message: "This population has no usable datatype evidence for provider matching." });
-        continue;
-      }
-      const query = acceptedEvidenceDiscoveryQuery(property, acceptedTypes, graph, ontologyGraph);
-      try {
-        const rows = await runDiscoveryQuery(query, property, "Facet provider discovery", addr, ctx, signal, onQuery);
-        const matches = matchesAcceptedEvidence(rows, property, acceptanceGroups,
-          occurrence.evidence.scope, occurrence.nodeId);
-        candidates.push(...matches);
-        onQuery?.({ type: "facet-provider-discovery", property, label: "Facet evidence match result",
-          query: "# Providers whose accepted input shapes cover this occurrence's datatype evidence.",
-          addr, result: matches.length + " provider candidate(s); evidence=" + acceptedTypes.join(", ") + "." });
-        onStatus?.({ property, addr, status: "passed",
-          message: "Datatype evidence was matched against provider input shapes through mui:accepts." });
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        const message = error instanceof Error ? error.message : String(error);
-        errors.push(property + " (" + occurrence.nodeId + "): " + message);
-        onStatus?.({ property, addr, status: "indeterminate", message });
-        onQuery?.({ type: "facet-provider-discovery", property, label: "Facet provider discovery", query, addr, result: message });
-      }
-    }
-
-    for (const property of properties) {
-      if (!completedProperties.has(property)) onStatus?.({ property, addr: ctx.addr, status: "indeterminate",
-        message: "No complete population evidence was supplied for this facet." });
-    }
+  for (const property of properties) {
+    if (!completedProperties.has(property)) onStatus?.({ property, addr: ctx.addr, status: "indeterminate",
+      message: "No complete population evidence was supplied for this facet." });
   }
 
   const uniqueCandidates = [...new Map(candidates.map(item =>

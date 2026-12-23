@@ -68,27 +68,27 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
       ? "xsd:" + value.slice("http://www.w3.org/2001/XMLSchema#".length)
       : value.startsWith(MUI) ? "mui:" + value.slice(MUI.length)
       : "<" + value + ">"
-  ).join("\\n    ");
+  ).join("\n    ");
   if (!acceptedValues) return "";
-  return "PREFIX mui: <"+MUI+">\\n" +
-    "PREFIX sh: <"+SH+">\\n" +
-    "PREFIX rdf: <"+RDF+">\\n" +
-    "PREFIX rdfs: <"+RDFS+">\\n" +
-    "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\\n\\n" +
-    "SELECT DISTINCT ?provider ?shape ?datatype ?icon ?widget ?label ?stylesheet ?requestsClassTree\\n" +
-    "FROM <"+graph+">\\n" +
-    "WHERE {\\n" +
-    "  ?provider mui:accepts ?shape ;\\n" +
-    "            mui:facetProperty <"+property+"> ;\\n" +
-    "            mui:icon ?icon ;\\n" +
-    "            mui:widget ?widget .\\n\\n" +
-    "  ?shape sh:property/sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype .\\n\\n" +
-    "  VALUES ?datatype {\\n" +
-    "    "+acceptedValues+"\\n" +
-    "  }\\n\\n" +
-    "  ?widget mui:templateContent ?stylesheet .\\n" +
-    "  OPTIONAL { ?widget rdfs:label ?label }\\n" +
-    "  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n" +
+  return "PREFIX mui: <"+MUI+">\n" +
+    "PREFIX sh: <"+SH+">\n" +
+    "PREFIX rdf: <"+RDF+">\n" +
+    "PREFIX rdfs: <"+RDFS+">\n" +
+    "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n\n" +
+    "SELECT DISTINCT ?provider ?shape ?datatype ?icon ?widget ?label ?stylesheet ?requestsClassTree\n" +
+    "FROM <"+graph+">\n" +
+    "WHERE {\n" +
+    "  ?provider mui:accepts ?shape ;\n" +
+    "            mui:facetProperty <"+property+"> ;\n" +
+    "            mui:icon ?icon ;\n" +
+    "            mui:widget ?widget .\n\n" +
+    "  ?shape sh:property/sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype .\n\n" +
+    "  VALUES ?datatype {\n" +
+    "    "+acceptedValues+"\n" +
+    "  }\n\n" +
+    "  ?widget mui:templateContent ?stylesheet .\n" +
+    "  OPTIONAL { ?widget rdfs:label ?label }\n" +
+    "  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
     "}";
 }
 async function runDiscoveryQuery(query: string, property: string, label: string, addr: string,

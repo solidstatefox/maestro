@@ -235,6 +235,7 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
                     if (action === "script") {
                       void changeProviderScriptPermission(uri, checked, originQuery).then(() => {
                         workspace.setPolicyApprovalRevision(current => current + 1);
+                         window.dispatchEvent(new CustomEvent("maestro:provider-script-permission-changed",{detail:{providerUri:uri}}));
                         if (approvalCurrent(originQuery, originProvider)) workspace.refreshQuery();
                       }).catch(error => toast.add({ title: "Script permission update failed", description: error instanceof Error ? error.message : "The permission could not be saved.", type: "error" }));
                       return;

@@ -328,7 +328,7 @@
    <xsl:variable name="to-day" as="xs:date?" select="if (exists($to-dt)) then xs:date(substring($to,1,10)) else ()"/>
    <xsl:variable name="minimum" as="xs:date?" select="if (@minimum castable as xs:date) then xs:date(@minimum) else ()"/>
    <xsl:variable name="maximum" as="xs:date?" select="if (@maximum castable as xs:date) then xs:date(@maximum) else ()"/>
-   <range error="{if (exists($from-dt) and exists($to-dt) and $from-dt gt $to-dt) then 'From must not be after To.' else if ((exists($from-day) and ((exists($minimum) and $from-day lt $minimum) or (exists($maximum) and $from-day gt $maximum))) or (exists($to-day) and ((exists($minimum) and $to-day lt $minimum) or (exists($maximum) and $to-day gt $maximum))) then 'Date selection is outside the available range.' else ''}"/>
+   <range error="{if (exists($from-dt) and exists($to-dt) and $from-dt gt $to-dt) then 'From must not be after To.' else if ((exists($from-day) and ((exists($minimum) and $from-day lt $minimum) or (exists($maximum) and $from-day gt $maximum))) or (exists($to-day) and ((exists($minimum) and $to-day lt $minimum) or (exists($maximum) and $to-day gt $maximum)))) then 'Date selection is outside the available range.' else ''}"/>
   </xsl:template>
  <xsl:template match="/calendar-buckets-state">
   <xsl:variable name="resolution" select="string(@resolution)"/><xsl:variable name="direction" as="xs:integer" select="if (@direction castable as xs:integer) then xs:integer(@direction) else 0"/>

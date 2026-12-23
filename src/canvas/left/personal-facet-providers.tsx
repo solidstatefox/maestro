@@ -13,7 +13,7 @@ import {
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
 import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
 
-/** Generic SHACL/approval-backed discovery for Personal facet widgets. */
+/** Evidence-first Calendar, Numeric and Tag Cloud discovery for Personal facets. */
 export function usePersonalFacetProviders(
   properties: string[],
   queryXml = "",
@@ -109,12 +109,6 @@ export function usePersonalFacetProviders(
             byProperty: { ...(current.key === requestKey ? current.byProperty : {}),
               [result.property]: { status: result.status, message: result.message } },
           }));
-          reportQuery({
-            type: "facet-validation", property: result.property,
-            label: "SHACL Core validation report",
-            query: "# Client-side SHACL Core validation report for the executed RDF population.",
-            addr: result.addr, result: result.message,
-          });
         }
       },
     ).then(matches => {

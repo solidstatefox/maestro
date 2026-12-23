@@ -101,17 +101,16 @@ function acceptedEvidenceEvaluationQuery(property: string, graph: string,
   const candidateValues = candidates.map(item => "("+iri(item.uri)+" "+iri(item.shapeUri)+")").join("\n    ");
   if (!candidateValues) return "";
   return "PREFIX mui: <"+MUI+">\nPREFIX sh: <"+SH+">\nPREFIX rdf: <"+RDF+">\n\n" +
-    "SELECT DISTINCT ?provider ?shape ?propertyShape ?minCount ?maxCount ?requiredDatatype " +
-    "?extensionalDatatype ?alternativeShape ?alternativeDatatype WHERE {\n" +
+    "SELECT DISTINCT ?provider ?shape ?propertyShape ?propertyPath ?minCount ?maxCount ?requiredDatatype " +
+    "?alternativeShape ?alternativeDatatype WHERE {\n" +
     "  VALUES (?provider ?shape) {\n    "+candidateValues+"\n  }\n" +
     "  GRAPH <"+graph+"> {\n" +
     "    ?provider mui:accepts ?shape .\n" +
     "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\n" +
-    "    ?propertyShape sh:path "+iri(property)+" .\n" +
+    "    OPTIONAL { ?propertyShape sh:path ?propertyPath }\n" +
     "    OPTIONAL { ?propertyShape sh:minCount ?minCount }\n" +
     "    OPTIONAL { ?propertyShape sh:maxCount ?maxCount }\n" +
     "    OPTIONAL { ?propertyShape sh:datatype ?requiredDatatype }\n" +
-    "    OPTIONAL { ?propertyShape mui:datatype ?extensionalDatatype }\n" +
     "    OPTIONAL { ?propertyShape sh:or/rdf:rest*/rdf:first ?alternativeShape . OPTIONAL { ?alternativeShape sh:datatype ?alternativeDatatype } }\n" +
     "  }\n" +
     "} ORDER BY ?provider ?shape ?propertyShape ?alternativeShape";

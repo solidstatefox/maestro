@@ -5,6 +5,8 @@ import { fctQueryIriContext } from "@/lib/fct-iri";
 export type FacetProviderMatch = {
   uri: string;
   property: string;
+  /** True when the provider explicitly declares this exact RDF predicate path. */
+  predicateMatch?: boolean;
   icon: string;
   widget?: string;
   label?: string;

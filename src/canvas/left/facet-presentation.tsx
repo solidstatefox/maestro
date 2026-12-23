@@ -128,13 +128,13 @@ export function FacetValidationIndicator({status,message}: {
     : "text-amber-600 dark:text-amber-400";
   return <Popover.Root open={open} onOpenChange={setOpen}>
     <Popover.Trigger render={<button type="button" className={`inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${tone}`}
-      aria-label={`SHACL Core validation: ${status}`} title={`SHACL Core validation: ${status}`}>
+      aria-label={`Facet evidence discovery: ${status}`} title={`Facet evidence discovery: ${status}`}>
       <Sparkles className={`size-4 ${status==="passed" ? "motion-safe:animate-pulse" : ""}`} aria-hidden="true"/>
     </button>}/>
     <Popover.Portal>
       <Popover.Positioner side="bottom" align="start" sideOffset={6}>
         <Popover.Popup className="z-50 max-h-72 w-[min(30rem,calc(100vw-2rem))] overflow-auto rounded-lg border bg-popover p-3 text-popover-foreground shadow-md outline-none">
-          <div className={`mb-2 text-sm font-semibold ${tone}`}>SHACL Core · {status}</div>
+          <div className={`mb-2 text-sm font-semibold ${tone}`}>Facet evidence discovery · {status}</div>
           <pre className="whitespace-pre-wrap break-words text-xs">{message || "No additional validation details were returned."}</pre>
         </Popover.Popup>
       </Popover.Positioner>

@@ -229,13 +229,19 @@ test('Categories and Personal facets use the same Selected, pagination, and resu
   assert.doesNotMatch(cards, /TemporalFacetContent|NumericFacetContent/);
 });
 
-test('Numeric and Date Personal facet provider paths are retired', () => {
+test('Generic provider discovery keeps the manifest-backed numeric SHACL provider without bespoke renderers', () => {
   assert.equal(fs.existsSync(new URL('../graph/numeric/provider.ttl', import.meta.url)), false);
   assert.equal(fs.existsSync(new URL('../src/canvas/left/personal-numeric-facet.tsx', import.meta.url)), false);
   const manifest = JSON.parse(read('graph/manifest.json'));
-  assert.equal(manifest['numeric/provider.ttl'], undefined);
+  assert.ok(manifest['shacl-policies/numeric/provider.ttl']);
+  const numeric = read('graph/shacl-policies/numeric/provider.ttl');
+  assert.match(numeric, /mui:inputShape/);
+  assert.match(numeric, /mui:applicabilityStage "xslt"/);
+  assert.match(numeric, /sh:path mui:finiteNumericPopulation/);
   const discovery = read('src/lib/client-facet-providers.ts');
   assert.match(discovery, /\?widget a mui:FacetWidget/);
+  assert.match(discovery, /\(mui:accepts\|mui:inputShape\) \?shape/);
+  assert.match(discovery, /applicabilityStage === "xslt"/);
   assert.doesNotMatch(discovery, /NumericRangeFacetWidget|DateRangeFacetWidget/);
 });
 

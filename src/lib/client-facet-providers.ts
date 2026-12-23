@@ -65,162 +65,45 @@ function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, no
     .map(row => [row.uri+"|"+row.property+"|"+row.widget+"|"+row.shapeUri+"|"+(row.evidenceScope??"")+"|"+(row.nodeId??""), row] as const)).values()];
 }
 
-/** Retrieve the accepted shape's reachable SHACL structure. The query follows
- * nested sh:property and sh:or/list branches; the client evaluates the returned
- * constraints against the occurrence's counted population. */
-function acceptedEvidenceDiscoveryQuery(property: string, graph: string): string {
-  return "PREFIX mui: <"+MUI+">\n" +
-    "PREFIX sh: <"+SH+">\n" +
-    "PREFIX rdf: <"+RDF+">\n" +
-    "PREFIX rdfs: <"+RDFS+">\n\n" +
-    "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree " +
-    "?subject ?predicate ?object ?branchParent ?branch\n" +
-    "FROM <"+graph+">\n" +
-    "WHERE {\n" +
-    "  ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
-    "  ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\n" +
-    "  ?propertyShape sh:path <"+property+"> .\n" +
-    "  ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?subject .\n" +
-    "  ?subject ?predicate ?object .\n" +
-    "  FILTER (?predicate IN (sh:property, sh:path, sh:or, sh:minCount, sh:maxCount, " +
-    "sh:datatype, mui:datatype, sh:minInclusive, sh:maxInclusive, sh:minExclusive, " +
-    "sh:maxExclusive, sh:minLength, sh:maxLength, sh:pattern, sh:hasValue, sh:class, sh:nodeKind))\n" +
-    "  OPTIONAL { ?subject sh:or/rdf:rest*/rdf:first ?branch . BIND(?subject AS ?branchParent) }\n" +
-    "  ?widget mui:templateContent ?stylesheet .\n" +
-    "  OPTIONAL { ?widget rdfs:label ?label }\n" +
-    "  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
-    "}";
-}
-
-function shapeGraph(rows: Row[]): ShapeGraph {
-  const graph: ShapeGraph = new Map();
-  const add = (subject: string, predicate: string, object: string) => {
-    if (!subject || !predicate || !object) return;
-    const predicates = graph.get(subject) ?? new Map<string, string[]>();
-    const values = predicates.get(predicate) ?? [];
-    if (!values.includes(object)) values.push(object);
-    predicates.set(predicate, values);
-    graph.set(subject, predicates);
-  };
-  for (const row of rows) {
-    add(termKey(row.subject), row.predicate?.value ?? "", termKey(row.object));
-    add(termKey(row.branchParent), OR_BRANCH, termKey(row.branch));
-  }
-  return graph;
-}
-function values(graph: ShapeGraph, node: string, predicate: string): string[] {
-  return graph.get(node)?.get(predicate) ?? [];
-}
-function literalNumber(graph: ShapeGraph, node: string, predicate: string): number | undefined {
-  const raw = values(graph, node, predicate)[0];
-  if (raw === undefined) return undefined;
-  const parsed = Number(raw);
-  return Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
-}
-function hasUnsupportedValueRange(graph: ShapeGraph, node: string): boolean {
-  return [SH+"minInclusive", SH+"maxInclusive", SH+"minExclusive", SH+"maxExclusive",
-    SH+"minLength", SH+"maxLength", SH+"pattern", SH+"hasValue", SH+"class", SH+"nodeKind"]
-    .some(predicate => values(graph, node, predicate).length > 0);
-}
-function evaluateValueShape(graph: ShapeGraph, node: string,
-  item: ProviderPopulationEvidence["items"][number]): Evaluation {
-  let result: Evaluation = "pass";
-  const datatypes = values(graph, node, SH+"datatype");
-  if (datatypes.length && (item.termKind !== "literal" ||
-      !datatypes.includes(item.datatype ?? ""))) result = "fail";
-  const extensional = values(graph, node, MUI+"datatype");
-  if (extensional.length && !extensional.some(type => extensionalTypes(item).includes(type))) result = "fail";
-  if (hasUnsupportedValueRange(graph, node)) result = "indeterminate";
-  const alternatives = values(graph, node, OR_BRANCH);
-  if (alternatives.length) {
-    const outcomes = alternatives.map(branch => evaluateValueShape(graph, branch, item));
-    const alternative: Evaluation = outcomes.includes("pass") ? "pass"
-      : outcomes.includes("indeterminate") ? "indeterminate" : "fail";
-    if (alternative === "fail") result = "fail";
-    else if (alternative === "indeterminate" && result === "pass") result = "indeterminate";
-  }
-  return result;
-}
-
-/** Evaluate a node/property shape against the complete predicate population.
- * Cardinality is computed over the population, never separately per datatype. */
-function hasValueConstraint(graph: ShapeGraph, node: string, seen = new Set<string>()): boolean {
-  if (seen.has(node) || values(graph, node, SH+"property").length) return false;
-  seen.add(node);
-  return values(graph, node, SH+"datatype").length > 0 ||
-    values(graph, node, MUI+"datatype").length > 0 ||
-    values(graph, node, OR_BRANCH).some(branch => hasValueConstraint(graph, branch, seen));
-}
-
-function evaluatePropertyShape(graph: ShapeGraph, node: string,
-  items: ProviderPopulationEvidence["items"][number][], property: string): Evaluation {
-  const total = populationTotal(items);
-  const minimum = literalNumber(graph, node, SH+"minCount");
-  const maximum = literalNumber(graph, node, SH+"maxCount");
-  if (minimum !== undefined && total < minimum) return "fail";
-  if (maximum !== undefined && total > maximum) return "fail";
-
-  let result: Evaluation = "pass";
-  const datatypes = values(graph, node, SH+"datatype");
-  if (datatypes.length && items.some(item => item.termKind !== "literal" ||
-      !datatypes.includes(item.datatype ?? ""))) return "fail";
-
-  const extensional = values(graph, node, MUI+"datatype");
-  if (extensional.length) {
-    const matched = items.reduce((count, item) =>
-      count + (extensional.some(type => extensionalTypes(item).includes(type)) ? item.count : 0), 0);
-    if (matched < (minimum ?? 1)) return "fail";
-  }
-
-  const alternatives = values(graph, node, OR_BRANCH);
-  if (alternatives.length) {
-    const valueAlternatives = alternatives.some(branch => hasValueConstraint(graph, branch));
-    if (valueAlternatives) {
-      for (const item of items) {
-        const outcomes = alternatives.map(branch => evaluateValueShape(graph, branch, item));
-        if (outcomes.every(outcome => outcome === "fail")) return "fail";
-        if (!outcomes.includes("pass") && outcomes.includes("indeterminate")) result = "indeterminate";
-      }
-    } else {
-      const outcomes = alternatives.map(branch => evaluateNodeShape(graph, branch, items, property));
-      if (!outcomes.includes("pass")) {
-        if (outcomes.includes("indeterminate")) result = "indeterminate";
-        else return "fail";
-      }
-    }
-  }
-  if (hasUnsupportedValueRange(graph, node)) result = "indeterminate";
-  return result;
-}
-function evaluateNodeShape(graph: ShapeGraph, node: string,
-  items: ProviderPopulationEvidence["items"][number][], property: string): Evaluation {
-  const outcomes: Evaluation[] = [];
-  const matching = values(graph, node, SH+"property").filter(propertyShape =>
-    values(graph, propertyShape, SH+"path").includes(property));
-  if (matching.length) outcomes.push(...matching.map(propertyShape => evaluatePropertyShape(graph, propertyShape, items, property)));
-  const alternatives = values(graph, node, OR_BRANCH);
-  if (alternatives.length) {
-    const branchOutcomes = alternatives.map(branch => evaluateNodeShape(graph, branch, items, property));
-    outcomes.push(branchOutcomes.includes("pass") ? "pass"
-      : branchOutcomes.includes("indeterminate") ? "indeterminate" : "fail");
-  }
-  if (!outcomes.length || outcomes.includes("fail")) return "fail";
-  return outcomes.includes("indeterminate") ? "indeterminate" : "pass";
-}
-function matchesAcceptedEvidence(rows: Row[], property: string,
-  population: Population, evidenceScope?: string, nodeId?: string): {
-    matches: FacetProviderMatch[]; indeterminate: boolean;
-  } {
-  const graph = shapeGraph(rows);
-  const items = populationItems(population, property);
-  const matches = rowsToMatches(rows, property, evidenceScope, nodeId);
-  let indeterminate = false;
-  const accepted = matches.filter(match => {
-    const outcome = evaluateNodeShape(graph, match.shapeUri, items, property);
-    if (outcome === "indeterminate") indeterminate = true;
-    return outcome === "pass";
-  });
-  return { matches: accepted, indeterminate };
+/** Evaluate accepted shapes and the occurrence population in SPARQL. Population
+ * rows are disjoint evidence groups; each count is the SPARQL COUNT for that group.
+ * SUM preserves their value cardinality while applying the provider range tests. */
+function acceptedEvidenceDiscoveryQuery(property: string, graph: string,
+  items: ProviderPopulationEvidence["items"]): string {
+  const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
+  const literal = (value: string) => '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+  const populationValues = items.map(item => {
+    const datatype = item.datatype ? iri(item.datatype) : "UNDEF";
+    const numeric = item.annotations?.numericLexical === "true" ? "true" : "false";
+    const date = item.annotations?.dateFormat ? "true" : "false";
+    const string = item.termKind === "literal" &&
+      [XSD + "string", RDF + "langString"].includes(item.datatype ?? "") ? "true" : "false";
+    return "(" + literal(item.termKind) + " " + datatype + " " + numeric + " " + date + " " + string + " " + String(item.count) + ")";
+  }).join("\n    ");
+  if (!populationValues) return "";
+  const matched = "((!BOUND(?intensionalDatatype) || (?termKind = \"literal\" && ?datatype = ?intensionalDatatype)) && " +
+    "(!BOUND(?extensionalDatatype) || (?extensionalDatatype = mui:numericalLexical && ?numericLexical) || " +
+    "(?extensionalDatatype = mui:dateFormat && ?dateFormat) || (?extensionalDatatype = mui:string && ?stringValue)))";
+  const matchedCount = "SUM(IF(" + matched + ", ?populationCount, 0))";
+  const totalCount = "SUM(?populationCount)";
+  return "PREFIX mui: <"+MUI+">\\n" + "PREFIX sh: <"+SH+">\\n" +
+    "PREFIX rdf: <"+RDF+">\\n" + "PREFIX rdfs: <"+RDFS+">\\n\\n" +
+    "SELECT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree ?propertyShape ("+matchedCount+" AS ?matchingCount) (MAX(COALESCE(?minCount, 0)) AS ?requiredCount)\\n" +
+    "FROM <"+graph+">\\nWHERE {\\n" +
+    "  VALUES (?termKind ?datatype ?numericLexical ?dateFormat ?stringValue ?populationCount) {\\n    "+populationValues+"\\n  }\\n" +
+    "  ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\\n" +
+    "  ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\\n" +
+    "  ?propertyShape sh:path <"+property+"> .\\n" +
+    "  OPTIONAL { ?propertyShape sh:minCount ?minCount }\\n" +
+    "  OPTIONAL { ?propertyShape sh:maxCount ?maxCount }\\n" +
+    "  OPTIONAL { ?propertyShape sh:datatype ?intensionalDatatype }\\n" +
+    "  OPTIONAL { ?propertyShape mui:datatype ?extensionalDatatype }\\n" +
+    "  ?widget mui:templateContent ?stylesheet .\\n" +
+    "  OPTIONAL { ?widget rdfs:label ?label }\\n" +
+    "  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n" +
+    "}\\nGROUP BY ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree ?propertyShape\\n" +
+    "HAVING ("+matchedCount+" > 0 && (MAX(COALESCE(?minCount, 0)) = 0 || "+matchedCount+" >= MAX(?minCount)) && " +
+    "(MAX(COALESCE(?maxCount, -1)) < 0 || "+totalCount+" <= MAX(?maxCount)))";
 }
 async function runDiscoveryQuery(query: string, property: string, label: string, addr: string,
   ctx: Awaited<ReturnType<typeof personalContext>>, signal?: AbortSignal,
@@ -275,18 +158,13 @@ export async function discoverClientFacetProviders(
         message: "The complete counted population evidence required for SHACL cardinality evaluation is unavailable." });
       continue;
     }
-    const query = acceptedEvidenceDiscoveryQuery(property, graph);
+    const query = acceptedEvidenceDiscoveryQuery(property, graph, items);
     try {
       const rows = await runDiscoveryQuery(query, property, "Facet provider discovery", addr, ctx, signal, onQuery);
-      const evaluated = matchesAcceptedEvidence(rows, property, population, evidenceScope, nodeId);
-      candidates.push(...evaluated.matches);
-      onQuery?.({ type: "facet-provider-discovery", property, label: "Facet shape evaluation",
-        query: "# Nested SHACL property/alternative constraints evaluated against the counted facet population.",
-        addr, result: evaluated.matches.length + " matching provider candidate(s)." });
-      onStatus?.({ property, addr, status: evaluated.indeterminate ? "indeterminate" : "passed",
-        message: evaluated.indeterminate
-          ? "Some candidate shapes use value-range constraints for which this population evidence does not contain the required lexical values; those candidates were not admitted."
-          : "Nested SHACL alternatives, intensional datatypes, extensional datatype evidence, and supported cardinality constraints were evaluated against the complete facet population." });
+      const discovered = rowsToMatches(rows, property, evidenceScope, nodeId);
+      candidates.push(...discovered);
+      onStatus?.({ property, addr, status: "passed",
+        message: "SPARQL evaluated provider datatype matches and any declared sh:minCount/sh:maxCount against the counted population." });
     } catch (error) {
       if (signal?.aborted) throw error;
       const message = error instanceof Error ? error.message : String(error);

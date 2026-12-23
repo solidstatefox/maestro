@@ -22,7 +22,7 @@ const providerActionRoots = new WeakSet<HTMLElement>();
 
 /** Mount provider-authored HTML. Inline scripts must be replaced by executable
  * nodes because browser HTML parsing deliberately leaves them inert. */
-export function mountMaestroProviderHtml(componentUrn: string, html: string, outputFormat: "html" | "xhtml" = "html"): HTMLElement {
+export function mountMaestroProviderHtml(componentUrn: string, html: string, outputFormat: "html" | "xhtml" = "html", options: { allowScripts?: boolean } = {}): HTMLElement {
   const target = resolveMaestroComponent(componentUrn);
   if (!target) throw new Error(`Maestro component ${componentUrn} is not mounted.`);
   if (!providerActionRoots.has(target)) {
@@ -55,9 +55,9 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
   } else {
     while (parsed.body.firstChild) fragment.appendChild(parsed.body.firstChild);
   }
-  // DOMParser-created script nodes are inert. Mount the ordinary markup first,
-  // then replace placeholders with freshly created, *connected* script nodes.
-  // This makes document.currentScript and sibling component lookups reliable.
+  // Provider scripts remain inert unless the user has explicitly granted
+  // this provider script permission. Re-rendering with allowScripts activates
+  // the exact same stylesheet output only after the persisted boolean grant.
   const pending = Array.from(fragment.querySelectorAll("script")).map(script => {
     const marker = document.createComment("provider-script");
     script.replaceWith(marker);
@@ -65,10 +65,15 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
   });
   target.replaceChildren(fragment);
   for (const { script, marker } of pending) {
-    const executable = document.createElement("script");
-    for (const attr of Array.from(script.attributes)) executable.setAttribute(attr.name, attr.value);
-    executable.textContent = script.textContent;
-    marker.replaceWith(executable);
+    if (options.allowScripts === true) {
+      const executable = document.createElement("script");
+      for (const attr of Array.from(script.attributes)) executable.setAttribute(attr.name, attr.value);
+      executable.textContent = script.textContent;
+      marker.replaceWith(executable);
+    } else {
+      script.setAttribute("type", "application/x-maestro-inert");
+      marker.replaceWith(script);
+    }
   }
   return target;
 }

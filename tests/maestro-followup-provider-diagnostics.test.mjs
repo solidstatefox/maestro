@@ -27,15 +27,14 @@ test('generic calendar provider is an opt-in SHACL datatype policy', () => {
   assert.match(registry, /maestro-curation-providers\.ttl/);
 });
 
-test('Calendar eligibility comes from actual SHACL validation and remains approval gated', () => {
+test('facet provider discovery is driven by mui:accepts and observed population evidence, without direction flags or generic class evidence', () => {
   const source = read('src/lib/client-facet-providers.ts');
-  assert.match(source, /\?shape a mui:InputShape ; sh:property\/sh:path mui:inferredDatatype/);
-  assert.match(source, /readClientShaclShapeTriples\(shape,readSignal,\{tab:"shared",ribbon:"query"\}\)/);
-  assert.match(source, /validateClientShaclRows\(shape,.*rows,data\.map/);
-  assert.match(source, /if \(!evidence\.length\) continue/);
-  assert.match(source, /readClientPolicyApprovals\(batch,readSignal/);
-  assert.match(source, /const temporal=dates\.filter\(p=>approved\.has\(p\.uri\)\)/);
-  assert.match(source, /const ready = candidates\.filter\(row => approved\.has\(row\.uri\)\)/);
+  assert.match(source, /mui:accepts \\?shape/);
+  assert.match(source, /populationAcceptanceGroups\\(occurrence\\)/);
+  assert.match(source, /matchesAcceptedEvidence\\(rows, property, acceptanceGroups/);
+  assert.match(source, /FILTER \\(!BOUND\\(\\?shapePath\\) \\|\\| \\?shapePath = \\?property\\)/);
+  assert.doesNotMatch(source, /direction|classEvidenceDiscoveryQuery|rdfs:Class|RDFS\\+"Class"/i);
+  assert.match(source, /readClientPolicyApprovals\\(uris, signal/);
 });
 
 test('diagnostic catalog includes curators and OTC providers with scoped SHACL evidence', () => {

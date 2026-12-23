@@ -34,8 +34,6 @@ test('both Sunbursts are independently seeded, curated, approval-gated mui:Facet
   assert.match(pipeline,/classEvidenceDiscoveryQuery/);
   assert.match(pipeline,/rdf:type\/rdfs:subClassOf\* mui:Provider/);
   assert.doesNotMatch(pipeline,/a mui:Provider,\s*mui:FacetProvider/);
-  assert.match(pipeline,/rdf:type\\/rdfs:subClassOf\\* mui:Provider/);
-  assert.doesNotMatch(pipeline,/a mui:Provider,\\s*mui:FacetProvider/);
   assert.match(host,/presentation\.providers\.map\(/);
   assert.match(host,/presentation\.select\(/);
 });

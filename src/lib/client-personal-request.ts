@@ -10,6 +10,37 @@ import { observePersonalAuthResponse } from "./personal-session-hint";
 import { signalPersonalHealth } from "./personal-sparql-health";
 import { observedUpstreamStatus, observeProxyFetch, proxyQuerySignal } from "./proxy-transport-observation";
 import { DIGEST_SESSION_HEADER, DIGEST_SESSION_SCHEME, type DigestSessionRecord } from "./digest-session-record";
+/** Authenticate protected FCT validation views with the current personal Digest session. */
+export async function personalAuthenticatedFctFetch(
+  session:PersonalAuthSession, input:RequestInfo|URL, init:RequestInit,
+  transport:(input:RequestInfo|URL,init?:RequestInit)=>Promise<Response>,
+):Promise<Response>{
+  requireSparqlAttribution(input,init);
+  if(input!=="/proxy/api/fct")throw new Error("Invalid personal FCT request destination.");
+  const signal=digestSessionSignal(session,proxyQuerySignal(init.signal));
+  inheritActorQueryAuthority(init.signal,signal);
+  inheritQueryQueueObservation(init.signal,signal);
+  return withPersonalDigestRequestLock(signal,async()=>{
+    const record=await reserveDigestRequest(session,signal);
+    signal.throwIfAborted();
+    const headers=new Headers(init.headers);
+    headers.set(DIGEST_SESSION_HEADER,DIGEST_SESSION_SCHEME+encodeURIComponent(JSON.stringify(record)));
+    const response=await transport(input,{...init,headers,signal,cache:"no-store"});
+    signal.throwIfAborted();
+    await commitRefreshedDigest(session,record,response);
+    const upstreamStatus=observedUpstreamStatus(response);
+    if(upstreamStatus!==null){
+      await rememberDigestHttpOutcome(session,upstreamStatus,Date.now());
+      if(!signal.aborted){
+        observePersonalAuthResponse(response,session);
+        const source=headers.get("x-maestro-debug-source")??"";
+        if(!source.includes("graph-server-status-history"))signalPersonalHealth(session.graphStore,upstreamStatus);
+      }
+    }
+    return response;
+  });
+}
+
 /** The HA1 carrier is sent only to Maestro's same-origin proxy, never to Virtuoso. */
 export async function personalRequestHeaders(session:PersonalAuthSession):Promise<Record<string,string>> {
   if(typeof location==="undefined" || (location.protocol!=="https:" && !["localhost","127.0.0.1","[::1]"].includes(location.hostname)))

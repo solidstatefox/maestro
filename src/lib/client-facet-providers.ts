@@ -27,7 +27,7 @@ type Row = Record<string, { value?: string } | undefined>;
 
 export type FacetEvidenceDiscoveryStatus = {
   property: string; addr: string;
-  status: "passed" | "violation" | "indeterminate";
+  status: "passed" | "indeterminate";
   message: string;
 };
 

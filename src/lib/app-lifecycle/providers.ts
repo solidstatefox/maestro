@@ -1,7 +1,7 @@
 import { assign, createActor, setup } from "xstate";
 import { fctQueryIriContext } from "@/lib/fct-iri";
 
-/** A generic SHACL-backed provider match for a Personal facet property. */
+/** An approved family-specific provider match for one Personal facet property and evidence scope. */
 export type FacetProviderMatch = {
   uri: string;
   property: string;
@@ -11,17 +11,17 @@ export type FacetProviderMatch = {
   shapeUri: string;
   stylesheet: string;
   requestsClassTree?: boolean;
-  /** Present only when this match passed SHACL against one exact facet-population evidence scope. */
+  /** Present only when datatype or lexical evidence matched one exact facet-population scope. */
   evidenceScope?: string;
   nodeId?: string;
-  /** Provider-neutral annotations emitted by the successful XSLT applicability stage. */
+  /** Provider-neutral annotations supplied by the approved provider contract. */
   annotations?: Array<{ name: string; value: string; kind?: "iri" | "literal"; datatype?: string; lang?: string }>;
 };
 export type ProviderMatches = { providers: FacetProviderMatch[] };
 export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "empty" | "failed";
 const noMatches = (): ProviderMatches => ({ providers: [] });
 export type FacetDiscoveryQuery = {
-  /** Exact validation or provider-discovery SPARQL executed for this facet. */
+  /** Exact provider-discovery SPARQL executed for this facet. */
   type: "facet-validation" | "facet-provider-discovery";
   /** Facet property whose occurrence produced this query. */
   property: string;

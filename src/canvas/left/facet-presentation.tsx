@@ -55,23 +55,11 @@ export function useFacetPresentation({predicate, queryXml, enabled, approvalRevi
     if (!enabled || !validIri(predicate)) return;
     const controller = new AbortController();
     const close = watch(controller.signal);
-    setState({key, providers:[], phase:"loading", error:"",validationStatus:"validating",validationMessage:"",discoveryQueries:[]});
+    setState({key, providers:[], phase:"loading", error:"",validationStatus:"idle",validationMessage:"",discoveryQueries:[]});
     const reportQuery = (query: FacetDiscoveryQuery) => {
       if (!controller.signal.aborted) setState(current => current.key === key
         ? {...current,discoveryQueries:[...current.discoveryQueries.filter(item => !(item.type===query.type && item.property===query.property && item.label===query.label)),query]}
         : current);
-    };
-    const reportValidation = (result: {property:string;addr:string;status:"passed"|"violation"|"indeterminate";message:string}) => {
-      if (!controller.signal.aborted) {
-        setState(current => current.key === key
-          ? {...current,validationStatus:result.status,validationMessage:result.message}
-          : current);
-        reportQuery({
-          type:"facet-validation",property:result.property,label:"SHACL Core validation report",
-          query:"# Client-side SHACL Core validation report for the executed Categories population.",
-          addr:result.addr,result:result.message,
-        });
-      }
     };
     void (async () => {
       try {
@@ -83,7 +71,7 @@ export function useFacetPresentation({predicate, queryXml, enabled, approvalRevi
               validationStatus:current.validationStatus==="violation" ? "violation" : "indeterminate",
               validationMessage:current.validationStatus==="violation" ? current.validationMessage : `Provider discovery did not complete: ${message}`}
             : current);
-        }, reportQuery, reportValidation);
+        }, reportQuery);
         if (controller.signal.aborted) return;
         const candidates = discovered.providers.map(row => ({
           uri: row.uri, label: row.label ?? "Facet view", icon: row.icon,
@@ -92,16 +80,13 @@ export function useFacetPresentation({predicate, queryXml, enabled, approvalRevi
           row.stylesheet.length > 0 && row.stylesheet.length <= 250000);
         setState(current => ({...current,key, providers:candidates
           .sort((a,b)=>a.label.localeCompare(b.label)||a.uri.localeCompare(b.uri)), phase:"ready",error:"",
-          validationStatus:current.key===key?current.validationStatus:"indeterminate",
-          validationMessage:current.key===key?current.validationMessage:"SHACL validation did not report a result.",
+          validationStatus:"idle", validationMessage:"",
           discoveryQueries:current.key===key?current.discoveryQueries:[]}));
       } catch (error) {
         if (controller.signal.aborted) return;
         browserLog.warn("facet-presentation.discovery.unavailable", error);
         setState(current => ({...current,key,providers:[],phase:"error",error:"Provider discovery unavailable",
-          validationStatus:current.key===key && current.validationStatus==="violation" ? "violation" : "indeterminate",
-          validationMessage:current.key===key && current.validationStatus==="violation"
-            ? current.validationMessage : (error instanceof Error ? error.message : "Provider discovery did not complete."),
+          validationStatus:"idle", validationMessage:"",
           discoveryQueries:current.key===key?current.discoveryQueries:[]}));
       }
     })();

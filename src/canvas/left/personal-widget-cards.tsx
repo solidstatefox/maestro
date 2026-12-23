@@ -9,7 +9,7 @@ import { OrUidLabel } from "@/components/ui/or-uid-label";
 import { NamedRegexCreateButton, NamedRegexList } from "@/canvas/left/named-regex-facet";
 import { PersonalFacetButtonTray } from "@/canvas/left/derived-facet-button";
 import { PersonalFacetProvider } from "@/canvas/left/personal-facet-provider";
-import { FacetValidationIndicator } from "@/canvas/left/facet-presentation";
+import { FacetEvidenceIndicator } from "@/canvas/left/facet-presentation";
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
 import type { FacetProviderMatch } from "@/lib/app-lifecycle/providers";
 
@@ -306,7 +306,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     sessionActive={workspace.accessCapabilities.canUsePersonalStore} actions={[
                     ...(providerToggleAction ? [providerToggleAction] : []),
                      { id: "inspector", label: "Inspect facet discovery", icon: <Code2 className="size-4"/>, render: <div className="inline-flex items-center gap-1">
-                      <FacetValidationIndicator status={facetValidation?.status ?? "idle"} message={facetValidation?.message ?? ""}/>
+                      <FacetEvidenceIndicator status={facetValidation?.status ?? "idle"} message={facetValidation?.message ?? ""}/>
                       <QueryInspectorButton
                         query={discoveryCode}
                         filename={`facet-${facetHeaderLabel.replace(/[^a-z0-9_-]+/gi, "-")}-discovery.sparql`}

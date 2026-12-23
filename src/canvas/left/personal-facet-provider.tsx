@@ -68,7 +68,6 @@ export function PersonalFacetProvider({ property, values, tree, selected, busy, 
   useFacetProviderRendered(!busy && rendered.identity === renderIdentity && rendered.ready);
   return <MaestroProviderHost
     providerUri={providerUri}
-    outputFormat={providerUri === "gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred" ? "xhtml" : "html"}
     componentUrn={componentUrn}
     stylesheet={stylesheet}
     queryXml={queryXml}

@@ -180,12 +180,7 @@
   const notifyReady = () => root.dispatchEvent(new CustomEvent("maestro:provider-rendered", {bubbles:true, detail:{componentUrn:host.id}}));
   if (root.dataset.hasSelected !== "true") { notifyReady(); return; }
   if (!queryText) { notifyReady(); return; }
-  const parse = (xml) => {
-    const doc = new DOMParser().parseFromString(xml, "application/xml");
-    if (doc.querySelector("parsererror")) throw new Error("Provider received invalid FCT XML.");
-    return doc;
-  };
-  const serialize = (doc) => new XMLSerializer().serializeToString(doc);
+  const escapeAttribute = (value) => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const fail = (error) => {
     if (signal.aborted) return;
     const message = error instanceof Error ? error.message : "Co-occurring tag query failed.";
@@ -193,33 +188,25 @@
   };
   void (async () => {
     signal.throwIfAborted();
-    // cloneQuery returns a detached, data-plane FCT snapshot. The source
-    // live-query XML is never modified by the provider.
-    const clonedXml = api.cloneQuery(queryText, signal, "data");
-    const clonedDoc = parse(clonedXml);
-    const queryEnvelope = parse("<tag-cloud-query/>");
-    queryEnvelope.documentElement.setAttribute("property", root.dataset.property || "");
-    queryEnvelope.documentElement.setAttribute("node-id", root.dataset.nodeId || "");
-    queryEnvelope.documentElement.appendChild(queryEnvelope.importNode(clonedDoc.documentElement, true));
-    // The provider stylesheet performs the projection rewrite in XSLT.
-    const projectedMarkup = await api.transformXml(stylesheet, serialize(queryEnvelope), signal);
+    // The context stylesheet has already serialized the detached data-plane
+    // query and current results. Keep FCT XML opaque in JavaScript: XSLT
+    // clones/rewrites the query and combines both result documents.
+    const property = escapeAttribute(root.dataset.property || "");
+    const nodeId = escapeAttribute(root.dataset.nodeId || "");
+    const queryEnvelope = "<tag-cloud-query property=\"" + property + "\" node-id=\"" + nodeId + "\">" +
+      queryText + "</tag-cloud-query>";
+    const projectedMarkup = await api.transformXml(stylesheet, queryEnvelope, signal);
     const projectedDoc = new DOMParser().parseFromString(projectedMarkup, "text/html");
     const projectedXml = projectedDoc.body.textContent || "";
     if (!projectedXml.trim().startsWith("<")) throw new Error("The Tag Cloud XSLT did not produce a projected FCT query.");
     signal.throwIfAborted();
     const derivedXml = await api.executeQuery({kind:"fct", queryXml:projectedXml, requireComplete:true}, signal);
     signal.throwIfAborted();
-    const initialDoc = parse(initialText);
-    const derivedDoc = parse(derivedXml);
-    const resultEnvelope = parse("<tag-cloud-results/>");
-    resultEnvelope.documentElement.setAttribute("property", root.dataset.property || "");
-    resultEnvelope.documentElement.setAttribute("node-id", root.dataset.nodeId || "");
-    resultEnvelope.documentElement.appendChild(resultEnvelope.importNode(clonedDoc.documentElement, true));
-    resultEnvelope.documentElement.appendChild(resultEnvelope.importNode(initialDoc.documentElement, true));
-    resultEnvelope.documentElement.appendChild(resultEnvelope.importNode(derivedDoc.documentElement, true));
-    // The same XSLT owns deduplication, term identity, selected visibility,
-    // weighting, labels and the final HTML for both result sets.
-    const markup = await api.transformXml(stylesheet, serialize(resultEnvelope), signal);
+    const resultEnvelope = "<tag-cloud-results property=\"" + property + "\" node-id=\"" + nodeId + "\">" +
+      queryText + initialText + derivedXml + "</tag-cloud-results>";
+    // XSLT performs RDF-term deduplication, selected visibility, weighting,
+    // label selection and final HTML rendering.
+    const markup = await api.transformXml(stylesheet, resultEnvelope, signal);
     signal.throwIfAborted();
     const parsed = new DOMParser().parseFromString(markup, "text/html");
     container.replaceChildren(...Array.from(parsed.body.childNodes));

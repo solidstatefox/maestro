@@ -76,6 +76,10 @@ test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
   assert.match(calendar, /sh:datatype mui:dateFormat/);
   assert.doesNotMatch(calendar, /mui:inputShape/);
 
+  const email = read("graph/shacl-policies/email-regex/provider.ttl");
+  assert.match(email, /mui:accepts <gttp:\/\/ggg\.maestro\.ui\/provider\/email-regex-input>/);
+  assert.match(email, /sh:datatype xsd:string/);
+
   const ontology = read("graph/ontology-cache/rdfs/maestro-ui-ontology.ttl");
   const curation = read("graph/shacl-policies/maestro-curation-providers.ttl");
   assert.doesNotMatch(ontology, /DateRangeFacetWidget|NumericRangeFacetWidget|TagCloudFacetWidget|mui:tagProperty/);

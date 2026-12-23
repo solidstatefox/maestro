@@ -61,9 +61,9 @@ function values(iris: string[]): string {
 }
 
 /** One provider-discovery query for literal datatypes and RDF class evidence.
- * mui:accepts links the provider to its input shape; mui:facetProperty binds
- * that provider to the facet predicate. A declared sh:path must match it;
- * otherwise the accepted datatype/class evidence supplies applicability. */
+ * mui:accepts links the provider to its input shape. A declared provider
+ * facetProperty or SHACL sh:path narrows applicability; absent either, the
+ * accepted datatype/class evidence supplies the match. */
 function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string): string {
   const acceptedValues = values(acceptedTypes);
   if (!acceptedValues) return "";
@@ -72,12 +72,17 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
     "  VALUES ?property { <"+property+"> }\n" +
     "  VALUES ?acceptedType { "+acceptedValues+" }\n" +
     "  GRAPH <"+graph+"> {\n" +
-    "    ?provider mui:accepts ?shape ; mui:facetProperty ?property ; mui:icon ?icon ; mui:widget ?widget .\n" +
-    "    ?shape sh:property ?propertyShape .\n" +
+    "    ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
+    "    OPTIONAL { ?provider mui:facetProperty ?declaredProperty }\n" +
+    "    FILTER (!BOUND(?declaredProperty) || ?declaredProperty = ?property)\n" +
+    "    FILTER NOT EXISTS { ?provider mui:excludedFacetProperty ?property }\n" +
+    "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first/sh:property|sh:and/rdf:rest*/rdf:first/sh:property|sh:xone/rdf:rest*/rdf:first/sh:property) ?propertyShape .\n" +
     "    OPTIONAL { ?propertyShape sh:path ?shapePath }\n" +
     "    FILTER (!BOUND(?shapePath) || ?shapePath = ?property)\n" +
     "    { ?propertyShape sh:datatype ?acceptedType }\n" +
     "    UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +
+    "    UNION { ?propertyShape sh:and/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +
+    "    UNION { ?propertyShape sh:xone/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +
     "    UNION { ?propertyShape sh:class ?acceptedType }\n" +
     "    UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:class ?acceptedType }\n" +
     "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +

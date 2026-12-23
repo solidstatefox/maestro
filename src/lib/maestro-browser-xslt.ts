@@ -85,8 +85,8 @@ function stylesheetWithoutComments(source: string): string {
     (match, body: string | undefined) => {
       if (body === undefined) return "";
       return "<![CDATA[" + body
-        .replace(/^[\\t ]*\\/\\/[^\\r\\n]*/gm, "")
-        .replace(/\\/\\*[\\s\\S]*?\\*\\//g, "") + "]]>";
+        .replace(/^[\t ]*\/\/[^\r\n]*/gm, "")
+        .replace(/\/\*[\s\S]*?\*\//g, "") + "]]>";
     });
 }
 

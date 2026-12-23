@@ -27,7 +27,7 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
   for (let offset = 0; offset < distinct.length; offset += 20) {
     const batch = distinct.slice(offset,offset+20);
     const flags = [
-      [shapes,"Provider","isProvider"], [otc,"Provider","isOtcProvider"],
+      [shapes,"Provider","isProvider"], [shapes,"FacetProvider","isFacetProvider"], [otc,"Provider","isOtcProvider"],
       [shapes,"CurationProvider","isCurator"], [shapes,"ClassPolicy","isClassPolicy"],
       [shapes,"KindProvider","isKinds"], [shapes,"StateMachineProvider","isFsm"],
     ].map(([graph,type,flag])=>`{ GRAPH <${graph}> { ?policy a <${MUI}${type}> } BIND("${flag}" AS ?flag) }`);
@@ -63,7 +63,7 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
     for (const uri of batch) {
       const matches = rows.filter(row => row.policy?.value===uri);
       const present = (key:string) => matches.some(row => row.flag?.value === key);
-      const provider = present("isProvider") || present("isOtcProvider");
+      const provider = present("isProvider") || present("isFacetProvider") || present("isOtcProvider");
       const providerKind:ProviderKind|null = present("isClassPolicy")?"policies"
         :present("isCurator")?"curators":present("isKinds")?"kinds"
         :present("isFsm")?"fsm-providers":present("isFacet")?"facet-widgets"

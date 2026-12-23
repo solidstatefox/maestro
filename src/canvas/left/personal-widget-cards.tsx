@@ -195,6 +195,20 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const predicateDatatypes = [...predicateDatatypeEvidence.original, ...predicateDatatypeEvidence.discovered];
           const isStringFacet = (boundNode?.children ?? []).some(node => node.name === "value" && node.attributes.op === "regex") ||
             predicateDatatypes.some(isStringLiteralDatatype);
+          const datatypeEvidenceValues = (() => {
+            const checkedNodes = (boundNode?.children ?? []).filter(child =>
+              child.name === "value" && child.attributes.op !== "regex" && Boolean(child.text));
+            const checkedKeys = new Set(checkedNodes.map(node => fctTermKey(
+              node.text ?? "",
+              node.attributes.datatype ?? (node.attributes["xml:lang"] ? undefined : "string"),
+              node.attributes["xml:lang"],
+            )));
+            const unselected = distinctFacetValues(widget.values).filter(value =>
+              !checkedKeys.has(facetValueKey(value)) && (facetMembershipCount(value) ?? 0) > 0);
+            const pageCount = Math.max(1, Math.ceil(unselected.length / FACET_PAGE_SIZE));
+            const currentPage = Math.min(widget.page, pageCount - 1);
+            return unselected.slice(currentPage * FACET_PAGE_SIZE, (currentPage + 1) * FACET_PAGE_SIZE);
+          })();
           const inspectorXml = widget.valuesQueryXml ?? serializeFctQuery(createPersonalFacetValuesQuery(queryTree, widget.uri, valueRelationship.direction,
             { limit: workspace.leftWidgetLimits.personalFacets, offset: 0 }, undefined, valueRelationship.href));
           const groupOptionKey = alias ? `alias:${alias.id}` : `forward:${widget.uri}`;
@@ -333,7 +347,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                               <tr><th className="px-3 py-2 font-semibold">#</th><th className="px-3 py-2 font-semibold">Value</th><th className="px-3 py-2 font-semibold">Term type</th><th className="px-3 py-2 font-semibold">Datatype</th><th className="px-3 py-2 font-semibold">Language</th></tr>
                             </thead>
                             <tbody>
-                              {widget.values.slice(widget.page * workspace.FACET_PAGE_SIZE,(widget.page + 1) * workspace.FACET_PAGE_SIZE).map((item,index)=><tr key={fctTermKey(item)} className="border-t align-top">
+                              {datatypeEvidenceValues.map((item,index)=><tr key={fctTermKey(item)} className="border-t align-top">
                                 <td className="px-3 py-2 tabular-nums">{widget.page * workspace.FACET_PAGE_SIZE + index + 1}</td>
                                 <td className="max-w-xl break-all px-3 py-2">{item.title ?? item.label ?? item.uri}</td>
                                 <td className="px-3 py-2">{item.termType ?? "—"}</td>
@@ -342,7 +356,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                               </tr>)}
                             </tbody>
                           </table>
-                          {widget.values.length === 0 && <p className="px-3 py-4 text-sm text-muted-foreground">No result datatype evidence is available on this page.</p>}
+                          {datatypeEvidenceValues.length === 0 && <p className="px-3 py-4 text-sm text-muted-foreground">No result datatype evidence is available on this page.</p>}
                         </div>},
                       ...(providerDiscoveryQueries.length && facetDiscovery?.queryXml ? [{id:"provider-scope-xml",label:"Provider scope XML",query:facetDiscovery.queryXml,filename:"provider-scope.xml",language:"xml" as const,executable:false}] : []),
                       ...providerDiscoveryQueries.map((item,index)=>({id:`provider-discovery-${index}`,label:item.label,query:item.query,filename:`provider-discovery-${index}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}

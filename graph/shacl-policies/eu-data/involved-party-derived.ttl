@@ -18,7 +18,8 @@
                    <gttp://ggg.maestro.ecosys/eu-data/derived/involved-party-role>,
                    <gttp://ggg.maestro.ecosys/eu-data/derived/involved-party-id> .
 
-<gttp://ggg.maestro.ecosys/eu-data/provider/involved-party-input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/provider/involved-party-input>
+    a mui:InputShape;
   sh:property [ sh:path eurio:hasInvolvedParty ] .
 
 <gttp://ggg.maestro.ecosys/eu-data/widget/involved-party> a mui:FacetWidget ;

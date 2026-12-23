@@ -62,7 +62,7 @@ export type CompiledFctQuery = {
   /** Scoped personal-status constraints, resolved against session graphs on the server. */
   statusBindings: Array<{ variable: string; uri: string; addr?: string }>;
   /** Unpaginated datatype distribution over exactly the same facet-value scope.
-   * Its existence, unlike paginated LIST/LIST_COUNT rows, is SHACL evidence. */
+   * Its complete aggregate supplies extrinsic datatype, numeric and date-format evidence. */
   datatypeEvidenceQuery?: string;
   datatypeEvidenceViewId?: string;
   datatypeEvidenceNodeId?: string;

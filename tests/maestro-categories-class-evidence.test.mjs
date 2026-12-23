@@ -16,7 +16,7 @@ test("Categories providers are discovered through mui:accepts using rdfs:Class e
     assert.doesNotMatch(provider, /mui:facetDirection/);
   }
   assert.match(pipeline, /mui:accepts \?shape/);
-  assert.match(pipeline, /VALUES \?acceptedType \{ <\"\+RDFS\+\"Class> \}/);
+  assert.match(pipeline, /VALUES \\?acceptedType \\{ <"\\+RDFS\\+"Class> \\}/);
   assert.match(pipeline, /\?propertyShape sh:path \?property ; sh:class \?acceptedType/);
   assert.match(pipeline, /Categories datatype evidence: rdfs:Class/);
   assert.match(pipeline, /requestsClassTree: row\.requestsClassTree\?\.value === "true"/);

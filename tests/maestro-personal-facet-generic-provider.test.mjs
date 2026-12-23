@@ -4,19 +4,15 @@ import fs from "node:fs";
 
 const read = path => fs.readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
-test("Personal facet discovery is generic SHACL provider discovery", () => {
+test("Categories discovery matches mui:accepts shapes against rdfs:Class evidence", () => {
   const discovery = read("src/lib/client-facet-providers.ts");
-  assert.match(discovery, /\?provider a mui:Provider/);
-  assert.match(discovery, /\?widget a mui:FacetWidget/);
-  assert.match(discovery, /\?shape a mui:InputShape, sh:NodeShape/);
-  assert.match(discovery, /\?propertyShape sh:path \?declaredPath/);
-  assert.match(discovery, /\(sh:or\|sh:and\|sh:xone\)/);
-  assert.doesNotMatch(discovery, /\?shape sh:path \?property/);
-  assert.match(discovery, /\(mui:accepts\|mui:inputShape\) \?shape/);
-  assert.match(discovery, /FILTER \(!BOUND\(\?facetDirection\)\)/);
-  assert.doesNotMatch(discovery, /acceptedEvidence|termKind === "literal"/);
+  assert.match(discovery, /function classEvidenceDiscoveryQuery/);
+  assert.match(discovery, /mui:accepts \\?shape/);
+  assert.match(discovery, /VALUES \\?acceptedType/);
+  assert.match(discovery, /\\?propertyShape sh:path \\?property ; sh:class \\?acceptedType/);
+  assert.doesNotMatch(discovery, /facetDirection/);
+  assert.match(discovery, /Categories datatype evidence: rdfs:Class/);
   assert.match(discovery, /readClientPolicyApprovals/);
-  assert.doesNotMatch(discovery, /DateRangeFacetWidget|NumericRangeFacetWidget|TagCloudFacetWidget|calendar-path|calendar-datatype|numericCoercion|numericPattern/);
 });
 
 test("Provider lifecycle and hook expose only generic provider matches", () => {

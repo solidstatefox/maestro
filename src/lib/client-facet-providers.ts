@@ -13,19 +13,12 @@ const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SH = "http://www.w3.org/ns/shacl#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
-const XSD = "http://www.w3.org/2001/XMLSchema#";
 const DATE_FORMAT = MUI + "dateFormat";
 const NUMERIC_LEXICAL = MUI + "numericalLexical";
 const valid = (value: string) => value.length > 0 && value.length < 4096 &&
   /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\\]+$/i.test(value);
 const unique = <T,>(values: T[]) => [...new Set(values)];
-const DATE_DATATYPES = new Set([XSD+"date", XSD+"dateTime", XSD+"dateTimeStamp", XSD+"gYear", XSD+"gYearMonth"]);
-/** Match only XSD numeric datatypes; lexical strings use mui:numericalLexical evidence. */
-function isNativeNumericDatatype(datatype: string | undefined): boolean {
-  return Boolean(datatype && /^(?:http:\/\/www\.w3\.org\/2001\/XMLSchema#)?(?:integer|decimal|double|float|long|int|short|byte|nonNegativeInteger|positiveInteger|nonPositiveInteger|negativeInteger|unsignedLong|unsignedInt|unsignedShort|unsignedByte)$/.test(datatype));
-}
 type Population = { property: string; nodeId?: string; addr?: string; queryXml?: string; evidence: ProviderPopulationEvidence };
-type Evidence = { datatypes: string[]; dateFormats: string[]; numericFinite: boolean; numericLexical: boolean; acceptanceGroups: string[][] };
 type Row = Record<string, { value?: string } | undefined>;
 
 export type FacetEvidenceDiscoveryStatus = {
@@ -39,31 +32,17 @@ export function facetProviderDiscoveryProperties(properties: string[], queryXml 
   return unique(properties.map(value => iriContext.expand(value.trim())).filter(valid)).slice(0, 200);
 }
 
-function populationEvidence(population: Population): Evidence {
-  const items = population.evidence.items;
-  const literals = items.filter(item => item.termKind === "literal");
-  const datatypes = unique(literals.flatMap(item => [item.datatype, item.originalDatatype])
-    .filter((value): value is string => Boolean(value && valid(value))));
-  const dateFormats = unique(literals.filter(item => Number.isSafeInteger(item.count) && item.count > 0)
-    .flatMap(item => (item.annotations?.dateFormat ?? "").split(/\\s+/)).filter(Boolean));
-  const everyLiteral = items.length > 0 && literals.length === items.length &&
-    items.every(item => Number.isSafeInteger(item.count) && item.count > 0);
-  const numericLexical = everyLiteral && items.some(item => item.annotations?.numericLexical === "true");
-  const numericFinite = everyLiteral && items.every(item =>
-    (item.annotations?.nativeFinite === "true" && isNativeNumericDatatype(item.originalDatatype)) ||
-    item.annotations?.numericLexical === "true");
-
-  // Each observed term contributes alternatives: its RDF datatype, plus any
-  // extrinsic evidence that characterizes that same term (date/numeric lexical).
-  // A provider must accept at least one alternative for every term in scope.
-  const acceptanceGroups = items.map(item => unique([
+/** Preserve the evidence alternatives for each observed term. A provider must
+ * accept at least one declared datatype/evidence type for every term in this
+ * exact population occurrence. */
+function populationAcceptanceGroups(population: Population): string[][] {
+  return population.evidence.items.map(item => unique([
     ...(item.termKind === "literal" ? [item.datatype, item.originalDatatype] : []),
     ...(item.annotations?.numericLexical === "true" ? [NUMERIC_LEXICAL] : []),
     ...(item.annotations?.dateFormat ? [DATE_FORMAT] : []),
-    ...(numericFinite ? [MUI+"finiteNumericPopulation"] : []),
   ].filter((value): value is string => Boolean(value && valid(value)))));
-  return { datatypes, dateFormats, numericFinite, numericLexical, acceptanceGroups };
 }
+
 function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, nodeId?: string): FacetProviderMatch[] {
   return [...new Map(rows.map(row => ({
     uri: row.provider?.value ?? "", property: row.property?.value ?? property,
@@ -81,29 +60,9 @@ function values(iris: string[]): string {
   return unique(iris.filter(valid)).map(value => "<" + value + ">").join(" ");
 }
 
-/** Categories supplies class evidence explicitly: rdf:type values are RDF
- * classes, so an accepted SHACL property shape must declare sh:class rdfs:Class.
- * The provider is discovered through mui:accepts, exactly like other facets. */
-function classEvidenceDiscoveryQuery(property: string, graph: string): string {
-  return "PREFIX mui: <"+MUI+"> PREFIX sh: <"+SH+"> PREFIX rdfs: <"+RDFS+">\n" +
-    "SELECT DISTINCT ?provider ?shape ?property ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
-    "  VALUES ?property { <"+property+"> }\n" +
-    "  VALUES ?acceptedType { <"+RDFS+"Class> }\n" +
-    "  GRAPH <"+graph+"> {\n" +
-    "    ?provider a mui:Provider, mui:FacetProvider ; mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
-    "    ?shape a mui:InputShape, sh:NodeShape ; sh:property ?propertyShape .\n" +
-    "    ?propertyShape sh:path ?property ; sh:class ?acceptedType .\n" +
-    "    ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .\n" +
-    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
-    "    OPTIONAL { ?widget rdfs:label ?label }\n" +
-    "  }\n" +
-    "} ORDER BY ?provider";
-}
-
-/** One discovery query for every facet. mui:accepts is the provider
- * entry point. It may reference an input shape (Categories) or accepted
- * datatype evidence (Personal facets); both resolve to the same provider
- * match contract and approval lifecycle. */
+/** The single provider-discovery query. mui:accepts is the only provider
+ * entry point; the accepted SHACL NodeShape declares datatype/class evidence.
+ * Personal facet shapes use mui:facetValue, while Categories uses rdf:type. */
 function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string): string {
   const acceptedValues = values(acceptedTypes);
   if (!acceptedValues) return "";
@@ -112,29 +71,28 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
     "  VALUES ?property { <"+property+"> }\n" +
     "  VALUES ?acceptedType { "+acceptedValues+" }\n" +
     "  GRAPH <"+graph+"> {\n" +
-    "    ?provider a mui:Provider, mui:FacetProvider ; mui:accepts ?accepted ; mui:icon ?icon ; mui:widget ?widget .\n" +
-    "    ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .\n" +
-    "    {\n" +
-    "      ?accepted a mui:InputShape, sh:NodeShape ; sh:property ?propertyShape .\n" +
-    "      ?propertyShape sh:path ?property .\n" +
-    "      { ?propertyShape sh:datatype ?acceptedType } UNION { ?propertyShape sh:class ?acceptedType }\n" +
-    "      BIND(?accepted AS ?shape)\n" +
-    "    } UNION {\n" +
-    "      ?provider mui:inputShape ?shape .\n" +
-    "      ?shape a mui:InputShape .\n" +
-    "      ?provider mui:accepts ?acceptedType .\n" +
-    "    }\n" +
+    "    ?provider a mui:Provider, mui:FacetProvider ; mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
+    "    ?shape a mui:InputShape, sh:NodeShape .\n" +
+    "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first/sh:property|sh:and/rdf:rest*/rdf:first/sh:property|sh:xone/rdf:rest*/rdf:first/sh:property) ?propertyShape .\n" +
+    "    ?propertyShape sh:path ?shapePath .\n" +
+    "    FILTER (?shapePath = ?property || ?shapePath = mui:facetValue)\n" +
+    "    { ?propertyShape sh:datatype ?acceptedType }\n" +
+    "    UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +
+    "    UNION { ?propertyShape sh:and/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +
+    "    UNION { ?propertyShape sh:xone/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +
+    "    UNION { ?propertyShape sh:class ?acceptedType }\n" +
     "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
     "    OPTIONAL { ?provider mui:facetProperty ?declaredProperty }\n" +
     "    FILTER (!BOUND(?declaredProperty) || ?declaredProperty = ?property)\n" +
     "    FILTER NOT EXISTS { ?provider mui:excludedFacetProperty ?property }\n" +
+    "    ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .\n" +
     "    OPTIONAL { ?widget rdfs:label ?label }\n" +
     "  }\n" +
     "} ORDER BY ?provider ?acceptedType";
 }
 
-/** Categories contributes the same evidence contract as any other facet:
- * its accepted evidence is rdfs:Class and the shape constrains rdf:type. */
+/** Categories supplies rdfs:Class evidence; it uses the same query and
+ * provider lifecycle as a Personal facet datatype. */
 function classEvidenceDiscoveryQuery(property: string, graph: string): string {
   return acceptedEvidenceDiscoveryQuery(property, [RDFS+"Class"], graph);
 }
@@ -147,8 +105,8 @@ async function runDiscoveryQuery(query: string, property: string, label: string,
     "view", { tab: "shared", ribbon: "query" }) as Promise<Row[]>;
 }
 
-/** Keep only providers whose mui:accepts contract covers the complete evidence
- * set for this exact population occurrence. */
+/** Match every observed term against the datatype/class alternatives declared
+ * by the provider's accepted input shape. Approval remains a separate gate. */
 function matchesAcceptedEvidence(rows: Row[], property: string, acceptanceGroups: string[][],
   evidenceScope?: string, nodeId?: string): FacetProviderMatch[] {
   const acceptedByProvider = new Map<string, Set<string>>();
@@ -188,8 +146,6 @@ export async function discoverClientFacetProviders(
   const candidates: FacetProviderMatch[] = [];
   const errors: string[] = [];
 
-  // Categories uses the same accepted-shape algorithm with rdfs:Class as its
-  // evidence. Personal facets supply the datatypes found in each occurrence.
   if (input.direction === "class") {
     const property = properties[0];
     const query = classEvidenceDiscoveryQuery(property, graph);
@@ -197,6 +153,8 @@ export async function discoverClientFacetProviders(
       const rows = await runDiscoveryQuery(query, property, "Categories class-evidence provider discovery",
         ctx.addr, ctx, signal, onQuery);
       candidates.push(...matchesAcceptedEvidence(rows, property, [[RDFS+"Class"]]));
+      onStatus?.({ property, addr: ctx.addr, status: "passed",
+        message: "Categories datatype evidence: rdfs:Class. Provider input shapes were matched through mui:accepts." });
     } catch (error) {
       if (signal?.aborted) throw error;
       errors.push("Categories " + property + ": " + (error instanceof Error ? error.message : String(error)));
@@ -209,12 +167,12 @@ export async function discoverClientFacetProviders(
         item.evidence.nodeId === item.nodeId && item.evidence.items.length > 0 &&
         item.evidence.scope.length <= 200_000;
     });
+    const completedProperties = new Set(occurrences.map(item => iriContext.expand(item.property)));
 
     for (const occurrence of occurrences) {
       signal?.throwIfAborted();
       const property = iriContext.expand(occurrence.property);
-      const evidence = populationEvidence(occurrence);
-      const acceptanceGroups = evidence.acceptanceGroups;
+      const acceptanceGroups = populationAcceptanceGroups(occurrence);
       const acceptedTypes = unique(acceptanceGroups.flat());
       const addr = occurrence.addr ?? ctx.addr;
       if (!acceptedTypes.length || acceptanceGroups.some(group => !group.length)) {
@@ -229,7 +187,7 @@ export async function discoverClientFacetProviders(
           occurrence.evidence.scope, occurrence.nodeId);
         candidates.push(...matches);
         onQuery?.({ type: "facet-provider-discovery", property, label: "Facet evidence match result",
-          query: "# Providers whose mui:accepts contract covers this occurrence's datatype evidence.",
+          query: "# Providers whose accepted input shapes cover this occurrence's datatype evidence.",
           addr, result: matches.length + " provider candidate(s); evidence=" + acceptedTypes.join(", ") + "." });
         onStatus?.({ property, addr, status: "passed",
           message: "Datatype evidence was matched against provider input shapes through mui:accepts." });
@@ -241,6 +199,11 @@ export async function discoverClientFacetProviders(
         onQuery?.({ type: "facet-provider-discovery", property, label: "Facet provider discovery", query, addr, result: message });
       }
     }
+
+    for (const property of properties) {
+      if (!completedProperties.has(property)) onStatus?.({ property, addr: ctx.addr, status: "indeterminate",
+        message: "No complete population evidence was supplied for this facet." });
+    }
   }
 
   const uniqueCandidates = [...new Map(candidates.map(item =>
@@ -251,16 +214,6 @@ export async function discoverClientFacetProviders(
   const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
   const matches = uniqueCandidates.filter(item => approved.has(item.uri));
 
-  if (input.direction !== "class") {
-    const completed = new Set((input.populations ?? []).filter(item =>
-      item.evidence.complete && item.evidence.items.length > 0 &&
-      typeof item.nodeId === "string" && item.evidence.nodeId === item.nodeId)
-      .map(item => iriContext.expand(item.property)));
-    for (const property of properties) {
-      if (!completed.has(property)) onStatus?.({ property, addr: ctx.addr, status: "indeterminate",
-        message: "No complete population evidence was supplied for this facet." });
-    }
-  }
   if (errors.length) onFailure?.(errors.join("\n"));
   if (input.queryXml.includes("<query") && input.queryXml.length <= 200_000 && matches.length) {
     try {

@@ -133,7 +133,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
   discoveryQueries?: readonly import("@/lib/app-lifecycle/providers").FacetDiscoveryQuery[];
   participating?: ReadonlySet<string>;
   potential?: ReadonlySet<string>;
-  evidenceStatusByProperty?: Readonly<Record<string,{status:"discovering"|"passed"|"indeterminate";message:string}>>;
   requests?: ReadonlyMap<string, import("@/lib/app-lifecycle/facet-requests").PersonalFacetRequest>;
   progressEnabled?: boolean;
   queryXml: string;
@@ -220,8 +219,8 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           // when this facet is no longer marked participating by the progress
           // lifecycle. The query is the primary diagnostic for an empty provider list.
           const discoveryQueries = (facetDiscovery?.discoveryQueries ?? [])
-            .filter(item => item.property === widgetPropertyIri && (item.type === "facet-provider-discovery" || item.type === "facet-evidence-evaluation"));
-          const facetProviders = (facetDiscovery?.providers?.get(widgetPropertyIri) ?? []).filter(item => !item.evidenceScope || (item.evidenceScope === widget.populationEvidence?.scope && (!item.nodeId || item.nodeId === widget.populationEvidence?.nodeId)));
+            .filter(item => item.property === widgetPropertyIri && item.type === "facet-provider-discovery");
+          const facetProviders = (facetDiscovery?.providers?.get(widgetPropertyIri) ?? []);
           const providerChoices = facetProviders.map(item => ({
             key: item.uri + "|" + (item.widget ?? ""),
             uri: item.uri,

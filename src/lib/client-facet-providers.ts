@@ -45,6 +45,9 @@ function extensionalTypes(item: ProviderPopulationEvidence["items"][number]): st
       ? [STRING_DATATYPE] : []),
   ]);
 }
+/** Each item's count is the SPARQL COUNT(*) for one predicate/term-kind/
+ * datatype evidence group. Summing those disjoint groups gives the complete
+ * property-path value count without treating evidence rows as values. */
 function populationTotal(items: ProviderPopulationEvidence["items"]): number {
   return items.reduce((total, item) => total + item.count, 0);
 }
@@ -150,7 +153,7 @@ function hasValueConstraint(graph: ShapeGraph, node: string, seen = new Set<stri
 }
 
 function evaluatePropertyShape(graph: ShapeGraph, node: string,
-  items: ProviderPopulationEvidence["items"][number][]): Evaluation {
+  items: ProviderPopulationEvidence["items"][number][], property: string): Evaluation {
   const total = populationTotal(items);
   const minimum = literalNumber(graph, node, SH+"minCount");
   const maximum = literalNumber(graph, node, SH+"maxCount");
@@ -194,7 +197,7 @@ function evaluateNodeShape(graph: ShapeGraph, node: string,
   const outcomes: Evaluation[] = [];
   const matching = values(graph, node, SH+"property").filter(propertyShape =>
     values(graph, propertyShape, SH+"path").includes(property));
-  if (matching.length) outcomes.push(...matching.map(propertyShape => evaluatePropertyShape(graph, propertyShape, items)));
+  if (matching.length) outcomes.push(...matching.map(propertyShape => evaluatePropertyShape(graph, propertyShape, items, property)));
   const alternatives = values(graph, node, OR_BRANCH);
   if (alternatives.length) {
     const branchOutcomes = alternatives.map(branch => evaluateNodeShape(graph, branch, items, property));

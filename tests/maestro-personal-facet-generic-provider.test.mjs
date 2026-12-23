@@ -8,11 +8,14 @@ test("Personal facets use one mui:accepts query driven by accepted SHACL evidenc
   const discovery = read("src/lib/client-facet-providers.ts");
   assert.ok(discovery.includes("function acceptedEvidenceDiscoveryQuery"));
   assert.ok(discovery.includes("mui:accepts ?shape"));
-  assert.ok(discovery.includes("mui:facetProperty ?property"));
+  assert.ok(discovery.includes("OPTIONAL { ?provider mui:facetProperty ?declaredProperty }"));
+  assert.ok(discovery.includes("!BOUND(?declaredProperty) || ?declaredProperty = ?property"));
+  assert.ok(discovery.includes("mui:excludedFacetProperty ?property"));
   assert.ok(!discovery.includes("mui:facetValue"));
   assert.doesNotMatch(discovery, /ontologyGraph|providerClass|shapeClass|rdfs:subClassOf/);
   assert.ok(discovery.includes("sh:datatype ?acceptedType"));
   assert.ok(discovery.includes("sh:class ?acceptedType"));
+  assert.ok(discovery.includes("sh:or/rdf:rest*/rdf:first/sh:property"));
   assert.ok(discovery.includes("OPTIONAL { ?propertyShape sh:path ?shapePath }"));
   assert.ok(discovery.includes("!BOUND(?shapePath) || ?shapePath = ?property"));
   assert.ok(discovery.includes("populationAcceptanceGroups"));

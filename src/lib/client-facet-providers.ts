@@ -63,9 +63,9 @@ function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, no
     icon: row.icon?.value ?? "", widget: row.widget?.value ?? "", label: row.label?.value ?? "",
     shapeUri: row.shape?.value ?? "", stylesheet: row.stylesheet?.value ?? "",
     ...(evidenceScope ? { evidenceScope } : {}), ...(nodeId ? { nodeId } : {}),
-  })).filter(row => valid(row.uri) && row.property === property && valid(row.icon) &&
+  })).filter(row => valid(row.uri) && row.property === property && row.icon.length > 0 && row.icon.length <= 128 && isProviderIconName(row.icon) &&
     valid(row.widget) && valid(row.shapeUri) && row.stylesheet.length > 0 &&
-    row.stylesheet.length <= 250_000 && isProviderIconName(row.icon))
+    row.stylesheet.length <= 250_000)
     .map(row => [row.uri+"|"+row.property+"|"+row.widget+"|"+row.shapeUri+"|"+(row.evidenceScope??"")+"|"+(row.nodeId??""), row] as const)).values()];
 }
 

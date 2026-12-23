@@ -213,6 +213,49 @@
   </provider-evidence>
  </xsl:template>
 
+ <!-- Date-picker rendering is a transformation, not provider JavaScript.
+      The browser supplies only current picker state; XSLT calculates the
+      displayed month, weekday offset, month length, labels, and date cells. -->
+ <xsl:template match="/calendar-picker-state">
+  <xsl:variable name="direction" as="xs:integer" select="xs:integer((@direction, '0')[1])"/>
+  <xsl:variable name="base" as="xs:date" select="xs:date(concat(format-integer(xs:integer(@year), '0000'), '-', format-integer(xs:integer(@month), '00'), '-01'))"/>
+  <xsl:variable name="first" as="xs:date" select="$base + xs:yearMonthDuration(concat(if ($direction lt 0) then '-P' else 'P', abs($direction), 'M'))"/>
+  <xsl:variable name="year" as="xs:integer" select="year-from-date($first)"/>
+  <xsl:variable name="month" as="xs:integer" select="month-from-date($first)"/>
+  <xsl:variable name="month-key" as="xs:string" select="format-date($first, '[Y0001]-[M01]')"/>
+  <xsl:variable name="offset" as="xs:integer" select="(day-of-week-from-date($first) + 5) mod 7"/>
+  <xsl:variable name="days" as="xs:integer" select="day-from-date($first + xs:yearMonthDuration('P1M') - xs:dayTimeDuration('P1D'))"/>
+  <xsl:variable name="selected" as="xs:string" select="string(@selected)"/>
+  <xsl:variable name="selected-day" as="xs:string" select="substring($selected, 1, 10)"/>
+  <xsl:variable name="minimum" as="xs:string" select="string(@min)"/>
+  <xsl:variable name="maximum" as="xs:string" select="string(@max)"/>
+  <xsl:variable name="domain-loading" as="xs:boolean" select="string(@domain-loading) = 'true'"/>
+  <div xmlns="http://www.w3.org/1999/xhtml"
+    data-picker-render="true"
+    data-year="{$year}" data-month="{$month}"
+    data-month-label="{format-date($first, '[MNn] [Y0001]', 'en', 'AD', 'US')}"
+    data-previous-disabled="{$minimum != '' and $month-key le substring($minimum, 1, 7)}"
+    data-next-disabled="{$maximum != '' and $month-key ge substring($maximum, 1, 7)}"
+    data-display="{if ($selected = '') then 'Select date and time' else replace($selected, 'T', ' · ')}"
+    data-picker-label="{if (@which = 'from') then concat('From (min: ', if ($minimum != '') then $minimum else if ($domain-loading) then 'loading…' else 'unknown', ')') else concat('To (max: ', if ($maximum != '') then $maximum else if ($domain-loading) then 'loading…' else 'unknown', ')')}">
+   <xsl:for-each select="('Mo','Tu','We','Th','Fr','Sa','Su')">
+    <span class="py-1 text-muted-foreground"><xsl:value-of select="."/></span>
+   </xsl:for-each>
+   <xsl:for-each select="1 to $offset">
+    <span aria-hidden="true"/>
+   </xsl:for-each>
+   <xsl:for-each select="1 to $days">
+    <xsl:variable name="day" as="xs:string" select="concat(format-integer($year, '0000'), '-', format-integer($month, '00'), '-', format-integer(., '00'))"/>
+    <button type="button" data-picker-day="true" data-date="{$day}"
+      aria-label="{$day}" aria-pressed="{$selected-day = $day}"
+      disabled="{$minimum != '' and $day lt $minimum or $maximum != '' and $day gt $maximum}"
+      class="size-8 rounded-md hover:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:bg-transparent">
+     <xsl:value-of select="."/>
+    </button>
+   </xsl:for-each>
+  </div>
+ </xsl:template>
+
  <!-- Stage 3: Calendar UI. The embedded provider script owns date navigation,
       bucket rendering, restoration, and live FCT range actions. -->
  <xsl:template match="/mctx:context">
@@ -473,7 +516,7 @@
     let shown = parseDay(initial) || new Date();
     let year = initial ? shown.getUTCFullYear() : shown.getFullYear();
     let month = initial ? shown.getUTCMonth() : shown.getMonth();
-    const pad2 = value => String(value).padStart(2, '0');
+    const xmlAttribute = value => String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&apos;');
     const readTime = trigger => trigger.dataset.value || '00';
     const writeTime = (trigger, content, value) => {
       trigger.dataset.value = value;
@@ -498,41 +541,42 @@
     writeTime(hour,hourContent,initial.slice(11,13) || '00');
     writeTime(minute,minuteContent,initial.slice(14,16) || '00');
     const selected = () => input.value.slice(0,10);
-    const allowed = day => !domain || (day >= domain.min && day <= domain.max);
-    const updateDisplay = () => {
-      display.textContent = input.value ? input.value.replace('T',' · ') : 'Select date and time';
-      label.textContent = which === 'from'
-        ? 'From (min: ' + (domain?.min || (domainLoading ? 'loading…' : 'unknown')) + ')'
-        : 'To (max: ' + (domain?.max || (domainLoading ? 'loading…' : 'unknown')) + ')';
+    let renderRevision = 0;
+    const render = async (direction = 0) => {
+      const revision = ++renderRevision;
+      const state = '<calendar-picker-state which="' + which +
+        '" year="' + year + '" month="' + (month + 1) +
+        '" direction="' + direction +
+        '" selected="' + xmlAttribute(input.value) +
+        '" min="' + xmlAttribute(domain?.min || '') +
+        '" max="' + xmlAttribute(domain?.max || '') +
+        '" domain-loading="' + String(domainLoading) + '"/>';
+      const rendered = await api.transformXml(stylesheet, state, signal);
+      signal.throwIfAborted();
+      if (revision !== renderRevision) return;
+      const document = parseXml(rendered);
+      const output = document.documentElement;
+      if (output.localName !== 'div' || output.getAttribute('data-picker-render') !== 'true')
+        throw new Error('Calendar date-picker XSLT returned an invalid rendering.');
+      year = Number(output.getAttribute('data-year'));
+      month = Number(output.getAttribute('data-month')) - 1;
+      monthLabel.textContent = output.getAttribute('data-month-label') || '';
+      previous.disabled = output.getAttribute('data-previous-disabled') === 'true';
+      next.disabled = output.getAttribute('data-next-disabled') === 'true';
+      display.textContent = output.getAttribute('data-display') || '';
+      label.textContent = output.getAttribute('data-picker-label') || '';
+      grid.replaceChildren(...Array.from(output.children, child => document.importNode(child, true)));
     };
-    const render = () => {
-      const first = new Date(year,month,1);
-      const monthKey = year + '-' + pad2(month + 1);
-      monthLabel.textContent = new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric'}).format(first);
-      previous.disabled = Boolean(domain && monthKey <= domain.min.slice(0,7));
-      next.disabled = Boolean(domain && monthKey >= domain.max.slice(0,7));
-      grid.replaceChildren();
-      ['Mo','Tu','We','Th','Fr','Sa','Su'].forEach(day => {
-        const cell = document.createElement('span');
-        cell.className = 'py-1 text-muted-foreground'; cell.textContent = day; grid.append(cell);
-      });
-      const offset = (first.getDay()+6)%7;
-      for (let i=0;i<offset;i++) grid.append(document.createElement('span'));
-      const total = new Date(year,month+1,0).getDate();
-      for (let dayNumber=1;dayNumber<=total;dayNumber++) {
-        const day = year + '-' + pad2(month + 1) + '-' + pad2(dayNumber);
-        const button = document.createElement('button');
-        button.type = 'button'; button.textContent = String(dayNumber);
-        button.setAttribute('aria-label',day); button.setAttribute('aria-pressed',String(selected()===day));
-        button.disabled = !allowed(day);
-        button.className = 'size-8 rounded-md hover:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:bg-transparent';
-        button.addEventListener('click',()=>{
-          input.value = day + 'T' + readTime(hour) + ':' + readTime(minute);
-          updateDisplay(); popup.hidden = true; trigger.setAttribute('aria-expanded','false');trigger.dataset.state='closed';updateRange();
-        });
-        grid.append(button);
-      }
-    };
+    grid.addEventListener('click', event => {
+      const button = event.target instanceof Element ? event.target.closest('button[data-picker-day]') : null;
+      if (!button || !grid.contains(button) || button.disabled) return;
+      input.value = (button.getAttribute('data-date') || '') + 'T' + readTime(hour) + ':' + readTime(minute);
+      popup.hidden = true;
+      trigger.setAttribute('aria-expanded','false');
+      trigger.dataset.state='closed';
+      void render();
+      updateRange();
+    });
     trigger.addEventListener('click',()=>{
       root.querySelectorAll('[data-picker-popup]').forEach(other=>{if(other!==popup)other.hidden=true;});
       root.querySelectorAll('[data-picker-trigger]').forEach(other=>{
@@ -545,20 +589,20 @@
       popup.hidden = !popup.hidden;
       trigger.setAttribute('aria-expanded',String(!popup.hidden));
       trigger.dataset.state = popup.hidden ? 'closed' : 'open';
-      if (!popup.hidden) { closeTimeSelects(); render(); }
+      if (!popup.hidden) { closeTimeSelects(); void render(); }
     });
     previous.addEventListener('click',()=>{
       if(previous.disabled)return;
-      const date=dateAt(year,month-1,1);year=date.getUTCFullYear();month=date.getUTCMonth();render();
+      void render(-1);
     });
     next.addEventListener('click',()=>{
       if(next.disabled)return;
-      const date=dateAt(year,month+1,1);year=date.getUTCFullYear();month=date.getUTCMonth();render();
+      void render(1);
     });
     const changeTime = () => {
       if (!selected()) return;
       input.value = selected() + 'T' + readTime(hour) + ':' + readTime(minute);
-      updateDisplay(); updateRange();
+      void render(); updateRange();
     };
     const bindTimeSelect = (trigger, content) => {
       const open = () => {
@@ -615,9 +659,9 @@
         writeTime(hour,hourContent,input.value.slice(11,13) || '00');
         writeTime(minute,minuteContent,input.value.slice(14,16) || '00');
       }
-      updateDisplay(); render();
+      void render();
     };
-    refresh();
+    void refresh();
     return {refresh};
   };
   const savedValues = Array.from(parseXml(queryXml).getElementsByTagName('*')).filter(node =>

@@ -75,6 +75,16 @@ const FORBIDDEN_FUNCTIONS = /\b(?:doc|doc-available|document|collection|uri-coll
 const FORBIDDEN_INSTRUCTIONS = /<\s*xsl:(?:include|import|import-schema|use-package|result-document|evaluate|fork|source-document|stream|package)\b/i;
 const FORBIDDEN_OUTPUT = /<\s*(?:script|iframe|object|embed)\b/i;
 const FORBIDDEN_EXTENSIONS = /(?:http:\/\/saxon\.sf\.net\/|http:\/\/saxonica\.com|\b(?:java|javascript|ixsl):)/i;
+/** Strip XML comments and JavaScript comments inside stylesheet CDATA before
+ * applying sandbox token checks. Comment text is not executable code.
+ */
+function stylesheetWithoutComments(source: string): string {
+  const withoutXmlComments = source.replace(/<!--[\\s\\S]*?-->/g, "");
+  return withoutXmlComments.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, (_match, body: string) =>
+    "<![CDATA[" + body
+      .replace(/^[\\t ]*\\/\\/[^\\r\\n]*/gm, "")
+      .replace(/\\/\\*[\\s\\S]*?\\*\\//g, "") + "]]>");
+}
 
 export async function transformWithMaestroSaxon(
   stylesheetText: string,
@@ -89,6 +99,7 @@ export async function transformWithMaestroSaxon(
       !/<(?:[\w.-]+:)?(?:stylesheet|transform)\b/.test(stylesheetText)) {
     throw new Error("Invalid or oversized Maestro XSLT stylesheet.");
   }
+  const sandboxSource = stylesheetWithoutComments(stylesheetText);
   const sandboxChecks: Array<[string, RegExp]> = [
     ["FORBIDDEN_FUNCTIONS", FORBIDDEN_FUNCTIONS],
     ["FORBIDDEN_INSTRUCTIONS", FORBIDDEN_INSTRUCTIONS],
@@ -96,7 +107,7 @@ export async function transformWithMaestroSaxon(
   ];
   if (!options.providerExecutableMarkup) sandboxChecks.push(["FORBIDDEN_OUTPUT", FORBIDDEN_OUTPUT]);
   const sandboxViolations = sandboxChecks.flatMap(([rule, pattern]) => {
-    const match = pattern.exec(stylesheetText);
+    const match = pattern.exec(sandboxSource);
     if (!match || match.index === undefined) return [];
     const before = stylesheetText.slice(0, match.index);
     const line = before.split("\n").length;

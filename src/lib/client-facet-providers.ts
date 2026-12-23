@@ -60,10 +60,10 @@ function values(iris: string[]): string {
   return unique(iris.filter(valid)).map(value => "<" + value + ">").join(" ");
 }
 
-/** One provider-discovery query for literal datatypes and RDF class evidence.
- * mui:accepts links the provider to its input shape. A declared provider
- * facetProperty or SHACL sh:path narrows applicability; absent either, the
- * accepted datatype/class evidence supplies the match. */
+/** One compact provider-discovery query for literal datatypes and RDF class evidence.
+ * mui:accepts links the provider to its input shape. Direct sh:property
+ * constraints and the sh:or RDF list are matched with separate triple patterns,
+ * avoiding compound property paths. Declared facetProperty or sh:path narrows applicability. */
 function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string): string {
   const acceptedValues = values(acceptedTypes);
   if (!acceptedValues) return "";
@@ -76,15 +76,17 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
     "    OPTIONAL { ?provider mui:facetProperty ?declaredProperty }\n" +
     "    FILTER (!BOUND(?declaredProperty) || ?declaredProperty = ?property)\n" +
     "    FILTER NOT EXISTS { ?provider mui:excludedFacetProperty ?property }\n" +
-    "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first/sh:property|sh:and/rdf:rest*/rdf:first/sh:property|sh:xone/rdf:rest*/rdf:first/sh:property) ?propertyShape .\n" +
+    "    ?shape sh:property ?propertyShape .\n" +
     "    OPTIONAL { ?propertyShape sh:path ?shapePath }\n" +
     "    FILTER (!BOUND(?shapePath) || ?shapePath = ?property)\n" +
     "    { ?propertyShape sh:datatype ?acceptedType }\n" +
-    "    UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +
-    "    UNION { ?propertyShape sh:and/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +
-    "    UNION { ?propertyShape sh:xone/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +
+    "    UNION {\n" +
+    "      ?propertyShape sh:or ?orList .\n" +
+    "      ?orList rdf:rest* ?orMember .\n" +
+    "      ?orMember rdf:first ?alternative .\n" +
+    "      ?alternative sh:datatype ?acceptedType\n" +
+    "    }\n" +
     "    UNION { ?propertyShape sh:class ?acceptedType }\n" +
-    "    UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:class ?acceptedType }\n" +
     "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
     "    ?widget mui:templateContent ?stylesheet .\n" +
     "    OPTIONAL { ?widget rdfs:label ?label }\n" +

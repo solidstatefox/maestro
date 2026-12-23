@@ -6,6 +6,7 @@ import { ErrorDetails } from "@/components/ui/error-details";
 import { installMaestroProviderBridge, mountMaestroProviderHtml, registerMaestroProviderMount, unregisterMaestroProviderMount, registerProviderFurniture, updateProviderFacetValues, registerProviderShareNavigation } from "@/lib/maestro-provider-dom";
 import type { ProviderFurnitureChannel, ProviderWorkspaceMemo } from "@/lib/provider-workspace-furniture";
 import { transformProviderXslt } from "@/lib/maestro-provider-xslt";
+import { readClientProviderScriptPermissions } from "@/lib/client-policy-approvals";
 import type { MaestroQueryScope, MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
 import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
 
@@ -71,10 +72,15 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       const detail = (event as CustomEvent<{componentUrn?:string}>).detail;
       if (detail?.componentUrn === componentUrn) onRendered?.();
     };
+    const receiveScriptPermissionChange = (event: Event) => {
+      const detail=(event as CustomEvent<{providerUri?:string}>).detail;
+      if(detail?.providerUri===providerUri)setRetryRevision(value=>value+1);
+    };
     const receiveProviderError = (event: Event) => {
       const detail = (event as CustomEvent<{message?:string}>).detail;
       setProviderError(detail?.message ?? "The provider reported an unspecified error.");
     };
+    window.addEventListener("maestro:provider-script-permission-changed", receiveScriptPermissionChange);
     target.addEventListener("maestro:provider-rendered", receiveRendered);
     target.addEventListener("maestro:provider-error", receiveProviderError);
     target.addEventListener("maestro:provider-action-error", receiveProviderError);

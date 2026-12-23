@@ -29,67 +29,80 @@
     <gttp://ggg.maestro.ecosys/eu-data/input#Catalog>,
     <gttp://ggg.maestro.ecosys/eu-data/input#CatalogRecord> .
 
-<gttp://ggg.maestro.ecosys/eu-data/input#Project> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/input#Project>
+    a mui:InputShape;
   rdfs:label "EU Data · Project input"@en ;
   sh:class <http://data.europa.eu/s66#Project> ;
   sh:targetClass <http://data.europa.eu/s66#Project> .
 
-<gttp://ggg.maestro.ecosys/eu-data/input#Organisation> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/input#Organisation>
+    a mui:InputShape;
   rdfs:label "EU Data · Organisation input"@en ;
   sh:class <http://data.europa.eu/s66#Organisation> ;
   sh:targetClass <http://data.europa.eu/s66#Organisation> .
 
-<gttp://ggg.maestro.ecosys/eu-data/input#Person> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/input#Person>
+    a mui:InputShape;
   rdfs:label "EU Data · Person input"@en ;
   sh:class <http://data.europa.eu/s66#Person> ;
   sh:targetClass <http://data.europa.eu/s66#Person> .
 
-<gttp://ggg.maestro.ecosys/eu-data/input#Grant> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/input#Grant>
+    a mui:InputShape;
   rdfs:label "EU Data · Grant input"@en ;
   sh:class <http://data.europa.eu/s66#Grant> ;
   sh:targetClass <http://data.europa.eu/s66#Grant> .
 
-<gttp://ggg.maestro.ecosys/eu-data/input#Result> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/input#Result>
+    a mui:InputShape;
   rdfs:label "EU Data · Result input"@en ;
   sh:class <http://data.europa.eu/s66#Result> ;
   sh:targetClass <http://data.europa.eu/s66#Result> .
 
-<gttp://ggg.maestro.ecosys/eu-data/input#ProjectPublication> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/input#ProjectPublication>
+    a mui:InputShape;
   rdfs:label "EU Data · ProjectPublication input"@en ;
   sh:class eurio:ProjectPublication ;
   sh:targetClass eurio:ProjectPublication .
 
-<gttp://ggg.maestro.ecosys/eu-data/input#ProjectReportSummary> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/input#ProjectReportSummary>
+    a mui:InputShape;
   rdfs:label "EU Data · ProjectReportSummary input"@en ;
   sh:class eurio:ProjectReportSummary ;
   sh:targetClass eurio:ProjectReportSummary .
 
-<gttp://ggg.maestro.ecosys/eu-data/input#Role> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/input#Role>
+    a mui:InputShape;
   rdfs:label "EU Data · Role input"@en ;
   sh:class <http://data.europa.eu/s66#Role> ;
   sh:targetClass <http://data.europa.eu/s66#Role> .
 
-<gttp://ggg.maestro.ecosys/eu-data/input#Dataset> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/input#Dataset>
+    a mui:InputShape;
   rdfs:label "EU Data · Dataset input"@en ;
   sh:class <http://www.w3.org/ns/dcat#Dataset> ;
   sh:targetClass <http://www.w3.org/ns/dcat#Dataset> .
 
-<gttp://ggg.maestro.ecosys/eu-data/input#Distribution> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/input#Distribution>
+    a mui:InputShape;
   rdfs:label "EU Data · Distribution input"@en ;
   sh:class <http://www.w3.org/ns/dcat#Distribution> ;
   sh:targetClass <http://www.w3.org/ns/dcat#Distribution> .
 
-<gttp://ggg.maestro.ecosys/eu-data/input#DataService> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/input#DataService>
+    a mui:InputShape;
   rdfs:label "EU Data · DataService input"@en ;
   sh:class <http://www.w3.org/ns/dcat#DataService> ;
   sh:targetClass <http://www.w3.org/ns/dcat#DataService> .
 
-<gttp://ggg.maestro.ecosys/eu-data/input#Catalog> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/input#Catalog>
+    a mui:InputShape;
   rdfs:label "EU Data · Catalog input"@en ;
   sh:class <http://www.w3.org/ns/dcat#Catalog> ;
   sh:targetClass <http://www.w3.org/ns/dcat#Catalog> .
 
-<gttp://ggg.maestro.ecosys/eu-data/input#CatalogRecord> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/input#CatalogRecord>
+    a mui:InputShape;
   rdfs:label "EU Data · CatalogRecord input"@en ;
   sh:class <http://www.w3.org/ns/dcat#CatalogRecord> ;
   sh:targetClass <http://www.w3.org/ns/dcat#CatalogRecord> .

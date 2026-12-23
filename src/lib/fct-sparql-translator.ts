@@ -2,7 +2,7 @@ import { FCT_VIEW_TYPES, isFctViewType, MAX_PREDICATE_ANALYSIS_CANDIDATES, DEFAU
 import { isBlankNodeTerm, bnodeDescribeBounds, RDF_REST_IRI } from "./bnode";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { normalizeFctValue } from "./fct-value-policy";
-import { guardedNumericRangeFilter } from "./virtuoso-numeric-coercion";
+import { guardedNumericRangeFilter, numericLexicalEligible, safeLexicalNumericCast } from "./virtuoso-numeric-coercion";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { ALL_GRAPHS } from "./graph-address-mode";
 import { getPath, indexFctPaths, type FctPathHop } from "./fct-get-path";
@@ -100,7 +100,7 @@ type SparqlExpression =
   | { kind: "term"; term: SparqlTerm }
   | { kind: "binary"; operator: string; left: SparqlExpression; right: SparqlExpression; diagnosticCallerId?: string }
   | { kind: "function"; name: string; args: SparqlExpression[] }
-  | { kind: "aggregate"; name: "COUNT" | "SAMPLE" | "MAX"; distinct: boolean; expression: SparqlExpression }
+  | { kind: "aggregate"; name: "COUNT" | "SAMPLE" | "MAX" | "SUM"; distinct: boolean; expression: SparqlExpression }
   | { kind: "in"; value: SparqlExpression; options: SparqlTerm[] };
 
 type SparqlPattern =
@@ -2180,9 +2180,37 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       isLiteralValue, termExpr(literalTerm("literal")), termExpr(literalTerm("iri")),
     ] };
     const iriTermMarker = iriTerm("urn:maestro:rdf-term-kind:iri");
-    // Population evidence is provider-neutral: it records RDF term kind and
-    // the actual/original datatype. Numeric and Calendar providers perform
-    // their own complete lexical/domain checks in their XSLT templates.
+    // Population evidence is provider-neutral, but includes the extrinsic
+    // facts used by the family-specific Calendar and Numeric discovery queries.
+    // Every aggregate is over the complete, unpaginated occurrence population.
+    const evidenceTarget = serializeTerm(target, iriContext);
+    const dateYear = "(000[1-9]|00[1-9][0-9]|0[1-9][0-9]{2}|[1-9][0-9]{3})";
+    const dateLeap = "([0-9]{2}(0[48]|[2468][048]|[13579][26])|([02468][048]|[13579][26])00)";
+    const dateMonthDay = "((01|03|05|07|08|10|12)-(0[1-9]|[12][0-9]|3[01])|(04|06|09|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))";
+    const dateCompactMonthDay = "((01|03|05|07|08|10|12)(0[1-9]|[12][0-9]|3[01])|(04|06|09|11)(0[1-9]|[12][0-9]|30)|02(0[1-9]|1[0-9]|2[0-8]))";
+    const dateTime = "((([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9])([.][0-9]+)?)";
+    const dateZone = "(Z|[+]([0-1][0-3]):[0-5][0-9]|[+]14:00|[-]([0-1][0-3]):[0-5][0-9]|[-]14:00)?";
+    const isoDatePattern = "^(" + dateYear + "-" + dateMonthDay + "|" + dateLeap + "-02-29)$";
+    const dateTimePattern = "^(" + dateYear + "-" + dateMonthDay + "|" + dateLeap + "-02-29)T" + dateTime + dateZone + "$";
+    const rfc3339Pattern = "^(" + dateYear + "-" + dateMonthDay + "|" + dateLeap + "-02-29)T" + dateTime + "(Z|[+]([0-1][0-3]):[0-5][0-9]|[+]14:00|[-]([0-1][0-3]):[0-5][0-9]|[-]14:00)$";
+    const sqlDateTimePattern = "^(" + dateYear + "-" + dateMonthDay + "|" + dateLeap + "-02-29) " + dateTime + "$";
+    const compactDatePattern = "^(" + dateYear + dateCompactMonthDay + "|" + dateLeap + "0229)$";
+    const usDatePattern = "^((0?[13578]|1[02])/(0?[1-9]|[12][0-9]|3[01])/" + dateYear +
+      "|(0?[469]|11)/(0?[1-9]|[12][0-9]|30)/" + dateYear +
+      "|0?2/(0?[1-9]|1[0-9]|2[0-8])/" + dateYear + "|0?2/29/" + dateLeap + ")$";
+    const dateFormatProjections = [
+      ["dateIsoCount", isoDatePattern], ["dateTimeCount", dateTimePattern],
+      ["dateRfc3339Count", rfc3339Pattern], ["dateSqlDateTimeCount", sqlDateTimePattern],
+      ["dateCompactCount", compactDatePattern], ["dateUsCount", usDatePattern],
+    ] as const;
+    const sumEvidence = (expression: string, name: string): SparqlProjection => ({
+      expression: { kind: "aggregate", name: "SUM", distinct: false,
+        expression: termExpr({ kind: "raw-term", value: "IF(" + expression + ", 1, 0)" }) },
+      as: outputVariable(name),
+    });
+    const nativeFiniteExpression = "isNumeric(" + evidenceTarget + ") && bif:isfinitenumeric(" + evidenceTarget + ") = 1";
+    const lexicalExpression = numericLexicalEligible(evidenceTarget) + " && bif:isfinitenumeric(" +
+      safeLexicalNumericCast(evidenceTarget) + ") = 1";
     const inferred: SparqlExpression = { kind: "function", name: "IF", args: [
       isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] },
       termExpr(iriTermMarker),
@@ -2213,6 +2241,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         { expression: original, as: outputVariable("originalDatatype") },
         { expression: termKind, as: outputVariable("termKind") },
         { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: termExpr({ kind: "raw-term", value: "*" }) }, as: outputVariable("ct") },
+        sumEvidence(nativeFiniteExpression, "nativeFiniteCount"),
+        sumEvidence(lexicalExpression, "numericLexicalCount"),
+        ...dateFormatProjections.map(([name, pattern]) =>
+          sumEvidence("REGEX(STR(" + evidenceTarget + "), \"" + pattern + "\")", name)),
       ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:evidenceScope}] : evidenceScope,
       groupBy: [termExpr(predicateTerm), inferred, original, termKind] });
   }

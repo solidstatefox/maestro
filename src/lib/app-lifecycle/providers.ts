@@ -141,7 +141,14 @@ export function selectProviderMatches(
     snapshot.context.validatedKey === applicabilityKey &&
     (!_evidenceKey || snapshot.context.validatedEvidenceKey === _evidenceKey) &&
     (phase === "discovering" || phase === "failed" || phase === "ready");
-  return { ...(verified ? snapshot.context.matches : noMatches()), phase,
+  // Tag Cloud is property/shape structural discovery, not population evidence
+  // discovery. Publish those approved matches while Calendar/Numeric evidence
+  // queries are still running; occurrence-scoped matches wait for final resolve.
+  const independentMatches = phase === "discovering" && snapshot.context.requestKey === requestKey &&
+    snapshot.context.applicabilityKey === applicabilityKey && snapshot.context.providersResolved
+    ? snapshot.context.matches.providers.filter(item => !item.evidenceScope)
+    : [];
+  return { providers: verified ? snapshot.context.matches.providers : independentMatches, phase,
     error: snapshot.context.requestKey === requestKey ? snapshot.context.error : "" };
 }
 

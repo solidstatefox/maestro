@@ -82,11 +82,12 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       if(detail?.providerUri===providerUri)setRetryRevision(value=>value+1);
     };
     const receiveProviderError = (event: Event) => {
-      const detail = (event as CustomEvent<{message?:string}>).detail;
+      const detail = (event as CustomEvent<{message?:string;terminal?:boolean}>).detail;
       setProviderError(detail?.message ?? "The provider reported an unspecified error.");
-      // A provider-reported failure is terminal for this render attempt.
-      // It must not leave the parent facet's loading indicator running.
-      onRendered?.();
+      // Providers may report a recoverable/partial diagnostic while other
+      // requests are still running. They mark those events terminal:false;
+      // an unqualified error is a terminal failure and releases the indicator.
+      if (detail?.terminal !== false) onRendered?.();
     };
     window.addEventListener("maestro:provider-script-permission-changed", receiveScriptPermissionChange);
     target.addEventListener("maestro:provider-rendered", receiveRendered);

@@ -17,7 +17,7 @@
     sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
       [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
       [ sh:datatype xsd:gYearMonth ]
-      [ sh:datatype mui:dateFormat ] )
+      [ sh:datatype <urn:maestro:date-format:iso-date> ] [ sh:datatype <urn:maestro:date-format:xsd-dateTime> ] [ sh:datatype <urn:maestro:date-format:rfc3339> ] [ sh:datatype <urn:maestro:date-format:sql-dateTime> ] [ sh:datatype <urn:maestro:date-format:compact-yyyyMMdd> ] [ sh:datatype <urn:maestro:date-format:us-M-d-yyyy> ] )
   ] .
 <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Date/time"@en ;

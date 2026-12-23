@@ -94,7 +94,6 @@ export async function readClientProviderScriptPermissions(
   const shapes=resolveGraph(GRAPH.SHACL_POLICIES,ctx.base);
   const otc=resolveGraph(GRAPH.OTC_TRANSCODERS,ctx.base);
   const status=resolveGraph(GRAPH.STATUS,ctx.base);
-  const cacheScope=personalShaclCacheScope(ctx);
   const values=distinct.map(uri=>`<${uri}>`).join(" ");
   const query=`PREFIX mui: <${MUI}> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
     SELECT DISTINCT ?provider ?digest ?allowed ?grantDigest WHERE {
@@ -109,8 +108,7 @@ export async function readClientProviderScriptPermissions(
         OPTIONAL { ?provider mui:implementationDigest ?grantDigest }
       } }
     }`;
-  const rows=await getOrLoadPerspectiveDiscovery(`script-permissions:${cacheScope}:${distinct.slice().sort().join("|")}`,60_000,
-    sharedSignal=>selectPersonal(query,ctx,sharedSignal,"ProviderScriptPermissionLookup","view",scope??{tab:"personal",ribbon:"session"}),signal);
+  const rows=await selectPersonal(query,ctx,signal,"ProviderScriptPermissionLookup","view",scope??{tab:"personal",ribbon:"session"});
   for(const uri of distinct){
     const matches=rows.filter(row=>row.provider?.value===uri);
     const digests=[...new Set(matches.map(row=>row.digest?.value).filter((value):value is string=>!!value))];

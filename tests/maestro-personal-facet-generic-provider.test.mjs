@@ -11,7 +11,8 @@ test("Personal facets generate the fixed SHACL datatype core with only whitelist
   assert.ok(discovery.includes('"  ?shape sh:property ?propertyShape .\\n" +'));
   assert.ok(discovery.includes('"    BIND(true AS ?predicateMatch)\\n" +'));
   assert.ok(discovery.includes('"    BIND(false AS ?predicateMatch)\\n" +'));
-  assert.ok(discovery.includes('"  ?orList rdf:rest* ?orMember .'));
+  assert.ok(discovery.includes('"  { ?orList rdf:first ?datatypeNode }'));
+  assert.ok(discovery.includes('"  { ?orList rdf:rest+ ?orMember . ?orMember rdf:first ?datatypeNode }'));
   assert.ok(discovery.includes('"  ?orMember rdf:first ?datatypeNode .'));
   assert.ok(discovery.includes('"  ?datatypeNode sh:datatype ?datatype .'));
   assert.ok(discovery.includes('"    ?propertyShape sh:path <"+property+"> .\\n" +'));

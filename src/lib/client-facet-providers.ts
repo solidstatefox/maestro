@@ -20,6 +20,7 @@ const valid = (value: string) => value.length > 0 && value.length < 4096 &&
   /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\\]+$/i.test(value);
 const unique = <T,>(values: T[]) => [...new Set(values)];
 const DATE_DATATYPES = new Set([XSD+"date", XSD+"dateTime", XSD+"dateTimeStamp", XSD+"gYear", XSD+"gYearMonth"]);
+/** Match only XSD numeric datatypes; lexical strings use mui:numericalLexical evidence. */
 function isNativeNumericDatatype(datatype: string | undefined): boolean {
   return Boolean(datatype && /^(?:http:\/\/www\.w3\.org\/2001\/XMLSchema#)?(?:integer|decimal|double|float|long|int|short|byte|nonNegativeInteger|positiveInteger|nonPositiveInteger|negativeInteger|unsignedLong|unsignedInt|unsignedShort|unsignedByte)$/.test(datatype));
 }

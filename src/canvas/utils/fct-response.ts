@@ -193,7 +193,7 @@ export function escapeXmlText(value: string): string {
 }
 
 export type ParsedFctResponse = {
-  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; count: number; nativeFinite?: boolean; numericLexical?: boolean; dateFormats?: string[] }>;
+  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; count: number; nativeFinite?: boolean; numericLexical?: boolean }>;
   evidenceViewId?: string;
   evidenceNodeId?: string;
   evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
@@ -280,7 +280,6 @@ const dbActivity = getText("db-activity");
     count: Number(e.getAttribute("count") ?? "0"),
     nativeFinite: e.getAttribute("native-finite") === "true",
     numericLexical: e.getAttribute("numeric-lexical") === "true",
-    dateFormats: (e.getAttribute("date-formats") ?? "").split(/\s+/).filter(Boolean),
   })).filter(e => e.predicate && (e.termKind === "iri" || Boolean(e.datatype)) && Number.isFinite(e.count) && e.count > 0) : [];
   // Only completed evidence for the requested view updates the canonical registry.
   if (evidenceStatus === "complete" && datatypeEvidence.length) {

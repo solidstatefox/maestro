@@ -34,7 +34,7 @@ export function usePersonalFacetProviders(
   potential: ReadonlySet<string>;
   providersResolved: boolean;
   discoveryQueries: readonly FacetDiscoveryQuery[];
-  validationByProperty: Readonly<Record<string,{status:"validating"|"passed"|"violation"|"indeterminate";message:string}>>;
+  evidenceStatusByProperty: Readonly<Record<string,{status:"validating"|"passed"|"violation"|"indeterminate";message:string}>>;
 } {
   const propertiesKey = [...new Set(properties)].sort().join("\n");
   const discoveryProperties = facetProviderDiscoveryProperties(
@@ -59,7 +59,7 @@ export function usePersonalFacetProviders(
   const requestKey = enabled && applicabilityKey
     ? JSON.stringify([applicabilityKey, queryXml, options.refreshRevision ?? 0])
     : "";
-  const [validation, setValidation] = useState<{key:string;byProperty:Record<string,{status:"validating"|"passed"|"violation"|"indeterminate";message:string}>}>({key:"",byProperty:{}});
+  const [evidenceStatus, setEvidenceStatus] = useState<{key:string;byProperty:Record<string,{status:"validating"|"passed"|"violation"|"indeterminate";message:string}>}>({key:"",byProperty:{}});
   const [registry] = useState(createMaestroProviderDiscoveryController);
   const snapshot = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
   const { attempt, queued, watch } = useFacetProviderQueue(requestKey);
@@ -74,12 +74,12 @@ export function usePersonalFacetProviders(
   useEffect(() => {
     if (!requestKey) {
       registry.send({ type: "DISCOVERY_INACTIVE" });
-      setValidation({key:"",byProperty:{}});
+      setEvidenceStatus({key:"",byProperty:{}});
       return;
     }
     const controller = new AbortController();
     const close = watch(controller.signal);
-    setValidation({key:requestKey,byProperty:Object.fromEntries(discoveryProperties.map(property=>[property,{status:"validating" as const,message:""}]))});
+    setEvidenceStatus({key:requestKey,byProperty:Object.fromEntries(discoveryProperties.map(property=>[property,{status:"validating" as const,message:""}]))});
     registry.send({ type: "DISCOVERY_STARTED", requestKey, applicabilityKey, evidenceKey });
     const reportQuery = (query: FacetDiscoveryQuery) => {
       if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_QUERY", requestKey, query });
@@ -93,7 +93,7 @@ export function usePersonalFacetProviders(
       error => {
         if (!controller.signal.aborted) {
           registry.send({ type: "DISCOVERY_DIAGNOSTIC", requestKey, error });
-          setValidation(current => ({
+          setEvidenceStatus(current => ({
             key: requestKey,
             byProperty: Object.fromEntries(Object.entries(current.key === requestKey ? current.byProperty : {})
               .map(([property,value]) => [property,value.status === "violation" ? value
@@ -104,7 +104,7 @@ export function usePersonalFacetProviders(
       reportQuery,
       result => {
         if (!controller.signal.aborted) {
-          setValidation(current => ({
+          setEvidenceStatus(current => ({
             key: requestKey,
             byProperty: { ...(current.key === requestKey ? current.byProperty : {}),
               [result.property]: { status: result.status, message: result.message } },
@@ -115,7 +115,7 @@ export function usePersonalFacetProviders(
       if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_RESOLVED", requestKey, matches, evidenceKey });
     }).catch(error => {
       if (!controller.signal.aborted) {
-        setValidation(current => current.key === requestKey
+        setEvidenceStatus(current => current.key === requestKey
           ? {key:requestKey,byProperty:Object.fromEntries(Object.entries(current.byProperty).map(([property,value]) =>
               [property,value.status==="violation" ? value : {...value,status:"indeterminate" as const,message:error instanceof Error ? error.message : "Provider discovery did not complete."}]))}
           : current);
@@ -149,6 +149,6 @@ export function usePersonalFacetProviders(
     potential: new Set(snapshot.context.requestKey === requestKey ? snapshot.context.positiveProperties : []),
     providersResolved: snapshot.context.requestKey === requestKey && snapshot.context.providersResolved,
     discoveryQueries: requestKey && snapshot.context.requestKey === requestKey ? snapshot.context.discoveryQueries : [],
-    validationByProperty: validation.key === requestKey ? validation.byProperty : {},
+    evidenceStatusByProperty: evidenceStatus.key === requestKey ? evidenceStatus.byProperty : {},
   };
 }

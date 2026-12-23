@@ -55,14 +55,14 @@ type FacetProviderCandidate = {
   stylesheet: string; requestsClassTree: boolean;
 };
 function providerDiscoveryQuery(graph: string): string {
-  return "PREFIX mui: <"+MUI+">\\nPREFIX rdfs: <"+RDFS+">\\n\\n" +
-    "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\\n" +
-    "  GRAPH <"+graph+"> {\\n" +
-    "    ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\\n" +
-    "    ?widget mui:templateContent ?stylesheet .\\n" +
-    "    OPTIONAL { ?widget rdfs:label ?label }\\n" +
-    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n" +
-    "  }\\n" +
+  return "PREFIX mui: <"+MUI+">\nPREFIX rdfs: <"+RDFS+">\n\n" +
+    "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
+    "  GRAPH <"+graph+"> {\n" +
+    "    ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
+    "    ?widget mui:templateContent ?stylesheet .\n" +
+    "    OPTIONAL { ?widget rdfs:label ?label }\n" +
+    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
+    "  }\n" +
     "} ORDER BY ?provider ?shape LIMIT 500";
 }
 function rowsToCandidates(rows: Row[]): FacetProviderCandidate[] {
@@ -81,34 +81,34 @@ function acceptedEvidenceEvaluationQuery(property: string, graph: string,
   candidates: FacetProviderCandidate[], items: ProviderPopulationEvidence["items"]): string {
   const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
   const literal = (value: string) => '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
-  const candidateValues = candidates.map(item => "("+iri(item.uri)+" "+iri(item.shapeUri)+")").join("\\n    ");
+  const candidateValues = candidates.map(item => "("+iri(item.uri)+" "+iri(item.shapeUri)+")").join("\n    ");
   const populationValues = items.map(item => {
     const datatype = item.datatype ? iri(item.datatype) : "UNDEF";
     const numeric = item.annotations?.numericLexical === "true" ? "true" : "false";
     const date = item.annotations?.dateFormat ? "true" : "false";
     const string = item.termKind === "literal" && [XSD+"string", RDF+"langString"].includes(item.datatype ?? "") ? "true" : "false";
     return "("+literal(item.termKind)+" "+datatype+" "+numeric+" "+date+" "+string+" "+String(item.count)+")";
-  }).join("\\n    ");
+  }).join("\n    ");
   if (!candidateValues || !populationValues) return "";
   const matched = "((!BOUND(?intensionalDatatype) || (?termKind = \"literal\" && ?datatype = ?intensionalDatatype)) && " +
     "(!BOUND(?extensionalDatatype) || (?extensionalDatatype = mui:numericalLexical && ?numericLexical) || " +
     "(?extensionalDatatype = mui:dateFormat && ?dateFormat) || (?extensionalDatatype = mui:string && ?stringValue)))";
   const matchedCount = "SUM(IF("+matched+", ?populationCount, 0))";
   const totalCount = "SUM(?populationCount)";
-  return "PREFIX mui: <"+MUI+">\\nPREFIX sh: <"+SH+">\\nPREFIX rdf: <"+RDF+">\\n\\n" +
+  return "PREFIX mui: <"+MUI+">\nPREFIX sh: <"+SH+">\nPREFIX rdf: <"+RDF+">\n\n" +
     "SELECT ?provider ?shape ?propertyShape ("+matchedCount+" AS ?matchingCount) " +
-    "(MAX(COALESCE(?minCount, 0)) AS ?requiredCount) WHERE {\\n" +
-    "  VALUES (?provider ?shape) {\\n    "+candidateValues+"\\n  }\\n" +
-    "  VALUES (?termKind ?datatype ?numericLexical ?dateFormat ?stringValue ?populationCount) {\\n    "+populationValues+"\\n  }\\n" +
-    "  GRAPH <"+graph+"> {\\n" +
-    "    ?provider mui:accepts ?shape .\\n" +
-    "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\\n" +
-    "    ?propertyShape sh:path <"+property+"> .\\n" +
-    "    OPTIONAL { ?propertyShape sh:minCount ?minCount }\\n" +
-    "    OPTIONAL { ?propertyShape sh:maxCount ?maxCount }\\n" +
-    "    OPTIONAL { ?propertyShape sh:datatype ?intensionalDatatype }\\n" +
-    "    OPTIONAL { ?propertyShape mui:datatype ?extensionalDatatype }\\n" +
-    "  }\\n" +
+    "(MAX(COALESCE(?minCount, 0)) AS ?requiredCount) WHERE {\n" +
+    "  VALUES (?provider ?shape) {\n    "+candidateValues+"\n  }\n" +
+    "  VALUES (?termKind ?datatype ?numericLexical ?dateFormat ?stringValue ?populationCount) {\n    "+populationValues+"\n  }\n" +
+    "  GRAPH <"+graph+"> {\n" +
+    "    ?provider mui:accepts ?shape .\n" +
+    "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\n" +
+    "    ?propertyShape sh:path <"+property+"> .\n" +
+    "    OPTIONAL { ?propertyShape sh:minCount ?minCount }\n" +
+    "    OPTIONAL { ?propertyShape sh:maxCount ?maxCount }\n" +
+    "    OPTIONAL { ?propertyShape sh:datatype ?intensionalDatatype }\n" +
+    "    OPTIONAL { ?propertyShape mui:datatype ?extensionalDatatype }\n" +
+    "  }\n" +
     "} GROUP BY ?provider ?shape ?propertyShape HAVING ("+matchedCount+" > 0 && " +
     "(MAX(COALESCE(?minCount, 0)) = 0 || "+matchedCount+" >= MAX(COALESCE(?minCount, 0))) && " +
     "(MAX(COALESCE(?maxCount, -1)) < 0 || "+totalCount+" <= MAX(COALESCE(?maxCount, -1))))";
@@ -166,7 +166,7 @@ export async function discoverClientFacetProviders(
     nodeId: occurrence.nodeId as string,
   }));
   const completedProperties = new Set(requests.map(item => item.property));
-  const matches: FacetProviderMatch[] = [];
+  const matches: FacetProviderMatch[] = [];\n  const errors: string[] = [];
   for (const request of requests) {
     signal?.throwIfAborted();
     const {property,population,addr,evidenceScope,nodeId}=request;
@@ -214,7 +214,7 @@ export async function discoverClientFacetProviders(
     "client-facet-providers:evidence-approval",{tab:"shared",ribbon:"query"}):[];
   const approved=new Set(decisions.filter(item=>item.status==="Approved").map(item=>item.uri));
   const approvedMatches=uniqueMatches.filter(item=>approved.has(item.uri));
-  if(errors.length)onFailure?.(errors.join("\\n"));
+  if(errors.length)onFailure?.(errors.join("\n"));
   if(input.queryXml.includes("<query")&&input.queryXml.length<=200_000&&approvedMatches.length){
     try{
       await writeClientProviderDiscovery(unique(approvedMatches.map(item=>item.uri)),

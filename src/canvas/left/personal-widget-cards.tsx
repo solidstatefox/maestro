@@ -215,13 +215,11 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             annotations: item.annotations,
           }));
           const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviders[widgetKey + "|provider"]) ?? providerChoices[0];
-          const facetValidationQueries = discoveryQueries.filter(item => item.type === "facet-validation");
           const providerDiscoveryQueries = discoveryQueries.filter(item => item.type === "facet-provider-discovery");
           const traceCode = (items: typeof discoveryQueries) => items.map(item =>
             `# ${item.label} — ${item.property}\n${item.query}${item.result ? "\n" + item.result.split("\n").map(line => "# Result: " + line).join("\n") : ""}`
           ).join("\n\n");
-          const validationCode = traceCode(facetValidationQueries) || "# SHACL validation has not executed for this facet yet.";
-          const discoveryCode = traceCode(providerDiscoveryQueries) || "# Provider discovery has not executed for this facet yet.";
+          const discoveryCode = traceCode(providerDiscoveryQueries) || "# Family-specific provider discovery has not executed for this facet yet.";
           const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.key : "";
           const providerEnabled = Boolean(selectedProviderChoice) && providerFeatures[providerFeatureKey] !== false;
           const provider = providerEnabled ? selectedProviderChoice?.uri ?? "" : "";
@@ -295,7 +293,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     {Boolean(boundNode?.attributes.derive) && <Pickaxe className="inline size-3.5 shrink-0" aria-label="Derived facet" />}
                     {alias ? facetHeaderLabel : <OrUidLabel uid={boundNode?.attributes.uid}>{boundNode?.attributes.label || facetHeaderLabel}</OrUidLabel>}
                   </button>} /><TooltipContent>{`Navigate to ${widget.excluded ? `Excluded: ${facetHeaderLabel}` : facetHeaderLabel} scope`}</TooltipContent></Tooltip>
-                  <FacetValidationIndicator status={facetValidation?.status ?? "idle"} message={facetValidation?.message ?? ""}/>
                   {autoConfiguredFacetKeys.has(`property::${widget.uri}`) && (
                     <Bot className="size-3.5 text-muted-foreground" aria-label="Auto-configured" />
                   )}
@@ -308,18 +305,20 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     sessionKey={workspace.accessController.getSnapshot().context.sessionKey}
                     sessionActive={workspace.accessCapabilities.canUsePersonalStore} actions={[
                     ...(providerToggleAction ? [providerToggleAction] : []),
-                     { id: "inspector", label: "Inspect facet query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton
-                      query={validationCode}
-                      filename={`facet-${facetHeaderLabel.replace(/[^a-z0-9_-]+/gi, "-")}-validation.sparql`}
-                      codeOwner={`Personal facet: ${facetHeaderLabel}`}
-                      codeDescription="Actual SHACL Core validation and provider-discovery SPARQL executed for this facet population."
-                      language="sparql"
-                      primaryTabLabel="Validation"
-                      primaryExecutable={false}
-                      addr={facetValidationQueries[0]?.addr}
-                      executionScope={{tab:"shared",ribbon:"query"}}
-                      extraQueries={[{id:"facet-discovery",label:"Discovery",query:discoveryCode,filename:"facet-discovery.sparql",language:"sparql" as const,addr:providerDiscoveryQueries[0]?.addr,executable:false}]}
-                    /> },
+                     { id: "inspector", label: "Inspect facet discovery", icon: <Code2 className="size-4"/>, render: <div className="inline-flex items-center gap-1">
+                      <FacetValidationIndicator status={facetValidation?.status ?? "idle"} message={facetValidation?.message ?? ""}/>
+                      <QueryInspectorButton
+                        query={discoveryCode}
+                        filename={`facet-${facetHeaderLabel.replace(/[^a-z0-9_-]+/gi, "-")}-discovery.sparql`}
+                        codeOwner={`Personal facet: ${facetHeaderLabel}`}
+                        codeDescription="Family-specific Calendar, Numeric and Tag Cloud provider-discovery SPARQL, matched against the current FCT population evidence."
+                        language="sparql"
+                        primaryTabLabel="Discovery"
+                        primaryExecutable={false}
+                        addr={providerDiscoveryQueries[0]?.addr}
+                        executionScope={{tab:"shared",ribbon:"query"}}
+                      />
+                    </div> },
                     { id: "group", label: isGroupByFacet ? "Stop grouping" : "Group results", icon: <UsersRound className="size-4"/>,
                       when: workspaceTab === "browse" && !widget.excluded, disabled: !canGroupByFacet, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<UsersRound className="size-4" aria-hidden="true" />), {"type":"button", "disabled":(!canGroupByFacet), "aria-pressed":(isGroupByFacet), "onClick":(() => {
                           if (isGroupByFacet) {

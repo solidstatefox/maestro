@@ -4,35 +4,19 @@ import fs from "node:fs";
 
 const read = path => fs.readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
-test("Personal facets discover by predicate OR accepted datatype/class", () => {
+test("Personal provider discovery preserves sibling predicate-path and datatype acceptance branches", () => {
   const discovery = read("src/lib/client-facet-providers.ts");
-  assert.ok(discovery.includes("function acceptedEvidenceDiscoveryQuery"));
-  assert.ok(discovery.includes('"SELECT DISTINCT ?provider ?shape ?datatype ?predicateMatch ?icon ?widget ?label ?stylesheet ?requestsClassTree\\n"'));
-  assert.ok(discovery.includes('"  ?shape sh:property ?propertyShape .\\n" +'));
-  assert.ok(discovery.includes('"    BIND(true AS ?predicateMatch)\\n" +'));
-  assert.ok(discovery.includes('"    BIND(false AS ?predicateMatch)\\n" +'));
-  assert.ok(discovery.includes('"  { ?orList rdf:first ?datatypeNode }'));
-  assert.ok(discovery.includes('"  { ?orList rdf:rest+ ?orMember . ?orMember rdf:first ?datatypeNode }'));
-  assert.ok(discovery.includes('"    ?datatypeNode sh:datatype ?datatype .'));
-  assert.ok(discovery.includes('"  ?datatypeNode sh:datatype ?datatype .'));
-  assert.ok(discovery.includes('"    ?propertyShape sh:path <"+property+"> .\\n" +'));
-  assert.ok(discovery.includes('"  UNION\\n" +'));
-
-  assert.ok(discovery.includes('"    VALUES ?datatype {\\n"'));
-  assert.ok(discovery.includes('"  ?widget mui:templateContent ?stylesheet .\\n"'));
-  assert.ok(discovery.includes('"  OPTIONAL { ?widget rdfs:label ?label }\\n"'));
-  assert.ok(discovery.includes('"  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n"'));
-  assert.doesNotMatch(discovery, /ontologyGraph|providerClass|shapeClass|rdfs:subClassOf/);
-  assert.doesNotMatch(discovery, /mui:facetValue|finiteNumericPopulation|validatedTemporalPopulation|facetDirection/);
-  assert.ok(discovery.includes("populationAcceptanceGroups"));
-  assert.ok(discovery.includes("acceptedTypes?: string[]"));
-  assert.ok(discovery.includes("input.acceptedTypes"));
-  assert.ok(discovery.includes("item.annotations?.numericLexical"));
-  assert.ok(discovery.includes("item.annotations?.dateFormat"));
-  assert.ok(discovery.includes("matchesAcceptedEvidence"));
-  assert.ok(discovery.includes("predicateMatches.has(key)"));
-  assert.ok(discovery.includes("readClientPolicyApprovals"));
-  assert.doesNotMatch(discovery, /calendarDiscoveryQuery|numericDiscoveryQuery|tagDiscoveryQuery|calendarContractMatches|numericContractMatches/);
+  assert.ok(discovery.includes("function providerDiscoveryQuery"));
+  assert.ok(discovery.includes("?provider mui:accepts ?shape"));
+  assert.ok(discovery.includes("?propertyShape sh:path "));
+  assert.ok(discovery.includes("|| EXISTS"));
+  assert.ok(discovery.includes("?propertyShape sh:datatype ?datatypeEvidence"));
+  assert.ok(discovery.includes("function acceptedEvidenceEvaluationQuery"));
+  assert.ok(discovery.includes("OPTIONAL { ?propertyShape sh:path ?propertyPath }"));
+  assert.ok(discovery.includes("OPTIONAL { ?propertyShape sh:datatype ?requiredDatatype }"));
+  assert.ok(discovery.includes("pathBranchMatches || datatypeBranchMatches"));
+  assert.doesNotMatch(discovery, /\\?propertyShape sh:path \\+iri\\(property\\)/);
+  assert.doesNotMatch(discovery, /mui:datatype|mui:inferredDatatype|mui:inferredDateFormat|mui:inferredDatePredicate/);
 });
 
 test("Categories uses the same accepted-evidence query with rdfs:Class", () => {
@@ -43,7 +27,7 @@ test("Categories uses the same accepted-evidence query with rdfs:Class", () => {
   assert.doesNotMatch(discovery, /sh:class \\?acceptedType/);
   const sunburst = read("graph/shacl-policies/sunburst/provider.ttl");
   assert.ok(sunburst.includes("mui:accepts <gttp://ggg.maestro.ui/provider/category-sunburst-input>"));
-  assert.ok(sunburst.includes("sh:path rdf:type ; sh:class rdfs:Class"));
+  assert.ok(sunburst.includes("sh:path rdf:type ; sh:datatype rdfs:Class"));
 });
 
 test("FacetProvider subclasses pass the shared provider approval classification", () => {

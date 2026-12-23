@@ -14,18 +14,12 @@ const SH = "http://www.w3.org/ns/shacl#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
 const XSD = "http://www.w3.org/2001/XMLSchema#";
-const DATE_FORMAT = MUI + "dateFormat";
-const NUMERIC_LEXICAL = MUI + "numericalLexical";
-const STRING_DATATYPE = MUI + "string";
-const OR_BRANCH = SH + "__orBranch";
 const valid = (value: string) => value.length > 0 && value.length < 4096 &&
   /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\\]+$/i.test(value);
 const unique = <T,>(values: T[]) => [...new Set(values)];
 type Population = { property: string; nodeId?: string; addr?: string; queryXml?: string; evidence: ProviderPopulationEvidence };
 type Binding = { value?: string; type?: string };
 type Row = Record<string, Binding | undefined>;
-type ShapeGraph = Map<string, Map<string, string[]>>;
-type Evaluation = "pass" | "fail" | "indeterminate";
 
 function termKey(term?: Binding): string {
   if (!term?.value) return "";

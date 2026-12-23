@@ -63,7 +63,8 @@ function values(iris: string[]): string {
 /** The single provider-discovery query. mui:accepts is the only provider
  * entry point; the accepted SHACL NodeShape declares datatype/class evidence.
  * RDFS subclass traversal includes FacetProvider subclasses of Provider.
- * Each accepted shape must constrain the actual facet property; Categories uses rdf:type. */
+ * A declared sh:path must be the actual facet predicate; without sh:path,
+ * applicability is matched from datatype evidence. Categories uses rdf:type. */
 function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string, ontologyGraph: string): string {
   const acceptedValues = values(acceptedTypes);
   if (!acceptedValues) return "";
@@ -75,8 +76,8 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
     "    ?provider rdf:type ?providerClass ; mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
     "    ?shape a ?shapeClass .\n" +
     "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first/sh:property|sh:and/rdf:rest*/rdf:first/sh:property|sh:xone/rdf:rest*/rdf:first/sh:property) ?propertyShape .\n" +
-    "    ?propertyShape sh:path ?shapePath .\n" +
-    "    FILTER (?shapePath = ?property)\n" +
+    "    OPTIONAL { ?propertyShape sh:path ?shapePath }\n" +
+    "    FILTER (!BOUND(?shapePath) || ?shapePath = ?property)\n" +
     "    { ?propertyShape sh:datatype ?acceptedType }\n" +
     "    UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +
     "    UNION { ?propertyShape sh:and/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +

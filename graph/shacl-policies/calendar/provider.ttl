@@ -293,6 +293,15 @@
    </div>
   </div>
  </xsl:template>
+ <xsl:template match="/calendar-domain-state">
+  <xsl:variable name="min-raw" as="xs:string" select="string(@min)"/><xsl:variable name="max-raw" as="xs:string" select="string(@max)"/>
+  <xsl:variable name="min-date" as="xs:date?" select="if ($min-raw='') then () else if (matches($min-raw,'^[0-9]{4}$')) then xs:date(concat($min-raw,'-01-01')) else if (matches($min-raw,'^[0-9]{4}-[0-9]{2}$')) then xs:date(concat($min-raw,'-01')) else if (matches($min-raw,'^[0-9]{4}-[0-9]{2}-[0-9]{2}')) then (if (substring($min-raw,1,10) castable as xs:date) then xs:date(substring($min-raw,1,10)) else ()) else ()"/>
+  <xsl:variable name="max-date" as="xs:date?" select="if ($max-raw='') then () else if (matches($max-raw,'^[0-9]{4}$')) then xs:date(concat($max-raw,'-12-31')) else if (matches($max-raw,'^[0-9]{4}-[0-9]{2}$') and concat($max-raw,'-01') castable as xs:date) then xs:date(concat($max-raw,'-01')) + xs:yearMonthDuration('P1M') - xs:dayTimeDuration('P1D') else if (matches($max-raw,'^[0-9]{4}-[0-9]{2}-[0-9]{2}') and substring($max-raw,1,10) castable as xs:date) then xs:date(substring($max-raw,1,10)) else ()"/>
+  <xsl:variable name="total-valid" as="xs:boolean" select="@total castable as xs:integer and @eligible castable as xs:integer and xs:integer(@total) gt 0 and xs:integer(@eligible)=xs:integer(@total)"/>
+  <xsl:variable name="range-valid" as="xs:boolean" select="exists($min-date) and exists($max-date) and $min-date le $max-date"/>
+  <domain min="{if (exists($min-date)) then format-date($min-date,'[Y0001]-[M01]-[D01]') else ''}" max="{if (exists($max-date)) then format-date($max-date,'[Y0001]-[M01]-[D01]') else ''}"
+    error="{if (@partial!='true' and not($total-valid)) then 'Every value in this facet population must have a supported valid date/time lexical form.' else if (@partial!='true' and not($range-valid)) then 'No valid date domain returned for this property.' else ''}"/>
+ </xsl:template>
  <xsl:template name="calendar-bucket-button">
   <xsl:param name="label" as="xs:string"/><xsl:param name="count" as="xs:decimal"/><xsl:param name="start" as="xs:date"/><xsl:param name="end" as="xs:date"/><xsl:param name="cell" as="xs:string"/>
   <xsl:param name="minimum" as="xs:string"/><xsl:param name="maximum" as="xs:string"/><xsl:param name="selection-start" as="xs:string"/><xsl:param name="selection-end" as="xs:string"/><xsl:param name="selected-cell" as="xs:string"/>

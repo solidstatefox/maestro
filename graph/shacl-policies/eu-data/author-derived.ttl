@@ -17,7 +17,8 @@
   mui:splitPattern "\\s*;\\s*|\\s+and\\s+" ;
   mui:derivedField <gttp://ggg.maestro.ecosys/eu-data/derived/result-author> .
 
-<gttp://ggg.maestro.ecosys/eu-data/provider/result-authors-input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/eu-data/provider/result-authors-input>
+    a mui:InputShape;
   sh:or ( [ sh:property [ sh:path eurio:authorList ] ]
           [ sh:property [ sh:path eurio:author ] ] ) .
 

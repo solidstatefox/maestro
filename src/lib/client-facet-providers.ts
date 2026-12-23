@@ -298,8 +298,16 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
           ? `Conforms: ${candidate.shape} validated against ${evidence.focusNodes.length} actual focus nodes.`
           : `Nonconforming or incomplete: ${details || "The SHACL processor did not establish conformance."}`,
       });
-      if (!validation.complete || !validation.conforms) {
-        // Candidate nonconformance is reported in the Discovery tab, not as a facet-wide message.
+      if (!validation.complete) {
+        onValidation?.({
+          property: candidate.property, addr: ctx.addr, status: "indeterminate",
+          message: `Provider input shape ${candidate.shape} could not be fully validated against the facet RDF population.`,
+        });
+        continue;
+      }
+      if (!validation.conforms) {
+        // A provider-specific violation is a normal negative match, not a
+        // facet-population failure; its report remains in the Discovery tab.
         continue;
       }
       validatedCandidates.push({
@@ -311,10 +319,15 @@ SELECT DISTINCT ?provider ?shape ?declaredPath ?property ?icon ?widget ?label ?s
       });
     } catch (error) {
       if (signal?.aborted) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      onValidation?.({
+        property: candidate.property, addr: ctx.addr, status: "indeterminate",
+        message: `Provider input shape ${candidate.shape} validation did not complete: ${message}`,
+      });
       onQuery?.({
         type: "facet-provider-discovery", property: candidate.property,
         label: "Provider input-shape validation", query: "# Provider SHACL validation did not complete.",
-        addr: ctx.addr, result: error instanceof Error ? error.message : String(error),
+        addr: ctx.addr, result: message,
       });
     }
   }

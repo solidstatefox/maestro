@@ -114,7 +114,10 @@ test('generic provider discovery uses SHACL paths, approval, provenance and no d
    '@/lib/maestro-ui-component-ids':{UI_COMPONENT:{personalPane:'urn:personalPane'}},
  });
  const controller=new AbortController();
- const result=await module.discoverClientFacetProviders({properties:[property],queryXml:'<query/>'},controller.signal,
+ const result=await module.discoverClientFacetProviders({
+   properties:[property],queryXml:'<query/>',
+   populations:[{property,nodeId:'a',queryXml:'<query/>',evidence:{complete:true,nodeId:'a',scope:'<query/>',items:[{predicate:property,datatype:'http://www.w3.org/2001/XMLSchema#string',count:1}]}}],
+ },controller.signal,
    matches=>observed.push(...matches.map(item=>'match:'+item.uri)),message=>failures.push(message),entry=>queries.push(entry.query));
  assert.deepEqual(plain(result),{providers:[{uri:provider,property,icon:'tags',widget,label:'Facet widget',shapeUri:'urn:shape:facet',stylesheet:'<xsl:stylesheet/>'}]});
  assert.ok(queries.some(query=>query.includes('?widget a mui:FacetWidget')));

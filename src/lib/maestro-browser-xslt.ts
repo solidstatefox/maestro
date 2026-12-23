@@ -89,12 +89,13 @@ export async function transformWithMaestroSaxon(
       !/<(?:[\w.-]+:)?(?:stylesheet|transform)\b/.test(stylesheetText)) {
     throw new Error("Invalid or oversized Maestro XSLT stylesheet.");
   }
-  const sandboxViolations = [
+  const sandboxChecks: Array<[string, RegExp]> = [
     ["FORBIDDEN_FUNCTIONS", FORBIDDEN_FUNCTIONS],
     ["FORBIDDEN_INSTRUCTIONS", FORBIDDEN_INSTRUCTIONS],
     ["FORBIDDEN_EXTENSIONS", FORBIDDEN_EXTENSIONS],
-    ...(!options.providerExecutableMarkup ? [["FORBIDDEN_OUTPUT", FORBIDDEN_OUTPUT] as const] : []),
-  ].flatMap(([rule, pattern]) => {
+    ...(!options.providerExecutableMarkup ? [["FORBIDDEN_OUTPUT", FORBIDDEN_OUTPUT]] : []),
+  ];
+  const sandboxViolations = sandboxChecks.flatMap(([rule, pattern]) => {
     const match = pattern.exec(stylesheetText);
     if (!match || match.index === undefined) return [];
     const before = stylesheetText.slice(0, match.index);

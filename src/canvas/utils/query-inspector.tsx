@@ -6,10 +6,13 @@ import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 import { ErrorDetails } from "@/components/ui/error-details";
 
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { Code2, X } from "lucide-react";
+import { Code2, X, Copy, Check } from "lucide-react";
+import { createCopyButton } from "@/components/ui/copy-button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Dialog, DialogFooter, DialogContent } from "@/components/ui/dialog";
 import { CodeBlock } from "@/components/ui/code-block";
+
+const CopyExecutionResultButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />);
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import { WidgetButtonFactory } from "@/components/ui/widget-button-factory";
@@ -226,7 +229,7 @@ export function QueryInspectorButton({
                 className="rounded border border-input px-3 py-1 text-foreground hover:bg-accent disabled:opacity-50">{execution.loading ? "Executing…" : "Execute Query"}</button>}
             </div>
             {execution.error && <ErrorDetails prefix="Query execution" error={execution.error} />}
-            {execution.code && <div className="max-h-44 overflow-auto rounded border p-2"><pre className="whitespace-pre-wrap break-all text-xs">{execution.code}</pre></div>}
+            {execution.code && <div className="max-h-44 overflow-auto rounded border p-2"><div className="mb-2 flex justify-end"><CopyExecutionResultButton text={execution.code} className="inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" /></div><pre className="whitespace-pre-wrap break-all text-xs">{execution.code}</pre></div>}
             <CodeBlock className="min-h-0 flex-1" code={displayedCode} language={displayedLanguage} filename={displayedFilename} executionAddr={displayedExecutionAddr} />
         <DialogFooter className="-mx-3 -mb-3"><Button variant="outline" onClick={()=>setOpen(false)}>Close</Button></DialogFooter>
     </DialogContent>

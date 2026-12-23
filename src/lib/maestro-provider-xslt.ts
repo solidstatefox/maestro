@@ -19,6 +19,7 @@ export type ProviderPopulationEvidence = {
     predicate: string;
     datatype?: string;
     originalDatatype?: string;
+    format?: string;
     termKind: "literal" | "iri";
     count: number;
     /** Provider-neutral annotation values carried from the population evidence response. */
@@ -70,6 +71,7 @@ export function createProviderXsltContext(options: {
       entry.setAttribute("count", String(item.count));
       if (item.datatype) entry.setAttribute("datatype", item.datatype);
       if (item.originalDatatype) entry.setAttribute("original-datatype", item.originalDatatype);
+      if (item.format) entry.setAttribute("format", item.format);
       for (const [name, value] of Object.entries(item.annotations ?? {})) {
         const annotation = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:annotation");
         annotation.setAttribute("name", name);

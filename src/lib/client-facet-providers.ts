@@ -54,17 +54,27 @@ type FacetProviderCandidate = {
   uri: string; icon: string; widget: string; label: string; shapeUri: string;
   stylesheet: string; requestsClassTree: boolean;
 };
-function providerDiscoveryQuery(graph: string): string {
-  return "PREFIX mui: <"+MUI+">\nPREFIX rdfs: <"+RDFS+">\n\n" +
-    "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
-    "  GRAPH <"+graph+"> {\n" +
-    "    ?provider mui:accepts ?shape .\n" +
-    "    OPTIONAL { ?provider mui:icon ?icon }\n" +
-    "    OPTIONAL { ?provider mui:widget ?widget }\n" +
-    "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\n" +
-    "    OPTIONAL { ?widget rdfs:label ?label }\n" +
-    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
-    "  }\n" +
+function providerDiscoveryQuery(graph: string, properties: string[], datatypeEvidence: string[]): string {
+  const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
+  const predicateValues = properties.map(iri).join(" ");
+  const datatypeValues = datatypeEvidence.map(iri).join(" ");
+  return "PREFIX mui: <"+MUI+">\\nPREFIX sh: <"+SH+">\\nPREFIX rdfs: <"+RDFS+">\\n\\n" +
+    "SELECT DISTINCT ?provider ?shape ?predicate ?datatypeEvidence ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\\n" +
+    "  GRAPH <"+graph+"> {\\n" +
+    "    ?provider mui:accepts ?shape .\\n" +
+    "    FILTER (\\n" +
+    "      EXISTS { ?shape mui:datatype ?datatypeEvidence . VALUES ?datatypeEvidence { "+datatypeValues+" } }\\n" +
+    "      ||\\n" +
+    "      EXISTS { ?shape sh:path ?predicate . VALUES ?predicate { "+predicateValues+" } }\\n" +
+    "    )\\n" +
+    "    OPTIONAL { ?shape mui:datatype ?datatypeEvidence }\\n" +
+    "    OPTIONAL { ?shape sh:path ?predicate }\\n" +
+    "    OPTIONAL { ?provider mui:icon ?icon }\\n" +
+    "    OPTIONAL { ?provider mui:widget ?widget }\\n" +
+    "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\\n" +
+    "    OPTIONAL { ?widget rdfs:label ?label }\\n" +
+    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n" +
+    "  }\\n" +
     "} ORDER BY ?provider ?shape";
 }
 function rowsToCandidates(rows: Row[]): FacetProviderCandidate[] {
@@ -138,15 +148,20 @@ export async function discoverClientFacetProviders(
   const ctx = await personalContext();
   signal?.throwIfAborted();
   const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
-  const discoveryQuery = providerDiscoveryQuery(graph);
+  const occurrences = (input.populations ?? []).filter(item =>
+    properties.includes(iriContext.expand(item.property)));
+  const datatypeEvidence = unique(occurrences.flatMap(occurrence =>
+    occurrence.evidence.items.filter(item => item.count > 0 && item.termKind === "literal" &&
+      item.datatype && valid(item.datatype)).map(item => item.datatype!)));
+  const discoveryQuery = providerDiscoveryQuery(graph, properties, datatypeEvidence);
   let candidates: FacetProviderCandidate[];
   try {
     const rows = await runFacetProviderQuery(discoveryQuery, "facet-provider-discovery",
-      properties[0], "Open-ended provider discovery (mui:accepts)", ctx.addr, ctx, signal, onQuery);
+      properties[0], "Population-filtered provider discovery (datatype OR SHACL path)", ctx.addr, ctx, signal, onQuery);
     candidates = rowsToCandidates(rows);
     for (const property of properties.slice(1)) onQuery?.({
       type: "facet-provider-discovery", property,
-      label: "Open-ended provider discovery (mui:accepts)", query: discoveryQuery, addr: ctx.addr,
+      label: "Population-filtered provider discovery (datatype OR SHACL path)", query: discoveryQuery, addr: ctx.addr,
     });
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -155,8 +170,6 @@ export async function discoverClientFacetProviders(
     for (const property of properties) onStatus?.({property,addr:ctx.addr,status:"indeterminate",message});
     return empty;
   }
-  const occurrences = (input.populations ?? []).filter(item =>
-    properties.includes(iriContext.expand(item.property)));
   const requests = occurrences.map(occurrence => ({
     property: iriContext.expand(occurrence.property), population: occurrence,
     addr: occurrence.addr ?? ctx.addr, evidenceScope: occurrence.evidence.scope,

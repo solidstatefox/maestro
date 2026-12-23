@@ -70,33 +70,49 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
       : "<" + value + ">"
   ).join("\n    ");
   if (!acceptedValues) return "";
+  const datatypeList = [
+    "    ?propertyShape sh:or ?orList .",
+    "    ?orList rdf:rest* ?orMember .",
+    "    ?orMember rdf:first ?datatypeNode .",
+    "    ?datatypeNode sh:datatype ?datatype .",
+  ].join("\n");
+  const datatypeMatch = [
+    "{",
+    "  ?propertyShape sh:or ?orList .",
+    "  ?orList rdf:rest* ?orMember .",
+    "  ?orMember rdf:first ?datatypeNode .",
+    "  ?datatypeNode sh:datatype ?datatype .",
+    "}",
+    "UNION",
+    "{ ?propertyShape sh:class ?datatype }",
+  ].join("\n");
   return "PREFIX mui: <"+MUI+">\n" +
     "PREFIX sh: <"+SH+">\n" +
     "PREFIX rdf: <"+RDF+">\n" +
     "PREFIX rdfs: <"+RDFS+">\n" +
     "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n\n" +
-    "SELECT DISTINCT ?provider ?shape ?datatype ?icon ?widget ?label ?stylesheet ?requestsClassTree\n" +
+    "SELECT DISTINCT ?provider ?shape ?datatype ?predicateMatch ?icon ?widget ?label ?stylesheet ?requestsClassTree\n" +
     "FROM <"+graph+">\n" +
     "WHERE {\n" +
     "  ?provider mui:accepts ?shape ;\n" +
-        "            mui:icon ?icon ;\n" +
+    "            mui:icon ?icon ;\n" +
     "            mui:widget ?widget .\n\n" +
-    "  ?shape sh:property ?propertyShape .\\n" +
-    "  {\\n" +
-    "    ?propertyShape sh:path <"+property+"> .\\n" +
-    "    { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype }\\n" +
-    "    UNION\\n" +
-    "    { ?propertyShape sh:class ?datatype }\\n" +
-    "  }\\n" +
-    "  UNION\\n" +
-    "  {\\n" +
-    "    { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype }\\n" +
-    "    UNION\\n" +
-    "    { ?propertyShape sh:class ?datatype }\\n" +
-    "    FILTER NOT EXISTS { ?propertyShape sh:path ?declaredPath }\\n" +
-    "  }\\n\\n" +
-    "  VALUES ?datatype {\n" +
-    "    "+acceptedValues+"\n" +
+    "  ?shape sh:property ?propertyShape .\n" +
+    "  {\n" +
+    "    ?propertyShape sh:path <"+property+"> .\n" +
+    "    BIND(true AS ?predicateMatch)\n" +
+    "    OPTIONAL {\n" +
+    datatypeList + "\n" +
+    "    }\n" +
+    "    OPTIONAL { ?propertyShape sh:class ?datatype }\n" +
+    "  }\n" +
+    "  UNION\n" +
+    "  {\n" +
+    datatypeMatch + "\n" +
+    "    VALUES ?datatype {\n" +
+    "      "+acceptedValues+"\n" +
+    "    }\n" +
+    "    BIND(false AS ?predicateMatch)\n" +
     "  }\n\n" +
     "  ?widget mui:templateContent ?stylesheet .\n" +
     "  OPTIONAL { ?widget rdfs:label ?label }\n" +
@@ -116,24 +132,29 @@ async function runDiscoveryQuery(query: string, property: string, label: string,
 function matchesAcceptedEvidence(rows: Row[], property: string, acceptanceGroups: string[][],
   evidenceScope?: string, nodeId?: string): FacetProviderMatch[] {
   const acceptedByProvider = new Map<string, Set<string>>();
+  const predicateMatches = new Set<string>();
   for (const row of rows) {
     const uri = row.provider?.value ?? "";
     const shape = row.shape?.value ?? "";
     const accepted = row.datatype?.value ?? "";
-    if (!uri || !shape || !accepted) continue;
+    if (!uri || !shape) continue;
     const key = uri + "|" + shape;
-    const types = acceptedByProvider.get(key) ?? new Set<string>();
-    types.add(accepted);
-    acceptedByProvider.set(key, types);
+    if (row.predicateMatch?.value === "true") predicateMatches.add(key);
+    if (accepted) {
+      const types = acceptedByProvider.get(key) ?? new Set<string>();
+      types.add(accepted);
+      acceptedByProvider.set(key, types);
+    }
   }
   const matches = rowsToMatches(rows, property, evidenceScope, nodeId);
   return matches.filter(match => {
-    const accepted = acceptedByProvider.get(match.uri + "|" + match.shapeUri);
+    const key = match.uri + "|" + match.shapeUri;
+    if (predicateMatches.has(key)) return true;
+    const accepted = acceptedByProvider.get(key);
     return Boolean(accepted && acceptanceGroups.length > 0 &&
       acceptanceGroups.every(group => group.length > 0 && group.some(type => accepted.has(type))));
   });
 }
-
 export async function discoverClientFacetProviders(
   input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Population[]; acceptedTypes?: string[] },
   signal?: AbortSignal,

@@ -125,6 +125,9 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
               const error=parseError instanceof Error?parseError:new Error(String(parseError));
               const lineMatch=error.message.match(/\bline\s+(\d+)\b/i);
               const lineNumber=lineMatch?Number(lineMatch[1]):null;
+              const errorFields=error as Error & Record<string,unknown>;
+              const rawColumn=errorFields.column??errorFields.columnNumber??errorFields.col;
+              const columnNumber=typeof rawColumn==="number"?rawColumn:null;
               const lines=document.split(/\r?\n/);
               const firstLine=lineNumber&&lineNumber>0?Math.max(1,lineNumber-2):1;
               const excerpt=lineNumber&&lineNumber>0
@@ -132,7 +135,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
                   .map((text,index)=>String(firstLine+index).padStart(6," ")+(firstLine+index===lineNumber?" >>> ":"     ")+text)
                   .join("\n")
                 :"";
-              const parserDetails=Object.fromEntries(Object.entries(error as Error & Record<string,unknown>)
+              const parserDetails=Object.fromEntries(Object.entries(errorFields)
                 .filter(([key])=>!["name","message","stack"].includes(key)));
               const detail=[
                 "SHACL graph seed RDF parse failed.",
@@ -146,6 +149,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
                 "Parser: "+error.name,
                 "Parser error: "+error.message,
                 "Parser line: "+(lineNumber??"not reported"),
+                "Parser column: "+(columnNumber??"not reported"),
                 "Parser metadata: "+JSON.stringify(parserDetails),
                 excerpt?"Source context:\n"+excerpt:"",
                 error.stack?"Parser stack:\n"+error.stack:"",
@@ -153,7 +157,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
               console.error("[Maestro] SHACL seed RDF parse diagnostic",{
                 archive:sink.archive,graph:sink.graph,targetGraph,member:file.path,extension,
                 memberBytes:file.bytes.byteLength,decodedCharacters:document.length,
-                parserName:error.name,parserMessage:error.message,parserLine:lineNumber,
+                parserName:error.name,parserMessage:error.message,parserLine:lineNumber,parserColumn:columnNumber,
                 parserMetadata:parserDetails,sourceContext:excerpt,parserStack:error.stack,
               });
               throw new Error(detail,{cause:parseError});

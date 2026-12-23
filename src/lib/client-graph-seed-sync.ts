@@ -114,6 +114,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           // destination. A malformed archive must never destroy a good graph.
           let insertedDocuments=0;
           const graphTriples:ClientRdfTriple[]=[];
+          const sourceDiagnostics:{member:string;bytes:number;lines:number;triples:number}[]=[];
           for(const [fileIndex,file] of files.entries()){
             signal.throwIfAborted();
             const extension=file.path.slice(file.path.lastIndexOf(".")).toLowerCase();
@@ -162,6 +163,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
               });
               throw new Error(detail,{cause:parseError});
             }
+            sourceDiagnostics.push({member:file.path,bytes:file.bytes.byteLength,lines:document.split(/\r?\n/).length,triples:triples.length});
             if(!triples.length)continue;
             for(const triple of triples){
               const scope=(term:ClientRdfTriple["subject"]):ClientRdfTriple["subject"]=>

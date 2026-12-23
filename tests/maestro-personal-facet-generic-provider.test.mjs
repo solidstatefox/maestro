@@ -59,7 +59,6 @@ test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
   const tag = read("graph/shacl-policies/tag-cloud/provider.ttl");
   assert.match(tag, /a mui:FacetProvider/);
   assert.doesNotMatch(tag, /a mui:Provider,\s*mui:FacetProvider/);
-  assert.doesNotMatch(tag, /a mui:Provider,\\s*mui:FacetProvider/);
   assert.match(tag, /mui:accepts <gttp:\/\/ggg\.maestro\.ui\/provider\/tag-cloud-input>/);
   assert.match(tag, /a mui:InputShape, sh:NodeShape/);
   assert.match(tag, /sh:path mui:facetValue/);

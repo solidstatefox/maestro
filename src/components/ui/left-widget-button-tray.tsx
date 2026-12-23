@@ -20,6 +20,8 @@ export type LeftWidgetTrayAction = {
   disabled?: boolean;
   pressed?: boolean;
   when?: boolean;
+  /** Allow a custom renderer to contain a compact group of controls. */
+  wide?: boolean;
 };
 /** A capability built from only this widget's existing actions. No DOM clicks. */
 export function facetTrayActions(actions: readonly LeftWidgetTrayAction[]) {
@@ -61,7 +63,7 @@ export function LeftWidgetButtonTray({ actions, threshold = 4, alwaysVisible = f
   return <WidgetButtonFactory grouped={false} dataLeftWidgetButtonTray
     iconButtons={[
       ...visible.map(action => <span key={action.id} data-tray-action={action.id}
-        className={`inline-flex h-7 w-7 shrink-0 items-center justify-center ${alwaysVisible ? "opacity-100" : "opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100 has-[:focus-visible]:opacity-100"} [&>button]:!size-7 [&>button]:!min-h-7 [&>button]:!min-w-7 [&_[data-facet-tray-button]]:!size-7 [&_[data-facet-tray-button]]:!min-h-7 [&_[data-facet-tray-button]]:!min-w-7 ${!alwaysVisible&&(action.id==="inline"||action.id==="edit-derived")?"pointer-events-none group-hover/header:pointer-events-auto has-[:focus-visible]:pointer-events-auto":""}`}>{button(action)}</span>),
+        className={`inline-flex h-7 ${action.wide ? "w-auto px-1" : "w-7"} shrink-0 items-center justify-center ${alwaysVisible ? "opacity-100" : "opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100 has-[:focus-visible]:opacity-100"} [&>button]:!size-7 [&>button]:!min-h-7 [&>button]:!min-w-7 [&_[data-facet-tray-button]]:!size-7 [&_[data-facet-tray-button]]:!min-h-7 [&_[data-facet-tray-button]]:!min-w-7 ${!alwaysVisible&&(action.id==="inline"||action.id==="edit-derived")?"pointer-events-none group-hover/header:pointer-events-auto has-[:focus-visible]:pointer-events-auto":""}`}>{button(action)}</span>),
       ...(hidden.length > 0 ? [<span key="overflow" data-tray-action="overflow"
         className={`inline-flex shrink-0 ${alwaysVisible ? "opacity-100" : "opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100"}`}>
         <DropdownMenu>

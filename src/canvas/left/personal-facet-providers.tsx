@@ -91,7 +91,14 @@ export function usePersonalFacetProviders(
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_PROVIDERS_RESOLVED", requestKey, providers: matches });
       },
       error => {
-        if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_DIAGNOSTIC", requestKey, error });
+        if (!controller.signal.aborted) {
+          registry.send({ type: "DISCOVERY_DIAGNOSTIC", requestKey, error });
+          setValidation(current => ({
+            key: requestKey,
+            byProperty: Object.fromEntries(Object.entries(current.key === requestKey ? current.byProperty : {})
+              .map(([property,value]) => [property,{status:"indeterminate" as const,message:`Provider discovery did not complete: ${error}`} ])),
+          }));
+        }
       },
       reportQuery,
       result => {

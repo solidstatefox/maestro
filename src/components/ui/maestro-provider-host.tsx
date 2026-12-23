@@ -13,9 +13,8 @@ import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
  * lifetime, including XSLT, scripts, subscriptions and local worker processing. */
 export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, queryXml, resultXml,
   describeXml, approved, metadata, facetValues, populationEvidence, providerAnnotations, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource,
-  foregroundCoordinator, foregroundGeneration, foregroundReady, scope: providerScope, onRendered, onOpenShareUrl, outputFormat = "html" }: {
+  foregroundCoordinator, foregroundGeneration, foregroundReady, scope: providerScope, onRendered, onOpenShareUrl }: {
   providerUri: string;
-  outputFormat?: "html" | "xhtml";
   componentUrn: string;
   stylesheet: string;
   queryXml: string;
@@ -109,7 +108,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
         updateProviderFacetValues(signal,facetSnapshot.current);
         if (furniture) { target.replaceChildren(); target.removeAttribute("role"); registerProviderFurniture(signal, furniture, navigateQueryNode, {queryXml, hostUrn:componentUrn, memo:workspaceMemo, highlightNode:highlightQueryNode, bindResource:bindQueryNodeResource}); }
         const markup = await transformProviderXslt(stylesheet, {queryXml, describeXml, resultXml, componentUrn, metadata, facetValues:facetSnapshot.current, populationEvidence, providerAnnotations}, signal);
-        if (current()) mountMaestroProviderHtml(componentUrn, markup, outputFormat);
+        if (current()) mountMaestroProviderHtml(componentUrn, markup);
       } catch (error) {
         if (current()) {
           const message = error instanceof Error ? error.message : "Provider rendering failed.";

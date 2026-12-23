@@ -74,6 +74,10 @@ export function createPersonalInitializationController() {
     actor.start();
   };
   const cancel = () => { ++activeId; settle(false); actor?.send({ type: "CANCEL" }); };
+  const stop = () => {
+    if (deferredStop) { clearTimeout(deferredStop); deferredStop = null; }
+    cancel(); actor?.stop(); actor = null; snapshot = newActor().getSnapshot(); publish();
+  };
   return {
     start,
     cancel,
@@ -83,13 +87,10 @@ export function createPersonalInitializationController() {
       if (deferredStop) clearTimeout(deferredStop);
       deferredStop = setTimeout(() => {
         deferredStop = null;
-        this.stop();
+        stop();
       }, 0);
     },
-    stop() {
-      if (deferredStop) { clearTimeout(deferredStop); deferredStop = null; }
-      cancel(); actor?.stop(); actor = null; snapshot = newActor().getSnapshot(); publish();
-    },
+    stop,
     run(sessionKey: string, execute: PersonalInitializationTask, purpose: PersonalInitializationPurpose = "restore"): Promise<boolean> {
       start();
       const attemptId = ++activeId;

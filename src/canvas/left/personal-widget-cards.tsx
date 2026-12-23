@@ -347,7 +347,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                               <tr><th className="px-3 py-2 font-semibold">#</th><th className="px-3 py-2 font-semibold">Value</th><th className="px-3 py-2 font-semibold">Term type</th><th className="px-3 py-2 font-semibold">Datatype</th><th className="px-3 py-2 font-semibold">Language</th></tr>
                             </thead>
                             <tbody>
-                              {datatypeEvidenceValues.map((item,index)=><tr key={fctTermKey(item)} className="border-t align-top">
+                              {datatypeEvidenceValues.map((item,index)=><tr key={fctTermKey(item.uri, item.datatype, item.lang)} className="border-t align-top">
                                 <td className="px-3 py-2 tabular-nums">{widget.page * workspace.FACET_PAGE_SIZE + index + 1}</td>
                                 <td className="max-w-xl break-all px-3 py-2">{item.title ?? item.label ?? item.uri}</td>
                                 <td className="px-3 py-2">{item.termType ?? "—"}</td>

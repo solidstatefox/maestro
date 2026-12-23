@@ -31,11 +31,13 @@ test('startup and Connect use one IndexedDB user-session restoration path; dialo
   assert.ok(directory >= 0 && directory < controller.indexOf('deps.setPersonalPoliciesReady(true)'));
   assert.match(controller,/handleLoginSubmit: async[\s\S]*?event\.preventDefault\(\)/);
   assert.match(controller,/await ensureDigestSession\([\s\S]*?initializeUserSession\(deps,attempt,true\)/);
-  assert.match(controller,/await provisionGraphSeedSinks\(session,attempt.signal\)/);
+  assert.match(controller,/provisionGraphSeedSinks\(session,attempt.signal\)/);
+  assert.match(controller,/SHACL policies seed provisioning failed/);
+  assert.ok(controller.indexOf('provisionGraphSeedSinks(session,attempt.signal)')<controller.indexOf('const refreshedKinds=await loadMaestroKinds('));
   assert.doesNotMatch(controller,/preparePersonalSeed|seedPersonalGraphs/);
   assert.match(controller,/controller\.run\("restore",attempt=>restoreUserSession\(deps,attempt\)\)/);
   assert.doesNotMatch(controller,/setLoginDialogOpen\(true\)/);
-  assert.ok(controller.indexOf('await provisionGraphSeedSinks(session,attempt.signal)')<controller.indexOf('refreshAuthBootstrap(session,attempt.signal,{apply:false})'));
+  assert.ok(controller.indexOf('provisionGraphSeedSinks(session,attempt.signal)')<controller.indexOf('refreshAuthBootstrap(session,attempt.signal,{apply:false})'));
   const ui=source('src/canvas/top/appbar-pane.tsx');
   assert.match(ui,/<form onSubmit=\{handleLoginSubmit\}/);
   assert.match(ui,/onClick=\{\(\) => setLoginDialogOpen\(true\)\}/);

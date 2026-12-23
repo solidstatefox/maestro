@@ -218,7 +218,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const facetValidationQueries = discoveryQueries.filter(item => item.type === "facet-validation");
           const providerDiscoveryQueries = discoveryQueries.filter(item => item.type === "facet-provider-discovery");
           const traceCode = (items: typeof discoveryQueries) => items.map(item =>
-            `# ${item.label} — ${item.property}\n${item.query}${item.result ? `\n# Result: ${item.result.replace(/\n/g, "\\n")}` : ""}`
+            `# ${item.label} — ${item.property}\n${item.query}${item.result ? "\n" + item.result.split("\n").map(line => "# Result: " + line).join("\n") : ""}`
           ).join("\n\n");
           const validationCode = traceCode(facetValidationQueries) || "# SHACL validation has not executed for this facet yet.";
           const discoveryCode = traceCode(providerDiscoveryQueries) || "# Provider discovery has not executed for this facet yet.";

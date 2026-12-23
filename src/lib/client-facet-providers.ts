@@ -49,54 +49,77 @@ function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, no
     .map(row => [row.uri+"|"+row.property+"|"+row.widget+"|"+row.shapeUri+"|"+(row.evidenceScope??"")+"|"+(row.nodeId??""), row] as const)).values()];
 }
 
-/** Evaluate accepted shapes and the occurrence population in SPARQL. Population
- * rows are disjoint evidence groups; each count is the SPARQL COUNT for that group.
- * SUM preserves their value cardinality while applying the provider range tests. */
-function acceptedEvidenceDiscoveryQuery(property: string, graph: string,
-  items: ProviderPopulationEvidence["items"]): string {
+/** Open-ended provider discovery: mui:accepts is the only provider-selection relation. */
+type FacetProviderCandidate = {
+  uri: string; icon: string; widget: string; label: string; shapeUri: string;
+  stylesheet: string; requestsClassTree: boolean;
+};
+function providerDiscoveryQuery(graph: string): string {
+  return "PREFIX mui: <"+MUI+">\\nPREFIX rdfs: <"+RDFS+">\\n\\n" +
+    "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\\n" +
+    "  GRAPH <"+graph+"> {\\n" +
+    "    ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\\n" +
+    "    ?widget mui:templateContent ?stylesheet .\\n" +
+    "    OPTIONAL { ?widget rdfs:label ?label }\\n" +
+    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n" +
+    "  }\\n" +
+    "} ORDER BY ?provider ?shape LIMIT 500";
+}
+function rowsToCandidates(rows: Row[]): FacetProviderCandidate[] {
+  return [...new Map(rows.map(row => ({
+    uri: row.provider?.value ?? "", icon: row.icon?.value ?? "",
+    widget: row.widget?.value ?? "", label: row.label?.value ?? "",
+    shapeUri: row.shape?.value ?? "", stylesheet: row.stylesheet?.value ?? "",
+    requestsClassTree: row.requestsClassTree?.value === "true",
+  })).filter(row => valid(row.uri) && row.icon.length > 0 && row.icon.length <= 128 &&
+    isProviderIconName(row.icon) && valid(row.widget) && valid(row.shapeUri) &&
+    row.stylesheet.length > 0 && row.stylesheet.length <= 250_000)
+    .map(row => [row.uri+"|"+row.shapeUri, row] as const)).values()];
+}
+/** Evaluate provider contracts against one complete, occurrence-scoped population. */
+function acceptedEvidenceEvaluationQuery(property: string, graph: string,
+  candidates: FacetProviderCandidate[], items: ProviderPopulationEvidence["items"]): string {
   const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
   const literal = (value: string) => '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+  const candidateValues = candidates.map(item => "("+iri(item.uri)+" "+iri(item.shapeUri)+")").join("\\n    ");
   const populationValues = items.map(item => {
     const datatype = item.datatype ? iri(item.datatype) : "UNDEF";
     const numeric = item.annotations?.numericLexical === "true" ? "true" : "false";
     const date = item.annotations?.dateFormat ? "true" : "false";
-    const string = item.termKind === "literal" &&
-      [XSD + "string", RDF + "langString"].includes(item.datatype ?? "") ? "true" : "false";
-    return "(" + literal(item.termKind) + " " + datatype + " " + numeric + " " + date + " " + string + " " + String(item.count) + ")";
-  }).join("\n    ");
-  if (!populationValues) return "";
+    const string = item.termKind === "literal" && [XSD+"string", RDF+"langString"].includes(item.datatype ?? "") ? "true" : "false";
+    return "("+literal(item.termKind)+" "+datatype+" "+numeric+" "+date+" "+string+" "+String(item.count)+")";
+  }).join("\\n    ");
+  if (!candidateValues || !populationValues) return "";
   const matched = "((!BOUND(?intensionalDatatype) || (?termKind = \"literal\" && ?datatype = ?intensionalDatatype)) && " +
     "(!BOUND(?extensionalDatatype) || (?extensionalDatatype = mui:numericalLexical && ?numericLexical) || " +
     "(?extensionalDatatype = mui:dateFormat && ?dateFormat) || (?extensionalDatatype = mui:string && ?stringValue)))";
-  const matchedCount = "SUM(IF(" + matched + ", ?populationCount, 0))";
+  const matchedCount = "SUM(IF("+matched+", ?populationCount, 0))";
   const totalCount = "SUM(?populationCount)";
-  return "PREFIX mui: <"+MUI+">\n" + "PREFIX sh: <"+SH+">\n" +
-    "PREFIX rdf: <"+RDF+">\n" + "PREFIX rdfs: <"+RDFS+">\n\n" +
-    "SELECT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree ?propertyShape ("+matchedCount+" AS ?matchingCount) (MAX(COALESCE(?minCount, 0)) AS ?requiredCount)\n" +
-    "FROM <"+graph+">\nWHERE {\n" +
-    "  VALUES (?termKind ?datatype ?numericLexical ?dateFormat ?stringValue ?populationCount) {\n    "+populationValues+"\n  }\n" +
-    "  ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
-    "  ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\n" +
-    "  ?propertyShape sh:path <"+property+"> .\n" +
-    "  OPTIONAL { ?propertyShape sh:minCount ?minCount }\n" +
-    "  OPTIONAL { ?propertyShape sh:maxCount ?maxCount }\n" +
-    "  OPTIONAL { ?propertyShape sh:datatype ?intensionalDatatype }\n" +
-    "  OPTIONAL { ?propertyShape mui:datatype ?extensionalDatatype }\n" +
-    "  ?widget mui:templateContent ?stylesheet .\n" +
-    "  OPTIONAL { ?widget rdfs:label ?label }\n" +
-    "  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
-    "}\nGROUP BY ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree ?propertyShape\n" +
-    "HAVING ("+matchedCount+" > 0 && (MAX(COALESCE(?minCount, 0)) = 0 || "+matchedCount+" >= MAX(COALESCE(?minCount, 0))) && " +
+  return "PREFIX mui: <"+MUI+">\\nPREFIX sh: <"+SH+">\\nPREFIX rdf: <"+RDF+">\\n\\n" +
+    "SELECT ?provider ?shape ?propertyShape ("+matchedCount+" AS ?matchingCount) " +
+    "(MAX(COALESCE(?minCount, 0)) AS ?requiredCount) WHERE {\\n" +
+    "  VALUES (?provider ?shape) {\\n    "+candidateValues+"\\n  }\\n" +
+    "  VALUES (?termKind ?datatype ?numericLexical ?dateFormat ?stringValue ?populationCount) {\\n    "+populationValues+"\\n  }\\n" +
+    "  GRAPH <"+graph+"> {\\n" +
+    "    ?provider mui:accepts ?shape .\\n" +
+    "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\\n" +
+    "    ?propertyShape sh:path <"+property+"> .\\n" +
+    "    OPTIONAL { ?propertyShape sh:minCount ?minCount }\\n" +
+    "    OPTIONAL { ?propertyShape sh:maxCount ?maxCount }\\n" +
+    "    OPTIONAL { ?propertyShape sh:datatype ?intensionalDatatype }\\n" +
+    "    OPTIONAL { ?propertyShape mui:datatype ?extensionalDatatype }\\n" +
+    "  }\\n" +
+    "} GROUP BY ?provider ?shape ?propertyShape HAVING ("+matchedCount+" > 0 && " +
+    "(MAX(COALESCE(?minCount, 0)) = 0 || "+matchedCount+" >= MAX(COALESCE(?minCount, 0))) && " +
     "(MAX(COALESCE(?maxCount, -1)) < 0 || "+totalCount+" <= MAX(COALESCE(?maxCount, -1))))";
 }
-async function runDiscoveryQuery(query: string, property: string, label: string, addr: string,
-  ctx: Awaited<ReturnType<typeof personalContext>>, signal?: AbortSignal,
-  onQuery?: (query: FacetDiscoveryQuery) => void): Promise<Row[]> {
-  onQuery?.({ type: "facet-provider-discovery", property, label, query, addr });
+async function runFacetProviderQuery(query: string, type: FacetDiscoveryQuery["type"],
+  property: string, label: string, addr: string, ctx: Awaited<ReturnType<typeof personalContext>>,
+  signal?: AbortSignal, onQuery?: (query: FacetDiscoveryQuery) => void): Promise<Row[]> {
+  onQuery?.({ type, property, label, query, addr });
   return selectPersonal(query, ctx, signal, "client-facet-providers:discoverClientFacetProviders",
     "view", { tab: "shared", ribbon: "query" }) as Promise<Row[]>;
 }
-
 export async function discoverClientFacetProviders(
   input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Population[]; acceptedTypes?: string[] },
   signal?: AbortSignal,
@@ -110,13 +133,26 @@ export async function discoverClientFacetProviders(
   const properties = facetProviderDiscoveryProperties(input.properties, namespaceQueryXml);
   const empty: ProviderMatches = { providers: [] };
   if (!properties.length) return empty;
-
   const ctx = await personalContext();
   signal?.throwIfAborted();
   const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
-  const candidates: FacetProviderMatch[] = [];
-  const errors: string[] = [];
-
+  const discoveryQuery = providerDiscoveryQuery(graph);
+  let candidates: FacetProviderCandidate[];
+  try {
+    const rows = await runFacetProviderQuery(discoveryQuery, "facet-provider-discovery",
+      properties[0], "Open-ended provider discovery (mui:accepts)", ctx.addr, ctx, signal);
+    candidates = rowsToCandidates(rows);
+    for (const property of properties.slice(1)) onQuery?.({
+      type: "facet-provider-discovery", property,
+      label: "Open-ended provider discovery (mui:accepts)", query: discoveryQuery, addr: ctx.addr,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    onFailure?.("Provider discovery: "+message);
+    for (const property of properties) onStatus?.({property,addr:ctx.addr,status:"indeterminate",message});
+    return empty;
+  }
   const occurrences = (input.populations ?? []).filter(item => {
     const property = iriContext.expand(item.property);
     return properties.includes(property) && item.evidence.complete &&
@@ -125,62 +161,69 @@ export async function discoverClientFacetProviders(
       item.evidence.scope.length <= 200_000;
   });
   const requests = occurrences.map(occurrence => ({
-    property: iriContext.expand(occurrence.property),
-    population: occurrence,
-    addr: occurrence.addr ?? ctx.addr,
-    evidenceScope: occurrence.evidence.scope,
-    nodeId: occurrence.nodeId,
+    property: iriContext.expand(occurrence.property), population: occurrence,
+    addr: occurrence.addr ?? ctx.addr, evidenceScope: occurrence.evidence.scope,
+    nodeId: occurrence.nodeId as string,
   }));
   const completedProperties = new Set(requests.map(item => item.property));
-
+  const matches: FacetProviderMatch[] = [];
   for (const request of requests) {
     signal?.throwIfAborted();
-    const { property, population, addr, evidenceScope, nodeId } = request;
-    const items = populationItems(population, property);
+    const {property,population,addr,evidenceScope,nodeId}=request;
+    const items=populationItems(population,property);
     if (!items.length || !population.evidence.complete) {
-      onStatus?.({ property, addr, status: "indeterminate",
-        message: "The complete counted population evidence required for SHACL cardinality evaluation is unavailable." });
+      onStatus?.({property,addr,status:"indeterminate",
+        message:"The complete counted population evidence required for SHACL cardinality evaluation is unavailable."});
       continue;
     }
-    const query = acceptedEvidenceDiscoveryQuery(property, graph, items);
+    if (!candidates.length) {
+      onStatus?.({property,addr,status:"passed",
+        message:"Open-ended mui:accepts discovery completed; no provider candidates were declared."});
+      continue;
+    }
+    const query=acceptedEvidenceEvaluationQuery(property,graph,candidates,items);
     try {
-      const rows = await runDiscoveryQuery(query, property, "Facet provider discovery", addr, ctx, signal, onQuery);
-      const discovered = rowsToMatches(rows, property, evidenceScope, nodeId);
-      candidates.push(...discovered);
-      onStatus?.({ property, addr, status: "passed",
-        message: "SPARQL evaluated provider datatype matches and any declared sh:minCount/sh:maxCount against the counted population." });
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      const message = error instanceof Error ? error.message : String(error);
-      errors.push(property + (nodeId ? " (" + nodeId + ")" : "") + ": " + message);
-      onStatus?.({ property, addr, status: "indeterminate", message });
-      onQuery?.({ type: "facet-provider-discovery", property, label: "Facet provider discovery", query, addr, result: message });
+      const rows=await runFacetProviderQuery(query,"facet-evidence-evaluation",property,
+        "Occurrence-scoped population evidence evaluation",addr,ctx,signal,onQuery);
+      const candidateByKey=new Map(candidates.map(item=>[item.uri+"|"+item.shapeUri,item]));
+      for(const row of rows){
+        const candidate=candidateByKey.get((row.provider?.value??"")+"|"+(row.shape?.value??""));
+        if(candidate)matches.push({...candidate,property,evidenceScope,nodeId});
+      }
+      onStatus?.({property,addr,status:"passed",
+        message:"SPARQL evaluated each discovered provider contract against this complete population occurrence, including declared sh:minCount/sh:maxCount."});
+    } catch(error) {
+      if(signal?.aborted)throw error;
+      const message=error instanceof Error?error.message:String(error);
+      onStatus?.({property,addr,status:"indeterminate",message});
+      errors.push(property+" ("+nodeId+"): "+message);
+      onQuery?.({type:"facet-evidence-evaluation",property,
+        label:"Occurrence-scoped population evidence evaluation",query,addr,result:message});
     }
   }
-
-  for (const property of properties) {
-    if (!completedProperties.has(property)) onStatus?.({ property, addr: ctx.addr, status: "indeterminate",
-      message: "No complete population evidence was supplied for this facet." });
-  }
-
-  const uniqueCandidates = [...new Map(candidates.map(item =>
-    [item.uri+"|"+item.property+"|"+(item.nodeId??"")+"|"+(item.evidenceScope??""), item] as const)).values()];
-  const uris = unique(uniqueCandidates.map(item => item.uri));
-  const decisions = uris.length ? await readClientPolicyApprovals(uris, signal,
-    "client-facet-providers:evidence-approval", { tab: "shared", ribbon: "query" }) : [];
-  const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
-  const matches = uniqueCandidates.filter(item => approved.has(item.uri));
-
-  if (errors.length) onFailure?.(errors.join("\n"));
-  if (input.queryXml.includes("<query") && input.queryXml.length <= 200_000 && matches.length) {
-    try {
-      await writeClientProviderDiscovery(unique(matches.map(item => item.uri)),
-        { component: UI_COMPONENT.personalPane, queryXml: input.queryXml }, signal);
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      onFailure?.("Provider provenance: " + (error instanceof Error ? error.message : String(error)));
+  const errors:string[]=[];
+  for(const property of properties)if(!completedProperties.has(property))onStatus?.({
+    property,addr:ctx.addr,status:"indeterminate",
+    message:"No complete population evidence was supplied for this facet occurrence.",
+  });
+  const uniqueMatches=[...new Map(matches.map(item=>[
+    item.uri+"|"+item.property+"|"+(item.nodeId??"")+"|"+(item.evidenceScope??""),item,
+  ] as const)).values()];
+  const uris=unique(uniqueMatches.map(item=>item.uri));
+  const decisions=uris.length?await readClientPolicyApprovals(uris,signal,
+    "client-facet-providers:evidence-approval",{tab:"shared",ribbon:"query"}):[];
+  const approved=new Set(decisions.filter(item=>item.status==="Approved").map(item=>item.uri));
+  const approvedMatches=uniqueMatches.filter(item=>approved.has(item.uri));
+  if(errors.length)onFailure?.(errors.join("\\n"));
+  if(input.queryXml.includes("<query")&&input.queryXml.length<=200_000&&approvedMatches.length){
+    try{
+      await writeClientProviderDiscovery(unique(approvedMatches.map(item=>item.uri)),
+        {component:UI_COMPONENT.personalPane,queryXml:input.queryXml},signal);
+    }catch(error){
+      if(signal?.aborted)throw error;
+      onFailure?.("Provider provenance: "+(error instanceof Error?error.message:String(error)));
     }
   }
-  if (!signal?.aborted) onProviders?.(matches);
-  return { providers: matches };
+  if(!signal?.aborted)onProviders?.(approvedMatches);
+  return {providers:approvedMatches};
 }

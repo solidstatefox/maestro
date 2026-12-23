@@ -13,7 +13,7 @@ const captureDefinitions = [
 ];
 
 test('EU provider reuses the Email regex-derived FacetProvider contract and seeds normally', () => {
-  assert.match(ttl, /a mui:Provider, mui:FacetProvider/);
+  assert.match(ttl, /a mui:FacetProvider/);\n  assert.doesNotMatch(ttl, /a mui:Provider,\\s*mui:FacetProvider/);
   assert.match(ttl, /mui:accepts <gttp:\/\/ggg\.maestro\.ecosys\/eu-data\/provider\/involved-party-input>/);
   assert.match(ttl, /sh:property \[ sh:path eurio:hasInvolvedParty \]/);
   assert.match(ttl, /mui:sourcePattern /);

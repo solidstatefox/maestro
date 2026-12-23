@@ -1,9 +1,6 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { readClientProviderScriptPermissions } from "@/lib/client-policy-approvals";
-import { changeProviderScriptPermission } from "@/lib/approval-update";
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { installMaestroProviderBridge, mountMaestroProviderHtml, registerMaestroProviderMount, unregisterMaestroProviderMount, registerProviderFurniture, updateProviderFacetValues, registerProviderShareNavigation } from "@/lib/maestro-provider-dom";
@@ -44,9 +41,6 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   const [incompleteMessage,setIncompleteMessage]=useState("");
   const [providerError,setProviderError]=useState("");
   const [retryRevision,setRetryRevision]=useState(0);
-  const [scriptPermissionOpen,setScriptPermissionOpen]=useState(false);
-  const [scriptPermissionBusy,setScriptPermissionBusy]=useState(false);
-  const pendingScript=useRef<{markup:string;signal:AbortSignal}|null>(null);
   const facetSnapshot=useRef(facetValues);
   const shareNavigation=useRef(onOpenShareUrl);
   useLayoutEffect(()=>{shareNavigation.current=onOpenShareUrl;},[onOpenShareUrl]);
@@ -85,8 +79,6 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
     target.addEventListener("maestro:provider-error", receiveProviderError);
     target.addEventListener("maestro:provider-action-error", receiveProviderError);
     setProviderError(metadata?.error ?? "");
-    setScriptPermissionOpen(false);
-    pendingScript.current=null;
     // This controller is only the caller's withdrawal signal. It does not
     // authorize work or become the bridge mount signal.
     const intent = new AbortController();
@@ -105,7 +97,6 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
           const wasCurrent = window.MaestroProvider?.getMountSignal(componentUrn) === signal;
           if(mountedLease.current===signal)mountedLease.current=null;
           unregisterMaestroProviderMount(componentUrn, signal);
-           if (pendingScript.current?.signal === signal) { pendingScript.current = null; setScriptPermissionOpen(false); }
           if (wasCurrent) window.MaestroProvider?.clearFacetDecorations(providerUri);
         } finally { finish(); }
       };
@@ -117,24 +108,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
         updateProviderFacetValues(signal,facetSnapshot.current);
         if (furniture) { target.replaceChildren(); target.removeAttribute("role"); registerProviderFurniture(signal, furniture, navigateQueryNode, {queryXml, hostUrn:componentUrn, memo:workspaceMemo, highlightNode:highlightQueryNode, bindResource:bindQueryNodeResource}); }
         const markup = await transformProviderXslt(stylesheet, {queryXml, describeXml, resultXml, componentUrn, metadata, facetValues:facetSnapshot.current, populationEvidence, providerAnnotations}, signal);
-        if (current()) {
-          const containsScript = /<\s*script\b/i.test(markup);
-          mountMaestroProviderHtml(componentUrn, markup, "html", {allowScripts:false});
-          if (containsScript) {
-            let allowed = false;
-            try {
-              allowed = (await readClientProviderScriptPermissions([providerUri], signal, scope)).get(providerUri) === true;
-            } catch (permissionError) {
-              if (signal.aborted) throw permissionError;
-            }
-            if (current() && allowed) {
-              mountMaestroProviderHtml(componentUrn, markup, "html", {allowScripts:true});
-            } else if (current()) {
-              pendingScript.current = {markup,signal};
-              setScriptPermissionOpen(true);
-            }
-          }
-        }
+        if (current()) mountMaestroProviderHtml(componentUrn, markup);
       } catch (error) {
         if (current()) {
           const message = error instanceof Error ? error.message : "Provider rendering failed.";
@@ -162,41 +136,9 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       target.removeEventListener("maestro:provider-action-error", receiveProviderError);
     };
   }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady, providerScope, onRendered, retryRevision, populationEvidence, providerAnnotations]);
-  const grantProviderScripts = async () => {
-    const pending = pendingScript.current;
-    if (!pending || pending.signal.aborted || scriptPermissionBusy) return;
-    setScriptPermissionBusy(true);
-    try {
-      await changeProviderScriptPermission(providerUri, true, queryXml, pending.signal);
-      if (pending.signal.aborted || window.MaestroProvider?.getMountSignal(componentUrn) !== pending.signal) return;
-      mountMaestroProviderHtml(componentUrn, pending.markup, "html", {allowScripts:true});
-      pendingScript.current = null;
-      setScriptPermissionOpen(false);
-    } catch (error) {
-      if (!pending.signal.aborted) setProviderError(error instanceof Error ? error.message : "Provider script permission could not be saved.");
-    } finally {
-      setScriptPermissionBusy(false);
-    }
-  };
-  return <>
-    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col">
-      <IncompleteWidgetIndicator source={providerUri} localStatus={{incomplete,message:incompleteMessage}} onRetry={()=>setRetryRevision(value=>value+1)}/>
-      {providerError && <ErrorDetails prefix="Facet provider" error={providerError} onRetry={()=>setRetryRevision(value=>value+1)} />}
-      <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} data-maestro-stylesheet={stylesheet} />
-    </div>
-    <Dialog open={scriptPermissionOpen} onOpenChange={open=>{if(!scriptPermissionBusy&&!open)setScriptPermissionOpen(false);}}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Allow provider scripts?</DialogTitle>
-          <DialogDescription>
-            This approved provider includes executable JavaScript. Its non-script output is available, but its script will remain disabled until you grant this provider script permission. Provider: {providerUri}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <button type="button" className="rounded-md border px-3 py-2 text-sm" disabled={scriptPermissionBusy} onClick={()=>setScriptPermissionOpen(false)}>Not now</button>
-          <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50" disabled={scriptPermissionBusy} onClick={()=>void grantProviderScripts()}>{scriptPermissionBusy?"Saving…":"Allow scripts"}</button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  </>;
+  return <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col">
+    <IncompleteWidgetIndicator source={providerUri} localStatus={{incomplete,message:incompleteMessage}} onRetry={()=>setRetryRevision(value=>value+1)}/>
+    {providerError && <ErrorDetails prefix="Facet provider" error={providerError} onRetry={()=>setRetryRevision(value=>value+1)} />}
+    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} data-maestro-stylesheet={stylesheet} />
+  </div>;
 }

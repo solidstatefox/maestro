@@ -34,7 +34,7 @@ export function usePersonalFacetProviders(
   potential: ReadonlySet<string>;
   providersResolved: boolean;
   discoveryQueries: readonly FacetDiscoveryQuery[];
-  evidenceStatusByProperty: Readonly<Record<string,{status:"validating"|"passed"|"violation"|"indeterminate";message:string}>>;
+  evidenceStatusByProperty: Readonly<Record<string,{status:"discovering"|"passed"|"indeterminate";message:string}>>;
 } {
   const propertiesKey = [...new Set(properties)].sort().join("\n");
   const discoveryProperties = facetProviderDiscoveryProperties(
@@ -59,7 +59,7 @@ export function usePersonalFacetProviders(
   const requestKey = enabled && applicabilityKey
     ? JSON.stringify([applicabilityKey, queryXml, options.refreshRevision ?? 0])
     : "";
-  const [evidenceStatus, setEvidenceStatus] = useState<{key:string;byProperty:Record<string,{status:"validating"|"passed"|"violation"|"indeterminate";message:string}>}>({key:"",byProperty:{}});
+  const [evidenceStatus, setEvidenceStatus] = useState<{key:string;byProperty:Record<string,{status:"discovering"|"passed"|"indeterminate";message:string}>}>({key:"",byProperty:{}});
   const [registry] = useState(createMaestroProviderDiscoveryController);
   const snapshot = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
   const { attempt, queued, watch } = useFacetProviderQueue(requestKey);
@@ -79,7 +79,7 @@ export function usePersonalFacetProviders(
     }
     const controller = new AbortController();
     const close = watch(controller.signal);
-    setEvidenceStatus({key:requestKey,byProperty:Object.fromEntries(discoveryProperties.map(property=>[property,{status:"validating" as const,message:""}]))});
+    setEvidenceStatus({key:requestKey,byProperty:Object.fromEntries(discoveryProperties.map(property=>[property,{status:"discovering" as const,message:""}]))});
     registry.send({ type: "DISCOVERY_STARTED", requestKey, applicabilityKey, evidenceKey });
     const reportQuery = (query: FacetDiscoveryQuery) => {
       if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_QUERY", requestKey, query });
@@ -109,7 +109,7 @@ export function usePersonalFacetProviders(
       if (!controller.signal.aborted) {
         setEvidenceStatus(current => current.key === requestKey
           ? {key:requestKey,byProperty:Object.fromEntries(Object.entries(current.byProperty).map(([property,value]) =>
-              [property,value.status==="violation" ? value : {...value,status:"indeterminate" as const,message:error instanceof Error ? error.message : "Provider discovery did not complete."}]))}
+              [property,{...value,status:"indeterminate" as const,message:error instanceof Error ? error.message : "Provider discovery did not complete."}]))}
           : current);
         registry.send({
           type: "DISCOVERY_FAILED",

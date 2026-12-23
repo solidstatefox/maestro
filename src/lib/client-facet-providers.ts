@@ -185,11 +185,24 @@ export async function discoverClientFacetProviders(
   const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
   const occurrences = (input.populations ?? []).filter(item =>
     properties.includes(iriContext.expand(item.property)));
-  const requests = occurrences.map(occurrence => ({
+  // Categories has no literal-value facet population: its applicability
+  // evidence is the explicitly declared RDF class datatype. Feed that evidence
+  // through the same occurrence-scoped discovery and SHACL evaluation path.
+  const categoryEvidence = (input.acceptedTypes ?? []).filter(valid);
+  const requests = occurrences.length ? occurrences.map(occurrence => ({
     property: iriContext.expand(occurrence.property), population: occurrence,
     addr: occurrence.addr ?? ctx.addr, evidenceScope: occurrence.evidence.scope,
     nodeId: occurrence.nodeId ?? "",
-  }));
+  })) : categoryEvidence.length ? properties.map(property => {
+    const nodeId = "a";
+    const population: Population = {
+      property, nodeId, addr: ctx.addr, queryXml: input.queryXml,
+      evidence: { scope: "categories:rdf-type:" + property, nodeId, complete: true,
+        items: categoryEvidence.map(datatype => ({ predicate: property, datatype,
+          termKind: "literal" as const, count: 1, annotations: {} })) },
+    };
+    return { property, population, addr: ctx.addr, evidenceScope: population.evidence.scope, nodeId };
+  }) : [];
   const completedProperties = new Set(requests.map(item => item.property));
   const matches: FacetProviderMatch[] = [];
   const errors: string[] = [];
@@ -209,7 +222,7 @@ export async function discoverClientFacetProviders(
     let candidates: FacetProviderCandidate[];
     try {
       const rows = await runFacetProviderQuery(discoveryQuery, "facet-provider-discovery",
-        property, "Occurrence-scoped provider discovery (SHACL path OR datatype)", addr, ctx, signal, onQuery);
+        property, "Provider discovery", addr, ctx, signal, onQuery);
       candidates = rowsToCandidates(rows);
     } catch (error) {
       if (signal?.aborted) throw error;

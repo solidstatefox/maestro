@@ -23,6 +23,9 @@ test("Personal facets use one mui:accepts query driven by occurrence datatype ev
   assert.match(discovery, /populationAcceptanceGroups/);
   assert.match(discovery, /item\.annotations\?\.numericLexical/);
   assert.match(discovery, /item\.annotations\?\.dateFormat/);
+  assert.match(discovery, /OPTIONAL \{ \?propertyShape sh:path \?shapePath \}/);
+  assert.match(discovery, /!BOUND\(\?shapePath\) \|\| \?shapePath = \?property/);
+  assert.doesNotMatch(discovery, /finiteNumericPopulation|validatedTemporalPopulation/);
   assert.match(discovery, /occurrence\.evidence\.scope/);
   assert.match(discovery, /matchesAcceptedEvidence/);
   assert.match(discovery, /readClientPolicyApprovals/);
@@ -71,7 +74,7 @@ test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
   assert.match(tag, /mui:accepts <gttp:\/\/ggg\.maestro\.ui\/provider\/tag-cloud-input>/);
   assert.match(tag, /a mui:InputShape;/);
   assert.doesNotMatch(tag, /a mui:InputShape, sh:NodeShape/);
-  assert.match(tag, /sh:path mui:facetValue/);
+  assert.doesNotMatch(tag, /sh:path mui:facetValue|mui:tagPopulation/);
   assert.match(tag, /sh:datatype xsd:string/);
   assert.match(tag, /sh:datatype rdf:langString/);
   assert.match(tag, /sh:path mui:tagPopulation/);
@@ -79,13 +82,13 @@ test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
 
   const numeric = read("graph/shacl-policies/numeric/provider.ttl");
   assert.match(numeric, /mui:accepts <gttp:\/\/ggg\.maestro\.ui\/provider\/numeric-range-input>/);
-  assert.match(numeric, /sh:path mui:facetValue/);
+  assert.doesNotMatch(numeric, /sh:path mui:facetValue|mui:finiteNumericPopulation/);
   assert.match(numeric, /sh:datatype mui:numericalLexical/);
   assert.doesNotMatch(numeric, /mui:inputShape/);
 
   const calendar = read("graph/shacl-policies/maestro-personal-perspectives.ttl");
   assert.match(calendar, /mui:accepts <gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/temporal-inferred-input>/);
-  assert.match(calendar, /sh:path mui:facetValue/);
+  assert.doesNotMatch(calendar, /sh:path mui:facetValue|mui:validatedTemporalPopulation|sh:path mui:dateFormat/);
   assert.match(calendar, /sh:datatype mui:dateFormat/);
   assert.doesNotMatch(calendar, /mui:inputShape/);
 

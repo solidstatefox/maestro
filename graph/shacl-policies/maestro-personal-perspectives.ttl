@@ -117,52 +117,6 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
       [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
       [ sh:datatype mui:dateFormat ] )
   ] .
-# These providers are restricted to their declared facet predicates and are
-# checked by the same occurrence-scoped XSLT before SHACL approval.
-<gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
-  mui:applicabilityStage "xslt" .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input>
-    a mui:InputShape;
-  sh:property [
-    sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
-      [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
-      [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
-      [ sh:datatype mui:dateFormat ] )
-  ] .
-# These providers are restricted to their declared facet predicates and are
-# checked by the same occurrence-scoped XSLT before SHACL approval.
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-created> a mui:FacetProvider ;
-  rdfs:label "Date/time"@en ;
-  mui:icon "calendar-days" ;
-  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> ;
-  mui:facetProperty <http://purl.org/dc/terms/created> ;
-  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
-  mui:applicabilityStage "xslt" .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input>
-    a mui:InputShape;
-  sh:property [
-    sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
-      [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
-      [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
-      [ sh:datatype mui:dateFormat ] )
-  ] .
-
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-history> a mui:FacetProvider ;
-  rdfs:label "Date/time"@en ;
-  mui:icon "calendar-days" ;
-  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input> ;
-  mui:facetProperty vfct:historyCreated ;
-  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
-  mui:applicabilityStage "xslt" .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input>
-    a mui:InputShape;
-  sh:property [
-    sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
-      [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
-      [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
-      [ sh:datatype mui:dateFormat ] )
-  ] .
-
 <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Date/time"@en ;
   mui:templateContent """<?xml version="1.0" encoding="UTF-8"?>

@@ -46,7 +46,6 @@ function populationAcceptanceGroups(population: Population): string[][] {
 function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, nodeId?: string): FacetProviderMatch[] {
   return [...new Map(rows.map(row => ({
     uri: row.provider?.value ?? "", property: row.property?.value ?? property,
-    predicateMatch: row.predicateMatch?.value === "true",
     icon: row.icon?.value ?? "", widget: row.widget?.value ?? "", label: row.label?.value ?? "",
     shapeUri: row.shape?.value ?? "", stylesheet: row.stylesheet?.value ?? "",
     requestsClassTree: row.requestsClassTree?.value === "true",
@@ -61,8 +60,8 @@ function values(iris: string[]): string {
   return unique(iris.filter(valid)).map(value => "<" + value + ">").join(" ");
 }
 
-/** The provider query has one fixed SHACL evidence core. Only the consumer
- * metadata fields in its whitelist are added around that core. */
+/** Match only property shapes for this exact facet predicate. Direct range
+ * constraints and members of sh:or are treated as alternative datatypes. */
 function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string): string {
   const acceptedValues = unique(acceptedTypes.filter(valid)).map(value =>
     value.startsWith("http://www.w3.org/2001/XMLSchema#")
@@ -71,51 +70,28 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
       : "<" + value + ">"
   ).join("\n    ");
   if (!acceptedValues) return "";
-  const datatypeList = [
-    "    ?propertyShape sh:or ?orList .",
-    "    { ?orList rdf:first ?datatypeNode }",
-    "    UNION",
-    "    { ?orList rdf:rest+ ?orMember . ?orMember rdf:first ?datatypeNode }",
-    "    ?datatypeNode sh:datatype ?datatype .",
-  ].join("\n");
-  const datatypeMatch = [
-    "{",
-    "  ?propertyShape sh:or ?orList .",
-    "  { ?orList rdf:first ?datatypeNode }",
-    "  UNION",
-    "  { ?orList rdf:rest+ ?orMember . ?orMember rdf:first ?datatypeNode }",
-    "  ?datatypeNode sh:datatype ?datatype .",
-    "}",
-    "UNION",
-    "{ ?propertyShape sh:class ?datatype }",
-  ].join("\n");
   return "PREFIX mui: <"+MUI+">\n" +
     "PREFIX sh: <"+SH+">\n" +
     "PREFIX rdf: <"+RDF+">\n" +
     "PREFIX rdfs: <"+RDFS+">\n" +
     "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n\n" +
-    "SELECT DISTINCT ?provider ?shape ?datatype ?predicateMatch ?icon ?widget ?label ?stylesheet ?requestsClassTree\n" +
+    "SELECT DISTINCT ?provider ?shape ?rangeType ?icon ?widget ?label ?stylesheet ?requestsClassTree\n" +
     "FROM <"+graph+">\n" +
     "WHERE {\n" +
     "  ?provider mui:accepts ?shape ;\n" +
     "            mui:icon ?icon ;\n" +
     "            mui:widget ?widget .\n\n" +
     "  ?shape sh:property ?propertyShape .\n" +
-    "  {\n" +
-    "    ?propertyShape sh:path <"+property+"> .\n" +
-    "    BIND(true AS ?predicateMatch)\n" +
-    "    OPTIONAL {\n" +
-    datatypeList + "\n" +
-    "    }\n" +
-    "    OPTIONAL { ?propertyShape sh:class ?datatype }\n" +
-    "  }\n" +
+    "  ?propertyShape sh:path <"+property+"> .\n" +
+    "  { ?propertyShape (sh:datatype|mui:datatype) ?rangeType }\n" +
     "  UNION\n" +
     "  {\n" +
-    datatypeMatch + "\n" +
-    "    VALUES ?datatype {\n" +
-    "      "+acceptedValues+"\n" +
-    "    }\n" +
-    "    BIND(false AS ?predicateMatch)\n" +
+    "    ?propertyShape sh:or ?orList .\n" +
+    "    ?orList rdf:rest*/rdf:first ?rangeShape .\n" +
+    "    ?rangeShape (sh:datatype|mui:datatype) ?rangeType .\n" +
+    "  }\n" +
+    "  VALUES ?rangeType {\n" +
+    "    "+acceptedValues+"\n" +
     "  }\n\n" +
     "  ?widget mui:templateContent ?stylesheet .\n" +
     "  OPTIONAL { ?widget rdfs:label ?label }\n" +
@@ -130,33 +106,27 @@ async function runDiscoveryQuery(query: string, property: string, label: string,
     "view", { tab: "shared", ribbon: "query" }) as Promise<Row[]>;
 }
 
-/** Match every observed term against the datatype/class alternatives declared
- * by the provider's accepted input shape. Approval remains a separate gate. */
+/** Every observed term must satisfy one range alternative on a property
+ * shape whose sh:path is this exact facet predicate. */
 function matchesAcceptedEvidence(rows: Row[], property: string, acceptanceGroups: string[][],
   evidenceScope?: string, nodeId?: string): FacetProviderMatch[] {
   const acceptedByProvider = new Map<string, Set<string>>();
-  const predicateMatches = new Set<string>();
   for (const row of rows) {
     const uri = row.provider?.value ?? "";
     const shape = row.shape?.value ?? "";
-    const accepted = row.datatype?.value ?? "";
-    if (!uri || !shape) continue;
+    const accepted = row.rangeType?.value ?? "";
+    if (!uri || !shape || !accepted) continue;
     const key = uri + "|" + shape;
-    if (row.predicateMatch?.value === "true") predicateMatches.add(key);
-    if (accepted) {
-      const types = acceptedByProvider.get(key) ?? new Set<string>();
-      types.add(accepted);
-      acceptedByProvider.set(key, types);
-    }
+    const types = acceptedByProvider.get(key) ?? new Set<string>();
+    types.add(accepted);
+    acceptedByProvider.set(key, types);
   }
   const matches = rowsToMatches(rows, property, evidenceScope, nodeId);
   return matches.filter(match => {
-    const key = match.uri + "|" + match.shapeUri;
-    if (predicateMatches.has(key)) return true;
-    const accepted = acceptedByProvider.get(key);
+    const accepted = acceptedByProvider.get(match.uri + "|" + match.shapeUri);
     return Boolean(accepted && acceptanceGroups.length > 0 &&
       acceptanceGroups.every(group => group.length > 0 && group.some(type => accepted.has(type))));
-  }).sort((left, right) => Number(right.predicateMatch === true) - Number(left.predicateMatch === true));
+  });
 }
 export async function discoverClientFacetProviders(
   input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Population[]; acceptedTypes?: string[] },
@@ -206,7 +176,7 @@ export async function discoverClientFacetProviders(
     const acceptedTypes = unique(acceptanceGroups.flat());
     if (!acceptedTypes.length || acceptanceGroups.some(group => !group.length)) {
       onStatus?.({ property, addr, status: "indeterminate",
-        message: "This facet has no usable accepted datatype/class evidence for provider matching." });
+        message: "This facet has no usable intensional or extensional datatype evidence for provider matching." });
       continue;
     }
     const query = acceptedEvidenceDiscoveryQuery(property, acceptedTypes, graph);
@@ -215,10 +185,10 @@ export async function discoverClientFacetProviders(
       const matches = matchesAcceptedEvidence(rows, property, acceptanceGroups, evidenceScope, nodeId);
       candidates.push(...matches);
       onQuery?.({ type: "facet-provider-discovery", property, label: "Facet evidence match result",
-        query: "# Providers whose accepted input shapes cover this facet's datatype/class evidence.",
+        query: "# Providers whose accepted input shapes match this facet predicate and its range alternatives.",
         addr, result: matches.length + " provider candidate(s); evidence=" + acceptedTypes.join(", ") + "." });
       onStatus?.({ property, addr, status: "passed",
-        message: "Accepted datatype/class evidence was matched against provider input shapes through mui:accepts." });
+        message: "Facet predicate and its range alternatives matched a property shape reached through mui:accepts." });
     } catch (error) {
       if (signal?.aborted) throw error;
       const message = error instanceof Error ? error.message : String(error);

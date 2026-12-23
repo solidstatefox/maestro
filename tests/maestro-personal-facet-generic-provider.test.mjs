@@ -14,6 +14,9 @@ test("Personal facets use one mui:accepts query driven by occurrence datatype ev
   assert.match(discovery, /\?providerClass rdfs:subClassOf\* mui:Provider/);
   assert.match(discovery, /\?shape a \?shapeClass/);
   assert.match(discovery, /\?shapeClass rdfs:subClassOf\* sh:NodeShape/);
+  const hierarchy = read("graph/ontology-cache/rdfs/maestro-node-shape-hierarchy.ttl");
+  assert.match(hierarchy, /mui:InputShape rdfs:subClassOf mui:Nodeshape/);
+  assert.match(hierarchy, /mui:Nodeshape[\\s\\S]*rdfs:subClassOf sh:NodeShape/);
   assert.match(discovery, /resolveGraph\(GRAPH\.ONTOLOGY_CACHE, ctx\.base\)/);
   assert.doesNotMatch(discovery, /a mui:Provider,\s*mui:FacetProvider/);
   assert.match(discovery, /VALUES \?acceptedType/);

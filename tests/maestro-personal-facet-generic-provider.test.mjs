@@ -39,6 +39,12 @@ test("Categories uses the same accepted-evidence query with rdfs:Class", () => {
   assert.ok(sunburst.includes("sh:path rdf:type ; sh:class rdfs:Class"));
 });
 
+test("FacetProvider subclasses pass the shared provider approval classification", () => {
+  const approvals = read("src/lib/client-policy-approvals.ts");
+  assert.ok(approvals.includes('[shapes,"FacetProvider","isFacetProvider"]'));
+  assert.ok(approvals.includes('present("isProvider") || present("isFacetProvider") || present("isOtcProvider")'));
+});
+
 test("Provider lifecycle and hook expose only generic provider matches", () => {
   const lifecycle = read("src/lib/app-lifecycle/providers.ts");
   const hook = read("src/canvas/left/personal-facet-providers.tsx");

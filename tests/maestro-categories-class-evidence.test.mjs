@@ -18,7 +18,7 @@ test("Categories uses the shared accepted-evidence discovery with rdfs:Class", (
   assert.match(pipeline, /function acceptedEvidenceDiscoveryQuery/);
   assert.match(pipeline, /function classEvidenceDiscoveryQuery/);
   assert.match(pipeline, /acceptedEvidenceDiscoveryQuery\(property, \[RDFS\+"Class"\], graph\)/);
-  assert.match(pipeline, /mui:accepts \?accepted/);
+  assert.match(pipeline, /mui:accepts \?shape/);
   assert.match(pipeline, /sh:class \?acceptedType/);
   assert.match(pipeline, /requestsClassTree: row\.requestsClassTree\?\.value === "true"/);
 });

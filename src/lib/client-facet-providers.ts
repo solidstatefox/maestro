@@ -224,28 +224,6 @@ async function runDiscoveryQuery(query: string, property: string, label: string,
     "view", { tab: "shared", ribbon: "query" }) as Promise<Row[]>;
 }
 
-/** Every observed term must satisfy one range alternative on a property
- * shape whose sh:path is this exact facet predicate. */
-function matchesAcceptedEvidence(rows: Row[], property: string, acceptanceGroups: string[][],
-  evidenceScope?: string, nodeId?: string): FacetProviderMatch[] {
-  const acceptedByProvider = new Map<string, Set<string>>();
-  for (const row of rows) {
-    const uri = row.provider?.value ?? "";
-    const shape = row.shape?.value ?? "";
-    const accepted = row.rangeType?.value ?? "";
-    if (!uri || !shape || !accepted) continue;
-    const key = uri + "|" + shape;
-    const types = acceptedByProvider.get(key) ?? new Set<string>();
-    types.add(accepted);
-    acceptedByProvider.set(key, types);
-  }
-  const matches = rowsToMatches(rows, property, evidenceScope, nodeId);
-  return matches.filter(match => {
-    const accepted = acceptedByProvider.get(match.uri + "|" + match.shapeUri);
-    return Boolean(accepted && acceptanceGroups.length > 0 &&
-      acceptanceGroups.every(group => group.length > 0 && group.some(type => accepted.has(type))));
-  });
-}
 export async function discoverClientFacetProviders(
   input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Population[]; acceptedTypes?: string[] },
   signal?: AbortSignal,
@@ -314,7 +292,7 @@ export async function discoverClientFacetProviders(
 
   for (const property of properties) {
     if (!completedProperties.has(property)) onStatus?.({ property, addr: ctx.addr, status: "indeterminate",
-      message: "No complete population evidence or explicit accepted type was supplied for this facet." });
+      message: "No complete population evidence was supplied for this facet." });
   }
 
   const uniqueCandidates = [...new Map(candidates.map(item =>

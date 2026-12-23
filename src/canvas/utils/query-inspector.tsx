@@ -230,7 +230,7 @@ export function QueryInspectorButton({
             </div>
             {execution.error && <ErrorDetails prefix="Query execution" error={execution.error} />}
             {execution.code && <div className="max-h-44 overflow-auto rounded border p-2"><div className="mb-2 flex justify-end"><CopyExecutionResultButton text={execution.code} className="inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" /></div><pre className="whitespace-pre-wrap break-all text-xs">{execution.code}</pre></div>}
-            <CodeBlock className="min-h-0 flex-1" code={displayedCode} language={displayedLanguage} filename={displayedFilename} executionAddr={selectedExtraQuery?.personalRead ? undefined : displayedExecutionAddr} />
+            <CodeBlock className="min-h-0 flex-1" code={displayedCode} language={displayedLanguage} filename={displayedFilename} executionAddr={displayedExecutionAddr} />
         <DialogFooter className="-mx-3 -mb-3"><Button variant="outline" onClick={()=>setOpen(false)}>Close</Button></DialogFooter>
     </DialogContent>
       </Dialog>

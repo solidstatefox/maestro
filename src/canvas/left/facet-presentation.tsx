@@ -67,9 +67,7 @@ export function useFacetPresentation({predicate, queryXml, enabled, approvalRevi
           properties: [predicate], queryXml, acceptedTypes: [RDFS_CLASS],
         }, controller.signal, undefined, message => {
           if (!controller.signal.aborted) setState(current => current.key === key
-            ? {...current,error:message,
-              validationStatus:current.validationStatus==="violation" ? "violation" : "indeterminate",
-              validationMessage:current.validationStatus==="violation" ? current.validationMessage : `Provider discovery did not complete: ${message}`}
+            ? {...current,error:message}
             : current);
         }, reportQuery);
         if (controller.signal.aborted) return;

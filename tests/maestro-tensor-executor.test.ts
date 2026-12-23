@@ -213,7 +213,7 @@ function hydrateKindsFromRdf(){
  const rows=new Parser({format:'Turtle'}).parse(readFileSync('graph/kinds/provider.ttl','utf8'));
  hydrateMaestroKinds(rows.filter(q=>q.predicate.value===MUI+'pattern').map(q=>({id:q.subject.value.split('/').pop()!,pattern:q.object.value})));
 }
-test('extrinsic numeric Kinds resolve both operands, preserve RDF identity and expose evidence',async()=>{
+test('extensional numeric Kinds resolve both operands, preserve RDF identity and expose evidence',async()=>{
  try{
   hydrateKindsFromRdf();const kinds=snapshotMaestroKinds();
   const p=axis('rank',[feat('f',text('38'))],spec({normalization:ref('LinearNormalization',{scale:50})}));
@@ -221,21 +221,21 @@ test('extrinsic numeric Kinds resolve both operands, preserve RDF identity and e
   const r=await run([p],[c],{kinds});near(r.ranked[0].score,.88);
   const trace=r.ranked[0].trace;const pair=trace.axes[0].features[0].pairs[0];
   assert.equal(pair.raw,6);assert.equal(pair.candidate.datatype,'urn:Rank');assert.equal(trace.axes[0].features[0].prototype.datatype,xsd+'string');
-  assert.deepEqual(pair.operands,{prototype:{kind:'numeric',membership:'extrinsic',value:38},candidate:{kind:'numeric',membership:'extrinsic',value:32}});
-  assert.match(traceBadges(trace,x=>x)[0].note!,/extrinsic numeric → 32/);
+  assert.deepEqual(pair.operands,{prototype:{kind:'numeric',membership:'extensional',value:38},candidate:{kind:'numeric',membership:'extensional',value:32}});
+  assert.match(traceBadges(trace,x=>x)[0].note!,/extensional numeric → 32/);
   const typed=await run([p],[candidate('typed',[ca('rank',[object(num(32))])])],{kinds});near(typed.ranked[0].score,.88);
-  assert.equal(typed.ranked[0].trace.axes[0].features[0].pairs[0].operands?.candidate?.membership,'intrinsic');
+  assert.equal(typed.ranked[0].trace.axes[0].features[0].pairs[0].operands?.candidate?.membership,'intensional');
   // One value may match more than one Kind. Numeric membership must not depend on display order.
-  assert.equal(kinds.membership('numeric','1234567','literal',xsd+'string'),'extrinsic');assert.equal(kinds.membership('phone','1234567','literal',xsd+'string'),'extrinsic');
+  assert.equal(kinds.membership('numeric','1234567','literal',xsd+'string'),'extensional');assert.equal(kinds.membership('phone','1234567','literal',xsd+'string'),'extensional');
   assert.equal(resolveTensorOperand(text('3.8e1'),MUI+'TensorNumberPair',kinds).value,38);
   assert.equal(resolveTensorOperand({type:'literal',value:'38'},MUI+'TensorNumberPair',kinds).value,38);
   hydrateMaestroKinds([{id:'numeric',pattern:'^99$'}]);const revised=snapshotMaestroKinds();
-  assert.notEqual(kinds.revision,revised.revision);assert.equal(revised.membership('numeric','38','literal',xsd+'string'),null);assert.equal(kinds.membership('numeric','38','literal',xsd+'string'),'extrinsic');
+  assert.notEqual(kinds.revision,revised.revision);assert.equal(revised.membership('numeric','38','literal',xsd+'string'),null);assert.equal(kinds.membership('numeric','38','literal',xsd+'string'),'extensional');
   clearMaestroKinds();assert.equal(snapshotMaestroKinds().membership('numeric','38','literal',xsd+'string'),null);
   assert.equal(resolveTensorOperand(num(38),MUI+'TensorNumberPair',snapshotMaestroKinds()).value,38);
  }finally{clearMaestroKinds();}
 });
-test('a matching Kind does not bypass finite lexical, intrinsic datatype or prototype checks',async()=>{
+test('a matching Kind does not bypass finite lexical, intensional datatype or prototype checks',async()=>{
  try{
   hydrateKindsFromRdf();const kinds=snapshotMaestroKinds();const input=MUI+'TensorNumberPair';
   for(const bad of [text('38th'),text('1e999'),text('NaN'),text('0x26'),u('38'),{type:'literal',value:'38.5',datatype:xsd+'integer'}, {type:'literal',value:'256',datatype:xsd+'unsignedByte'},{type:'literal',value:'1',datatype:xsd+'boolean'}] as SankeyTerm[])assert.throws(()=>resolveTensorOperand(bad,input,kinds));
@@ -248,8 +248,8 @@ test('a matching Kind does not bypass finite lexical, intrinsic datatype or prot
 test('Date Kind requires a valid timezone-qualified dateTime; lexical kinds do not turn literals into IRIs',()=>{
  try{
   hydrateKindsFromRdf();const kinds=snapshotMaestroKinds(),input=MUI+'TensorDateTimePair';
-  const t=text('2024-02-29T12:00:00Z');assert.equal(resolveTensorOperand(t,input,kinds).interpretation?.membership,'extrinsic');
-  assert.equal(resolveTensorOperand({...t,datatype:xsd+'dateTime'},input,kinds).interpretation?.membership,'intrinsic');
+  const t=text('2024-02-29T12:00:00Z');assert.equal(resolveTensorOperand(t,input,kinds).interpretation?.membership,'extensional');
+  assert.equal(resolveTensorOperand({...t,datatype:xsd+'dateTime'},input,kinds).interpretation?.membership,'intensional');
   for(const v of ['2023-02-29T12:00:00Z','2024-02-29','2024-02-29T12:00:00','2024-02-29T12:00:00+15:00'])assert.throws(()=>resolveTensorOperand(text(v),input,kinds));
   const mail={type:'literal',value:'test@example.com',datatype:'urn:Email'} as SankeyTerm;assert.equal(resolveTensorOperand(mail,MUI+'TensorStringPair',kinds).interpretation?.kind,'email');
   assert.throws(()=>resolveTensorOperand(text('https://example.com'),MUI+'TensorResourcePair',kinds));

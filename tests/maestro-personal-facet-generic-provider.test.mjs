@@ -4,15 +4,26 @@ import fs from "node:fs";
 
 const read = path => fs.readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
-test("Categories discovery matches mui:accepts shapes against rdfs:Class evidence", () => {
+test("Personal facets use one mui:accepts discovery query driven by occurrence datatype evidence", () => {
+  const discovery = read("src/lib/client-facet-providers.ts");
+  assert.match(discovery, /function acceptedEvidenceDiscoveryQuery/);
+  assert.match(discovery, /mui:accepts \?accepted/);
+  assert.match(discovery, /VALUES \?acceptedType/);
+  assert.match(discovery, /evidence\.datatypes/);
+  assert.match(discovery, /occurrence\.evidence\.scope/);
+  assert.match(discovery, /matchesAcceptedEvidence/);
+  assert.match(discovery, /readClientPolicyApprovals/);
+  assert.doesNotMatch(discovery, /calendarDiscoveryQuery|numericDiscoveryQuery|tagDiscoveryQuery|calendarContractMatches|numericContractMatches/);
+  assert.doesNotMatch(discovery, /DateRangeFacetWidget|NumericRangeFacetWidget|TagCloudFacetWidget|calendar-path|calendar-datatype/);
+  assert.doesNotMatch(discovery, /facetDirection/);
+});
+
+test("Categories uses the same accepted-evidence query with rdfs:Class", () => {
   const discovery = read("src/lib/client-facet-providers.ts");
   assert.match(discovery, /function classEvidenceDiscoveryQuery/);
-  assert.match(discovery, /mui:accepts \\?shape/);
-  assert.match(discovery, /VALUES \\?acceptedType/);
-  assert.match(discovery, /\\?propertyShape sh:path \\?property ; sh:class \\?acceptedType/);
-  assert.doesNotMatch(discovery, /facetDirection/);
-  assert.match(discovery, /Categories datatype evidence: rdfs:Class/);
-  assert.match(discovery, /readClientPolicyApprovals/);
+  assert.match(discovery, /acceptedEvidenceDiscoveryQuery\(property, \[RDFS\+"Class"\], graph\)/);
+  assert.match(discovery, /sh:datatype \?acceptedType/);
+  assert.match(discovery, /sh:class \?acceptedType/);
 });
 
 test("Provider lifecycle and hook expose only generic provider matches", () => {
@@ -40,11 +51,13 @@ test("Personal facets no longer mount Date or Numeric provider renderers", () =>
   assert.equal(fs.existsSync(new URL("../src/canvas/left/personal-numeric-facet.tsx", import.meta.url)), false);
 });
 
-test("Tag Cloud policy declares a generic FacetWidget and SHACL paths", () => {
+test("Tag Cloud policy participates through mui:accepts and its declared input shape", () => {
   const ttl = read("graph/shacl-policies/tag-cloud/provider.ttl");
   assert.match(ttl, /a mui:Provider, mui:FacetProvider/);
-  assert.match(ttl, /a mui:FacetWidget/);
-  assert.match(ttl, /sh:path/);
+  assert.match(ttl, /mui:accepts xsd:string, rdf:langString/);
+  assert.match(ttl, /mui:inputShape/);
+  assert.match(ttl, /a mui:InputShape/);
+  assert.match(ttl, /sh:path mui:tagPopulation/);
   assert.doesNotMatch(ttl, /mui:tagProperty|TagCloudFacetWidget/);
   assert.equal(fs.existsSync(new URL("../graph/numeric/provider.ttl", import.meta.url)), false);
   const ontology = read("graph/ontology-cache/rdfs/maestro-ui-ontology.ttl");

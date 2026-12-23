@@ -274,7 +274,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             <WidgetHeader className={`${isGroupByFacet ? `rounded-t-md ${GROUP_BY_FACET_HIGHLIGHT_CLASSES}` : ""} ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === widget.uri && facetHoverPreview.direction === "forward" ? "border-purple-500/80" : ""}`}>
               <div className="flex min-w-0 items-center gap-1">
                   <IncompleteWidgetIndicator source={`personal:${widgetKey}`} />
-                  <FacetValidationIndicator status={facetValidation?.status ?? "idle"} message={facetValidation?.message ?? ""}/>
                   <Tooltip><TooltipTrigger render={<button
                     type="button"
                     about={widget.uri}
@@ -296,6 +295,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     {Boolean(boundNode?.attributes.derive) && <Pickaxe className="inline size-3.5 shrink-0" aria-label="Derived facet" />}
                     {alias ? facetHeaderLabel : <OrUidLabel uid={boundNode?.attributes.uid}>{boundNode?.attributes.label || facetHeaderLabel}</OrUidLabel>}
                   </button>} /><TooltipContent>{`Navigate to ${widget.excluded ? `Excluded: ${facetHeaderLabel}` : facetHeaderLabel} scope`}</TooltipContent></Tooltip>
+                  <FacetValidationIndicator status={facetValidation?.status ?? "idle"} message={facetValidation?.message ?? ""}/>
                   {autoConfiguredFacetKeys.has(`property::${widget.uri}`) && (
                     <Bot className="size-3.5 text-muted-foreground" aria-label="Auto-configured" />
                   )}

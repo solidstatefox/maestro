@@ -230,7 +230,9 @@ export async function discoverClientFacetProviders(
     const decisions = uris.length ? await readClientPolicyApprovals(uris, signal,
       "client-facet-providers:tag-cloud-approval", { tab: "shared", ribbon: "query" }) : [];
     const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
-    return candidates.filter(item => approved.has(item.uri));
+    const matches = candidates.filter(item => approved.has(item.uri));
+    if (!signal?.aborted) onProviders?.(matches);
+    return matches;
   })();
 
   const familyWork = (async () => {

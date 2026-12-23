@@ -146,12 +146,12 @@ export async function changeProviderScriptPermission(
   if((await personalContext()).session!==auth)throw new Error("Personal user session changed.");
   const subject=iri(uri);
   const update=allowed
-    ? `DELETE { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed ; <${STATUS_MUI}allowScriptDigest> ?oldDigest . } }
-       INSERT { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> true ; <${STATUS_MUI}allowScriptDigest> ${JSON.stringify(digests[0])} . } }
+    ? `DELETE { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed ; <${STATUS_MUI}implementationDigest> ?oldDigest . } }
+       INSERT { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> true ; <${STATUS_MUI}implementationDigest> ${JSON.stringify(digests[0])} . } }
        WHERE { OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed } }
-         OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScriptDigest> ?oldDigest } } }`
-    : `DELETE { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed ; <${STATUS_MUI}allowScriptDigest> ?oldDigest . } }
+         OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}implementationDigest> ?oldDigest } } }`
+    : `DELETE { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed ; <${STATUS_MUI}implementationDigest> ?oldDigest . } }
        WHERE { OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed } }
-         OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScriptDigest> ?oldDigest } } }`;
+         OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}implementationDigest> ?oldDigest } } }`;
   await updatePersonal(update,signal,bookmarkedQueryXml,"approval-update:changeProviderScriptPermission",undefined,"view",{tab:"personal",ribbon:"session"});
 }

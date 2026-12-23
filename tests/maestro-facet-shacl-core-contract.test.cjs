@@ -42,7 +42,7 @@ test('SHACL validation consumes real RDF terms and fails closed on incomplete ne
   assert.match(evidence, /validateClientShaclRows/);
   assert.match(evidence, /rows\.length >= 10001/);
   assert.match(evidence, /class FacetShaclValidationError/);
-  assert.match(evidence, /sh:node/);
+  assert.match(evidence, /\\$\\{SH\\}node/);
   assert.match(evidence, /non-simple property path/);
   assert.match(validator, /rdf\.blankNode\(dataBlankNodes\(value\)\)/);
 });

@@ -199,9 +199,11 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     approvalRevision: workspace.policyApprovalRevision,
     refreshRevision: queryRefreshRevision,
     provenanceQueryXml: workspace.queryXml,
-    populations: workspace.personalWidgets.flatMap(widget => widget.populationEvidence
-      ? [{ property: widget.uri, nodeId: widget.populationEvidence.nodeId ?? "", addr: widget.populationEvidence.addr, queryXml: widget.populationEvidence.queryXml ?? liveFacetQueryXml, evidence: widget.populationEvidence }]
-      : []),
+    populations: workspace.personalWidgets.map(widget => ({
+      property: widget.uri,
+      addr: widget.populationEvidence?.addr,
+      datatypeEvidence: widget.datatypeEvidence ?? [],
+    })),
   });
   useEffect(() => {
     workspace.reportProviderLifecycle(personalFacetProviders.phase);

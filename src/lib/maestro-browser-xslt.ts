@@ -98,22 +98,22 @@ export async function transformWithMaestroSaxon(
     const match = pattern.exec(stylesheetText);
     if (!match || match.index === undefined) return [];
     const before = stylesheetText.slice(0, match.index);
-    const line = before.split("\\n").length;
-    const column = match.index - before.lastIndexOf("\\n");
-    const lineText = stylesheetText.split("\\n")[line - 1] ?? "";
+    const line = before.split("\n").length;
+    const column = match.index - before.lastIndexOf("\n");
+    const lineText = stylesheetText.split("\n")[line - 1] ?? "";
     const start = Math.max(0, match.index - 100);
     const end = Math.min(stylesheetText.length, match.index + match[0].length + 100);
     return [{ rule, match: match[0], line, column, lineText, context: stylesheetText.slice(start, end) }];
   });
   if (sandboxViolations.length) {
     const details = sandboxViolations.map(item =>
-      item.rule + ": matched " + JSON.stringify(item.match) + " at line " + item.line + ", column " + item.column + "\\n" +
-      "Line: " + item.lineText + "\\nContext: " + item.context
-    ).join("\\n\\n");
+      item.rule + ": matched " + JSON.stringify(item.match) + " at line " + item.line + ", column " + item.column + "\n" +
+      "Line: " + item.lineText + "\nContext: " + item.context
+    ).join("\n\n");
     const provider = [options.providerLabel, options.providerUri].filter(Boolean).join(" | ");
     throw new Error("External resource access and extensions are not permitted in Maestro templates." +
-      (provider ? "\\nProvider: " + provider : "") +
-      "\\nStylesheet length: " + stylesheetText.length + " characters\\n" + details);
+      (provider ? "\nProvider: " + provider : "") +
+      "\nStylesheet length: " + stylesheetText.length + " characters\n" + details);
   }
   if (!validatedStylesheets.has(stylesheetText)) {
     if (validatedStylesheets.size >= 8) validatedStylesheets.delete(validatedStylesheets.values().next().value!);

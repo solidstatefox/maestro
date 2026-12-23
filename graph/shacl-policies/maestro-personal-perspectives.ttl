@@ -107,10 +107,19 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   rdfs:label "Calendar (date/time)"@en ;
   mui:icon "calendar-days" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> ;
-  mui:excludedFacetProperty
-    <http://purl.org/dc/terms/created>,
-    <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#historyCreated> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
+  mui:applicabilityStage "xslt" .
+<gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input>
+    a mui:InputShape;
+  sh:property [
+    sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
+      [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
+      [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
+      [ sh:datatype mui:dateFormat ] )
+  ] .
+# These providers are restricted to their declared facet predicates and are
+# checked by the same occurrence-scoped XSLT before SHACL approval.
+<gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
   mui:applicabilityStage "xslt" .
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input>
     a mui:InputShape;

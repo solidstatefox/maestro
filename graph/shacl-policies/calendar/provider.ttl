@@ -337,7 +337,7 @@
   <xsl:variable name="bounded" as="xs:date" select="if ($minimum!='' and $focus lt xs:date($minimum)) then xs:date($minimum) else if ($maximum!='' and $focus gt xs:date($maximum)) then xs:date($maximum) else $focus"/>
   <xsl:variable name="year-state" as="xs:integer" select="if (@year castable as xs:integer) then xs:integer(@year) else year-from-date($bounded)"/>
   <xsl:variable name="month-state" as="xs:integer" select="if (@month castable as xs:integer) then xs:integer(@month) else month-from-date($bounded)"/>
-  <xsl:variable name="base" as="xs:date" select="if ($resolution='years') then xs:date(concat(format-integer($year-state,'0000'),'-01-01')) else if ($resolution='weeks' and @week-start castable as xs:date) then xs:date(@week-start) else if ($resolution='weeks') then $bounded - xs:dayTimeDuration(concat('P',(day-of-week-from-date($bounded)+5) mod 7,'D')) else xs:date(concat(format-integer($year-state,'0000'),'-',format-integer($month-state,'00'),'-01'))"/>
+  <xsl:variable name="base" as="xs:date" select="if ($resolution='years') then xs:date(concat(format-integer($year-state,'0000'),'-01-01')) else if ($resolution='weeks' and @week-start castable as xs:date) then xs:date(@week-start) else if ($resolution='weeks') then $bounded - xs:dayTimeDuration(concat('P',(xs:integer(format-date($bounded, '[F1]', 'en', 'ISO', 'US'))+6) mod 7,'D')) else xs:date(concat(format-integer($year-state,'0000'),'-',format-integer($month-state,'00'),'-01'))"/>
   <xsl:variable name="shifted" as="xs:date" select="if ($direction=0) then $base else if ($resolution='years') then $base + xs:yearMonthDuration(concat(if ($direction lt 0) then '-P' else 'P',abs($direction),'Y')) else if ($resolution='weeks') then $base + xs:dayTimeDuration(concat(if ($direction lt 0) then '-P' else 'P',abs($direction)*7,'D')) else $base + xs:yearMonthDuration(concat(if ($direction lt 0) then '-P' else 'P',abs($direction),'M'))"/>
   <xsl:variable name="year" as="xs:integer" select="year-from-date($shifted)"/><xsl:variable name="month" as="xs:integer" select="month-from-date($shifted)"/>
   <xsl:variable name="year-start" as="xs:date" select="xs:date(concat(format-integer($year,'0000'),'-01-01'))"/><xsl:variable name="next-year" as="xs:date" select="$year-start + xs:yearMonthDuration('P1Y')"/>
@@ -377,7 +377,7 @@
      </xsl:for-each>
     </xsl:when>
     <xsl:when test="$resolution='months'">
-     <xsl:variable name="offset" select="(day-of-week-from-date($month-start)+5) mod 7"/><xsl:variable name="days" select="day-from-date($next-month - xs:dayTimeDuration('P1D'))"/><xsl:variable name="n" select="xs:integer(ceiling(($days+$offset) div 7))"/>
+     <xsl:variable name="offset" select="(xs:integer(format-date($month-start, '[F1]', 'en', 'ISO', 'US'))+6) mod 7"/><xsl:variable name="days" select="day-from-date($next-month - xs:dayTimeDuration('P1D'))"/><xsl:variable name="n" select="xs:integer(ceiling(($days+$offset) div 7))"/>
      <xsl:for-each select="0 to ($n - 1)">
       <xsl:variable name="start" as="xs:date" select="$week-start + xs:dayTimeDuration('P7D') * ."/><xsl:variable name="end" as="xs:date" select="$start + xs:dayTimeDuration('P7D')"/>
       <xsl:variable name="sk" select="format-date($start,'[Y0001]-[M01]-[D01]')"/><xsl:variable name="ek" select="format-date($end,'[Y0001]-[M01]-[D01]')"/><xsl:variable name="mk" select="format-date($month-start,'[Y0001]-[M01]-[D01]')"/><xsl:variable name="nk" select="format-date($next-month,'[Y0001]-[M01]-[D01]')"/>

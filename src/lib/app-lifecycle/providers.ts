@@ -146,7 +146,7 @@ export function selectProviderMatches(
 }
 
 /** FCT scope identity for provider metadata. Selected literal/range values
- * on the configured facet properties are deliberately not SHACL applicability
+ * on the configured facet properties are deliberately not facet evidence applicability
  * inputs; other FCT filters, focus, graph, and classes remain in the key. */
 export function facetProviderApplicabilityKey(queryXml: string, propertyIris: string[]): string {
   if (!queryXml || !propertyIris.length) return "";
@@ -159,7 +159,7 @@ export function facetProviderApplicabilityKey(queryXml: string, propertyIris: st
   for (const node of nodes) {
     // XML node and query ids are internal mutation counters, never scope.
     // Allocation counters, provenance IDs, and viewer-only grouping are not
-    // SHACL applicability constraints. A revisit can allocate new IDs while
+    // provider applicability constraints. A revisit can allocate new IDs while
     // preserving the identical facet population and approved facet presentation.
     for (const attribute of ["id", "uid", "ctr", "uctr", "rid", "rctr", "pid", "group"]) node.removeAttribute(attribute);
     if (node.localName === "value") {
@@ -175,7 +175,7 @@ export function facetProviderApplicabilityKey(queryXml: string, propertyIris: st
   return new XMLSerializer().serializeToString(doc);
 }
 
-/** Widget instance lifecycle is distinct from SHACL eligibility. The widget
+/** Widget instance lifecycle is distinct from provider eligibility. The widget
  * reports its actual domain request and renderer readiness; status is local
  * and never persisted into RDF. */
 export type ProviderInstancePhase = "inactive" | "applicable" | "loading" | "ready" | "failed";
@@ -226,7 +226,7 @@ export function createMaestroProviderInstanceController() {
   };
 }
 
-/** Only SHACL-approved generic provider matches are projected as eligible. */
+/** Only evidence-matched, approved family-specific provider matches are projected as eligible. */
 export function approvedFacetProperties(matches: ProviderMatches): ReadonlySet<string> {
   return new Set(matches.providers.map(item => item.property));
 }

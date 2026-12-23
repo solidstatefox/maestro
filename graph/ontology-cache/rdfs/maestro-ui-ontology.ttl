@@ -191,6 +191,10 @@ mui:numericalLexical a mui:ExtensionalDatatype ; rdfs:label "Numerical lexical e
 mui:dateFormat a mui:ExtensionalDatatype ; rdfs:label "Date format evidence"@en .
 mui:finiteNumericPopulation a mui:ExtensionalDatatype ; rdfs:label "Finite numeric population evidence"@en .
 
+mui:datatype a rdf:Property ;
+    rdfs:label "extensional datatype"@en ;
+    rdfs:comment "Specifies an extensional datatype classification accepted for values, based on lexical or population evidence rather than the RDF literal's declared datatype."@en .
+
 mui:RecordViewerWidget a owl:Class ; rdfs:subClassOf mui:XsltTemplate .
 mui:CardGridWidget a owl:Class ; rdfs:subClassOf mui:XsltTemplate .
 mui:RdfTranscoderWidget a owl:Class ; rdfs:label "RDF transcoder widget"@en .

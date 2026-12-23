@@ -19,7 +19,7 @@ const NUMERIC_LEXICAL = MUI + "numericalLexical";
 const STRING_DATATYPE = MUI + "string";
 const OR_BRANCH = SH + "__orBranch";
 const valid = (value: string) => value.length > 0 && value.length < 4096 &&
-  /^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^\\\\]+$/i.test(value);
+  /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\\]+$/i.test(value);
 const unique = <T,>(values: T[]) => [...new Set(values)];
 type Population = { property: string; nodeId?: string; addr?: string; queryXml?: string; evidence: ProviderPopulationEvidence };
 type Binding = { value?: string; type?: string };
@@ -66,26 +66,26 @@ function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, no
  * nested sh:property and sh:or/list branches; the client evaluates the returned
  * constraints against the occurrence's counted population. */
 function acceptedEvidenceDiscoveryQuery(property: string, graph: string): string {
-  return "PREFIX mui: <"+MUI+">\\n" +
-    "PREFIX sh: <"+SH+">\\n" +
-    "PREFIX rdf: <"+RDF+">\\n" +
-    "PREFIX rdfs: <"+RDFS+">\\n\\n" +
+  return "PREFIX mui: <"+MUI+">\n" +
+    "PREFIX sh: <"+SH+">\n" +
+    "PREFIX rdf: <"+RDF+">\n" +
+    "PREFIX rdfs: <"+RDFS+">\n\n" +
     "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree " +
-    "?subject ?predicate ?object ?branchParent ?branch\\n" +
-    "FROM <"+graph+">\\n" +
-    "WHERE {\\n" +
-    "  ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\\n" +
-    "  ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\\n" +
-    "  ?propertyShape sh:path <"+property+"> .\\n" +
-    "  ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?subject .\\n" +
-    "  ?subject ?predicate ?object .\\n" +
+    "?subject ?predicate ?object ?branchParent ?branch\n" +
+    "FROM <"+graph+">\n" +
+    "WHERE {\n" +
+    "  ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
+    "  ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\n" +
+    "  ?propertyShape sh:path <"+property+"> .\n" +
+    "  ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?subject .\n" +
+    "  ?subject ?predicate ?object .\n" +
     "  FILTER (?predicate IN (sh:property, sh:path, sh:or, sh:minCount, sh:maxCount, " +
     "sh:datatype, mui:datatype, sh:minInclusive, sh:maxInclusive, sh:minExclusive, " +
-    "sh:maxExclusive, sh:minLength, sh:maxLength, sh:pattern, sh:hasValue, sh:class, sh:nodeKind))\\n" +
-    "  OPTIONAL { ?subject sh:or/rdf:rest*/rdf:first ?branch . BIND(?subject AS ?branchParent) }\\n" +
-    "  ?widget mui:templateContent ?stylesheet .\\n" +
-    "  OPTIONAL { ?widget rdfs:label ?label }\\n" +
-    "  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n" +
+    "sh:maxExclusive, sh:minLength, sh:maxLength, sh:pattern, sh:hasValue, sh:class, sh:nodeKind))\n" +
+    "  OPTIONAL { ?subject sh:or/rdf:rest*/rdf:first ?branch . BIND(?subject AS ?branchParent) }\n" +
+    "  ?widget mui:templateContent ?stylesheet .\n" +
+    "  OPTIONAL { ?widget rdfs:label ?label }\n" +
+    "  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
     "}";
 }
 

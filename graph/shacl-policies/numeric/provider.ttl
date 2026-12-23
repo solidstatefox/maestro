@@ -15,7 +15,6 @@
 <gttp://ggg.maestro.ui/provider/numeric-range-input>
     a mui:InputShape;
   sh:property [
-    sh:path mui:facetValue ;
     sh:or (
       [ sh:datatype xsd:integer ] [ sh:datatype xsd:int ] [ sh:datatype xsd:long ]
       [ sh:datatype xsd:short ] [ sh:datatype xsd:byte ] [ sh:datatype xsd:decimal ]
@@ -26,9 +25,7 @@
       [ sh:datatype xsd:unsignedShort ] [ sh:datatype xsd:unsignedByte ]
       [ sh:datatype mui:numericalLexical ]
     )
-  ] ;
-  # XSLT establishes finiteNumericPopulation from the complete occurrence.
-  sh:property [ sh:path mui:finiteNumericPopulation ; sh:hasValue true ] .
+  ] .
 
 <gttp://ggg.maestro.ui/widget/numeric-range> a mui:NumericRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Numeric range slider"@en ;
@@ -133,7 +130,6 @@
   <xsl:variable name="lexical" select="number($bindings[@name='__maestro_lexical']/*)"/>
   <provider-evidence applicable="{exists($bindings) and $total gt 0 and $eligible = $total}">
    <xsl:if test="$total gt 0 and $eligible = $total">
-    <mctx:annotation name="finiteNumericPopulation" value="true"/>
     <xsl:if test="$lexical gt 0"><mctx:annotation name="numericalLexical" value="true"/></xsl:if>
    </xsl:if>
   </provider-evidence>

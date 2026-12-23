@@ -25,7 +25,7 @@ type Population = { property: string; nodeId?: string; addr?: string; queryXml?:
 type Evidence = { datatypes: string[]; dateFormats: string[]; numericFinite: boolean; numericLexical: boolean; numericAcceptedTypes: string[] };
 type Row = Record<string, { value?: string } | undefined>;
 
-export type FacetPopulationValidation = {
+export type FacetEvidenceDiscoveryStatus = {
   property: string; addr: string;
   status: "passed" | "violation" | "indeterminate";
   message: string;
@@ -182,7 +182,7 @@ export async function discoverClientFacetProviders(
   onProviders?: (approvedProviders: FacetProviderMatch[]) => void,
   onFailure?: (message: string) => void,
   onQuery?: (query: FacetDiscoveryQuery) => void,
-  onValidation?: (result: FacetPopulationValidation) => void,
+  onStatus?: (result: FacetEvidenceDiscoveryStatus) => void,
 ): Promise<ProviderMatches> {
   const namespaceQueryXml = input.namespaceQueryXml ?? input.queryXml;
   const iriContext = fctQueryIriContext(namespaceQueryXml);
@@ -295,7 +295,7 @@ export async function discoverClientFacetProviders(
     [item.uri+"|"+item.property+"|"+(item.nodeId??"")+"|"+(item.evidenceScope??""), item] as const)).values()];
   for (const property of properties) {
     const status = statusByProperty.get(property);
-    onValidation?.({ property, addr: ctx.addr, status: status?.ok === false ? "indeterminate" : "passed",
+    onStatus?.({ property, addr: ctx.addr, status: status?.ok === false ? "indeterminate" : "passed",
       message: status?.message ?? "Facet evidence discovery completed. No SHACL Core validation was run." });
   }
   if (errors.length) onFailure?.(errors.join("\n"));

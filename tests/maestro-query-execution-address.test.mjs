@@ -118,3 +118,12 @@ test('Wikidata Hydra metadata declares timeout and the shared builder resolves i
   assert.match(sparql, /url\\.searchParams\\.set\\(mapping\\.variable, value\\)/);
   assert.match(read('src/lib/server-sparql-endpoint.ts'), /buildGraphServerRequestUrl\(input\.endpoint, input\.urlParameterTimeoutMs/);
 });
+
+
+test('Personal Facet discovery Execute Query uses the current personal graph context after a server switch', () => {
+  const inspector = read('src/canvas/utils/query-inspector.tsx');
+  assert.match(inspector, /const ctx = await personalContext\\(\\)/);
+  assert.match(inspector, /selectPersonal\\(displayedCode,ctx,operation\\.signal,source,"view",executionScope\\)/);
+  assert.doesNotMatch(inspector, /personalAddr !== displayedExecutionAddr/);
+  assert.match(inspector, /Discovery tabs retain the server address from when the query was captured/);
+});

@@ -89,7 +89,8 @@ ma:pageValidationShape a rdf:Property ; rdfs:label "Page validation shape"@en ; 
   mui:icon "chart-pie" ; ma:order 11 ;
   mui:accepts <gttp://ggg.maestro.ecosys/analyze/bookmark-input> ;
   ma:stylesheet <gttp://ggg.maestro.ecosys/analyze/bookmark-tags#xslt> .
-<gttp://ggg.maestro.ecosys/analyze/bookmark-input> a sh:NodeShape, mui:InputShape ;
+<gttp://ggg.maestro.ecosys/analyze/bookmark-input>
+    a mui:InputShape;
   sh:class b:Bookmark .
 # Each provider transforms the authoritative FCT XML into a derived groups
 # query. The compiled SPARQL is never inspected or patched. The client executes

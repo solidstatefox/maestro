@@ -189,7 +189,7 @@
   void (async () => {
     signal.throwIfAborted();
     // The context stylesheet has already serialized the detached data-plane
-    // query and current results. Keep FCT XML opaque in JavaScript: XSLT
+    // query and current results. Keep FCT XML opaque in the script layer; XSLT
     // clones/rewrites the query and combines both result documents.
     const property = escapeAttribute(root.dataset.property || "");
     const nodeId = escapeAttribute(root.dataset.nodeId || "");

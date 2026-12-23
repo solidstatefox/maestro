@@ -56,10 +56,6 @@ function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, no
     .map(row => [row.uri+"|"+row.property+"|"+row.widget+"|"+row.shapeUri+"|"+(row.evidenceScope??"")+"|"+(row.nodeId??""), row] as const)).values()];
 }
 
-function values(iris: string[]): string {
-  return unique(iris.filter(valid)).map(value => "<" + value + ">").join(" ");
-}
-
 /** Match only property shapes for this exact facet predicate. Direct range
  * constraints and members of sh:or are treated as alternative datatypes. */
 function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string): string {

@@ -478,7 +478,7 @@ function fctResponseXml(args: {
   query: string; view: string; limit: number; offset: number; executionAddr?: string; bindings?: Record<string, SparqlBindingTerm>[];
   vars?: string[]; elapsedMs: number; complete: boolean; timeoutMs?: number; graphOnly?: boolean; countOnly?: boolean;
   labels?: Map<string, string> & { isSubject?: Map<string, boolean> }; error?: string;
-  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; count: number; nativeFinite?: boolean; numericLexical?: boolean; dateFormats?: string[] }>;
+  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; count: number; nativeFinite?: boolean; numericLexical?: boolean }>;
   evidenceViewId?: string; evidenceNodeId?: string; evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse" }>;
   sqlState?: string; sqlMessage?: string; execMilliseconds?: string; execDbActivity?: string;
@@ -518,7 +518,7 @@ function fctResponseXml(args: {
     sqlState, sqlMessage, execMilliseconds, execDbActivity,
   });
   const evidenceXml = args.evidenceViewId ? `<fct:evidence view-id="${xmlText(args.evidenceViewId)}"${args.evidenceNodeId ? ` node-id="${xmlText(args.evidenceNodeId)}"` : ""} status="${args.evidenceStatus ?? "not-requested"}">${(args.datatypeEvidence ?? []).map(item =>
-    `<fct:datatype predicate="${xmlText(item.predicate)}" ${item.datatype ? `iri="${xmlText(item.datatype)}"` : ""}${item.originalDatatype ? ` originalDatatype="${xmlText(item.originalDatatype)}"` : ""} term-kind="${item.termKind}" count="${item.count}" native-finite="${item.nativeFinite === true ? "true" : "false"}" numeric-lexical="${item.numericLexical === true ? "true" : "false"}"${item.dateFormats?.length ? ` date-formats="${xmlText(item.dateFormats.join(" "))}"` : ""}/>`).join("")}</fct:evidence>` : "";
+    `<fct:datatype predicate="${xmlText(item.predicate)}" ${item.datatype ? `iri="${xmlText(item.datatype)}"` : ""}${item.originalDatatype ? ` originalDatatype="${xmlText(item.originalDatatype)}"` : ""} term-kind="${item.termKind}" count="${item.count}" native-finite="${item.nativeFinite === true ? "true" : "false"}" numeric-lexical="${item.numericLexical === true ? "true" : "false"}"/>`).join("")}</fct:evidence>` : "";
   return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${evidenceXml}<fct:result type="${xmlText(resultType)}" columns="${xmlText(vars.join(" "))}">${rows}</fct:result></fct:facets>`;
 }
 
@@ -1633,20 +1633,12 @@ async function handlePost(request: Request) {
           const count = Number(evidenceValue("ct") ?? "0");
           const nativeFiniteCount = Number(evidenceValue("nativeFiniteCount") ?? "0");
           const numericLexicalCount = Number(evidenceValue("numericLexicalCount") ?? "0");
-          const dateFormats = [
-            ["dateIsoCount", "urn:maestro:date-format:iso-date"],
-            ["dateTimeCount", "urn:maestro:date-format:xsd-dateTime"],
-            ["dateRfc3339Count", "urn:maestro:date-format:rfc3339"],
-            ["dateSqlDateTimeCount", "urn:maestro:date-format:sql-dateTime"],
-            ["dateCompactCount", "urn:maestro:date-format:compact-yyyyMMdd"],
-            ["dateUsCount", "urn:maestro:date-format:us-M-d-yyyy"],
-          ].filter(([name]) => Number(evidenceValue(name) ?? "0") > 0).map(([, iri]) => iri);
           if (typeof predicate !== "string" || !validProjectionIri(predicate) || !Number.isFinite(count) || count <= 0) return [];
           if (termKind === "iri" && datatype === "urn:maestro:rdf-term-kind:iri") return [{ predicate, termKind: "iri" as const, count }];
           if (termKind === "literal" && typeof datatype === "string" && validProjectionIri(datatype))
             return [{ predicate, termKind: "literal" as const, datatype,
               originalDatatype: originalDatatype && validProjectionIri(originalDatatype) ? originalDatatype : undefined, count,
-              nativeFinite: nativeFiniteCount === count, numericLexical: numericLexicalCount === count, dateFormats }];
+              nativeFinite: nativeFiniteCount === count, numericLexical: numericLexicalCount === count }];
           return [];
         });
         if(datatypeEvidence.length !== (evidence.results?.bindings ?? []).length) throw new Error("Malformed datatype evidence row.");

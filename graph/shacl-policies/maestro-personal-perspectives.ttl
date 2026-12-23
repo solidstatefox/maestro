@@ -112,7 +112,8 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
     <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#historyCreated> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
   mui:applicabilityStage "xslt" .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input>
+    a mui:InputShape;
   sh:property [
     sh:path mui:facetValue ;
     sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
@@ -133,7 +134,8 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   mui:facetProperty <http://purl.org/dc/terms/created> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
   mui:applicabilityStage "xslt" .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input>
+    a mui:InputShape;
   sh:property [
     sh:path mui:facetValue ;
     sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
@@ -151,7 +153,8 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
   mui:facetProperty vfct:historyCreated ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
   mui:applicabilityStage "xslt" .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input>
+    a mui:InputShape;
   sh:property [
     sh:path mui:facetValue ;
     sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]

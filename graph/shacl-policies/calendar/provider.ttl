@@ -330,7 +330,18 @@
   <xsl:variable name="year-start" as="xs:date" select="xs:date(concat(format-integer($year,'0000'),'-01-01'))"/><xsl:variable name="next-year" as="xs:date" select="$year-start + xs:yearMonthDuration('P1Y')"/>
   <xsl:variable name="month-start" as="xs:date" select="xs:date(concat(format-integer($year,'0000'),'-',format-integer($month,'00'),'-01'))"/><xsl:variable name="next-month" as="xs:date" select="$month-start + xs:yearMonthDuration('P1M')"/>
   <xsl:variable name="week-start" as="xs:date" select="if ($resolution='weeks') then $shifted else $month-start - xs:dayTimeDuration(concat('P',(day-of-week-from-date($month-start)+5) mod 7,'D'))"/>
-  <xsl:variable name="counts" select="count"/><xsl:variable name="selection-start" select="string(@selection-start)"/><xsl:variable name="selection-end" select="string(@selection-end)"/><xsl:variable name="selected-cell" select="string(@selected-cell)"/>
+   <xsl:variable name="result-rows" select=".//*[local-name()='result']"/>
+   <xsl:variable name="counts">
+    <xsl:for-each select="$result-rows">
+     <count day="{string((.//*[local-name()='binding'][@name='__maestro_calendar_day']/*)[1])}" value="{string((.//*[local-name()='binding'][@name='__maestro_calendar_count']/*)[1])}"/>
+    </xsl:for-each>
+   </xsl:variable>
+   <xsl:variable name="observed-days" as="xs:date*" select="for $r in $counts/count[matches(string(@day),'^[0-9]{4}-[0-9]{2}-[0-9]{2}$') and @day castable as xs:date and @value castable as xs:decimal and xs:decimal(@value) gt 0] return xs:date(string($r/@day))"/>
+   <xsl:variable name="observed-min" as="xs:string" select="if (exists($observed-days)) then format-date(min($observed-days),'[Y0001]-[M01]-[D01]') else ''"/>
+   <xsl:variable name="observed-max" as="xs:string" select="if (exists($observed-days)) then format-date(max($observed-days),'[Y0001]-[M01]-[D01]') else ''"/>
+   <xsl:variable name="effective-min" as="xs:string" select="if ($minimum='' or ($observed-min!='' and $observed-min lt $minimum)) then $observed-min else $minimum"/>
+   <xsl:variable name="effective-max" as="xs:string" select="if ($maximum='' or ($observed-max!='' and $observed-max gt $maximum)) then $observed-max else $maximum"/>
+   <xsl:variable name="selection-start" select="string(@selection-start)"/><xsl:variable name="selection-end" select="string(@selection-end)"/><xsl:variable name="selected-cell" select="string(@selected-cell)"/>
   <xsl:variable name="counts-loaded" select="string(@counts-loaded)='true'"/><xsl:variable name="fetching" select="string(@fetching)='true'"/><xsl:variable name="bucket-error" select="string(@bucket-error)"/>
   <xsl:variable name="prev-start" as="xs:date" select="if ($resolution='years') then $year-start - xs:yearMonthDuration('P1Y') else if ($resolution='weeks') then $shifted - xs:dayTimeDuration('P7D') else $month-start - xs:yearMonthDuration('P1M')"/>
   <xsl:variable name="prev-end" as="xs:date" select="if ($resolution='years') then $year-start else if ($resolution='weeks') then $shifted else $month-start"/>
@@ -338,7 +349,10 @@
   <xsl:variable name="next-end" as="xs:date" select="if ($resolution='years') then $next-year + xs:yearMonthDuration('P1Y') else if ($resolution='weeks') then $shifted + xs:dayTimeDuration('P14D') else $next-month + xs:yearMonthDuration('P1M')"/>
   <div xmlns="http://www.w3.org/1999/xhtml" data-bucket-render="true" data-year="{$year}" data-month="{$month}" data-week-start="{format-date($week-start,'[Y0001]-[M01]-[D01]')}"
    data-heading="{if ($resolution='years') then string($year) else if ($resolution='weeks') then concat('Week of ',format-date($week-start,'[Y0001]-[M01]-[D01]')) else format-date($month-start,'[MNn] [Y0001]','en','AD','US')}"
-   data-grid-class="{if ($resolution='years' or $resolution='months') then 'grid gap-1 grid-cols-3' else 'grid gap-1 grid-cols-7'}"
+    data-grid-class="{if ($resolution='years' or $resolution='months') then 'grid gap-1 grid-cols-3' else 'grid gap-1 grid-cols-7'}"
+    data-domain-min="{$effective-min}" data-domain-max="{$effective-max}"
+    data-prev-disabled="{($effective-min!='' and $prev-end - xs:dayTimeDuration('P1D') lt xs:date($effective-min)) or ($effective-max!='' and $prev-start gt xs:date($effective-max))}"
+    data-next-disabled="{($effective-min!='' and $next-end - xs:dayTimeDuration('P1D') lt xs:date($effective-min)) or ($effective-max!='' and $next-start gt xs:date($effective-max))}"
    data-prev-disabled="{($minimum!='' and $prev-end - xs:dayTimeDuration('P1D') lt xs:date($minimum)) or ($maximum!='' and $prev-start gt xs:date($maximum))}"
    data-next-disabled="{($minimum!='' and $next-end - xs:dayTimeDuration('P1D') lt xs:date($minimum)) or ($maximum!='' and $next-start gt xs:date($maximum))}"
    data-prev-label="{concat('Previous ',if ($resolution='years') then 'year' else if ($resolution='weeks') then 'week' else 'month')}" data-next-label="{concat('Next ',if ($resolution='years') then 'year' else if ($resolution='weeks') then 'week' else 'month')}">
@@ -348,7 +362,7 @@
       <xsl:variable name="start" as="xs:date" select="$year-start + xs:yearMonthDuration(concat('P',.-1,'M'))"/><xsl:variable name="end" as="xs:date" select="$start + xs:yearMonthDuration('P1M')"/>
       <xsl:variable name="sk" select="format-date($start,'[Y0001]-[M01]-[D01]')"/><xsl:variable name="ek" select="format-date($end,'[Y0001]-[M01]-[D01]')"/>
       <xsl:variable name="total" as="xs:decimal" select="sum(for $r in $counts[@day ge $sk and @day lt $ek and @value castable as xs:decimal] return xs:decimal($r/@value))"/>
-      <xsl:call-template name="calendar-bucket-button"><xsl:with-param name="label" select="substring(format-date($start,'[MNn]','en','AD','US'),1,3)"/><xsl:with-param name="count" select="$total"/><xsl:with-param name="start" select="$start"/><xsl:with-param name="end" select="$end"/><xsl:with-param name="cell" select="concat('month:',$year,'-',.-1)"/><xsl:with-param name="minimum" select="$minimum"/><xsl:with-param name="maximum" select="$maximum"/><xsl:with-param name="selection-start" select="$selection-start"/><xsl:with-param name="selection-end" select="$selection-end"/><xsl:with-param name="selected-cell" select="$selected-cell"/><xsl:with-param name="counts-loaded" select="$counts-loaded"/><xsl:with-param name="fetching" select="$fetching"/><xsl:with-param name="bucket-error" select="$bucket-error"/></xsl:call-template>
+      <xsl:call-template name="calendar-bucket-button"><xsl:with-param name="label" select="substring(format-date($start,'[MNn]','en','AD','US'),1,3)"/><xsl:with-param name="count" select="$total"/><xsl:with-param name="start" select="$start"/><xsl:with-param name="end" select="$end"/><xsl:with-param name="cell" select="concat('month:',$year,'-',.-1)"/><xsl:with-param name="minimum" select="$effective-min"/><xsl:with-param name="maximum" select="$effective-max"/><xsl:with-param name="selection-start" select="$selection-start"/><xsl:with-param name="selection-end" select="$selection-end"/><xsl:with-param name="selected-cell" select="$selected-cell"/><xsl:with-param name="counts-loaded" select="$counts-loaded"/><xsl:with-param name="fetching" select="$fetching"/><xsl:with-param name="bucket-error" select="$bucket-error"/></xsl:call-template>
      </xsl:for-each>
     </xsl:when>
     <xsl:when test="$resolution='months'">
@@ -357,7 +371,7 @@
       <xsl:variable name="start" as="xs:date" select="$week-start + xs:dayTimeDuration('P7D') * ."/><xsl:variable name="end" as="xs:date" select="$start + xs:dayTimeDuration('P7D')"/>
       <xsl:variable name="sk" select="format-date($start,'[Y0001]-[M01]-[D01]')"/><xsl:variable name="ek" select="format-date($end,'[Y0001]-[M01]-[D01]')"/><xsl:variable name="mk" select="format-date($month-start,'[Y0001]-[M01]-[D01]')"/><xsl:variable name="nk" select="format-date($next-month,'[Y0001]-[M01]-[D01]')"/>
       <xsl:variable name="total" as="xs:decimal" select="sum(for $r in $counts[@day ge $sk and @day lt $ek and @day ge $mk and @day lt $nk and @value castable as xs:decimal] return xs:decimal($r/@value))"/>
-      <xsl:call-template name="calendar-bucket-button"><xsl:with-param name="label" select="format-date($start,'[M01]-[D01]')"/><xsl:with-param name="count" select="$total"/><xsl:with-param name="start" select="$start"/><xsl:with-param name="end" select="$end"/><xsl:with-param name="cell" select="concat('week:',$sk)"/><xsl:with-param name="minimum" select="$minimum"/><xsl:with-param name="maximum" select="$maximum"/><xsl:with-param name="selection-start" select="$selection-start"/><xsl:with-param name="selection-end" select="$selection-end"/><xsl:with-param name="selected-cell" select="$selected-cell"/><xsl:with-param name="counts-loaded" select="$counts-loaded"/><xsl:with-param name="fetching" select="$fetching"/><xsl:with-param name="bucket-error" select="$bucket-error"/></xsl:call-template>
+      <xsl:call-template name="calendar-bucket-button"><xsl:with-param name="label" select="format-date($start,'[M01]-[D01]')"/><xsl:with-param name="count" select="$total"/><xsl:with-param name="start" select="$start"/><xsl:with-param name="end" select="$end"/><xsl:with-param name="cell" select="concat('week:',$sk)"/><xsl:with-param name="minimum" select="$effective-min"/><xsl:with-param name="maximum" select="$effective-max"/><xsl:with-param name="selection-start" select="$selection-start"/><xsl:with-param name="selection-end" select="$selection-end"/><xsl:with-param name="selected-cell" select="$selected-cell"/><xsl:with-param name="counts-loaded" select="$counts-loaded"/><xsl:with-param name="fetching" select="$fetching"/><xsl:with-param name="bucket-error" select="$bucket-error"/></xsl:call-template>
      </xsl:for-each>
     </xsl:when>
     <xsl:otherwise>
@@ -366,7 +380,7 @@
      <xsl:for-each select="0 to ($n - 1)">
       <xsl:variable name="start" as="xs:date" select="$first-day + xs:dayTimeDuration('P1D') * ."/><xsl:variable name="end" as="xs:date" select="$start + xs:dayTimeDuration('P1D')"/><xsl:variable name="key" select="format-date($start,'[Y0001]-[M01]-[D01]')"/>
       <xsl:variable name="total" as="xs:decimal" select="sum(for $r in $counts[@day=$key and @value castable as xs:decimal] return xs:decimal($r/@value))"/>
-      <xsl:call-template name="calendar-bucket-button"><xsl:with-param name="label" select="if ($resolution='weeks') then substring(format-date($start,'[FNn]','en','AD','US'),1,3) else string(day-from-date($start))"/><xsl:with-param name="count" select="$total"/><xsl:with-param name="start" select="$start"/><xsl:with-param name="end" select="$end"/><xsl:with-param name="cell" select="concat('day:',$key)"/><xsl:with-param name="minimum" select="$minimum"/><xsl:with-param name="maximum" select="$maximum"/><xsl:with-param name="selection-start" select="$selection-start"/><xsl:with-param name="selection-end" select="$selection-end"/><xsl:with-param name="selected-cell" select="$selected-cell"/><xsl:with-param name="counts-loaded" select="$counts-loaded"/><xsl:with-param name="fetching" select="$fetching"/><xsl:with-param name="bucket-error" select="$bucket-error"/></xsl:call-template>
+      <xsl:call-template name="calendar-bucket-button"><xsl:with-param name="label" select="if ($resolution='weeks') then substring(format-date($start,'[FNn]','en','AD','US'),1,3) else string(day-from-date($start))"/><xsl:with-param name="count" select="$total"/><xsl:with-param name="start" select="$start"/><xsl:with-param name="end" select="$end"/><xsl:with-param name="cell" select="concat('day:',$key)"/><xsl:with-param name="minimum" select="$effective-min"/><xsl:with-param name="maximum" select="$effective-max"/><xsl:with-param name="selection-start" select="$selection-start"/><xsl:with-param name="selection-end" select="$selection-end"/><xsl:with-param name="selected-cell" select="$selected-cell"/><xsl:with-param name="counts-loaded" select="$counts-loaded"/><xsl:with-param name="fetching" select="$fetching"/><xsl:with-param name="bucket-error" select="$bucket-error"/></xsl:call-template>
      </xsl:for-each>
     </xsl:otherwise>
    </xsl:choose>
@@ -987,14 +1001,7 @@
     })();
     await Promise.all([domainWork,bucketWork]);
     signal.throwIfAborted();
-    const observed = bucketRows.filter(row=>Number(row.count)>0 && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(row.day)).map(row=>row.day).sort();
-    if (observed.length) {
-      if (!domain) domain = {min:observed[0],max:observed[observed.length-1]};
-      else {
-        if (observed[0] < domain.min) domain.min = observed[0];
-        if (observed[observed.length-1] > domain.max) domain.max = observed[observed.length-1];
-      }
-    }
+     // Bucket dates are merged with the domain by the Calendar XSLT.
     if (domainError || bucketError) {
       errorNode.hidden = false;
       errorNode.textContent = (domainError ? 'Date domain: ' + domainError : '') +

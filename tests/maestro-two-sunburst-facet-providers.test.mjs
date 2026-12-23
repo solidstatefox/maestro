@@ -53,7 +53,7 @@ test('the Facets catalog does not constrain mui:widget as the FCT focus', () => 
 
 test('the chart-kit-style Sunburst is an XSLT chart of live hierarchy, not a static revenue example', () => {
   assert.equal(fs.existsSync('src/components/charts/chart-sunburst-default.tsx'), false);
-  const rdf=read('graph/sunburst-chartkit/provider.ttl');
+  const rdf=read('graph/shacl-policies/sunburst-chartkit/provider.ttl');
   assert.doesNotMatch(rdf,/name: "Revenue"|North America|Consulting|Product brings/);
   assert.match(rdf,/f:weight\(\$child\)/);
   assert.match(rdf,/xsl:for-each select="node"/);

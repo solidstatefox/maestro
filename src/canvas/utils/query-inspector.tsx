@@ -139,8 +139,9 @@ export function QueryInspectorButton({
         if (!executionScope) throw new Error("Personal Record query has no execution scope.");
         const { personalContext, selectPersonal, askPersonal } = await import("@/lib/client-personal-sparql");
         const ctx = await personalContext();
-        const personalAddr = executionScope.tab === "shared" ? ctx.addr : `$ALL$@${ctx.session.graphStore}`;
-        if (personalAddr !== displayedExecutionAddr) throw new Error("The personal graph server changed; reopen the query inspector.");
+        // Discovery tabs retain the server address from when the query was captured.
+        // Execute against the current authenticated personal context instead: the
+        // query inspector can outlive a personal graph-server switch.
         const source = executionScope.tab === "shared" ? "QueryInspector:FacetProvider" : "QueryInspector:Record";
         const value = /^\s*ASK\b/i.test(displayedCode)
           ? { boolean: await askPersonal(displayedCode,ctx,operation.signal,source,executionScope) }

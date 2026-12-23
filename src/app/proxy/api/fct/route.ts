@@ -478,7 +478,7 @@ function fctResponseXml(args: {
   query: string; view: string; limit: number; offset: number; executionAddr?: string; bindings?: Record<string, SparqlBindingTerm>[];
   vars?: string[]; elapsedMs: number; complete: boolean; timeoutMs?: number; graphOnly?: boolean; countOnly?: boolean;
   labels?: Map<string, string> & { isSubject?: Map<string, boolean> }; error?: string;
-  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; count: number; nativeFinite?: boolean; numericLexical?: boolean }>;
+  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; format?: string; termKind: "literal" | "iri"; count: number; nativeFinite?: boolean; numericLexical?: boolean }>;
   evidenceViewId?: string; evidenceNodeId?: string; evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse" }>;
   sqlState?: string; sqlMessage?: string; execMilliseconds?: string; execDbActivity?: string;
@@ -518,7 +518,7 @@ function fctResponseXml(args: {
     sqlState, sqlMessage, execMilliseconds, execDbActivity,
   });
   const evidenceXml = args.evidenceViewId ? `<fct:evidence view-id="${xmlText(args.evidenceViewId)}"${args.evidenceNodeId ? ` node-id="${xmlText(args.evidenceNodeId)}"` : ""} status="${args.evidenceStatus ?? "not-requested"}">${(args.datatypeEvidence ?? []).map(item =>
-    `<fct:datatype predicate="${xmlText(item.predicate)}" ${item.datatype ? `iri="${xmlText(item.datatype)}"` : ""}${item.originalDatatype ? ` originalDatatype="${xmlText(item.originalDatatype)}"` : ""} term-kind="${item.termKind}" count="${item.count}" native-finite="${item.nativeFinite === true ? "true" : "false"}" numeric-lexical="${item.numericLexical === true ? "true" : "false"}"/>`).join("")}</fct:evidence>` : "";
+    `<fct:datatype predicate="${xmlText(item.predicate)}" ${item.datatype ? `iri="${xmlText(item.datatype)}"` : ""}${item.originalDatatype ? ` originalDatatype="${xmlText(item.originalDatatype)}"` : ""}${item.format ? ` format="${xmlText(item.format)}"` : ""} term-kind="${item.termKind}" count="${item.count}" native-finite="${item.nativeFinite === true ? "true" : "false"}" numeric-lexical="${item.numericLexical === true ? "true" : "false"}"/>`).join("")}</fct:evidence>` : "";
   return `<fct:facets xmlns:fct="${FCT_NS}"${args.executionAddr ? ` execution-addr="${xmlText(args.executionAddr)}"` : ""}>${metadata}${args.upstreamXml ?? ""}${evidenceXml}<fct:result type="${xmlText(resultType)}" columns="${xmlText(vars.join(" "))}">${rows}</fct:result></fct:facets>`;
 }
 

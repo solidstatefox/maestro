@@ -81,18 +81,18 @@ function values(iris: string[]): string {
  * classes, so an accepted SHACL property shape must declare sh:class rdfs:Class.
  * The provider is discovered through mui:accepts, exactly like other facets. */
 function classEvidenceDiscoveryQuery(property: string, graph: string): string {
-  return "PREFIX mui: <"+MUI+"> PREFIX sh: <"+SH+"> PREFIX rdfs: <"+RDFS+">\\n" +
-    "SELECT DISTINCT ?provider ?shape ?property ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\\n" +
-    "  VALUES ?property { <"+property+"> }\\n" +
-    "  VALUES ?acceptedType { <"+RDFS+"Class> }\\n" +
-    "  GRAPH <"+graph+"> {\\n" +
-    "    ?provider a mui:Provider, mui:FacetProvider ; mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\\n" +
-    "    ?shape a mui:InputShape, sh:NodeShape ; sh:property ?propertyShape .\\n" +
-    "    ?propertyShape sh:path ?property ; sh:class ?acceptedType .\\n" +
-    "    ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .\\n" +
-    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n" +
-    "    OPTIONAL { ?widget rdfs:label ?label }\\n" +
-    "  }\\n" +
+  return "PREFIX mui: <"+MUI+"> PREFIX sh: <"+SH+"> PREFIX rdfs: <"+RDFS+">\n" +
+    "SELECT DISTINCT ?provider ?shape ?property ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
+    "  VALUES ?property { <"+property+"> }\n" +
+    "  VALUES ?acceptedType { <"+RDFS+"Class> }\n" +
+    "  GRAPH <"+graph+"> {\n" +
+    "    ?provider a mui:Provider, mui:FacetProvider ; mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
+    "    ?shape a mui:InputShape, sh:NodeShape ; sh:property ?propertyShape .\n" +
+    "    ?propertyShape sh:path ?property ; sh:class ?acceptedType .\n" +
+    "    ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .\n" +
+    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
+    "    OPTIONAL { ?widget rdfs:label ?label }\n" +
+    "  }\n" +
     "} ORDER BY ?provider";
 }
 

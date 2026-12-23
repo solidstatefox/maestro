@@ -95,7 +95,7 @@ type FacetShapeConstraintRow = Row & {
 /** Retrieve constraints as rows and evaluate them client-side. Virtuoso rejects
  * correlated EXISTS expressions nested inside aggregate IF/HAVING expressions.
  */
-function acceptedEvidenceEvaluationQuery(property: string, graph: string,
+function acceptedEvidenceEvaluationQuery(graph: string,
   candidates: FacetProviderCandidate[]): string {
   const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
   const candidateValues = candidates.map(item => "("+iri(item.uri)+" "+iri(item.shapeUri)+")").join("\n    ");
@@ -147,7 +147,9 @@ function evaluateFacetShapeConstraints(rows: FacetShapeConstraintRow[],
     // Predicate and datatype are sibling acceptance branches: either an
     // exact sh:path match, or a datatype branch matching this occurrence, is
     // sufficient. Never require a path on datatype-only input shapes.
-    const pathBranchMatches = entry.paths.has(items[0]?.predicate ?? "");
+    const pathBranchMatches = entry.paths.has(items[0]?.predicate ?? "") &&
+      totalCount > 0 && (entry.minCount === 0 || totalCount >= entry.minCount) &&
+      (entry.maxCount < 0 || totalCount <= entry.maxCount);
     const matchingCount = items.reduce((sum, item) => {
       if (item.termKind !== "literal") return sum;
       const datatype = item.datatype ?? "";
@@ -240,7 +242,7 @@ export async function discoverClientFacetProviders(
         message:"Occurrence-scoped mui:accepts discovery completed; no provider candidates matched this predicate or its datatypes."});
       continue;
     }
-    const query=acceptedEvidenceEvaluationQuery(property,graph,candidates);
+    const query=acceptedEvidenceEvaluationQuery(graph,candidates);
     try {
       const rows=await runFacetProviderQuery(query,"facet-evidence-evaluation",property,
         "Occurrence-scoped SHACL constraint retrieval",addr,ctx,signal,onQuery) as FacetShapeConstraintRow[];

@@ -140,7 +140,7 @@ export async function discoverClientFacetProviders(
   let candidates: FacetProviderCandidate[];
   try {
     const rows = await runFacetProviderQuery(discoveryQuery, "facet-provider-discovery",
-      properties[0], "Open-ended provider discovery (mui:accepts)", ctx.addr, ctx, signal);
+      properties[0], "Open-ended provider discovery (mui:accepts)", ctx.addr, ctx, signal, onQuery);
     candidates = rowsToCandidates(rows);
     for (const property of properties.slice(1)) onQuery?.({
       type: "facet-provider-discovery", property,
@@ -153,17 +153,12 @@ export async function discoverClientFacetProviders(
     for (const property of properties) onStatus?.({property,addr:ctx.addr,status:"indeterminate",message});
     return empty;
   }
-  const occurrences = (input.populations ?? []).filter(item => {
-    const property = iriContext.expand(item.property);
-    return properties.includes(property) && item.evidence.complete &&
-      typeof item.nodeId === "string" && /^[a-z][a-z0-9]*$/.test(item.nodeId) &&
-      item.evidence.nodeId === item.nodeId && item.evidence.items.length > 0 &&
-      item.evidence.scope.length <= 200_000;
-  });
+  const occurrences = (input.populations ?? []).filter(item =>
+    properties.includes(iriContext.expand(item.property)));
   const requests = occurrences.map(occurrence => ({
     property: iriContext.expand(occurrence.property), population: occurrence,
     addr: occurrence.addr ?? ctx.addr, evidenceScope: occurrence.evidence.scope,
-    nodeId: occurrence.nodeId as string,
+    nodeId: occurrence.nodeId ?? "",
   }));
   const completedProperties = new Set(requests.map(item => item.property));
   const matches: FacetProviderMatch[] = [];
@@ -172,7 +167,8 @@ export async function discoverClientFacetProviders(
     signal?.throwIfAborted();
     const {property,population,addr,evidenceScope,nodeId}=request;
     const items=populationItems(population,property);
-    if (!items.length || !population.evidence.complete) {
+    if (!population.evidence.complete || !/^[a-z][a-z0-9]*$/.test(nodeId) ||
+      population.evidence.nodeId !== nodeId || evidenceScope.length > 200_000 || !items.length) {
       onStatus?.({property,addr,status:"indeterminate",
         message:"The complete counted population evidence required for SHACL cardinality evaluation is unavailable."});
       continue;

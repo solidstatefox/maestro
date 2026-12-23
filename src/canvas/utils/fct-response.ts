@@ -193,7 +193,7 @@ export function escapeXmlText(value: string): string {
 }
 
 export type ParsedFctResponse = {
-  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; count: number; nativeFinite?: boolean; numericLexical?: boolean }>;
+  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; format?: string; termKind: "literal" | "iri"; count: number; nativeFinite?: boolean; numericLexical?: boolean }>;
   evidenceViewId?: string;
   evidenceNodeId?: string;
   evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
@@ -276,6 +276,7 @@ const dbActivity = getText("db-activity");
   const datatypeEvidence = evidenceNode ? byLocalName(evidenceNode, "datatype").map(e => ({
     predicate: e.getAttribute("predicate") ?? "", datatype: e.getAttribute("iri") || undefined,
     originalDatatype: e.getAttribute("originalDatatype") || undefined,
+    format: e.getAttribute("format") || undefined,
     termKind: e.getAttribute("term-kind") === "iri" ? "iri" as const : "literal" as const,
     count: Number(e.getAttribute("count") ?? "0"),
     nativeFinite: e.getAttribute("native-finite") === "true",

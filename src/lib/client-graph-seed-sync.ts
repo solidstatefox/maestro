@@ -202,7 +202,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       }
     }
     if(failedSinks.length){
-      reportGraphSeedSyncStatus("failed",failedSinks.length+" of "+GRAPH_SEED_SINKS.length+" graph seed insertion(s) failed: "+failedSinks.map(item=>item.graph).join(", "));
+      reportGraphSeedSyncStatus("failed",failedSinks.length+" of "+GRAPH_SEED_SINKS.length+" graph seed insertion(s) failed:\n\n"+failedSinks.map(item=>item.archive+" -> "+item.graph+":\n"+item.error.split("\\nParser stack:")[0]).join("\n\n"));
     }else reportGraphSeedSyncStatus("ready");
     return {changedGraphs,failedSinks};
   }catch(error){

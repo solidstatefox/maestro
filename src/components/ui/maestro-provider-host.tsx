@@ -118,7 +118,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
         if (furniture) { target.replaceChildren(); target.removeAttribute("role"); registerProviderFurniture(signal, furniture, navigateQueryNode, {queryXml, hostUrn:componentUrn, memo:workspaceMemo, highlightNode:highlightQueryNode, bindResource:bindQueryNodeResource}); }
         const markup = await transformProviderXslt(stylesheet, {queryXml, describeXml, resultXml, componentUrn, metadata, facetValues:facetSnapshot.current, populationEvidence, providerAnnotations}, signal);
         if (current()) {
-          const containsScript = /<\\s*script\\b/i.test(markup);
+          const containsScript = /<\s*script\b/i.test(markup);
           mountMaestroProviderHtml(componentUrn, markup, "html", {allowScripts:false});
           if (containsScript) {
             let allowed = false;

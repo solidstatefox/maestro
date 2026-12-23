@@ -106,16 +106,20 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred> a mui:Provider, mui:FacetProvider ;
   rdfs:label "Calendar (date/time)"@en ;
   mui:icon "calendar-days" ;
-  mui:inputShape <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> ;
-  mui:accepts
-    xsd:date, xsd:dateTime, xsd:dateTimeStamp, xsd:gYear, xsd:gYearMonth,
-    xsd:string, mui:dateFormat ;
+  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> ;
   mui:excludedFacetProperty
     <http://purl.org/dc/terms/created>,
     <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#historyCreated> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
   mui:applicabilityStage "xslt" .
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> a mui:InputShape, sh:NodeShape ;
+  sh:property [
+    sh:path mui:facetValue ;
+    sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
+      [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
+      [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
+      [ sh:datatype mui:dateFormat ] )
+  ] ;
   # The Calendar XSLT validates the complete population and emits supported
   # dateFormat evidence; intrinsic temporal datatypes are accepted directly.
   sh:property [ sh:path mui:validatedTemporalPopulation ; sh:hasValue true ] ;
@@ -125,28 +129,36 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created> a mui:Provider, mui:FacetProvider ;
   rdfs:label "Date/time"@en ;
   mui:icon "calendar-days" ;
-  mui:inputShape <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> ;
-  mui:accepts
-    xsd:date, xsd:dateTime, xsd:dateTimeStamp, xsd:gYear, xsd:gYearMonth,
-    xsd:string, mui:dateFormat ;
+  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> ;
   mui:facetProperty <http://purl.org/dc/terms/created> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
   mui:applicabilityStage "xslt" .
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input> a mui:InputShape, sh:NodeShape ;
+  sh:property [
+    sh:path mui:facetValue ;
+    sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
+      [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
+      [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
+      [ sh:datatype mui:dateFormat ] )
+  ] ;
   sh:property [ sh:path mui:validatedTemporalPopulation ; sh:hasValue true ] ;
   sh:property [ sh:path mui:dateFormat ; sh:minCount 1 ] .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history> a mui:Provider, mui:FacetProvider ;
   rdfs:label "Date/time"@en ;
   mui:icon "calendar-days" ;
-  mui:inputShape <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input> ;
-  mui:accepts
-    xsd:date, xsd:dateTime, xsd:dateTimeStamp, xsd:gYear, xsd:gYearMonth,
-    xsd:string, mui:dateFormat ;
+  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input> ;
   mui:facetProperty vfct:historyCreated ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
   mui:applicabilityStage "xslt" .
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input> a mui:InputShape, sh:NodeShape ;
+  sh:property [
+    sh:path mui:facetValue ;
+    sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
+      [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
+      [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
+      [ sh:datatype mui:dateFormat ] )
+  ] ;
   sh:property [ sh:path mui:validatedTemporalPopulation ; sh:hasValue true ] ;
   sh:property [ sh:path mui:dateFormat ; sh:minCount 1 ] .
 

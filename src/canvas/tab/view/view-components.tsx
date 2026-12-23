@@ -47,7 +47,7 @@ export interface ViewPageProps {
   onKanbanMoveCard?: (uri: string, from: string, to: string, beforeUri?: string) => void;
   onSelectEndpoint: (id: string) => void;
   onRefreshEndpoint: (id: string) => void;
-  onPolicyAction?: (uri: string, action: "toggle" | "forget" | "bookmark", approved: boolean) => void;
+  onPolicyAction?: (uri: string, action: "toggle" | "forget" | "bookmark" | "script", approved: boolean) => void;
   onOpenResource?: (uri: string) => void;
   onSelectProvider?: (uri: string, selected: boolean) => void;
   onBrowse: () => void;
@@ -179,7 +179,7 @@ export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider
                         if (target.closest("button[data-provider-code]") && uri) { void openPolicyCode(uri); return; }
                         if (!actionNode || !uri || !onPolicyAction) return;
                         const action = actionNode.getAttribute("data-policy-action");
-                        if (action === "toggle" || action === "forget" || action === "bookmark") onPolicyAction(uri, action, actionNode instanceof HTMLInputElement ? actionNode.checked : false);
+                        if (action === "toggle" || action === "forget" || action === "bookmark" || action === "script") onPolicyAction(uri, action, actionNode instanceof HTMLInputElement ? actionNode.checked : false);
                       }} dangerouslySetInnerHTML={{ __html: viewProviderHtml }}/>)
                     : viewDiscoveryLoading && !selectedView ? null
                     : viewDiscoveryError && !selectedView ? <ErrorDetails prefix="View discovery" error={viewDiscoveryError} />

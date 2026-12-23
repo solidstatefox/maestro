@@ -9,10 +9,11 @@ test("Personal facets generate the fixed SHACL datatype core with only whitelist
   assert.ok(discovery.includes("function acceptedEvidenceDiscoveryQuery"));
   assert.ok(discovery.includes('"SELECT DISTINCT ?provider ?shape ?datatype ?icon ?widget ?label ?stylesheet ?requestsClassTree\\n"'));
   assert.ok(discovery.includes('"  ?shape sh:property ?propertyShape .\\n" +'));
-  assert.ok(discovery.includes('"  ?propertyShape sh:path <"+property+"> .\\n" +'));
+  assert.ok(discovery.includes('"    ?propertyShape sh:path <"+property+"> .\\n" +'));
+  assert.ok(discovery.includes('"  UNION\\n" +'));
+  assert.ok(discovery.includes('"    FILTER NOT EXISTS { ?propertyShape sh:path ?declaredPath }\\n" +'));
   assert.ok(discovery.includes('"  { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype }\\n" +'));
   assert.ok(discovery.includes('"  { ?propertyShape sh:class ?datatype }\\n\\n"'));
-  assert.ok(discovery.includes('"  ?shape sh:property/sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype .\\n\\n"'));
   assert.ok(discovery.includes('"  VALUES ?datatype {\\n"'));
   assert.ok(discovery.includes('"  ?widget mui:templateContent ?stylesheet .\\n"'));
   assert.ok(discovery.includes('"  OPTIONAL { ?widget rdfs:label ?label }\\n"'));

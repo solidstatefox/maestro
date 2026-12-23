@@ -190,7 +190,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     void loadSharedUriLabels({ addr, uris: widgetLabelUrisKey.split("\\n").filter(Boolean), preferredLanguage: preferredAlphabetLanguage, signal: controller.signal }).catch(() => {});
     return () => controller.abort();
   }, [queryTree.attributes.addr, widgetLabelUrisKey, preferredAlphabetLanguage]);
-  // Discover approved generic SHACL facet providers for the current Personal widgets.
+  // Discover approved generic Personal facet providers for the current widgets.
   const facetProperties = workspace.personalWidgets.map(widget => widget.uri);
   const liveFacetQueryXml = workspace.populationExecutionXml;
   const personalFacetProviders = usePersonalFacetProviders(facetProperties, liveFacetQueryXml, {
@@ -492,7 +492,6 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       activity: personalFacetProviders.activity,
                       providersResolved: personalFacetProviders.providersResolved,
                       discoveryQueries: personalFacetProviders.discoveryQueries,
-                      evidenceStatusByProperty: personalFacetProviders.evidenceStatusByProperty,
                       participating: personalFacetProviders.participating,
                       potential: personalFacetProviders.potential,
                       requests: workspace.facetRequestSnapshot.context.personal,

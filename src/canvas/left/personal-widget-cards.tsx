@@ -132,7 +132,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
   discoveryQueries?: readonly import("@/lib/app-lifecycle/providers").FacetDiscoveryQuery[];
   participating?: ReadonlySet<string>;
   potential?: ReadonlySet<string>;
-  evidenceStatusByProperty?: Readonly<Record<string,{status:"validating"|"passed"|"violation"|"indeterminate";message:string}>>;
+  evidenceStatusByProperty?: Readonly<Record<string,{status:"discovering"|"passed"|"indeterminate";message:string}>>;
   requests?: ReadonlyMap<string, import("@/lib/app-lifecycle/facet-requests").PersonalFacetRequest>;
   progressEnabled?: boolean;
   queryXml: string;

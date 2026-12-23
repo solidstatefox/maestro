@@ -143,7 +143,8 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       }
     });
     return () => {
-      intent.abort();
+       intent.abort();
+       window.removeEventListener("maestro:provider-script-permission-changed", receiveScriptPermissionChange);
       target.removeEventListener("maestro:provider-rendered", receiveRendered);
       target.removeEventListener("maestro:provider-error", receiveProviderError);
       target.removeEventListener("maestro:provider-action-error", receiveProviderError);

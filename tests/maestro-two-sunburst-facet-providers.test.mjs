@@ -14,7 +14,7 @@ test('both Sunbursts are independently seeded, curated, approval-gated mui:Facet
   for (const name of providers) {
     const path = name === 'category-sunburst' ? 'graph/shacl-policies/sunburst/provider.ttl' : 'graph/shacl-policies/sunburst-chartkit/provider.ttl';
     const rdf=read(path);
-    assert.match(rdf, new RegExp(`<gttp://ggg\\.maestro\\.ui/provider/${name}> a mui:Provider, mui:FacetProvider`));
+    assert.match(rdf, new RegExp(`<gttp://ggg\\.maestro\\.ui/provider/${name}> a mui:FacetProvider`));
     assert.match(rdf,/mui:accepts/);
     assert.match(rdf,/a mui:InputShape, sh:NodeShape/);
     assert.match(rdf,/sh:property \\[ sh:path rdf:type ; sh:class rdfs:Class \\]/);
@@ -30,7 +30,7 @@ test('both Sunbursts are independently seeded, curated, approval-gated mui:Facet
   assert.match(host,/discoverClientFacetProviders/);
   assert.match(pipeline,/readClientPolicyApprovals/);
   assert.match(pipeline,/candidates\.filter\(item => approved\.has\(item\.uri\)\)/);
-  assert.match(pipeline,/classEvidenceDiscoveryQuery/);
+  assert.match(pipeline,/classEvidenceDiscoveryQuery/);\n  assert.match(pipeline,/rdf:type\\/rdfs:subClassOf\\* mui:Provider/);\n  assert.doesNotMatch(pipeline,/a mui:Provider,\\s*mui:FacetProvider/);
   assert.match(host,/presentation\.providers\.map\(/);
   assert.match(host,/presentation\.select\(/);
 });
@@ -46,9 +46,9 @@ test('the Facets catalog does not constrain mui:widget as the FCT focus', () => 
     assert.match(read(item),/mui:FacetProvider a owl:Class ; rdfs:subClassOf mui:Provider/);
   }
   for (const item of ['graph/shacl-policies/tag-cloud/provider.ttl','graph/shacl-policies/email-regex/provider.ttl']) {
-    assert.match(read(item),/a mui:Provider, mui:FacetProvider/);
+    assert.match(read(item),/a mui:FacetProvider/);
   }
-  assert.equal((read('graph/shacl-policies/maestro-personal-perspectives.ttl').match(/a mui:Provider, mui:FacetProvider/g)??[]).length,3);
+  assert.equal((read('graph/shacl-policies/maestro-personal-perspectives.ttl').match(/a mui:FacetProvider/g)??[]).length,3);
 });
 
 test('the chart-kit-style Sunburst is an XSLT chart of live hierarchy, not a static revenue example', () => {

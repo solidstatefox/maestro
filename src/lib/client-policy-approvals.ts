@@ -12,29 +12,6 @@ const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const validIri = (value: string) => value.length > 0 && value.length <= 4096 && /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(value);
 export type ClientApproval = {uri:string;status:"Approved"|"Pending"|null;category:"Policy"|"Provider"|null;providerKind?:ProviderKind|null};
 
-
-/** Script permission is a separate, explicit boolean grant in the Status graph.
- * Read it directly rather than reusing the approval cache: revocation must take
- * effect on the next provider mount. */
-export async function readClientProviderScriptPermissions(uris: string[], signal?: AbortSignal, scope?: MaestroQueryScope): Promise<Map<string, boolean>> {
-  const distinct=[...new Set(uris)];
-  if(distinct.some(uri=>!validIri(uri))||distinct.length>500)throw new Error("Invalid provider identifiers.");
-  const output=new Map(distinct.map(uri=>[uri,false]));
-  if(!distinct.length)return output;
-  const ctx=await personalContext();
-  const status=resolveGraph(GRAPH.STATUS,ctx.base);
-  const query=`SELECT ?provider ?permission WHERE {
-    VALUES ?provider { ${distinct.map(uri=>`<${uri}>`).join(" ")} }
-    OPTIONAL { GRAPH <${status}> { ?provider <${MUI}scriptPermission> ?permission } }
-  }`;
-  const rows=await selectPersonal(query,ctx,signal,"ProviderScriptPermissionLookup","view",scope??{tab:"view",ribbon:"providers"});
-  for(const row of rows){
-    const uri=row.provider?.value;
-    if(uri&&output.has(uri))output.set(uri,row.permission?.value==="true"||row.permission?.value==="1");
-  }
-  return output;
-}
-
 /** Effective approvals are read from the authoritative RDF status graph.
  * A provider is Approved by a direct status assertion OR a version-matched
  * grant from any currently Approved curator. No inferred triples are written.

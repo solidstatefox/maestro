@@ -10,6 +10,8 @@ import { sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import {loadPersonalAuthSession} from "./personal-auth";
 import {providerEvidenceSession} from "./provider-evidence-auth";
 import {personalAuthenticatedFetch} from "./client-personal-request";
+import {personalAuthenticatedFctFetch} from "./client-personal-request";
+import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import {inheritQueryQueueObservation} from "./query-queue-observation";
 import {inheritActorQueryAuthority} from "./app-lifecycle/actor-query-authority";
 import { sparqlBindingsToXml } from "@/lib/sparql-results-xml";
@@ -30,11 +32,18 @@ export async function executeProviderDerivedQuery(query: ProviderQueryRequest, s
   if (!scope) throw new DOMException("Provider has no owning XState view", "AbortError");
   if (query.kind === "fct") {
     if (!query.queryXml || query.queryXml.length > 200000) throw new Error("A bounded derived FCT query is required.");
-    const response = await cachedFetchFct("/proxy/api/fct", {
+    const init: RequestInit = {
       method: "POST", cache: "no-store", signal,
-      headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon,  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Query-Label": "XSLTProvider" },
+      headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon, "x-maestro-debug-source":"urn:maestro:component:FacetShaclValidation", "x-maestro-debug-component":"FacetShaclValidation", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Query-Label": "XSLTProvider" },
       body: query.queryXml,
-    });
+    };
+    const validationDocument = new DOMParser().parseFromString(query.queryXml, "application/xml");
+    const validationViewType = Array.from(validationDocument.getElementsByTagName("*")).find(node => node.localName === "view")?.getAttribute("type");
+    const validationView = validationViewType === FCT_VIEW_TYPES.VALIDATE || validationViewType === FCT_VIEW_TYPES.VALIDATE_DATA;
+    const session = validationView ? await loadPersonalAuthSession() : null;
+    const response = session
+      ? await personalAuthenticatedFctFetch(session, "/proxy/api/fct", init, cachedFetchFct)
+      : await cachedFetchFct("/proxy/api/fct", init);
     const xml = await response.text();
     if (!response.ok || (query.requireComplete && (response.status !== 200 || response.headers.get("X-Maestro-Incomplete") === "true"))) {
       throw new ProviderFctExecutionError(

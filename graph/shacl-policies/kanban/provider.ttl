@@ -12,7 +12,8 @@
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/kanban-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/template#KanbanPerspective> .
 
-<gttp://ggg.maestro.ecosys/shacl/provider/kanban-input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/shacl/provider/kanban-input>
+    a mui:InputShape;
   sh:targetClass vfct:query .
 
 <gttp://ggg.maestro.ecosys/shacl/template#KanbanPerspective> a mui:PerspectiveWidget ;

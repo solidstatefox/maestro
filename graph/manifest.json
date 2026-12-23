@@ -41,7 +41,6 @@
   "shacl-policies/maestro-authorship-policies.ttl": "shacl-policies",
   "shacl-policies/maestro-curation-providers.ttl": "shacl-policies",
   "shacl-policies/maestro-entrypoint-view.ttl": "shacl-policies",
-  "shacl-policies/maestro-personal-perspectives.ttl": "shacl-policies",
   "shacl-policies/maestro-resource-metadata-shacl-policies.ttl": "shacl-policies",
   "shacl-policies/maestro-services.ttl": "shacl-policies",
   "shacl-policies/maestro-shacl-policies.ttl": "shacl-policies",
@@ -83,5 +82,8 @@
   "tensor/similarity/set.ttl": "tensor",
   "tensor/similarity/vector.ttl": "tensor",
   "tensor/specification.ttl": "tensor",
-  "tensor/vocabulary.ttl": "tensor"
+  "tensor/vocabulary.ttl": "tensor",
+  "shacl-policies/bookmarks-perspective/provider.ttl": "shacl-policies",
+  "shacl-policies/history-perspective/provider.ttl": "shacl-policies",
+  "shacl-policies/calendar/provider.ttl": "shacl-policies"
 }

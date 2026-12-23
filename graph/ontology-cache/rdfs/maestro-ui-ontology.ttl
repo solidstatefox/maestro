@@ -190,6 +190,7 @@ mui:ExtensionalDatatype a rdfs:Class ; rdfs:label "Extensional datatype evidence
 mui:numericalLexical a mui:ExtensionalDatatype ; rdfs:label "Numerical lexical evidence"@en .
 mui:dateFormat a mui:ExtensionalDatatype ; rdfs:label "Date format evidence"@en .
 mui:finiteNumericPopulation a mui:ExtensionalDatatype ; rdfs:label "Finite numeric population evidence"@en .
+mui:string a mui:ExtensionalDatatype ; rdfs:label "String datatype evidence"@en .
 
 mui:datatype a rdf:Property ;
     rdfs:label "extensional datatype"@en ;

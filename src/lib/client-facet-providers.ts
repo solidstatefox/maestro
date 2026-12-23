@@ -166,7 +166,8 @@ export async function discoverClientFacetProviders(
     nodeId: occurrence.nodeId as string,
   }));
   const completedProperties = new Set(requests.map(item => item.property));
-  const matches: FacetProviderMatch[] = [];\n  const errors: string[] = [];
+  const matches: FacetProviderMatch[] = [];
+  const errors: string[] = [];
   for (const request of requests) {
     signal?.throwIfAborted();
     const {property,population,addr,evidenceScope,nodeId}=request;
@@ -201,7 +202,6 @@ export async function discoverClientFacetProviders(
         label:"Occurrence-scoped population evidence evaluation",query,addr,result:message});
     }
   }
-  const errors:string[]=[];
   for(const property of properties)if(!completedProperties.has(property))onStatus?.({
     property,addr:ctx.addr,status:"indeterminate",
     message:"No complete population evidence was supplied for this facet occurrence.",

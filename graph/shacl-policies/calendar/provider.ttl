@@ -626,7 +626,6 @@
     const initial = input.value || '';
     let year = null;
     let month = null;
-    const xmlAttribute = value => String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&apos;');
     const readTime = trigger => trigger.dataset.value || '00';
     const writeTime = (trigger, content, value) => {
       trigger.dataset.value = value;
@@ -654,16 +653,22 @@
     let renderRevision = 0;
     const render = async (direction = 0, followSelection = false) => {
       const revision = ++renderRevision;
-      const monthState = Number.isInteger(year) && Number.isInteger(month)
-        ? ' year="' + year + '" month="' + (month + 1) + '"' : '';
-      const state = '<calendar-picker-state which="' + which + '"' + monthState +
-        ' direction="' + direction +
-        '" follow-selection="' + String(followSelection) +
-        '" selected="' + xmlAttribute(input.value) +
-        '" hour="' + readTime(hour) + '" minute="' + readTime(minute) +
-        '" min="' + xmlAttribute(domain?.min || '') +
-        '" max="' + xmlAttribute(domain?.max || '') +
-        '" domain-loading="' + String(domainLoading) + '"/>';
+       const stateDoc = document.implementation.createDocument("", "calendar-picker-state", null);
+       const state = stateDoc.documentElement;
+       state.setAttribute("which", which);
+       state.setAttribute("direction", String(direction));
+       state.setAttribute("follow-selection", String(followSelection));
+       state.setAttribute("selected", input.value);
+       state.setAttribute("hour", readTime(hour));
+       state.setAttribute("minute", readTime(minute));
+       state.setAttribute("min", domain?.min || "");
+       state.setAttribute("max", domain?.max || "");
+       state.setAttribute("domain-loading", String(domainLoading));
+       if (Number.isInteger(year) && Number.isInteger(month)) {
+         state.setAttribute("year", String(year));
+         state.setAttribute("month", String(month + 1));
+       }
+       const rendered = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(stateDoc), signal);
       const rendered = await api.transformXml(stylesheet, state, signal);
       signal.throwIfAborted();
       if (revision !== renderRevision) return;

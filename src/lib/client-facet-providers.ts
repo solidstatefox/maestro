@@ -154,7 +154,7 @@ function calendarContractMatches(matches: FacetProviderMatch[], rows: Row[], evi
     if (!range) return true;
     if (DATE_DATATYPES.has(accepted)) return range === accepted;
     if (accepted === XSD+"string") return range === XSD+"string";
-    if (accepted === DATE_FORMAT) return evidence.datatypes.includes(range);
+    if (accepted === DATE_FORMAT) return true;
     return false;
   }));
 }

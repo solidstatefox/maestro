@@ -82,7 +82,7 @@ test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
   assert.match(numeric, /sh:datatype mui:numericalLexical/);
   assert.doesNotMatch(numeric, /mui:inputShape/);
 
-  const calendar = read("graph/shacl-policies/maestro-personal-perspectives.ttl");
+  const calendar = read("graph/shacl-policies/calendar/provider.ttl");
   assert.match(calendar, /mui:accepts <gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/calendar-input>/);
   assert.doesNotMatch(calendar, /sh:path mui:facetValue|mui:validatedTemporalPopulation|sh:path mui:dateFormat/);
   assert.equal((calendar.match(/a mui:FacetProvider/g) ?? []).length, 1);
@@ -98,7 +98,8 @@ test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
   const ontology = read("graph/ontology-cache/rdfs/maestro-ui-ontology.ttl");
   const curation = read("graph/shacl-policies/maestro-curation-providers.ttl");
   assert.doesNotMatch(ontology, /DateRangeFacetWidget|NumericRangeFacetWidget|TagCloudFacetWidget|mui:tagProperty/);
-  assert.doesNotMatch(curation, /provider\/numeric-range|provider\/temporal-inferred/);
+  assert.doesNotMatch(curation, /provider\/numeric-range/);
+  assert.match(curation, /provider\/calendar/);
 });
 
 test("Personal facet header follows the Categories one-row header anatomy", () => {

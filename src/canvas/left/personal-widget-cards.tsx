@@ -549,7 +549,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                 </>
               )}
           </WidgetArticle>
-          
+          </FacetProviderProgress>
           );
         })}
       </CardsWrapper>

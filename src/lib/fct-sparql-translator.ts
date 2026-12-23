@@ -2244,7 +2244,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         sumEvidence(nativeFiniteExpression, "nativeFiniteCount"),
         sumEvidence(lexicalExpression, "numericLexicalCount"),
         ...dateFormatProjections.map(([name, pattern]) =>
-          sumEvidence("REGEX(STR(" + evidenceTarget + "), \"" + pattern + "\")", name)),
+          sumEvidence("isLiteral(" + evidenceTarget + ") && REGEX(STR(" + evidenceTarget + "), \"" + pattern + "\")", name)),
       ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:evidenceScope}] : evidenceScope,
       groupBy: [termExpr(predicateTerm), inferred, original, termKind] });
   }

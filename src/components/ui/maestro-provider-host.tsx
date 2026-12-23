@@ -133,7 +133,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
         }
         if (current()) {
           mountMaestroProviderHtml(componentUrn, markup, "html", {allowScripts});
-          if (!allowScripts && /<script\\b/i.test(markup)) {
+          if (!allowScripts && /<script\b/i.test(markup)) {
             setProviderError(permissionLookupFailed
               ? "Maestro could not verify this provider's script permission. Its scripts were kept inactive."
               : "This provider needs script permission to finish rendering. Its scripts are currently inactive.");

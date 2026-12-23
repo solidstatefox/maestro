@@ -144,6 +144,9 @@ export async function validateClientShaclRows(
   if (!focusUris.length || focusUris.length > 5000 || focusUris.some(uri => !validFocus(uri))) throw new Error("A bounded list of valid SHACL focus nodes is required.");
   const cacheKey=JSON.stringify([cacheScope,shapeUri,[...focusUris].sort(),rows]);
   const dataBlankNodes = createBlankNodeLabelAllocator("data");
+  // Keep target blank-node labels stable across prepared-validator cache hits,
+  // even if the surrounding RDF triple order or neighborhood changes.
+  for (const focus of [...focusUris].filter(value => value.startsWith("_:")).sort()) dataBlankNodes(focus);
   const focusTerm = (value: string) => value.startsWith("_:")
     ? rdf.blankNode(dataBlankNodes(value))
     : rdf.namedNode(value);

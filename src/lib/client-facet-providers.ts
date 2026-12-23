@@ -252,9 +252,12 @@ export async function discoverClientFacetProviders(
   const matches = uniqueCandidates.filter(item => approved.has(item.uri));
 
   if (input.direction !== "class") {
-    const reported = new Set((input.populations ?? []).map(item => iriContext.expand(item.property)));
+    const completed = new Set((input.populations ?? []).filter(item =>
+      item.evidence.complete && item.evidence.items.length > 0 &&
+      typeof item.nodeId === "string" && item.evidence.nodeId === item.nodeId)
+      .map(item => iriContext.expand(item.property)));
     for (const property of properties) {
-      if (!reported.has(property)) onStatus?.({ property, addr: ctx.addr, status: "indeterminate",
+      if (!completed.has(property)) onStatus?.({ property, addr: ctx.addr, status: "indeterminate",
         message: "No complete population evidence was supplied for this facet." });
     }
   }

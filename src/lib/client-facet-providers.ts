@@ -64,7 +64,7 @@ function values(iris: string[]): string {
  * entry point; the accepted SHACL NodeShape declares datatype/class evidence.
  * RDFS subclass traversal includes FacetProvider subclasses of Provider.
  * Personal facet shapes use mui:facetValue, while Categories uses rdf:type. */
-function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string): string {
+function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string, ontologyGraph: string): string {
   const acceptedValues = values(acceptedTypes);
   if (!acceptedValues) return "";
   return "PREFIX mui: <"+MUI+"> PREFIX sh: <"+SH+"> PREFIX rdf: <"+RDF+"> PREFIX rdfs: <"+RDFS+">\n" +
@@ -72,7 +72,7 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
     "  VALUES ?property { <"+property+"> }\n" +
     "  VALUES ?acceptedType { "+acceptedValues+" }\n" +
     "  GRAPH <"+graph+"> {\n" +
-    "    ?provider rdf:type/rdfs:subClassOf* mui:Provider ; mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
+    "    ?provider rdf:type ?providerClass ; mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
     "    ?shape a mui:InputShape, sh:NodeShape .\n" +
     "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first/sh:property|sh:and/rdf:rest*/rdf:first/sh:property|sh:xone/rdf:rest*/rdf:first/sh:property) ?propertyShape .\n" +
     "    ?propertyShape sh:path ?shapePath .\n" +
@@ -89,13 +89,14 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
     "    ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .\n" +
     "    OPTIONAL { ?widget rdfs:label ?label }\n" +
     "  }\n" +
+    "  GRAPH <"+ontologyGraph+"> { ?providerClass rdfs:subClassOf* mui:Provider }\n" +
     "} ORDER BY ?provider ?acceptedType";
 }
 
 /** Categories supplies rdfs:Class evidence; it uses the same query and
  * provider lifecycle as a Personal facet datatype. */
-function classEvidenceDiscoveryQuery(property: string, graph: string): string {
-  return acceptedEvidenceDiscoveryQuery(property, [RDFS+"Class"], graph);
+function classEvidenceDiscoveryQuery(property: string, graph: string, ontologyGraph: string): string {
+  return acceptedEvidenceDiscoveryQuery(property, [RDFS+"Class"], graph, ontologyGraph);
 }
 
 async function runDiscoveryQuery(query: string, property: string, label: string, addr: string,
@@ -146,12 +147,13 @@ export async function discoverClientFacetProviders(
   const ctx = await personalContext();
   signal?.throwIfAborted();
   const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
+  const ontologyGraph = resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base);
   const candidates: FacetProviderMatch[] = [];
   const errors: string[] = [];
 
   if (input.direction === "class") {
     const property = properties[0];
-    const query = classEvidenceDiscoveryQuery(property, graph);
+    const query = classEvidenceDiscoveryQuery(property, graph, ontologyGraph);
     try {
       const rows = await runDiscoveryQuery(query, property, "Categories class-evidence provider discovery",
         ctx.addr, ctx, signal, onQuery);
@@ -183,7 +185,7 @@ export async function discoverClientFacetProviders(
           message: "This population has no usable datatype evidence for provider matching." });
         continue;
       }
-      const query = acceptedEvidenceDiscoveryQuery(property, acceptedTypes, graph);
+      const query = acceptedEvidenceDiscoveryQuery(property, acceptedTypes, graph, ontologyGraph);
       try {
         const rows = await runDiscoveryQuery(query, property, "Facet provider discovery", addr, ctx, signal, onQuery);
         const matches = matchesAcceptedEvidence(rows, property, acceptanceGroups,

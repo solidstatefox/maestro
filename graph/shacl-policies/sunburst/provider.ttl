@@ -5,7 +5,7 @@
 
 # Opt-in facet renderer: eligibility requires the Categories (rdf:type) facet.
 # The user must approve this provider directly or through a matching curator grant.
-<gttp://ggg.maestro.ui/provider/category-sunburst> a mui:Provider, mui:FacetProvider ;
+<gttp://ggg.maestro.ui/provider/category-sunburst> a mui:FacetProvider ;
   rdfs:label "Sunburst"@en ;
   mui:icon "chart-pie" ;
   mui:requestsClassTree true ;

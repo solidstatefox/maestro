@@ -12,7 +12,8 @@
   mui:accepts <gttp://ggg.maestro.ui/provider/category-sunburst-input> ;
   mui:widget <gttp://ggg.maestro.ui/widget/category-sunburst> .
 
-<gttp://ggg.maestro.ui/provider/category-sunburst-input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ui/provider/category-sunburst-input>
+    a mui:InputShape;
   sh:property [ sh:path rdf:type ; sh:class rdfs:Class ] .
 
 <gttp://ggg.maestro.ui/widget/category-sunburst> a mui:FacetWidget ;

@@ -20,7 +20,7 @@
   sh:property [
     sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
       [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
-      [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
+      [ sh:datatype xsd:gYearMonth ]
       [ sh:datatype mui:dateFormat ] )
   ] .
 <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;

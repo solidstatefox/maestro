@@ -4,42 +4,38 @@ import fs from "node:fs";
 
 const read = path => fs.readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
-test("Personal facets use one mui:accepts query driven by occurrence datatype evidence", () => {
+test("Personal facets use one mui:accepts query driven by accepted SHACL evidence", () => {
   const discovery = read("src/lib/client-facet-providers.ts");
   assert.match(discovery, /function acceptedEvidenceDiscoveryQuery/);
-  assert.match(discovery, /mui:accepts \?shape/);
+  assert.match(discovery, /mui:accepts \\?shape/);
+  assert.match(discovery, /mui:facetProperty \\?property/);
   assert.doesNotMatch(discovery, /mui:facetValue/);
-  assert.match(discovery, /rdf:type \?providerClass/);
-  assert.match(discovery, /GRAPH <"\+ontologyGraph\+">/);
-  assert.match(discovery, /\?providerClass rdfs:subClassOf\* mui:Provider/);
-  assert.match(discovery, /\?shape a \?shapeClass/);
-  assert.match(discovery, /\?shapeClass rdfs:subClassOf\* sh:NodeShape/);
-  const hierarchy = read("graph/ontology-cache/rdfs/maestro-node-shape-hierarchy.ttl");
-  assert.match(hierarchy, /mui:InputShape rdfs:subClassOf mui:Nodeshape/);
-  assert.match(hierarchy, /mui:Nodeshape[\\s\\S]*rdfs:subClassOf sh:NodeShape/);
-  assert.match(discovery, /resolveGraph\(GRAPH\.ONTOLOGY_CACHE, ctx\.base\)/);
-  assert.doesNotMatch(discovery, /a mui:Provider,\s*mui:FacetProvider/);
-  assert.match(discovery, /VALUES \?acceptedType/);
+  assert.doesNotMatch(discovery, /ontologyGraph|providerClass|shapeClass|rdfs:subClassOf/);
+  assert.match(discovery, /sh:datatype \\?acceptedType/);
+  assert.match(discovery, /sh:class \\?acceptedType/);
+  assert.match(discovery, /OPTIONAL \\{ \\?propertyShape sh:path \\?shapePath \\}/);
+  assert.match(discovery, /!BOUND\\(\\?shapePath\\) \\|\\| \\?shapePath = \\?property/);
   assert.match(discovery, /populationAcceptanceGroups/);
-  assert.match(discovery, /item\.annotations\?\.numericLexical/);
-  assert.match(discovery, /item\.annotations\?\.dateFormat/);
-  assert.match(discovery, /OPTIONAL \{ \?propertyShape sh:path \?shapePath \}/);
-  assert.match(discovery, /!BOUND\(\?shapePath\) \|\| \?shapePath = \?property/);
-  assert.doesNotMatch(discovery, /finiteNumericPopulation|validatedTemporalPopulation/);
-  assert.match(discovery, /occurrence\.evidence\.scope/);
+  assert.match(discovery, /acceptedTypes\\?: string\\[\\]/);
+  assert.match(discovery, /input\\.acceptedTypes/);
+  assert.match(discovery, /item\\.annotations\\?\\.numericLexical/);
+  assert.match(discovery, /item\\.annotations\\?\\.dateFormat/);
+  assert.doesNotMatch(discovery, /finiteNumericPopulation|validatedTemporalPopulation|facetDirection/);
   assert.match(discovery, /matchesAcceptedEvidence/);
   assert.match(discovery, /readClientPolicyApprovals/);
   assert.doesNotMatch(discovery, /calendarDiscoveryQuery|numericDiscoveryQuery|tagDiscoveryQuery|calendarContractMatches|numericContractMatches/);
-  assert.doesNotMatch(discovery, /DateRangeFacetWidget|NumericRangeFacetWidget|TagCloudFacetWidget|calendar-path|calendar-datatype/);
-  assert.doesNotMatch(discovery, /facetDirection/);
 });
 
 test("Categories uses the same accepted-evidence query with rdfs:Class", () => {
   const discovery = read("src/lib/client-facet-providers.ts");
-  assert.match(discovery, /function classEvidenceDiscoveryQuery/);
-  assert.match(discovery, /acceptedEvidenceDiscoveryQuery\(property, \[RDFS\+"Class"\], graph, ontologyGraph\)/);
-  assert.match(discovery, /sh:datatype \?acceptedType/);
-  assert.match(discovery, /sh:class \?acceptedType/);
+  const presentation = read("src/canvas/left/facet-presentation.tsx");
+  assert.match(presentation, /acceptedTypes: \\[RDFS_CLASS\\]/);
+  assert.match(presentation, /const RDFS_CLASS = "http:\\/\\/www\\.w3\\.org\\/2000\\/01\\/rdf-schema#Class"/);
+  assert.match(discovery, /sh:class \\?acceptedType/);
+  const sunburst = read("graph/shacl-policies/sunburst/provider.ttl");
+  assert.match(sunburst, /mui:accepts <gttp:\\/\\/ggg\\.maestro\\.ui\\/provider\\/category-sunburst-input>/);
+  assert.match(sunburst, /mui:facetProperty rdf:type/);
+  assert.match(sunburst, /sh:path rdf:type ; sh:class rdfs:Class/);
 });
 
 test("Provider lifecycle and hook expose only generic provider matches", () => {

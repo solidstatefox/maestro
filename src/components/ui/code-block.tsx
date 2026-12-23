@@ -237,10 +237,15 @@ export function CodeBlock({
             onClick={event => {
               if (event.shiftKey && resultsUrl) {
                 event.preventDefault();
-                // Open with the browser's normal _blank browsing-context behavior.
-                // Omitting window features avoids requesting a popup window.
-                const resultsTab = window.open(resultsUrl, "_blank");
-                if (resultsTab) resultsTab.opener = null;
+                // Use a real, noopener _blank link so Shift+Execute opens a
+                // separate tab without requesting popup-window features.
+                const resultsLink = document.createElement("a");
+                resultsLink.href = resultsUrl;
+                resultsLink.target = "_blank";
+                resultsLink.rel = "noopener noreferrer";
+                document.body.appendChild(resultsLink);
+                resultsLink.click();
+                resultsLink.remove();
               }
             }}
             className="inline-flex h-7 items-center gap-1 rounded border border-input bg-background px-2 text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

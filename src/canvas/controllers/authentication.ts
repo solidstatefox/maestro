@@ -224,26 +224,20 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     if(closeLoginDialog)deps.setLoginDialogOpen(false);
     browserLog.info("session.restore.local-ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,cachedAvailable});
     browserLog.info("session.reconcile.started",{requestId,elapsedMs:Date.now()-lifecycleStarted});
-    // Reconcile independent authenticated projections and RDF Sink provisioning
-    // concurrently. Catalogue hydration depends on the builder RDF being present,
-    // so it runs only after this parallel group has completed.
-    const [seedState,completeBindings,refreshedKinds,entries]=await Promise.all([
-      provisionGraphSeedSinks(session,attempt.signal).catch(error=>{
-        // RDF Sink provisioning is entirely optional for loading. Any failure,
-        // including a provisioning request interrupted by cancellation, must
-        // not make the independent session reconciliation wait fail.
-        logMaestroOperationalWarning("session.graph-seed.provisioning.failed",{
-          requestId,errorName:error instanceof Error?error.name:"UnknownError",
-        });
-        return {
-          changedGraphs:[],
-        };
-      }),
+    // Provider discovery depends on the SHACL policies RDF Sink. Reconcile
+    // the independent bootstrap and graph directory while provisioning, but
+    // do not query KindProviders until that archive is confirmed applied.
+    const [seedState,completeBindings,entries]=await Promise.all([
+      provisionGraphSeedSinks(session,attempt.signal),
       refreshAuthBootstrap(session,attempt.signal,{apply:false}).catch(error=>{throw new Error("Bootstrap: "+(error instanceof Error?error.message:String(error)));}),
-      loadMaestroKinds(attempt.signal,"personal-initialization",{apply:false}).catch(error=>{throw new Error("Kinds: "+(error instanceof Error?error.message:String(error)));}),
-      listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error("Personal graph directory: "+(error instanceof Error?error.message:String(error)));}),
+      listPersonalGraphServers(session,attempt.signal,"personal-initialization").catch(error=>{throw new Error("Personal graph directory: "+(error instanceof Error?error.message:String(error)));}),
     ]);
     if(seedState.changedGraphs.length)browserLog.info("session.graph-seed.synchronized",{requestId,changedGraphs:seedState.changedGraphs});
+    if(attempt.signal.aborted)return false;
+    const policySeedFailure=seedState.failedSinks.find(sink=>sink.archive==="shacl/policies.tar.gz");
+    if(policySeedFailure)throw new Error("SHACL policies seed provisioning failed: "+policySeedFailure.error);
+    const refreshedKinds=await loadMaestroKinds(attempt.signal,"personal-initialization",{apply:false})
+      .catch(error=>{throw new Error("Kinds: "+(error instanceof Error?error.message:String(error)));});
     if(attempt.signal.aborted)return false;
     await hydrateSparqlBuilderCatalogue(attempt.signal)
       .catch(error=>{throw new Error("SPARQL builder catalogue: "+(error instanceof Error?error.message:String(error)));});
@@ -322,9 +316,11 @@ export function useAuthenticationSessionLifecycle(deps:AuthenticationLifecycleDe
       });
     };
     const unsubscribe=subscribeDigestSessionChanges(synchronize);
-    void controller.run("restore",attempt=>restoreUserSession(deps,attempt));
+    const active=controller.getSnapshot();
+    if(!(active.matches("running")&&active.context.request?.purpose==="restore"))
+      void controller.run("restore",attempt=>restoreUserSession(deps,attempt));
     return()=>{
-      mounted=false;unsubscribe();controller.stop();
+      mounted=false;unsubscribe();controller.deferStop();
       // Strict Mode remount is not logout. The Digest carrier must survive.
     };
   },[controller]);

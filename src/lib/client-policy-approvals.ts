@@ -78,3 +78,43 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
   }
   return distinct.map(uri=>output.get(uri) ?? {uri,status:null,category:null});
 }
+
+
+/** Read explicit script grants from the personal Status graph. A grant is
+ * effective only for the exact provider implementation digest that was
+ * reviewed; a changed implementation therefore requires a fresh grant. */
+export async function readClientProviderScriptPermissions(
+  uris: string[], signal?: AbortSignal, scope?: MaestroQueryScope,
+): Promise<Map<string,boolean>> {
+  const distinct=[...new Set(uris)];
+  if(distinct.length>500||distinct.some(uri=>!validIri(uri)))throw new Error("Invalid provider identifiers.");
+  const output=new Map<string,boolean>();
+  if(!distinct.length)return output;
+  const ctx=await personalContext();
+  const shapes=resolveGraph(GRAPH.SHACL_POLICIES,ctx.base);
+  const otc=resolveGraph(GRAPH.OTC_TRANSCODERS,ctx.base);
+  const status=resolveGraph(GRAPH.STATUS,ctx.base);
+  const values=distinct.map(uri=>`<${uri}>`).join(" ");
+  const query=`PREFIX mui: <${MUI}> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+    SELECT DISTINCT ?provider ?digest ?allowed ?grantDigest WHERE {
+      VALUES ?provider { ${values} }
+      {
+        GRAPH <${shapes}> { ?provider a mui:Provider ; mui:implementationDigest ?digest }
+      } UNION {
+        GRAPH <${otc}> { ?provider a mui:Provider ; mui:implementationDigest ?digest }
+      }
+      OPTIONAL { GRAPH <${status}> {
+        ?provider mui:allowScript ?allowed .
+        OPTIONAL { ?provider mui:allowScriptDigest ?grantDigest }
+      } }
+    }`;
+  const rows=await selectPersonal(query,ctx,signal,"ProviderScriptPermissionLookup","view",scope??{tab:"personal",ribbon:"session"});
+  for(const uri of distinct){
+    const matches=rows.filter(row=>row.provider?.value===uri);
+    const digests=[...new Set(matches.map(row=>row.digest?.value).filter((value):value is string=>!!value))];
+    const granted=digests.length===1&&matches.some(row=>
+      (row.allowed?.value==="true"||row.allowed?.value==="1")&&row.grantDigest?.value===digests[0]);
+    output.set(uri,granted);
+  }
+  return output;
+}

@@ -588,10 +588,6 @@
     if (doc.querySelector('parsererror')) throw new Error('Invalid Calendar provider XML.');
     return doc;
   };
-  const binding = (doc, result, name) => {
-    const row = Array.from(result.children).find(n => n.localName === 'binding' && n.getAttribute('name') === name);
-    return row?.firstElementChild?.textContent || '';
-  };
   const execute = async kind => {
     const source = parseXml(queryXml);
     const envelope = parseXml('<temporal-query/>');
@@ -861,6 +857,11 @@
       next.setAttribute("aria-label", output.getAttribute("data-next-label") || "Next period");
       grid.className = output.getAttribute("data-grid-class") || "grid gap-1 grid-cols-3";
       grid.replaceChildren(...Array.from(output.children, child => document.importNode(child, true)));
+       const effectiveMin = output.getAttribute("data-domain-min") || "";
+       const effectiveMax = output.getAttribute("data-domain-max") || "";
+       const domainChanged = effectiveMin !== (domain?.min || "") || effectiveMax !== (domain?.max || "");
+       domain = effectiveMin && effectiveMax ? {min:effectiveMin,max:effectiveMax} : null;
+       if (domainChanged && fromPicker && toPicker) { fromPicker.refresh(); toPicker.refresh(); await validateRange(); }
       root.querySelectorAll("[data-resolution]").forEach(button => {
         const active = button.dataset.resolution === resolution;
         button.setAttribute("aria-pressed", String(active));
@@ -1008,7 +1009,7 @@
       root.dispatchEvent(new CustomEvent('maestro:provider-error',{bubbles:true,detail:{message:diagnostic}}));
     }
     fromPicker.refresh(); toPicker.refresh();
-    validateRange();
+    await validateRange();
     render();
     if (loadingNode) loadingNode.hidden = true;
     root.dataset.providerPhase = 'ready';

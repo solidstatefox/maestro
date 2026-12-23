@@ -129,3 +129,9 @@ test("Personal provider and metadata probe debug messages do not write to the br
   const metadata = read("src/lib/server-metadata.ts");
   assert.doesNotMatch(metadata, /MAESTRO-GRAPH-METADATA-PROBE/);
 });
+
+test("FacetProvider resources are directly approvable through the Provider status machine", () => {
+  const approval = read("src/lib/approval-update.ts");
+  assert.ok(approval.includes("UNION { GRAPH <${shapes}> { ?subject a mui:FacetProvider } }"));
+  assert.match(approval, /kinds\.has\("provider"\)\?"Provider"/);
+});

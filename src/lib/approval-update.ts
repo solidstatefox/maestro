@@ -50,6 +50,7 @@ export async function changeApprovals(uris: string[], status: "Approved" | "Pend
       UNION {
         { GRAPH <${shapes}> { ?subject a mui:Provider } }
         UNION { GRAPH <${otc}> { ?subject a mui:Provider } }
+        UNION { GRAPH <${shapes}> { ?subject a mui:FacetProvider } }
         FILTER NOT EXISTS { GRAPH <${shapes}> { ?subject a mui:CurationProvider } }
         FILTER NOT EXISTS { GRAPH <${shapes}> { ?subject a mui:ClassPolicy } }
         BIND("provider" AS ?kind)

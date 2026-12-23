@@ -154,7 +154,12 @@ test('generic provider discovery does not issue a read for an empty property lis
 test('approval lookup consumes one positive-fact SELECT, keeps curator grants and rejects unknown providers',async()=>{
  const queries=[],mui='gttp://ggg.maestro.ecosys/ns/ui#';
  const facts=[{policy:val('urn:direct'),flag:val('isProvider')},{policy:val('urn:direct'),assertion:val(mui+'Approved')},{policy:val('urn:direct'),flag:val('isPerspective')},{policy:val('urn:grant'),flag:val('isProvider')},{policy:val('urn:grant'),flag:val('curated')},{policy:val('urn:pending'),flag:val('isProvider')},{policy:val('urn:curator'),flag:val('isCurator')},{policy:val('urn:curator'),flag:val('curated')}];
- const approval=loadModule('src/lib/client-policy-approvals.ts',{...graphImports,'@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal'}),selectPersonal:async q=>{queries.push(q);return facts;}}});
+ const approval=loadModule('src/lib/client-policy-approvals.ts',{
+   ...graphImports,
+   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'urn:personal'}),selectPersonal:async q=>{queries.push(q);return facts;}},
+   '@/lib/shacl-prepared-cache':{personalShaclCacheScope:()=> 'scope'},
+   '@/lib/perspective-discovery-cache':{getOrLoadPerspectiveDiscovery:async(_key,_ttl,loader,signal)=>loader(signal??new AbortController().signal)},
+ });
  const rows=await approval.readClientPolicyApprovals(['urn:direct','urn:grant','urn:pending','urn:curator','urn:missing']);
  assert.deepEqual(plain(rows.map(r=>r.status)),['Approved','Approved','Pending','Pending',null]);assert.equal(rows[0].providerKind,'perspectives');assert.equal(queries.length,1);assert.doesNotMatch(queries[0],/OPTIONAL/);assert.match(queries[0],/implementationDigest/);assert.match(queries[0],/approvedDigest/);
  if(process.env.MAESTRO_APPROVAL_TEST_QUERY_FILE)fs.writeFileSync(process.env.MAESTRO_APPROVAL_TEST_QUERY_FILE,queries[0]);

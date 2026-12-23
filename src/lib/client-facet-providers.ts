@@ -141,6 +141,14 @@ function evaluateValueShape(graph: ShapeGraph, node: string,
 
 /** Evaluate a node/property shape against the complete predicate population.
  * Cardinality is computed over the population, never separately per datatype. */
+function hasValueConstraint(graph: ShapeGraph, node: string, seen = new Set<string>()): boolean {
+  if (seen.has(node) || values(graph, node, SH+"property").length) return false;
+  seen.add(node);
+  return values(graph, node, SH+"datatype").length > 0 ||
+    values(graph, node, MUI+"datatype").length > 0 ||
+    values(graph, node, OR_BRANCH).some(branch => hasValueConstraint(graph, branch, seen));
+}
+
 function evaluatePropertyShape(graph: ShapeGraph, node: string,
   items: ProviderPopulationEvidence["items"][number][]): Evaluation {
   const total = populationTotal(items);
@@ -163,8 +171,7 @@ function evaluatePropertyShape(graph: ShapeGraph, node: string,
 
   const alternatives = values(graph, node, OR_BRANCH);
   if (alternatives.length) {
-    const valueAlternatives = alternatives.some(branch =>
-      values(graph, branch, SH+"datatype").length > 0 || values(graph, branch, MUI+"datatype").length > 0);
+    const valueAlternatives = alternatives.some(branch => hasValueConstraint(graph, branch));
     if (valueAlternatives) {
       for (const item of items) {
         const outcomes = alternatives.map(branch => evaluateValueShape(graph, branch, item));
@@ -172,7 +179,7 @@ function evaluatePropertyShape(graph: ShapeGraph, node: string,
         if (!outcomes.includes("pass") && outcomes.includes("indeterminate")) result = "indeterminate";
       }
     } else {
-      const outcomes = alternatives.map(branch => evaluateNodeShape(graph, branch, items));
+      const outcomes = alternatives.map(branch => evaluateNodeShape(graph, branch, items, property));
       if (!outcomes.includes("pass")) {
         if (outcomes.includes("indeterminate")) result = "indeterminate";
         else return "fail";
@@ -183,23 +190,19 @@ function evaluatePropertyShape(graph: ShapeGraph, node: string,
   return result;
 }
 function evaluateNodeShape(graph: ShapeGraph, node: string,
-  items: ProviderPopulationEvidence["items"][number][]): Evaluation {
-  const propertyShapes = values(graph, node, SH+"property");
-  const matching = propertyShapes.filter(propertyShape =>
-    values(graph, propertyShape, SH+"path").length > 0);
-  if (matching.length) {
-    const outcomes = matching.map(propertyShape => evaluatePropertyShape(graph, propertyShape, items));
-    if (outcomes.includes("fail")) return "fail";
-    if (outcomes.includes("indeterminate")) return "indeterminate";
-    return "pass";
-  }
+  items: ProviderPopulationEvidence["items"][number][], property: string): Evaluation {
+  const outcomes: Evaluation[] = [];
+  const matching = values(graph, node, SH+"property").filter(propertyShape =>
+    values(graph, propertyShape, SH+"path").includes(property));
+  if (matching.length) outcomes.push(...matching.map(propertyShape => evaluatePropertyShape(graph, propertyShape, items)));
   const alternatives = values(graph, node, OR_BRANCH);
   if (alternatives.length) {
-    const outcomes = alternatives.map(branch => evaluateNodeShape(graph, branch, items));
-    if (outcomes.includes("pass")) return "pass";
-    return outcomes.includes("indeterminate") ? "indeterminate" : "fail";
+    const branchOutcomes = alternatives.map(branch => evaluateNodeShape(graph, branch, items, property));
+    outcomes.push(branchOutcomes.includes("pass") ? "pass"
+      : branchOutcomes.includes("indeterminate") ? "indeterminate" : "fail");
   }
-  return "fail";
+  if (!outcomes.length || outcomes.includes("fail")) return "fail";
+  return outcomes.includes("indeterminate") ? "indeterminate" : "pass";
 }
 function matchesAcceptedEvidence(rows: Row[], property: string,
   population: Population, evidenceScope?: string, nodeId?: string): {
@@ -210,7 +213,7 @@ function matchesAcceptedEvidence(rows: Row[], property: string,
   const matches = rowsToMatches(rows, property, evidenceScope, nodeId);
   let indeterminate = false;
   const accepted = matches.filter(match => {
-    const outcome = evaluateNodeShape(graph, match.shapeUri, items);
+    const outcome = evaluateNodeShape(graph, match.shapeUri, items, property);
     if (outcome === "indeterminate") indeterminate = true;
     return outcome === "pass";
   });

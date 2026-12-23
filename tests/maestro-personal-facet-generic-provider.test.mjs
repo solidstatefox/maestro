@@ -99,7 +99,7 @@ test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
   assert.doesNotMatch(numeric, /mui:inputShape/);
 
   const calendar = read("graph/shacl-policies/maestro-personal-perspectives.ttl");
-  assert.match(calendar, /mui:accepts <gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/temporal-inferred-input>/);
+  assert.match(calendar, /mui:accepts <gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/calendar-input>/);
   assert.doesNotMatch(calendar, /sh:path mui:facetValue|mui:validatedTemporalPopulation|sh:path mui:dateFormat/);
   assert.equal((calendar.match(/a mui:FacetProvider/g) ?? []).length, 1);
   assert.match(calendar, /sh:datatype mui:dateFormat/);

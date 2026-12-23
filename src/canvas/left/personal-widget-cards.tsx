@@ -202,9 +202,11 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const canGroupByFacet = workspaceTab === "browse" && groupByOptions.some((option) => option.key === groupOptionKey);
           // Provider registries use RDF IRIs; keep widget.uri unchanged for FCT writes.
           const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
-          const discoveryQueries = facetDiscovery?.participating?.has(widgetPropertyIri)
-            ? (facetDiscovery.discoveryQueries ?? []).filter(item => item.property === widgetPropertyIri)
-            : [];
+          // Keep the exact SPARQL emitted by provider discovery visible even
+          // when this facet is no longer marked participating by the progress
+          // lifecycle. The query is the primary diagnostic for an empty provider list.
+          const discoveryQueries = (facetDiscovery?.discoveryQueries ?? [])
+            .filter(item => item.property === widgetPropertyIri && item.type === "facet-provider-discovery");
           const facetProviders = (facetDiscovery?.providers?.get(widgetPropertyIri) ?? []).filter(item => !item.evidenceScope || (item.evidenceScope === widget.populationEvidence?.scope && (!item.nodeId || item.nodeId === widget.populationEvidence?.nodeId)));
           const providerChoices = facetProviders.map(item => ({
             key: item.uri + "|" + (item.widget ?? ""),

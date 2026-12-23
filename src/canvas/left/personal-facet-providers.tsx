@@ -13,7 +13,7 @@ import {
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
 import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
 
-/** Evidence-first Calendar, Numeric and Tag Cloud discovery for Personal facets. */
+/** Evidence-first Personal facet provider discovery using each occurrence's datatype evidence. */
 export function usePersonalFacetProviders(
   properties: string[],
   queryXml = "",

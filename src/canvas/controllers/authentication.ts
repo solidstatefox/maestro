@@ -14,7 +14,7 @@ import { hydrateSparqlBuilderCatalogue, restoreSparqlBuilderCatalogue } from "@/
 import { provisionGraphSeedSinks } from "@/lib/client-graph-seed-sync";
 import { loginConnectionMessage } from "@/lib/login-connection-error";
 import { hydratePersonalHttpOutcome } from "@/lib/personal-session-hint";
-import { browserLog, logMaestroOperationalWarning } from "@/lib/maestro-client-logging";
+import { browserLog } from "@/lib/maestro-client-logging";
 
 async function digestRows(rows:readonly unknown[]):Promise<string>{
   if(!globalThis.crypto?.subtle)throw new Error("Web Crypto is required to verify cached policy projections.");

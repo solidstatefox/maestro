@@ -563,7 +563,7 @@ export function PersonalWidgetQueryListener({
                   datatypeEvidence: [...new Set((data.datatypeEvidence ?? []).filter(item=>item.termKind==="literal").flatMap(item=>[item.datatype,item.originalDatatype]).filter((item):item is string=>Boolean(item)))],
                   populationEvidence: data.evidenceStatus==="complete" && Boolean(data.evidenceNodeId) && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable")
                     ? { scope: liveQueryScopeXml, nodeId: data.evidenceNodeId, addr: data.executionAddr, queryXml: widgetQueryXml, complete: true, items: (data.datatypeEvidence ?? []).map(item => ({
-                        predicate: item.predicate, datatype: item.datatype, originalDatatype: item.originalDatatype,
+                        predicate: item.predicate, datatype: item.datatype, originalDatatype: item.originalDatatype, format: item.format,
                         termKind: item.termKind, count: item.count,
                         annotations: {
                           nativeFinite: item.nativeFinite ? "true" : "false",

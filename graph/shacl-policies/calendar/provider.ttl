@@ -693,7 +693,7 @@
     const renderSafely = (direction = 0, followSelection = false) => render(direction, followSelection).catch(error => {
       if (signal.aborted) return;
       const message = error instanceof Error ? error.message : 'Calendar date-picker rendering failed.';
-      root.dispatchEvent(new CustomEvent('maestro:provider-error',{bubbles:true,detail:{message}}));
+      root.dispatchEvent(new CustomEvent('maestro:provider-error',{bubbles:true,detail:{message,terminal:false}}));
     });
     grid.addEventListener('click', event => {
       const button = event.target instanceof Element ? event.target.closest('button[data-picker-day]') : null;
@@ -870,7 +870,7 @@
     } catch (error) {
       if (signal.aborted) return;
       const message = error instanceof Error ? error.message : "Calendar bucket rendering failed.";
-      root.dispatchEvent(new CustomEvent("maestro:provider-error",{bubbles:true,detail:{message}}));
+      root.dispatchEvent(new CustomEvent("maestro:provider-error",{bubbles:true,detail:{message,terminal:false}}));
     }
   };
   const navigate = direction => { void render(direction); };
@@ -1005,7 +1005,7 @@
     if (domainError || bucketError) {
       const diagnostic = (domainError ? 'Date domain (calendar remains available): ' + domainError : '') +
         (domainError && bucketError ? '\\n\\n' : '') + (bucketError ? 'Calendar: ' + bucketError : '');
-      root.dispatchEvent(new CustomEvent('maestro:provider-error',{bubbles:true,detail:{message:diagnostic}}));
+      root.dispatchEvent(new CustomEvent('maestro:provider-error',{bubbles:true,detail:{message:diagnostic,terminal:false}}));
     }
     fromPicker.refresh(); toPicker.refresh();
     await validateRange();

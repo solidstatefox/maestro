@@ -22,7 +22,7 @@ export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "emp
 const noMatches = (): ProviderMatches => ({ providers: [] });
 export type FacetDiscoveryQuery = {
   /** Exact provider-discovery SPARQL executed for this facet. */
-  type: "facet-validation" | "facet-provider-discovery";
+  type: "facet-validation" | "facet-provider-discovery" | "facet-evidence-evaluation";
   /** Facet property whose occurrence produced this query. */
   property: string;
   label: string;

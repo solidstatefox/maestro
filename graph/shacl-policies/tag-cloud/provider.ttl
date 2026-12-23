@@ -24,7 +24,8 @@
   mui:widget <gttp://ggg.maestro.ui/widget/tag-cloud> ;
   mui:applicabilityStage "xslt" .
 
-<gttp://ggg.maestro.ui/provider/tag-cloud-input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ui/provider/tag-cloud-input>
+    a mui:InputShape;
   sh:property [
     sh:path mui:facetValue ;
     sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )

@@ -63,7 +63,7 @@ function providerDiscoveryQuery(graph: string): string {
     "    OPTIONAL { ?widget rdfs:label ?label }\n" +
     "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
     "  }\n" +
-    "} ORDER BY ?provider ?shape LIMIT 500";
+    "} ORDER BY ?provider ?shape";
 }
 function rowsToCandidates(rows: Row[]): FacetProviderCandidate[] {
   return [...new Map(rows.map(row => ({

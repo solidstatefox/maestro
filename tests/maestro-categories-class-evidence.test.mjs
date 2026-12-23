@@ -4,7 +4,7 @@ import fs from "node:fs";
 
 const read = path => fs.readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
-test("Categories providers are discovered through mui:accepts using rdfs:Class evidence", () => {
+test("Categories uses the shared accepted-evidence discovery with rdfs:Class", () => {
   const pipeline = read("src/lib/client-facet-providers.ts");
   for (const path of [
     "graph/shacl-policies/sunburst/provider.ttl",
@@ -15,9 +15,10 @@ test("Categories providers are discovered through mui:accepts using rdfs:Class e
     assert.match(provider, /sh:property \[ sh:path rdf:type ; sh:class rdfs:Class \]/);
     assert.doesNotMatch(provider, /mui:facetDirection/);
   }
-  assert.match(pipeline, /mui:accepts \?shape/);
-  assert.match(pipeline, /VALUES \?acceptedType \{ <"\+RDFS\+"Class> \}/);
-  assert.match(pipeline, /\?propertyShape sh:path \?property ; sh:class \?acceptedType/);
-  assert.match(pipeline, /Categories datatype evidence: rdfs:Class/);
+  assert.match(pipeline, /function acceptedEvidenceDiscoveryQuery/);
+  assert.match(pipeline, /function classEvidenceDiscoveryQuery/);
+  assert.match(pipeline, /acceptedEvidenceDiscoveryQuery\(property, \[RDFS\+"Class"\], graph\)/);
+  assert.match(pipeline, /mui:accepts \?accepted/);
+  assert.match(pipeline, /sh:class \?acceptedType/);
   assert.match(pipeline, /requestsClassTree: row\.requestsClassTree\?\.value === "true"/);
 });

@@ -786,7 +786,7 @@
   let resolution = ['years','months','weeks','days'].includes(savedResolution) ? savedResolution : 'years';
   let selectedCell = savedCell;
   let domain = null;
-  let bucketRows = [];
+   let bucketResults = null;
   let incompleteMessage = '';
   let countsLoaded = false;
   let fetching = true;
@@ -833,12 +833,7 @@
       set("counts-loaded", countsLoaded);
       set("fetching", fetching);
       set("bucket-error", bucketError);
-      for (const row of bucketRows) {
-        const count = stateDoc.createElement("count");
-        count.setAttribute("day", row.day);
-        count.setAttribute("value", row.count);
-        state.appendChild(count);
-      }
+       if (bucketResults?.documentElement) stateDoc.documentElement.appendChild(stateDoc.importNode(bucketResults.documentElement, true));
       const rendered = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(stateDoc), signal);
       signal.throwIfAborted();
       if (revision !== bucketRenderRevision) return;
@@ -978,15 +973,11 @@
           incompleteMessage = bucketResult.message || 'Virtuoso returned incomplete calendar bucket results.';
           markIncomplete(incompleteMessage);
         }
-        const bucketDoc = parseXml(bucketResult.xml);
-        bucketRows = Array.from(bucketDoc.getElementsByTagName('*')).filter(n=>n.localName==='result').map(row => ({
-          day: binding(bucketDoc,row,'__maestro_calendar_day'),
-          count: binding(bucketDoc,row,'__maestro_calendar_count'),
-        }));
-        countsLoaded = true;
+         bucketResults = parseXml(bucketResult.xml);
+         countsLoaded = true;
       } catch (cause) {
         bucketError = cause instanceof Error ? cause.message : 'Calendar counts unavailable.';
-        bucketRows = [];
+        bucketResults = null;
       } finally {
         fetching = false;
         if (!signal.aborted) render();

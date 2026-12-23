@@ -161,11 +161,11 @@ The Tag Cloud demonstrates the intended division of work:
 1. The stylesheet reads the FCT query and FCT result rows from `mctx:context`.
 2. It derives selected RDF values from the exact property node ID supplied in metadata.
 3. It renders the initial values, retaining selected values even when they are absent from the current result page.
-4. When selected values exist, its emitted script obtains the provider mount signal and calls `MaestroProvider.cloneQuery(queryXml, signal, "data")`.
-5. The script wraps that detached clone and calls `MaestroProvider.transformXml(stylesheet, wrapperXml, signal)`. The stylesheet's `/tag-cloud-query` template removes the original view and adds a sibling projection with a `list` view and `COUNT(DISTINCT ?focus)` count expression. Untouched query constraints are copied through.
-6. The script executes the generated FCT query with `MaestroProvider.executeQuery({kind:"fct", queryXml, requireComplete:true}, signal)`.
-7. It combines the original and co-occurrence FCT result XML, calls the same stylesheet again, and lets XSLT deduplicate terms, preserve RDF term identity, calculate weights, choose labels, and render the final buttons.
-8. Each button carries a `mui:action` declaration. The generic provider host dispatches that action to the live FCT query store.
+4. The stylesheet serializes the detached data-plane query and current FCT results into hidden transport fields. The script does not parse, clone, or serialize FCT XML.
+5. When selected values exist, the script passes the query XML inside a small wrapper to `MaestroProvider.transformXml`. The `/tag-cloud-query` template clones and rewrites the query in XSLT, removing the original view and adding the co-occurrence projection. Untouched query constraints are copied through.
+6. The script sends the XSLT-produced FCT query to `MaestroProvider.executeQuery({kind:"fct", queryXml, requireComplete:true}, signal)`. This is the only data operation performed outside XSLT; execution remains owned by Maestro's existing query service.
+7. The script passes the original query, original results, and derived results as opaque XML to the stylesheet. XSLT deduplicates RDF terms, preserves term identity, calculates weights, chooses labels, and renders the final buttons.
+8. JavaScript is retained only for the provider mount lifecycle (cancellation, readiness/error notification), the required derived-query service call, and mounting the returned HTML. It does not inspect or transform FCT XML. Each button carries a `mui:action` declaration, dispatched by the generic provider host to the live FCT query store.
 
 This is the target porting pattern: the adapter transports query/result XML and mounts the provider; the stylesheet owns query projection, result transformation, and presentation; the shared host supplies lifecycle, execution, and action dispatch.
 

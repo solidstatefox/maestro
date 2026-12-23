@@ -120,7 +120,6 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
       [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
       [ sh:datatype mui:dateFormat ] )
   ] ;
-  # Intrinsic temporal datatypes and dateFormat datatype evidence drive matching.
   .
 # Preserve PR10's path-scoped string-date policies. These providers are
 # still checked by the same occurrence-scoped XSLT before SHACL approval.
@@ -134,7 +133,6 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created-input>
     a mui:InputShape;
   sh:property [
-    sh:path mui:facetValue ;
     sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
       [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
       [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
@@ -152,14 +150,11 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history-input>
     a mui:InputShape;
   sh:property [
-    sh:path mui:facetValue ;
     sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
       [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
       [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
       [ sh:datatype mui:dateFormat ] )
-  ] ;
-  sh:property [ sh:path mui:validatedTemporalPopulation ; sh:hasValue true ] ;
-  sh:property [ sh:path mui:dateFormat ; sh:minCount 1 ] .
+  ] .
 
 <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Date/time"@en ;

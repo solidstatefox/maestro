@@ -948,18 +948,10 @@
           incompleteMessage = domainResult.message || 'Virtuoso returned incomplete temporal-domain evidence.';
           markIncomplete(incompleteMessage);
         }
-        const domainDoc = parseXml(domainResult.xml);
-        const domainRow = Array.from(domainDoc.getElementsByTagName('*')).find(n=>n.localName==='result');
-        const minText = domainRow ? binding(domainDoc,domainRow,'__maestro_min') : '';
-        const maxText = domainRow ? binding(domainDoc,domainRow,'__maestro_max') : '';
-        const domainStateDoc = document.implementation.createDocument("", "calendar-domain-state", null);
-        const domainState = domainStateDoc.documentElement;
-        domainState.setAttribute("min", minText);
-        domainState.setAttribute("max", maxText);
-        domainState.setAttribute("total", domainRow ? binding(domainDoc,domainRow,'__maestro_total') : "");
-        domainState.setAttribute("eligible", domainRow ? binding(domainDoc,domainRow,'__maestro_eligible') : "");
-        domainState.setAttribute("partial", String(domainResult.partial));
-        const normalized = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(domainStateDoc), signal);
+         const domainStateDoc = document.implementation.createDocument("", "calendar-domain-state", null);
+         domainStateDoc.documentElement.setAttribute("partial", String(domainResult.partial));
+         domainStateDoc.documentElement.appendChild(domainStateDoc.importNode(parseXml(domainResult.xml).documentElement, true));
+         const normalized = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(domainStateDoc), signal);
         const normalizedDoc = parseXml(normalized);
         const normalizedDomain = normalizedDoc.documentElement;
         if (normalizedDomain.localName !== "domain") throw new Error("Calendar domain XSLT returned an invalid result.");

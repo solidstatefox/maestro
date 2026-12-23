@@ -33,22 +33,22 @@ type DiscoveryContext = {
   applicabilityKey: string;
   matches: ProviderMatches;
   resolvedKey: string;
-  resolvedEvidenceKey: string;
+  resolvedDatatypeKey: string;
   error: string;
   providersResolved: boolean;
   positiveProperties: readonly string[];
 };
 export type ProviderDiscoveryEvent =
   | { type: "DISCOVERY_INACTIVE" }
-  | { type: "DISCOVERY_STARTED"; requestKey: string; applicabilityKey: string; evidenceKey: string }
-  | { type: "DISCOVERY_RESOLVED"; requestKey: string; matches: ProviderMatches; evidenceKey: string }
+  | { type: "DISCOVERY_STARTED"; requestKey: string; applicabilityKey: string; datatypeKey: string }
+  | { type: "DISCOVERY_RESOLVED"; requestKey: string; matches: ProviderMatches; datatypeKey: string }
   | { type: "DISCOVERY_PROVIDERS_RESOLVED"; requestKey: string; providers: FacetProviderMatch[] }
   | { type: "DISCOVERY_QUERY"; requestKey: string; query: FacetDiscoveryQuery }
   | { type: "DISCOVERY_DIAGNOSTIC"; requestKey: string; error: string }
   | { type: "DISCOVERY_FAILED"; requestKey: string; error: string };
 const empty: DiscoveryContext = {
   discoveryQueries: [], requestKey: "", applicabilityKey: "", matches: noMatches(),
-  resolvedKey: "", resolvedEvidenceKey: "", error: "", providersResolved: false, positiveProperties: [],
+  resolvedKey: "", resolvedDatatypeKey: "", error: "", providersResolved: false, positiveProperties: [],
 };
 export const maestroProviderDiscoveryMachine = setup({
   types: { context: {} as DiscoveryContext, events: {} as ProviderDiscoveryEvent },
@@ -63,7 +63,7 @@ export const maestroProviderDiscoveryMachine = setup({
       applicabilityKey: event.applicabilityKey,
       matches: context.resolvedKey === event.applicabilityKey ? context.matches : noMatches(),
       resolvedKey: context.resolvedKey === event.applicabilityKey ? context.resolvedKey : "",
-      resolvedEvidenceKey: context.resolvedKey === event.applicabilityKey ? context.resolvedEvidenceKey : "",
+      resolvedDatatypeKey: context.resolvedKey === event.applicabilityKey ? context.resolvedDatatypeKey : "",
       error: "", providersResolved: false, positiveProperties: [], discoveryQueries: [],
     })) },
     DISCOVERY_PROVIDERS_RESOLVED: {
@@ -89,13 +89,13 @@ export const maestroProviderDiscoveryMachine = setup({
       { guard: ({ context, event }) => context.requestKey === event.requestKey && event.matches.providers.length > 0,
         target: ".ready", actions: assign(({ context, event }) => ({
           matches: event.matches, resolvedKey: context.applicabilityKey,
-          resolvedEvidenceKey: event.evidenceKey, providersResolved: true,
+          resolvedDatatypeKey: event.datatypeKey, providersResolved: true,
           positiveProperties: [...new Set(event.matches.providers.map(item => item.property))],
         })) },
       { guard: ({ context, event }) => context.requestKey === event.requestKey,
         target: ".empty", actions: assign(({ context, event }) => ({
           matches: noMatches(), resolvedKey: context.applicabilityKey,
-          resolvedEvidenceKey: event.evidenceKey, providersResolved: true, positiveProperties: [],
+          resolvedDatatypeKey: event.datatypeKey, providersResolved: true, positiveProperties: [],
         })) },
     ],
     DISCOVERY_FAILED: { guard: ({ context, event }) => context.requestKey === event.requestKey,
@@ -130,13 +130,13 @@ export function createMaestroProviderDiscoveryController() {
 export type MaestroProviderDiscoveryController = ReturnType<typeof createMaestroProviderDiscoveryController>;
 export function selectProviderMatches(
   snapshot: ReturnType<MaestroProviderDiscoveryController["getSnapshot"]>,
-  requestKey: string, applicabilityKey: string, _evidenceKey = "{}",
+  requestKey: string, applicabilityKey: string, _datatypeKey = "{}",
 ): ProviderMatches & { phase: ProviderDiscoveryPhase; error: string } {
   const phase: ProviderDiscoveryPhase = !requestKey ? "inactive" :
     snapshot.context.requestKey === requestKey ? snapshot.value as ProviderDiscoveryPhase : "discovering";
   const verified = Boolean(applicabilityKey) && snapshot.context.applicabilityKey === applicabilityKey &&
     snapshot.context.resolvedKey === applicabilityKey &&
-    (!_evidenceKey || snapshot.context.resolvedEvidenceKey === _evidenceKey) &&
+    (!_datatypeKey || snapshot.context.resolvedDatatypeKey === _datatypeKey) &&
     (phase === "discovering" || phase === "failed" || phase === "ready");
   // All provider matches come from the same mui:accepts discovery query and
   // can be published as soon as the discovery callback resolves.
@@ -149,8 +149,8 @@ export function selectProviderMatches(
 }
 
 /** FCT scope identity for provider metadata. Selected literal/range values
- * on the configured facet properties are deliberately not facet evidence applicability
- * inputs; other FCT filters, focus, graph, and classes remain in the key. */
+ * on configured facet properties are not provider applicability constraints;
+ * other FCT filters, focus, graph, and classes remain in the key. */
 export function facetProviderApplicabilityKey(queryXml: string, propertyIris: string[]): string {
   if (!queryXml || !propertyIris.length) return "";
   if (typeof DOMParser === "undefined" || typeof XMLSerializer === "undefined") return queryXml;

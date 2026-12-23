@@ -76,7 +76,6 @@
     <xsl:variable name="eligible" select="number($bindings[@name='__maestro_eligible']/*)"/>
     <provider-evidence applicable="{exists($bindings) and $total gt 0 and $eligible = $total}">
       <xsl:if test="$total gt 0 and $eligible = $total">
-        <mctx:annotation name="tagPopulation" value="true"/>
       </xsl:if>
     </provider-evidence>
   </xsl:template>

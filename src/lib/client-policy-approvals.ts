@@ -99,9 +99,9 @@ export async function readClientProviderScriptPermissions(
     SELECT DISTINCT ?provider ?digest ?allowed ?grantDigest WHERE {
       VALUES ?provider { ${values} }
       {
-        GRAPH <${shapes}> { ?provider a mui:Provider ; mui:implementationDigest ?digest }
+        GRAPH <${shapes}> { ?provider mui:implementationDigest ?digest }
       } UNION {
-        GRAPH <${otc}> { ?provider a mui:Provider ; mui:implementationDigest ?digest }
+        GRAPH <${otc}> { ?provider mui:implementationDigest ?digest }
       }
       OPTIONAL { GRAPH <${status}> {
         ?provider mui:allowScript ?allowed .

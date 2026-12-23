@@ -25,7 +25,7 @@ function isNativeNumericDatatype(datatype: string | undefined): boolean {
   return Boolean(datatype && /^(?:http:\/\/www\.w3\.org\/2001\/XMLSchema#)?(?:integer|decimal|double|float|long|int|short|byte|nonNegativeInteger|positiveInteger|nonPositiveInteger|negativeInteger|unsignedLong|unsignedInt|unsignedShort|unsignedByte)$/.test(datatype));
 }
 type Population = { property: string; nodeId?: string; addr?: string; queryXml?: string; evidence: ProviderPopulationEvidence };
-type Evidence = { datatypes: string[]; dateFormats: string[]; numericFinite: boolean; numericLexical: boolean; numericAcceptedTypes: string[] };
+type Evidence = { datatypes: string[]; dateFormats: string[]; numericFinite: boolean; numericLexical: boolean; acceptanceGroups: string[][] };
 type Row = Record<string, { value?: string } | undefined>;
 
 export type FacetEvidenceDiscoveryStatus = {
@@ -45,21 +45,25 @@ function populationEvidence(population: Population): Evidence {
   const datatypes = unique(literals.flatMap(item => [item.datatype, item.originalDatatype])
     .filter((value): value is string => Boolean(value && valid(value))));
   const dateFormats = unique(literals.filter(item => Number.isSafeInteger(item.count) && item.count > 0)
-    .flatMap(item => (item.annotations?.dateFormat ?? "").split(/\s+/)).filter(Boolean));
+    .flatMap(item => (item.annotations?.dateFormat ?? "").split(/\\s+/)).filter(Boolean));
   const everyLiteral = items.length > 0 && literals.length === items.length &&
     items.every(item => Number.isSafeInteger(item.count) && item.count > 0);
   const numericLexical = everyLiteral && items.some(item => item.annotations?.numericLexical === "true");
   const numericFinite = everyLiteral && items.every(item =>
     (item.annotations?.nativeFinite === "true" && isNativeNumericDatatype(item.originalDatatype)) ||
     item.annotations?.numericLexical === "true");
-  const numericAcceptedTypes = unique([
-    ...(numericFinite ? literals.filter(item => item.annotations?.nativeFinite === "true" &&
-      isNativeNumericDatatype(item.originalDatatype)).map(item => item.originalDatatype ?? item.datatype ?? "").filter(Boolean) : []),
-    ...(numericLexical ? [NUMERIC_LEXICAL] : []),
-  ]);
-  return { datatypes, dateFormats, numericFinite, numericLexical, numericAcceptedTypes };
-}
 
+  // Each observed term contributes alternatives: its RDF datatype, plus any
+  // extrinsic evidence that characterizes that same term (date/numeric lexical).
+  // A provider must accept at least one alternative for every term in scope.
+  const acceptanceGroups = items.map(item => unique([
+    ...(item.termKind === "literal" ? [item.datatype, item.originalDatatype] : []),
+    ...(item.annotations?.numericLexical === "true" ? [NUMERIC_LEXICAL] : []),
+    ...(item.annotations?.dateFormat ? [DATE_FORMAT] : []),
+    ...(numericFinite ? [MUI+"finiteNumericPopulation"] : []),
+  ].filter((value): value is string => Boolean(value && valid(value)))));
+  return { datatypes, dateFormats, numericFinite, numericLexical, acceptanceGroups };
+}
 function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, nodeId?: string): FacetProviderMatch[] {
   return [...new Map(rows.map(row => ({
     uri: row.provider?.value ?? "", property: row.property?.value ?? property,
@@ -145,7 +149,7 @@ async function runDiscoveryQuery(query: string, property: string, label: string,
 
 /** Keep only providers whose mui:accepts contract covers the complete evidence
  * set for this exact population occurrence. */
-function matchesAcceptedEvidence(rows: Row[], property: string, acceptedTypes: string[],
+function matchesAcceptedEvidence(rows: Row[], property: string, acceptanceGroups: string[][],
   evidenceScope?: string, nodeId?: string): FacetProviderMatch[] {
   const acceptedByProvider = new Map<string, Set<string>>();
   for (const row of rows) {
@@ -156,9 +160,12 @@ function matchesAcceptedEvidence(rows: Row[], property: string, acceptedTypes: s
     types.add(accepted);
     acceptedByProvider.set(uri, types);
   }
-  const required = unique(acceptedTypes);
   const matches = rowsToMatches(rows, property, evidenceScope, nodeId);
-  return matches.filter(match => required.every(type => acceptedByProvider.get(match.uri)?.has(type)));
+  return matches.filter(match => {
+    const accepted = acceptedByProvider.get(match.uri);
+    return Boolean(accepted && acceptanceGroups.length > 0 &&
+      acceptanceGroups.every(group => group.length > 0 && group.some(type => accepted.has(type))));
+  });
 }
 
 export async function discoverClientFacetProviders(
@@ -189,7 +196,7 @@ export async function discoverClientFacetProviders(
     try {
       const rows = await runDiscoveryQuery(query, property, "Categories class-evidence provider discovery",
         ctx.addr, ctx, signal, onQuery);
-      candidates.push(...matchesAcceptedEvidence(rows, property, [RDFS+"Class"]));
+      candidates.push(...matchesAcceptedEvidence(rows, property, [[RDFS+"Class"]]));
     } catch (error) {
       if (signal?.aborted) throw error;
       errors.push("Categories " + property + ": " + (error instanceof Error ? error.message : String(error)));
@@ -207,14 +214,10 @@ export async function discoverClientFacetProviders(
       signal?.throwIfAborted();
       const property = iriContext.expand(occurrence.property);
       const evidence = populationEvidence(occurrence);
-      const acceptedTypes = unique([
-        ...evidence.datatypes,
-        ...(evidence.dateFormats.length ? [DATE_FORMAT] : []),
-        ...(evidence.numericFinite ? [MUI+"finiteNumericPopulation"] : []),
-        ...(evidence.numericLexical ? [NUMERIC_LEXICAL] : []),
-      ]).filter(valid);
+      const acceptanceGroups = evidence.acceptanceGroups;
+      const acceptedTypes = unique(acceptanceGroups.flat());
       const addr = occurrence.addr ?? ctx.addr;
-      if (!acceptedTypes.length) {
+      if (!acceptedTypes.length || acceptanceGroups.some(group => !group.length)) {
         onStatus?.({ property, addr, status: "indeterminate",
           message: "This population has no usable datatype evidence for provider matching." });
         continue;
@@ -222,7 +225,7 @@ export async function discoverClientFacetProviders(
       const query = acceptedEvidenceDiscoveryQuery(property, acceptedTypes, graph);
       try {
         const rows = await runDiscoveryQuery(query, property, "Facet provider discovery", addr, ctx, signal, onQuery);
-        const matches = matchesAcceptedEvidence(rows, property, acceptedTypes,
+        const matches = matchesAcceptedEvidence(rows, property, acceptanceGroups,
           occurrence.evidence.scope, occurrence.nodeId);
         candidates.push(...matches);
         onQuery?.({ type: "facet-provider-discovery", property, label: "Facet evidence match result",

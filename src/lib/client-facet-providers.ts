@@ -73,7 +73,7 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
     "  VALUES ?acceptedType { "+acceptedValues+" }\n" +
     "  GRAPH <"+graph+"> {\n" +
     "    ?provider rdf:type ?providerClass ; mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
-    "    ?shape a mui:InputShape, sh:NodeShape .\n" +
+    "    ?shape a ?shapeClass .\n" +
     "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first/sh:property|sh:and/rdf:rest*/rdf:first/sh:property|sh:xone/rdf:rest*/rdf:first/sh:property) ?propertyShape .\n" +
     "    ?propertyShape sh:path ?shapePath .\n" +
     "    FILTER (?shapePath = ?property)\n" +
@@ -89,7 +89,7 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
     "    ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .\n" +
     "    OPTIONAL { ?widget rdfs:label ?label }\n" +
     "  }\n" +
-    "  GRAPH <"+ontologyGraph+"> { ?providerClass rdfs:subClassOf* mui:Provider }\n" +
+    "  GRAPH <"+ontologyGraph+"> { ?providerClass rdfs:subClassOf* mui:Provider . ?shapeClass rdfs:subClassOf* sh:NodeShape }\n" +
     "} ORDER BY ?provider ?acceptedType";
 }
 

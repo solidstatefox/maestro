@@ -299,9 +299,9 @@
    <xsl:variable name="max-raw" as="xs:string" select="string(($bindings[@name='__maestro_max']/*)[1])"/>
    <xsl:variable name="total" select="string(($bindings[@name='__maestro_total']/*)[1])"/>
    <xsl:variable name="eligible" select="string(($bindings[@name='__maestro_eligible']/*)[1])"/>
-   <xsl:variable name="min-date" as="xs:date?" select="if ($min-raw='') then () else if (matches($min-raw,'^[0-9]{4}$')) then xs:date(concat($min-raw,'-01-01')) else if (matches($min-raw,'^[0-9]{4}-[0-9]{2}$')) then xs:date(concat($min-raw,'-01')) else if (matches($min-raw,'^[0-9]{4}-[0-9]{2}-[0-9]{2}')) then (if (substring($min-raw,1,10) castable as xs:date) then xs:date(substring($min-raw,1,10)) else ()) else ()"/>
-   <xsl:variable name="max-date" as="xs:date?" select="if ($max-raw='') then () else if (matches($max-raw,'^[0-9]{4}$')) then xs:date(concat($max-raw,'-12-31')) else if (matches($max-raw,'^[0-9]{4}-[0-9]{2}$') and concat($max-raw,'-01') castable as xs:date) then xs:date(concat($max-raw,'-01')) + xs:yearMonthDuration('P1M') - xs:dayTimeDuration('P1D') else if (matches($max-raw,'^[0-9]{4}-[0-9]{2}-[0-9]{2}') and substring($max-raw,1,10) castable as xs:date) then xs:date(substring($max-raw,1,10)) else ()"/>
-   <xsl:variable name="total-valid" as="xs:boolean" select="$total castable as xs:integer and $eligible castable as xs:integer and xs:integer($total) gt 0 and xs:integer($eligible)=xs:integer($total)"/>
+    <xsl:variable name="min-date" as="xs:date?" select="if ($min-raw='' ) then () else if (matches($min-raw,'^[0-9]{4}$') and concat($min-raw,'-01-01') castable as xs:date) then xs:date(concat($min-raw,'-01-01')) else if (matches($min-raw,'^[0-9]{4}-[0-9]{2}$') and concat($min-raw,'-01') castable as xs:date) then xs:date(concat($min-raw,'-01')) else if (matches($min-raw,'^[0-9]{4}-[0-9]{2}-[0-9]{2}') and substring($min-raw,1,10) castable as xs:date) then xs:date(substring($min-raw,1,10)) else ()"/>
+    <xsl:variable name="max-date" as="xs:date?" select="if ($max-raw='' ) then () else if (matches($max-raw,'^[0-9]{4}$') and concat($max-raw,'-12-31') castable as xs:date) then xs:date(concat($max-raw,'-12-31')) else if (matches($max-raw,'^[0-9]{4}-[0-9]{2}$') and concat($max-raw,'-01') castable as xs:date) then xs:date(concat($max-raw,'-01')) + xs:yearMonthDuration('P1M') - xs:dayTimeDuration('P1D') else if (matches($max-raw,'^[0-9]{4}-[0-9]{2}-[0-9]{2}') and substring($max-raw,1,10) castable as xs:date) then xs:date(substring($max-raw,1,10)) else ()"/>
+    <xsl:variable name="total-valid" as="xs:boolean" select="if ($total castable as xs:integer and $eligible castable as xs:integer) then xs:integer($total) gt 0 and xs:integer($eligible)=xs:integer($total) else false()"/>
    <xsl:variable name="range-valid" as="xs:boolean" select="exists($min-date) and exists($max-date) and $min-date le $max-date"/>
    <domain min="{if (exists($min-date)) then format-date($min-date,'[Y0001]-[M01]-[D01]') else ''}" max="{if (exists($max-date)) then format-date($max-date,'[Y0001]-[M01]-[D01]') else ''}" error="{if (@partial!='true' and not($total-valid)) then 'Every value in this facet population must have a supported valid date/time lexical form.' else if (@partial!='true' and not($range-valid)) then 'No valid date domain returned for this property.' else ''}"/>
   </xsl:template>
@@ -349,7 +349,7 @@
      <count day="{string((.//*[local-name()='binding'][@name='__maestro_calendar_day']/*)[1])}" value="{string((.//*[local-name()='binding'][@name='__maestro_calendar_count']/*)[1])}"/>
     </xsl:for-each>
    </xsl:variable>
-   <xsl:variable name="observed-days" as="xs:date*" select="for $r in $counts/count[matches(string(@day),'^[0-9]{4}-[0-9]{2}-[0-9]{2}$') and @day castable as xs:date and @value castable as xs:decimal and xs:decimal(@value) gt 0] return xs:date(string($r/@day))"/>
+    <xsl:variable name="observed-days" as="xs:date*" select="for $r in $counts/count return if (matches(string($r/@day),'^[0-9]{4}-[0-9]{2}-[0-9]{2}$') and string($r/@day) castable as xs:date and string($r/@value) castable as xs:decimal) then (if (xs:decimal($r/@value) gt 0) then xs:date(string($r/@day)) else ()) else ()"/>
    <xsl:variable name="observed-min" as="xs:string" select="if (exists($observed-days)) then format-date(min($observed-days),'[Y0001]-[M01]-[D01]') else ''"/>
    <xsl:variable name="observed-max" as="xs:string" select="if (exists($observed-days)) then format-date(max($observed-days),'[Y0001]-[M01]-[D01]') else ''"/>
    <xsl:variable name="effective-min" as="xs:string" select="if ($minimum='' or ($observed-min!='' and $observed-min lt $minimum)) then $observed-min else $minimum"/>
@@ -1006,7 +1006,7 @@
     }
     fromPicker.refresh(); toPicker.refresh();
     await validateRange();
-    render();
+    await render();
     if (loadingNode) loadingNode.hidden = true;
     root.dataset.providerPhase = 'ready';
     root.removeAttribute('aria-busy');

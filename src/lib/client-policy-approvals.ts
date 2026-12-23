@@ -94,6 +94,7 @@ export async function readClientProviderScriptPermissions(
   const shapes=resolveGraph(GRAPH.SHACL_POLICIES,ctx.base);
   const otc=resolveGraph(GRAPH.OTC_TRANSCODERS,ctx.base);
   const status=resolveGraph(GRAPH.STATUS,ctx.base);
+  const cacheScope=personalShaclCacheScope(ctx);
   const values=distinct.map(uri=>`<${uri}>`).join(" ");
   const query=`PREFIX mui: <${MUI}> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
     SELECT DISTINCT ?provider ?digest ?allowed ?grantDigest WHERE {

@@ -90,9 +90,9 @@ function withView(xml: string, type: string): string {
   return new XMLSerializer().serializeToString(doc);
 }
 
-/** The browser SHACL processor receives only actual RDF from the exact facet
- * population. A one-hop focus neighborhood is complete for simple predicate
- * paths; shapes requiring nested value graphs or complex paths fail closed.
+/** The browser SHACL processor receives actual RDF from the exact facet
+ * population, including rdf:type triples for adjacent value nodes. Shapes that
+ * require deeper nested value graphs or complex paths fail closed.
  */
 export function assertSupportedNeighborhood(shape: string, rows: ReadonlyArray<{ p?: { value?: string }; o?: { type?: string } }>): void {
   const unsupported = new Set([

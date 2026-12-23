@@ -63,9 +63,9 @@ function providerDiscoveryQuery(graph: string, property: string, datatypeEvidenc
     "    ?provider mui:accepts ?shape .\n" +
     "    FILTER (\n" +
     "      EXISTS { ?shape "+propertyShapePath+" ?propertyShape . ?propertyShape sh:path "+iri(property)+" }\n" +
-    (datatypeValues ? "      || EXISTS { ?shape "+propertyShapePath+" ?propertyShape . { ?propertyShape sh:datatype ?datatypeEvidence } UNION { ?propertyShape mui:datatype ?datatypeEvidence } UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatypeEvidence } VALUES ?datatypeEvidence { "+datatypeValues+" } }\n" : "") +
+    (datatypeValues ? "      || EXISTS { ?shape "+propertyShapePath+" ?propertyShape . { ?propertyShape sh:datatype ?datatypeEvidence } UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatypeEvidence } VALUES ?datatypeEvidence { "+datatypeValues+" } }\n" : "") +
     "    )\n" +
-    "    OPTIONAL { ?shape "+propertyShapePath+" ?discoveredPropertyShape . OPTIONAL { ?discoveredPropertyShape sh:path ?predicate } OPTIONAL { ?discoveredPropertyShape sh:datatype ?datatypeEvidence } OPTIONAL { ?discoveredPropertyShape mui:datatype ?datatypeEvidence } OPTIONAL { ?discoveredPropertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatypeEvidence } }\n" +
+    "    OPTIONAL { ?shape "+propertyShapePath+" ?discoveredPropertyShape . OPTIONAL { ?discoveredPropertyShape sh:path ?predicate } OPTIONAL { ?discoveredPropertyShape sh:datatype ?datatypeEvidence } OPTIONAL { ?discoveredPropertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatypeEvidence } }\n" +
     "    OPTIONAL { ?provider mui:icon ?icon }\n" +
     "    OPTIONAL { ?provider mui:widget ?widget }\n" +
     "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\n" +

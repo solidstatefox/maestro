@@ -372,11 +372,11 @@ Then:
 
 ### Hello World Personal facet variant
 
-For a Personal facet provider, use `a mui:Provider, mui:FacetProvider`, make the widget `a mui:FacetWidget`, and define the input shape with a SHACL path:
+For a Personal facet provider, type it as `mui:FacetProvider`; its `rdfs:subClassOf mui:Provider` declaration supplies the superclass relationship. Make the widget `a mui:FacetWidget`, and define the input shape with a SHACL path:
 
 ```turtle
 <gttp://example.org/maestro/provider/hello-facet>
-  a mui:Provider, mui:FacetProvider ;
+  a mui:FacetProvider ;
   rdfs:label "Hello facet"@en ;
   mui:icon "tags" ;
   mui:accepts <gttp://example.org/maestro/provider/hello-facet-input> ;

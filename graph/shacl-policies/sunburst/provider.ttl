@@ -8,7 +8,6 @@
 <gttp://ggg.maestro.ui/provider/category-sunburst> a mui:FacetProvider ;
   rdfs:label "Sunburst"@en ;
   mui:icon "chart-pie" ;
-  mui:facetProperty rdf:type ;
   mui:requestsClassTree true ;
   mui:accepts <gttp://ggg.maestro.ui/provider/category-sunburst-input> ;
   mui:widget <gttp://ggg.maestro.ui/widget/category-sunburst> .

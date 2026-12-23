@@ -20,6 +20,12 @@ const unique = <T,>(values: T[]) => [...new Set(values)];
 type Population = { property: string; nodeId?: string; addr?: string; queryXml?: string; evidence: ProviderPopulationEvidence };
 type Binding = { value?: string; type?: string };
 type Row = Record<string, Binding | undefined>;
+type FacetEvidenceDiscoveryStatus = {
+  property: string;
+  addr: string;
+  status: "passed" | "indeterminate";
+  message: string;
+};
 
 export function facetProviderDiscoveryProperties(properties: string[], queryXml = ""): string[] {
   const iriContext = fctQueryIriContext(queryXml);

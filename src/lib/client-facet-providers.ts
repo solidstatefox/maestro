@@ -81,11 +81,20 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
     "  ?provider mui:accepts ?shape ;\n" +
         "            mui:icon ?icon ;\n" +
     "            mui:widget ?widget .\n\n" +
-    "  ?shape sh:property ?propertyShape .\n" +
-    "  ?propertyShape sh:path <"+property+"> .\n" +
-    "  { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype }\n" +
-    "  UNION\n" +
-    "  { ?propertyShape sh:class ?datatype }\n\n" +
+    "  ?shape sh:property ?propertyShape .\\n" +
+    "  {\\n" +
+    "    ?propertyShape sh:path <"+property+"> .\\n" +
+    "    { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype }\\n" +
+    "    UNION\\n" +
+    "    { ?propertyShape sh:class ?datatype }\\n" +
+    "  }\\n" +
+    "  UNION\\n" +
+    "  {\\n" +
+    "    { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype }\\n" +
+    "    UNION\\n" +
+    "    { ?propertyShape sh:class ?datatype }\\n" +
+    "    FILTER NOT EXISTS { ?propertyShape sh:path ?declaredPath }\\n" +
+    "  }\\n\\n" +
     "  VALUES ?datatype {\n" +
     "    "+acceptedValues+"\n" +
     "  }\n\n" +

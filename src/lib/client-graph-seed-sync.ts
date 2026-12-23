@@ -218,7 +218,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
             throw new Error("Failed to generate graph-seed INSERT DATA batches. Archive: "+sink.archive+"; graph: "+targetGraph+"; source members: "+JSON.stringify(sourceDiagnostics)+"; triples: "+graphTriples.length+"; cause: "+cause.message,{cause:batchError});
           }
           const finalIndex=updates.length-1;
-          updates[finalIndex]=updates[finalIndex].replace(/\\s*}\\s*$/, ` GRAPH <${stateGraph}> { <${subject}> <${SEED_STATE_PREDICATE}> ${JSON.stringify(etag)} } }`);
+          updates[finalIndex]=updates[finalIndex].replace(/\s*}\s*$/, \` GRAPH <\${stateGraph}> { <\${subject}> <\${SEED_STATE_PREDICATE}> \${JSON.stringify(etag)} } }\`);
           for(const [batchIndex,update] of updates.entries()){
             await runSeedUpdate(update,"GraphSeed:Synchronize",batchIndex,updates.length);
           }

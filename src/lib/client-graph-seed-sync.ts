@@ -191,9 +191,9 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
                 "Total triples: "+graphTriples.length,
                 "Update characters: "+operation.length,
                 "Original error: "+cause.message,
-                "Generated SPARQL operation (seed data only; no credentials):\\n"+operation,
-                cause.stack?"Error stack:\\n"+cause.stack:"",
-              ].filter(Boolean).join("\\n");
+                "Generated SPARQL operation (seed data only; no credentials):\n"+operation,
+                cause.stack?"Error stack:\n"+cause.stack:"",
+              ].filter(Boolean).join("\n");
               console.error("[Maestro] SHACL graph seed SPARQL update diagnostic",{
                 archive:sink.archive,graph:sink.graph,targetGraph,stage,batchIndex,batchCount,
                 sourceMembers:sourceDiagnostics,parsedDocuments:insertedDocuments,totalTriples:graphTriples.length,

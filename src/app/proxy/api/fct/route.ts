@@ -1604,7 +1604,7 @@ async function handlePost(request: Request) {
       evidenceStatus = "complete";
       try {
         // A separate unpaginated aggregate over the exact same FCT population.
-        // A failed probe is not a negative SHACL match; surface the error.
+        // A failed probe is not a negative evidence match; surface the error.
         const evidenceQuery = compiled.datatypeEvidenceQuery;
         // The datatype population is independent of the value page offset.
         // Reuse a complete evidence query across pages, but never reuse errors,

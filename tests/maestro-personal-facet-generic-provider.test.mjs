@@ -4,12 +4,14 @@ import fs from "node:fs";
 
 const read = path => fs.readFileSync(new URL("../" + path, import.meta.url), "utf8");
 
-test("Personal facets use one mui:accepts discovery query driven by occurrence datatype evidence", () => {
+test("Personal facets use one mui:accepts query driven by occurrence datatype evidence", () => {
   const discovery = read("src/lib/client-facet-providers.ts");
   assert.match(discovery, /function acceptedEvidenceDiscoveryQuery/);
-  assert.match(discovery, /mui:accepts \?accepted/);
+  assert.match(discovery, /mui:accepts \?shape/);
   assert.match(discovery, /VALUES \?acceptedType/);
-  assert.match(discovery, /evidence\.datatypes/);
+  assert.match(discovery, /populationAcceptanceGroups/);
+  assert.match(discovery, /item\.annotations\?\.numericLexical/);
+  assert.match(discovery, /item\.annotations\?\.dateFormat/);
   assert.match(discovery, /occurrence\.evidence\.scope/);
   assert.match(discovery, /matchesAcceptedEvidence/);
   assert.match(discovery, /readClientPolicyApprovals/);
@@ -51,25 +53,29 @@ test("Personal facets no longer mount Date or Numeric provider renderers", () =>
   assert.equal(fs.existsSync(new URL("../src/canvas/left/personal-numeric-facet.tsx", import.meta.url)), false);
 });
 
-test("Tag Cloud, Numeric and Calendar expose datatype evidence through accepted SHACL shapes", () => {
-  const ttl = read("graph/shacl-policies/tag-cloud/provider.ttl");
-  assert.match(ttl, /a mui:Provider, mui:FacetProvider/);
-  assert.match(ttl, /mui:accepts <gttp:\/\/ggg\.maestro\.ui\/provider\/tag-cloud-input>/);
-  assert.match(ttl, /a mui:InputShape/);
-  assert.match(ttl, /sh:path mui:facetValue/);
-  assert.match(ttl, /sh:datatype xsd:string/);
-  assert.match(ttl, /sh:datatype rdf:langString/);
-  assert.match(ttl, /sh:path mui:tagPopulation/);
+test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
+  const tag = read("graph/shacl-policies/tag-cloud/provider.ttl");
+  assert.match(tag, /a mui:Provider, mui:FacetProvider/);
+  assert.match(tag, /mui:accepts <gttp:\/\/ggg\.maestro\.ui\/provider\/tag-cloud-input>/);
+  assert.match(tag, /a mui:InputShape, sh:NodeShape/);
+  assert.match(tag, /sh:path mui:facetValue/);
+  assert.match(tag, /sh:datatype xsd:string/);
+  assert.match(tag, /sh:datatype rdf:langString/);
+  assert.match(tag, /sh:path mui:tagPopulation/);
+  assert.doesNotMatch(tag, /mui:inputShape|mui:tagProperty|TagCloudFacetWidget/);
+
   const numeric = read("graph/shacl-policies/numeric/provider.ttl");
   assert.match(numeric, /mui:accepts <gttp:\/\/ggg\.maestro\.ui\/provider\/numeric-range-input>/);
   assert.match(numeric, /sh:path mui:facetValue/);
   assert.match(numeric, /sh:datatype mui:numericalLexical/);
+  assert.doesNotMatch(numeric, /mui:inputShape/);
+
   const calendar = read("graph/shacl-policies/maestro-personal-perspectives.ttl");
   assert.match(calendar, /mui:accepts <gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/temporal-inferred-input>/);
   assert.match(calendar, /sh:path mui:facetValue/);
   assert.match(calendar, /sh:datatype mui:dateFormat/);
-  assert.doesNotMatch(ttl, /mui:tagProperty|TagCloudFacetWidget/);
-  assert.equal(fs.existsSync(new URL("../graph/numeric/provider.ttl", import.meta.url)), false);
+  assert.doesNotMatch(calendar, /mui:inputShape/);
+
   const ontology = read("graph/ontology-cache/rdfs/maestro-ui-ontology.ttl");
   const curation = read("graph/shacl-policies/maestro-curation-providers.ttl");
   assert.doesNotMatch(ontology, /DateRangeFacetWidget|NumericRangeFacetWidget|TagCloudFacetWidget|mui:tagProperty/);

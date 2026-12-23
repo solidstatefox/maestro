@@ -13,86 +13,208 @@ const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SH = "http://www.w3.org/ns/shacl#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
+const XSD = "http://www.w3.org/2001/XMLSchema#";
 const DATE_FORMAT = MUI + "dateFormat";
 const NUMERIC_LEXICAL = MUI + "numericalLexical";
+const STRING_DATATYPE = MUI + "string";
+const OR_BRANCH = SH + "__orBranch";
 const valid = (value: string) => value.length > 0 && value.length < 4096 &&
-  /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\\]+$/i.test(value);
+  /^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^\\\\]+$/i.test(value);
 const unique = <T,>(values: T[]) => [...new Set(values)];
 type Population = { property: string; nodeId?: string; addr?: string; queryXml?: string; evidence: ProviderPopulationEvidence };
-type Row = Record<string, { value?: string } | undefined>;
+type Binding = { value?: string; type?: string };
+type Row = Record<string, Binding | undefined>;
+type ShapeGraph = Map<string, Map<string, string[]>>;
+type Evaluation = "pass" | "fail" | "indeterminate";
 
-export type FacetEvidenceDiscoveryStatus = {
-  property: string; addr: string;
-  status: "passed" | "indeterminate";
-  message: string;
-};
-
-export function facetProviderDiscoveryProperties(properties: string[], queryXml = ""): string[] {
-  const iriContext = fctQueryIriContext(queryXml);
-  return unique(properties.map(value => iriContext.expand(value.trim())).filter(valid)).slice(0, 200);
+function termKey(term?: Binding): string {
+  if (!term?.value) return "";
+  return term.type === "bnode" ? "_:" + term.value : term.value;
 }
 
-/** Preserve the evidence alternatives for each observed term. A provider must
- * accept at least one declared datatype/evidence type for every term in this
- * exact population occurrence. */
-function populationAcceptanceGroups(population: Population): string[][] {
-  return population.evidence.items.map(item => unique([
-    ...(item.termKind === "literal" ? [item.datatype, item.originalDatatype] : []),
+/** Preserve counts and both datatype dimensions. Each evidence row is an
+ * aggregate of values, not an individual value that can be tested in isolation. */
+function populationItems(population: Population, property: string) {
+  return population.evidence.items.filter(item => item.predicate === property && item.count > 0);
+}
+function extensionalTypes(item: ProviderPopulationEvidence["items"][number]): string[] {
+  return unique([
     ...(item.annotations?.numericLexical === "true" ? [NUMERIC_LEXICAL] : []),
     ...(item.annotations?.dateFormat ? [DATE_FORMAT] : []),
-  ].filter((value): value is string => Boolean(value && valid(value)))));
+    ...(item.termKind === "literal" && [XSD + "string", RDF + "langString"].includes(item.datatype ?? "")
+      ? [STRING_DATATYPE] : []),
+  ]);
+}
+function populationTotal(items: ProviderPopulationEvidence["items"]): number {
+  return items.reduce((total, item) => total + item.count, 0);
 }
 
 function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, nodeId?: string): FacetProviderMatch[] {
   return [...new Map(rows.map(row => ({
-    uri: row.provider?.value ?? "", property: row.property?.value ?? property,
+    uri: row.provider?.value ?? "", property,
     icon: row.icon?.value ?? "", widget: row.widget?.value ?? "", label: row.label?.value ?? "",
     shapeUri: row.shape?.value ?? "", stylesheet: row.stylesheet?.value ?? "",
     requestsClassTree: row.requestsClassTree?.value === "true",
     ...(evidenceScope ? { evidenceScope } : {}), ...(nodeId ? { nodeId } : {}),
-  })).filter(row => valid(row.uri) && row.property === property && row.icon.length > 0 && row.icon.length <= 128 && isProviderIconName(row.icon) &&
+  })).filter(row => valid(row.uri) && row.icon.length > 0 && row.icon.length <= 128 && isProviderIconName(row.icon) &&
     valid(row.widget) && valid(row.shapeUri) && row.stylesheet.length > 0 &&
     row.stylesheet.length <= 250_000)
     .map(row => [row.uri+"|"+row.property+"|"+row.widget+"|"+row.shapeUri+"|"+(row.evidenceScope??"")+"|"+(row.nodeId??""), row] as const)).values()];
 }
 
-/** Match only property shapes for this exact facet predicate. Direct range
- * constraints and members of sh:or are treated as alternative datatypes. */
-function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string): string {
-  const acceptedValues = unique(acceptedTypes.filter(valid)).map(value =>
-    value.startsWith("http://www.w3.org/2001/XMLSchema#")
-      ? "xsd:" + value.slice("http://www.w3.org/2001/XMLSchema#".length)
-      : value.startsWith(MUI) ? "mui:" + value.slice(MUI.length)
-      : "<" + value + ">"
-  ).join("\n    ");
-  if (!acceptedValues) return "";
-  return "PREFIX mui: <"+MUI+">\n" +
-    "PREFIX sh: <"+SH+">\n" +
-    "PREFIX rdf: <"+RDF+">\n" +
-    "PREFIX rdfs: <"+RDFS+">\n" +
-    "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n\n" +
-    "SELECT DISTINCT ?provider ?shape ?rangeType ?icon ?widget ?label ?stylesheet ?requestsClassTree\n" +
-    "FROM <"+graph+">\n" +
-    "WHERE {\n" +
-    "  ?provider mui:accepts ?shape ;\n" +
-    "            mui:icon ?icon ;\n" +
-    "            mui:widget ?widget .\n\n" +
-    "  ?shape sh:property ?propertyShape .\n" +
-    "  ?propertyShape sh:path <"+property+"> .\n" +
-    "  { ?propertyShape (sh:datatype|mui:datatype) ?rangeType }\n" +
-    "  UNION\n" +
-    "  {\n" +
-    "    ?propertyShape sh:or ?orList .\n" +
-    "    ?orList rdf:rest*/rdf:first ?rangeShape .\n" +
-    "    ?rangeShape (sh:datatype|mui:datatype) ?rangeType .\n" +
-    "  }\n" +
-    "  VALUES ?rangeType {\n" +
-    "    "+acceptedValues+"\n" +
-    "  }\n\n" +
-    "  ?widget mui:templateContent ?stylesheet .\n" +
-    "  OPTIONAL { ?widget rdfs:label ?label }\n" +
-    "  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
+/** Retrieve the accepted shape's reachable SHACL structure. The query follows
+ * nested sh:property and sh:or/list branches; the client evaluates the returned
+ * constraints against the occurrence's counted population. */
+function acceptedEvidenceDiscoveryQuery(property: string, graph: string): string {
+  return "PREFIX mui: <"+MUI+">\\n" +
+    "PREFIX sh: <"+SH+">\\n" +
+    "PREFIX rdf: <"+RDF+">\\n" +
+    "PREFIX rdfs: <"+RDFS+">\\n\\n" +
+    "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree " +
+    "?subject ?predicate ?object ?branchParent ?branch\\n" +
+    "FROM <"+graph+">\\n" +
+    "WHERE {\\n" +
+    "  ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\\n" +
+    "  ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\\n" +
+    "  ?propertyShape sh:path <"+property+"> .\\n" +
+    "  ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?subject .\\n" +
+    "  ?subject ?predicate ?object .\\n" +
+    "  FILTER (?predicate IN (sh:property, sh:path, sh:or, sh:minCount, sh:maxCount, " +
+    "sh:datatype, mui:datatype, sh:minInclusive, sh:maxInclusive, sh:minExclusive, " +
+    "sh:maxExclusive, sh:minLength, sh:maxLength, sh:pattern, sh:hasValue, sh:class, sh:nodeKind))\\n" +
+    "  OPTIONAL { ?subject sh:or/rdf:rest*/rdf:first ?branch . BIND(?subject AS ?branchParent) }\\n" +
+    "  ?widget mui:templateContent ?stylesheet .\\n" +
+    "  OPTIONAL { ?widget rdfs:label ?label }\\n" +
+    "  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n" +
     "}";
+}
+
+function shapeGraph(rows: Row[]): ShapeGraph {
+  const graph: ShapeGraph = new Map();
+  const add = (subject: string, predicate: string, object: string) => {
+    if (!subject || !predicate || !object) return;
+    const predicates = graph.get(subject) ?? new Map<string, string[]>();
+    const values = predicates.get(predicate) ?? [];
+    if (!values.includes(object)) values.push(object);
+    predicates.set(predicate, values);
+    graph.set(subject, predicates);
+  };
+  for (const row of rows) {
+    add(termKey(row.subject), row.predicate?.value ?? "", termKey(row.object));
+    add(termKey(row.branchParent), OR_BRANCH, termKey(row.branch));
+  }
+  return graph;
+}
+function values(graph: ShapeGraph, node: string, predicate: string): string[] {
+  return graph.get(node)?.get(predicate) ?? [];
+}
+function literalNumber(graph: ShapeGraph, node: string, predicate: string): number | undefined {
+  const raw = values(graph, node, predicate)[0];
+  if (raw === undefined) return undefined;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
+}
+function hasUnsupportedValueRange(graph: ShapeGraph, node: string): boolean {
+  return [SH+"minInclusive", SH+"maxInclusive", SH+"minExclusive", SH+"maxExclusive",
+    SH+"minLength", SH+"maxLength", SH+"pattern", SH+"hasValue", SH+"class", SH+"nodeKind"]
+    .some(predicate => values(graph, node, predicate).length > 0);
+}
+function evaluateValueShape(graph: ShapeGraph, node: string,
+  item: ProviderPopulationEvidence["items"][number]): Evaluation {
+  let result: Evaluation = "pass";
+  const datatypes = values(graph, node, SH+"datatype");
+  if (datatypes.length && (item.termKind !== "literal" ||
+      !datatypes.includes(item.datatype ?? "") && !datatypes.includes(item.originalDatatype ?? ""))) result = "fail";
+  const extensional = values(graph, node, MUI+"datatype");
+  if (extensional.length && !extensional.some(type => extensionalTypes(item).includes(type))) result = "fail";
+  if (hasUnsupportedValueRange(graph, node)) result = "indeterminate";
+  const alternatives = values(graph, node, OR_BRANCH);
+  if (alternatives.length) {
+    const outcomes = alternatives.map(branch => evaluateValueShape(graph, branch, item));
+    const alternative: Evaluation = outcomes.includes("pass") ? "pass"
+      : outcomes.includes("indeterminate") ? "indeterminate" : "fail";
+    if (alternative === "fail") result = "fail";
+    else if (alternative === "indeterminate" && result === "pass") result = "indeterminate";
+  }
+  return result;
+}
+
+/** Evaluate a node/property shape against the complete predicate population.
+ * Cardinality is computed over the population, never separately per datatype. */
+function evaluatePropertyShape(graph: ShapeGraph, node: string,
+  items: ProviderPopulationEvidence["items"][number][]): Evaluation {
+  const total = populationTotal(items);
+  const minimum = literalNumber(graph, node, SH+"minCount");
+  const maximum = literalNumber(graph, node, SH+"maxCount");
+  if (minimum !== undefined && total < minimum) return "fail";
+  if (maximum !== undefined && total > maximum) return "fail";
+
+  let result: Evaluation = "pass";
+  const datatypes = values(graph, node, SH+"datatype");
+  if (datatypes.length && items.some(item => item.termKind !== "literal" ||
+      !datatypes.includes(item.datatype ?? "") && !datatypes.includes(item.originalDatatype ?? ""))) return "fail";
+
+  const extensional = values(graph, node, MUI+"datatype");
+  if (extensional.length) {
+    const matched = items.reduce((count, item) =>
+      count + (extensional.some(type => extensionalTypes(item).includes(type)) ? item.count : 0), 0);
+    if (matched < (minimum ?? 1)) return "fail";
+  }
+
+  const alternatives = values(graph, node, OR_BRANCH);
+  if (alternatives.length) {
+    const valueAlternatives = alternatives.some(branch =>
+      values(graph, branch, SH+"datatype").length > 0 || values(graph, branch, MUI+"datatype").length > 0);
+    if (valueAlternatives) {
+      for (const item of items) {
+        const outcomes = alternatives.map(branch => evaluateValueShape(graph, branch, item));
+        if (outcomes.every(outcome => outcome === "fail")) return "fail";
+        if (!outcomes.includes("pass") && outcomes.includes("indeterminate")) result = "indeterminate";
+      }
+    } else {
+      const outcomes = alternatives.map(branch => evaluateNodeShape(graph, branch, items));
+      if (!outcomes.includes("pass")) {
+        if (outcomes.includes("indeterminate")) result = "indeterminate";
+        else return "fail";
+      }
+    }
+  }
+  if (hasUnsupportedValueRange(graph, node)) result = "indeterminate";
+  return result;
+}
+function evaluateNodeShape(graph: ShapeGraph, node: string,
+  items: ProviderPopulationEvidence["items"][number][]): Evaluation {
+  const propertyShapes = values(graph, node, SH+"property");
+  const matching = propertyShapes.filter(propertyShape =>
+    values(graph, propertyShape, SH+"path").length > 0);
+  if (matching.length) {
+    const outcomes = matching.map(propertyShape => evaluatePropertyShape(graph, propertyShape, items));
+    if (outcomes.includes("fail")) return "fail";
+    if (outcomes.includes("indeterminate")) return "indeterminate";
+    return "pass";
+  }
+  const alternatives = values(graph, node, OR_BRANCH);
+  if (alternatives.length) {
+    const outcomes = alternatives.map(branch => evaluateNodeShape(graph, branch, items));
+    if (outcomes.includes("pass")) return "pass";
+    return outcomes.includes("indeterminate") ? "indeterminate" : "fail";
+  }
+  return "fail";
+}
+function matchesAcceptedEvidence(rows: Row[], property: string,
+  population: Population, evidenceScope?: string, nodeId?: string): {
+    matches: FacetProviderMatch[]; indeterminate: boolean;
+  } {
+  const graph = shapeGraph(rows);
+  const items = populationItems(population, property);
+  const matches = rowsToMatches(rows, property, evidenceScope, nodeId);
+  let indeterminate = false;
+  const accepted = matches.filter(match => {
+    const outcome = evaluateNodeShape(graph, match.shapeUri, items);
+    if (outcome === "indeterminate") indeterminate = true;
+    return outcome === "pass";
+  });
+  return { matches: accepted, indeterminate };
 }
 async function runDiscoveryQuery(query: string, property: string, label: string, addr: string,
   ctx: Awaited<ReturnType<typeof personalContext>>, signal?: AbortSignal,
@@ -151,40 +273,36 @@ export async function discoverClientFacetProviders(
       item.evidence.nodeId === item.nodeId && item.evidence.items.length > 0 &&
       item.evidence.scope.length <= 200_000;
   });
-  const explicitAcceptedTypes = unique((input.acceptedTypes ?? []).filter(valid));
-  const requests = explicitAcceptedTypes.length
-    ? properties.map(property => ({
-        property, acceptanceGroups: [explicitAcceptedTypes], addr: ctx.addr,
-        evidenceScope: undefined as string | undefined, nodeId: undefined as string | undefined,
-      }))
-    : occurrences.map(occurrence => ({
-        property: iriContext.expand(occurrence.property),
-        acceptanceGroups: populationAcceptanceGroups(occurrence),
-        addr: occurrence.addr ?? ctx.addr,
-        evidenceScope: occurrence.evidence.scope,
-        nodeId: occurrence.nodeId,
-      }));
+  const requests = occurrences.map(occurrence => ({
+    property: iriContext.expand(occurrence.property),
+    population: occurrence,
+    addr: occurrence.addr ?? ctx.addr,
+    evidenceScope: occurrence.evidence.scope,
+    nodeId: occurrence.nodeId,
+  }));
   const completedProperties = new Set(requests.map(item => item.property));
 
   for (const request of requests) {
     signal?.throwIfAborted();
-    const { property, acceptanceGroups, addr, evidenceScope, nodeId } = request;
-    const acceptedTypes = unique(acceptanceGroups.flat());
-    if (!acceptedTypes.length || acceptanceGroups.some(group => !group.length)) {
+    const { property, population, addr, evidenceScope, nodeId } = request;
+    const items = populationItems(population, property);
+    if (!items.length || !population.evidence.complete) {
       onStatus?.({ property, addr, status: "indeterminate",
-        message: "This facet has no usable intensional or extensional datatype evidence for provider matching." });
+        message: "The complete counted population evidence required for SHACL cardinality evaluation is unavailable." });
       continue;
     }
-    const query = acceptedEvidenceDiscoveryQuery(property, acceptedTypes, graph);
+    const query = acceptedEvidenceDiscoveryQuery(property, graph);
     try {
       const rows = await runDiscoveryQuery(query, property, "Facet provider discovery", addr, ctx, signal, onQuery);
-      const matches = matchesAcceptedEvidence(rows, property, acceptanceGroups, evidenceScope, nodeId);
-      candidates.push(...matches);
-      onQuery?.({ type: "facet-provider-discovery", property, label: "Facet evidence match result",
-        query: "# Providers whose accepted input shapes match this facet predicate and its range alternatives.",
-        addr, result: matches.length + " provider candidate(s); evidence=" + acceptedTypes.join(", ") + "." });
-      onStatus?.({ property, addr, status: "passed",
-        message: "Facet predicate and its range alternatives matched a property shape reached through mui:accepts." });
+      const evaluated = matchesAcceptedEvidence(rows, property, population, evidenceScope, nodeId);
+      candidates.push(...evaluated.matches);
+      onQuery?.({ type: "facet-provider-discovery", property, label: "Facet shape evaluation",
+        query: "# Nested SHACL property/alternative constraints evaluated against the counted facet population.",
+        addr, result: evaluated.matches.length + " matching provider candidate(s)." });
+      onStatus?.({ property, addr, status: evaluated.indeterminate ? "indeterminate" : "passed",
+        message: evaluated.indeterminate
+          ? "Some candidate shapes use value-range constraints for which this population evidence does not contain the required lexical values; those candidates were not admitted."
+          : "Nested SHACL alternatives, intensional datatypes, extensional datatype evidence, and supported cardinality constraints were evaluated against the complete facet population." });
     } catch (error) {
       if (signal?.aborted) throw error;
       const message = error instanceof Error ? error.message : String(error);

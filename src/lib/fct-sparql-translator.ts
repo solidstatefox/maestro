@@ -2305,26 +2305,26 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     // GRAPH join on the authenticated personal graph server.
     const data = (patterns: SparqlPattern[]): SparqlPattern[] =>
       statusScope(rdfSubject(patterns));
-    const target = (predicateIri: string, object: SparqlTerm): SparqlPattern => ({
+    const targetPattern = (predicateIri: string, object: SparqlTerm): SparqlPattern => ({
       kind: "graph", graph: graphShape, patterns: [
         { kind: "triple", subject: shape, predicate: iriTerm(`${SH}${predicateIri}`), object },
       ],
     });
     const branchList: SparqlPattern[][] = [
-      [...data([]), target("targetNode", facetFocus)],
+      [...data([]), targetPattern("targetNode", facetFocus)],
       // The W3C RDFS universal class applies even when the source endpoint
       // does not expose a materialized rdf:type rdfs:Resource assertion.
       // This is essential for generic StateMachineProvider policies and
       // is independent of whether Virtuoso has a configured inference set.
-      [...data([]), target("targetClass", iriTerm("http://www.w3.org/2000/01/rdf-schema#Resource"))],
+      [...data([]), targetPattern("targetClass", iriTerm("http://www.w3.org/2000/01/rdf-schema#Resource"))],
       [...data([
         { kind: "triple", subject: facetFocus, predicate: iriTerm(RDF_TYPE), object: observed },
         { kind: "path", subject: observed, predicate: iriTerm(RDFS_SUBCLASS_OF), modifier: "*", object: cls },
-      ]), target("targetClass", cls)],
+      ]), targetPattern("targetClass", cls)],
       [...data([{ kind: "triple", subject: facetFocus, predicate, object: value }]),
-        target("targetSubjectsOf", predicate)],
+        targetPattern("targetSubjectsOf", predicate)],
       [...data([{ kind: "triple", subject, predicate, object: facetFocus }]),
-        target("targetObjectsOf", predicate)],
+        targetPattern("targetObjectsOf", predicate)],
     ];
     // SHACL property paths are RDF terms, not necessarily predicate IRIs.
     // Expand simple, inverse and alternative paths for the Personal facet UI,
@@ -2387,7 +2387,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const neighborPredicate = privateVariable("shacl_neighbor_predicate", "np");
     const neighborNode = privateVariable("shacl_neighbor_node", "n");
     const neighborType = privateVariable("shacl_neighbor_type", "nt");
-    const rdfType = namedNode("http://www.w3.org/1999/02/22-rdf-syntax-ns#type");
+    const rdfType = iriTerm("http://www.w3.org/1999/02/22-rdf-syntax-ns#type");
     const outgoing: SparqlPattern[] = [
       { kind: "bind", expression: termExpr(facetFocus), as: dataSubject },
       { kind: "triple", subject: dataSubject, predicate: dataPredicate, object: dataObject },

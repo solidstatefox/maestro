@@ -219,7 +219,11 @@
  <xsl:template match="/calendar-picker-state">
   <xsl:variable name="direction" as="xs:integer" select="xs:integer((@direction, '0')[1])"/>
   <xsl:variable name="base" as="xs:date" select="xs:date(concat(format-integer(xs:integer(@year), '0000'), '-', format-integer(xs:integer(@month), '00'), '-01'))"/>
-  <xsl:variable name="first" as="xs:date" select="$base + xs:yearMonthDuration(concat(if ($direction lt 0) then '-P' else 'P', abs($direction), 'M'))"/>
+  <xsl:variable name="base-key" as="xs:string" select="format-date($base, '[Y0001]-[M01]')"/>
+  <xsl:variable name="minimum" as="xs:string" select="string(@min)"/>
+  <xsl:variable name="maximum" as="xs:string" select="string(@max)"/>
+  <xsl:variable name="effective-base" as="xs:date" select="if ($minimum != '' and ($base-key lt substring($minimum, 1, 7) or ($maximum != '' and $base-key gt substring($maximum, 1, 7)))) then xs:date(concat(substring($minimum, 1, 7), '-01')) else $base"/>
+  <xsl:variable name="first" as="xs:date" select="$effective-base + xs:yearMonthDuration(concat(if ($direction lt 0) then '-P' else 'P', abs($direction), 'M'))"/>
   <xsl:variable name="year" as="xs:integer" select="year-from-date($first)"/>
   <xsl:variable name="month" as="xs:integer" select="month-from-date($first)"/>
   <xsl:variable name="month-key" as="xs:string" select="format-date($first, '[Y0001]-[M01]')"/>
@@ -227,8 +231,6 @@
   <xsl:variable name="days" as="xs:integer" select="day-from-date($first + xs:yearMonthDuration('P1M') - xs:dayTimeDuration('P1D'))"/>
   <xsl:variable name="selected" as="xs:string" select="string(@selected)"/>
   <xsl:variable name="selected-day" as="xs:string" select="substring($selected, 1, 10)"/>
-  <xsl:variable name="minimum" as="xs:string" select="string(@min)"/>
-  <xsl:variable name="maximum" as="xs:string" select="string(@max)"/>
   <xsl:variable name="domain-loading" as="xs:boolean" select="string(@domain-loading) = 'true'"/>
   <div xmlns="http://www.w3.org/1999/xhtml"
     data-picker-render="true"
@@ -248,8 +250,10 @@
     <xsl:variable name="day" as="xs:string" select="concat(format-integer($year, '0000'), '-', format-integer($month, '00'), '-', format-integer(., '00'))"/>
     <button type="button" data-picker-day="true" data-date="{$day}"
       aria-label="{$day}" aria-pressed="{$selected-day = $day}"
-      disabled="{$minimum != '' and $day lt $minimum or $maximum != '' and $day gt $maximum}"
       class="size-8 rounded-md hover:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:bg-transparent">
+     <xsl:if test="($minimum != '' and $day lt $minimum) or ($maximum != '' and $day gt $maximum)">
+      <xsl:attribute name="disabled">disabled</xsl:attribute>
+     </xsl:if>
      <xsl:value-of select="."/>
     </button>
    </xsl:for-each>
@@ -648,13 +652,6 @@
     const refresh = () => {
       const date = parseDay(selected());
       if (date) { year=date.getUTCFullYear();month=date.getUTCMonth(); }
-      else if (domain) {
-        const currentMonth = year + '-' + pad2(month + 1);
-        if (currentMonth < domain.min.slice(0,7) || currentMonth > domain.max.slice(0,7)) {
-          const firstAvailable = parseDay(domain.min);
-          if (firstAvailable) { year=firstAvailable.getUTCFullYear();month=firstAvailable.getUTCMonth(); }
-        }
-      }
       if (input.value.length >= 16) {
         writeTime(hour,hourContent,input.value.slice(11,13) || '00');
         writeTime(minute,minuteContent,input.value.slice(14,16) || '00');

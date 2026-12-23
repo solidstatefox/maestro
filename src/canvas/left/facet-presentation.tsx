@@ -78,7 +78,9 @@ export function useFacetPresentation({direction, predicate, queryXml, enabled, a
           properties: [predicate], queryXml, direction,
         }, controller.signal, undefined, message => {
           if (!controller.signal.aborted) setState(current => current.key === key
-            ? {...current,error:message,validationStatus:"indeterminate",validationMessage:`Provider discovery did not complete: ${message}`}
+            ? {...current,error:message,
+              validationStatus:current.validationStatus==="violation" ? "violation" : "indeterminate",
+              validationMessage:current.validationStatus==="violation" ? current.validationMessage : `Provider discovery did not complete: ${message}`}
             : current);
         }, reportQuery, reportValidation);
         if (controller.signal.aborted) return;
@@ -96,8 +98,9 @@ export function useFacetPresentation({direction, predicate, queryXml, enabled, a
         if (controller.signal.aborted) return;
         browserLog.warn("facet-presentation.discovery.unavailable", error);
         setState(current => ({...current,key,providers:[],phase:"error",error:"Provider discovery unavailable",
-          validationStatus:current.key===key && current.validationStatus!=="validating" ? current.validationStatus : "indeterminate",
-          validationMessage:current.key===key ? current.validationMessage : (error instanceof Error ? error.message : "SHACL validation did not complete."),
+          validationStatus:current.key===key && current.validationStatus==="violation" ? "violation" : "indeterminate",
+          validationMessage:current.key===key && current.validationStatus==="violation"
+            ? current.validationMessage : (error instanceof Error ? error.message : "Provider discovery did not complete."),
           discoveryQueries:current.key===key?current.discoveryQueries:[]}));
       }
     })();

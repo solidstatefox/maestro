@@ -230,7 +230,7 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
     const [seedState,completeBindings,entries]=await Promise.all([
       provisionGraphSeedSinks(session,attempt.signal),
       refreshAuthBootstrap(session,attempt.signal,{apply:false}).catch(error=>{throw new Error("Bootstrap: "+(error instanceof Error?error.message:String(error)));}),
-      listPersonalGraphServers(session,attempt.signal,"personal-initialization").catch(error=>{throw new Error("Personal graph directory: "+(error instanceof Error?error.message:String(error)));}),
+      listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error("Personal graph directory: "+(error instanceof Error?error.message:String(error)));}),
     ]);
     if(seedState.changedGraphs.length)browserLog.info("session.graph-seed.synchronized",{requestId,changedGraphs:seedState.changedGraphs});
     if(attempt.signal.aborted)return false;

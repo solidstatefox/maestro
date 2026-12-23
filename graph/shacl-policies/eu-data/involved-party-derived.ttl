@@ -8,7 +8,7 @@
 # contain the Org: ... / Role: ... / Project: ... text to parse.
 # Reuse the Email Components mui:Provider / regex-derived FCT contract.
 # No hard-coded EU extraction logic is needed in Maestro TypeScript.
-<gttp://ggg.maestro.ecosys/eu-data/provider/involved-party> a mui:Provider, mui:FacetProvider ;
+<gttp://ggg.maestro.ecosys/eu-data/provider/involved-party> a mui:FacetProvider ;
   rdfs:label "EURIO involved-party components"@en ;
   mui:accepts <gttp://ggg.maestro.ecosys/eu-data/provider/involved-party-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/eu-data/widget/involved-party> ;

@@ -114,7 +114,14 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
         updateProviderFacetValues(signal,facetSnapshot.current);
         if (furniture) { target.replaceChildren(); target.removeAttribute("role"); registerProviderFurniture(signal, furniture, navigateQueryNode, {queryXml, hostUrn:componentUrn, memo:workspaceMemo, highlightNode:highlightQueryNode, bindResource:bindQueryNodeResource}); }
         const markup = await transformProviderXslt(stylesheet, {queryXml, describeXml, resultXml, componentUrn, metadata, facetValues:facetSnapshot.current, populationEvidence, providerAnnotations}, signal);
-        if (current()) mountMaestroProviderHtml(componentUrn, markup);
+        let allowScripts=false;
+         try {
+           const permissions=await readClientProviderScriptPermissions([providerUri],signal,scope);
+           allowScripts=permissions.get(providerUri)===true;
+         } catch {
+           // Fail closed for executable content while preserving provider markup.
+         }
+         if (current()) mountMaestroProviderHtml(componentUrn, markup, "html", {allowScripts});
       } catch (error) {
         if (current()) {
           const message = error instanceof Error ? error.message : "Provider rendering failed.";

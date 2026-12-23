@@ -79,10 +79,11 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
     "FROM <"+graph+">\n" +
     "WHERE {\n" +
     "  ?provider mui:accepts ?shape ;\n" +
-    "            mui:facetProperty <"+property+"> ;\n" +
-    "            mui:icon ?icon ;\n" +
+        "            mui:icon ?icon ;\n" +
     "            mui:widget ?widget .\n\n" +
-    "  ?shape sh:property/sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype .\n\n" +
+    "  ?shape sh:property ?propertyShape .\n" +
+    "  ?propertyShape sh:path <"+property+"> ;\n" +
+    "                sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype .\n\n" +
     "  VALUES ?datatype {\n" +
     "    "+acceptedValues+"\n" +
     "  }\n\n" +

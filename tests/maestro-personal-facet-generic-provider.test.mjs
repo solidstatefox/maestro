@@ -15,7 +15,11 @@ test("Personal facets use one mui:accepts query driven by accepted SHACL evidenc
   assert.doesNotMatch(discovery, /ontologyGraph|providerClass|shapeClass|rdfs:subClassOf/);
   assert.ok(discovery.includes("sh:datatype ?acceptedType"));
   assert.ok(discovery.includes("sh:class ?acceptedType"));
-  assert.ok(discovery.includes("sh:or/rdf:rest*/rdf:first/sh:property"));
+  assert.ok(discovery.includes("?shape sh:property ?propertyShape"));
+  assert.ok(discovery.includes("?propertyShape sh:or ?orList"));
+  assert.ok(discovery.includes("?orList rdf:rest* ?orMember"));
+  assert.ok(discovery.includes("?orMember rdf:first ?alternative"));
+  assert.doesNotMatch(discovery, /sh:property\\|sh:or\\/|sh:and\\/|sh:xone\\/|rdf:rest\\*\\/rdf:first/);
   assert.ok(discovery.includes("OPTIONAL { ?propertyShape sh:path ?shapePath }"));
   assert.ok(discovery.includes("!BOUND(?shapePath) || ?shapePath = ?property"));
   assert.ok(discovery.includes("populationAcceptanceGroups"));

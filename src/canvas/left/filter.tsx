@@ -565,9 +565,11 @@ export function PersonalWidgetQueryListener({
                     ? { scope: liveQueryScopeXml, nodeId: data.evidenceNodeId, addr: data.executionAddr, queryXml: widgetQueryXml, complete: true, items: (data.datatypeEvidence ?? []).map(item => ({
                         predicate: item.predicate, datatype: item.datatype, originalDatatype: item.originalDatatype,
                         termKind: item.termKind, count: item.count,
-                        annotations: Object.fromEntries(Object.entries(item).filter(([name, value]) =>
-                          !["predicate","datatype","originalDatatype","termKind","count"].includes(name) && value !== undefined && value !== null
-                        ).map(([name, value]) => [name, String(value)])),
+                        annotations: {
+                          nativeFinite: item.nativeFinite ? "true" : "false",
+                          numericLexical: item.numericLexical ? "true" : "false",
+                          ...(item.dateFormats?.length ? { dateFormat: item.dateFormats.join(" ") } : {}),
+                        },
                       })) }
                     : undefined,
                   loading: false,

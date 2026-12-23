@@ -12,6 +12,8 @@ test("Personal facets use one mui:accepts query driven by occurrence datatype ev
   assert.match(discovery, /rdf:type \?providerClass/);
   assert.match(discovery, /GRAPH <"\+ontologyGraph\+">/);
   assert.match(discovery, /\?providerClass rdfs:subClassOf\* mui:Provider/);
+  assert.match(discovery, /\?shape a \?shapeClass/);
+  assert.match(discovery, /\?shapeClass rdfs:subClassOf\* sh:NodeShape/);
   assert.match(discovery, /resolveGraph\(GRAPH\.ONTOLOGY_CACHE, ctx\.base\)/);
   assert.doesNotMatch(discovery, /a mui:Provider,\s*mui:FacetProvider/);
   assert.match(discovery, /VALUES \?acceptedType/);
@@ -64,7 +66,8 @@ test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
   assert.match(tag, /a mui:FacetProvider/);
   assert.doesNotMatch(tag, /a mui:Provider,\s*mui:FacetProvider/);
   assert.match(tag, /mui:accepts <gttp:\/\/ggg\.maestro\.ui\/provider\/tag-cloud-input>/);
-  assert.match(tag, /a mui:InputShape, sh:NodeShape/);
+  assert.match(tag, /a mui:InputShape;/);
+  assert.doesNotMatch(tag, /a mui:InputShape, sh:NodeShape/);
   assert.match(tag, /sh:path mui:facetValue/);
   assert.match(tag, /sh:datatype xsd:string/);
   assert.match(tag, /sh:datatype rdf:langString/);

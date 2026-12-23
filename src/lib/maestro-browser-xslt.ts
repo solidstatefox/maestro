@@ -93,8 +93,8 @@ export async function transformWithMaestroSaxon(
     ["FORBIDDEN_FUNCTIONS", FORBIDDEN_FUNCTIONS],
     ["FORBIDDEN_INSTRUCTIONS", FORBIDDEN_INSTRUCTIONS],
     ["FORBIDDEN_EXTENSIONS", FORBIDDEN_EXTENSIONS],
-    ...(!options.providerExecutableMarkup ? [["FORBIDDEN_OUTPUT", FORBIDDEN_OUTPUT]] : []),
   ];
+  if (!options.providerExecutableMarkup) sandboxChecks.push(["FORBIDDEN_OUTPUT", FORBIDDEN_OUTPUT]);
   const sandboxViolations = sandboxChecks.flatMap(([rule, pattern]) => {
     const match = pattern.exec(stylesheetText);
     if (!match || match.index === undefined) return [];
@@ -104,11 +104,11 @@ export async function transformWithMaestroSaxon(
     const lineText = stylesheetText.split("\n")[line - 1] ?? "";
     const start = Math.max(0, match.index - 100);
     const end = Math.min(stylesheetText.length, match.index + match[0].length + 100);
-    return [{ rule, match: match[0], line, column, lineText, context: stylesheetText.slice(start, end) }];
+    return [{ rule, pattern: pattern.source, match: match[0], line, column, lineText, context: stylesheetText.slice(start, end) }];
   });
   if (sandboxViolations.length) {
     const details = sandboxViolations.map(item =>
-      item.rule + " (" + pattern.source + "): matched " + JSON.stringify(item.match) + " at line " + item.line + ", column " + item.column + "\n" +
+      item.rule + " (" + item.pattern + "): matched " + JSON.stringify(item.match) + " at line " + item.line + ", column " + item.column + "\n" +
       "Line: " + item.lineText + "\nContext: " + item.context
     ).join("\n\n");
     const provider = [options.providerLabel, options.providerUri].filter(Boolean).join(" | ");

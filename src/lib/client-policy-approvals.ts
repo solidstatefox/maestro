@@ -108,7 +108,8 @@ export async function readClientProviderScriptPermissions(
         OPTIONAL { ?provider mui:implementationDigest ?grantDigest }
       } }
     }`;
-  const rows=await selectPersonal(query,ctx,signal,"ProviderScriptPermissionLookup","view",scope??{tab:"personal",ribbon:"session"});
+  const rows=await getOrLoadPerspectiveDiscovery(`script-permissions:${cacheScope}:${distinct.slice().sort().join("|")}`,60_000,
+    sharedSignal=>selectPersonal(query,ctx,sharedSignal,"ProviderScriptPermissionLookup","view",scope??{tab:"personal",ribbon:"session"}),signal);
   for(const uri of distinct){
     const matches=rows.filter(row=>row.provider?.value===uri);
     const digests=[...new Set(matches.map(row=>row.digest?.value).filter((value):value is string=>!!value))];

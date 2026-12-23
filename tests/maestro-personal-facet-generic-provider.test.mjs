@@ -77,7 +77,7 @@ test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
   assert.doesNotMatch(tag, /sh:path mui:facetValue|mui:tagPopulation/);
   assert.match(tag, /sh:datatype xsd:string/);
   assert.match(tag, /sh:datatype rdf:langString/);
-  assert.match(tag, /sh:path mui:tagPopulation/);
+  assert.doesNotMatch(tag, /mui:tagPopulation|name="tagPopulation"/);
   assert.doesNotMatch(tag, /mui:inputShape|mui:tagProperty|TagCloudFacetWidget/);
 
   const numeric = read("graph/shacl-policies/numeric/provider.ttl");

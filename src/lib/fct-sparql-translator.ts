@@ -2384,6 +2384,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const dataSubject = privateVariable("shacl_data_subject", "s");
     const dataPredicate = privateVariable("shacl_data_predicate", "p");
     const dataObject = privateVariable("shacl_data_object", "o");
+    const neighborPredicate = privateVariable("shacl_neighbor_predicate", "np");
+    const neighborNode = privateVariable("shacl_neighbor_node", "n");
+    const neighborType = privateVariable("shacl_neighbor_type", "nt");
+    const rdfType = namedNode("http://www.w3.org/1999/02/22-rdf-syntax-ns#type");
     const outgoing: SparqlPattern[] = [
       { kind: "bind", expression: termExpr(facetFocus), as: dataSubject },
       { kind: "triple", subject: dataSubject, predicate: dataPredicate, object: dataObject },
@@ -2392,9 +2396,22 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       { kind: "triple", subject: dataSubject, predicate: dataPredicate, object: facetFocus },
       { kind: "bind", expression: termExpr(facetFocus), as: dataObject },
     ];
+    const neighborTypes: SparqlPattern[] = [
+      {
+        kind: "union",
+        branches: [
+          [{ kind: "triple", subject: facetFocus, predicate: neighborPredicate, object: neighborNode }],
+          [{ kind: "triple", subject: neighborNode, predicate: neighborPredicate, object: facetFocus }],
+        ],
+      },
+      { kind: "triple", subject: neighborNode, predicate: rdfType, object: neighborType },
+      { kind: "bind", expression: termExpr(neighborNode), as: dataSubject },
+      { kind: "bind", expression: termExpr(rdfType), as: dataPredicate },
+      { kind: "bind", expression: termExpr(neighborType), as: dataObject },
+    ];
     const evidencePatterns: SparqlPattern[] = [{
       kind: "optional",
-      patterns: [{ kind: "union", branches: [outgoing, incoming] }],
+      patterns: [{ kind: "union", branches: [outgoing, incoming, neighborTypes] }],
     }];
     query = buildStatusSelect({
       directives, distinct: true,

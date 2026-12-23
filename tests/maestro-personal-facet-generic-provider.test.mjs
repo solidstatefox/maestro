@@ -15,7 +15,7 @@ test("Personal provider discovery preserves sibling predicate-path and datatype 
   assert.ok(discovery.includes("OPTIONAL { ?propertyShape sh:path ?propertyPath }"));
   assert.ok(discovery.includes("OPTIONAL { ?propertyShape sh:datatype ?requiredDatatype }"));
   assert.ok(discovery.includes("pathBranchMatches || datatypeBranchMatches"));
-  assert.doesNotMatch(discovery, /\\?propertyShape sh:path \\+iri\\(property\\)/);
+  assert.ok(!discovery.includes('"    ?propertyShape sh:path "+iri(property)+" .\\n" +'));
   assert.doesNotMatch(discovery, /mui:datatype|mui:inferredDatatype|mui:inferredDateFormat|mui:inferredDatePredicate/);
 });
 

@@ -96,7 +96,8 @@ export function usePersonalFacetProviders(
           setValidation(current => ({
             key: requestKey,
             byProperty: Object.fromEntries(Object.entries(current.key === requestKey ? current.byProperty : {})
-              .map(([property,value]) => [property,{status:"indeterminate" as const,message:`Provider discovery did not complete: ${error}`} ])),
+              .map(([property,value]) => [property,value.status === "violation" ? value
+                : {status:"indeterminate" as const,message:`Provider discovery did not complete: ${error}`} ])),
           }));
         }
       },
@@ -122,7 +123,7 @@ export function usePersonalFacetProviders(
       if (!controller.signal.aborted) {
         setValidation(current => current.key === requestKey
           ? {key:requestKey,byProperty:Object.fromEntries(Object.entries(current.byProperty).map(([property,value]) =>
-              [property,value.status==="validating" ? {...value,status:"indeterminate" as const,message:error instanceof Error ? error.message : "Facet validation did not complete."} : value]))}
+              [property,value.status==="violation" ? value : {...value,status:"indeterminate" as const,message:error instanceof Error ? error.message : "Provider discovery did not complete."}]))}
           : current);
         registry.send({
           type: "DISCOVERY_FAILED",

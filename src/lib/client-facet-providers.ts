@@ -124,7 +124,7 @@ function tagDiscoveryQuery(property: string, graph: string): string {
     "    ?provider a mui:Provider, mui:FacetProvider ; mui:icon ?icon ; mui:widget ?widget ; mui:inputShape ?shape .\n" +
     "    ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .\n" +
     "    ?shape a mui:InputShape .\n" +
-    "    { ?widget a mui:TagCloudFacetWidget } UNION { ?shape sh:property/sh:path mui:tagPopulation }\n" +
+    "    { ?widget a mui:TagCloudFacetWidget } UNION { ?shape sh:property ?tagPopulationShape . ?tagPopulationShape sh:path mui:tagPopulation ; sh:hasValue true }\n" +
     "    { ?provider mui:tagProperty ?property } UNION { ?provider mui:facetProperty ?property }\n" +
     "    UNION { ?shape sh:property/sh:path ?property }\n" +
     "    UNION { ?shape sh:or/rdf:rest*/rdf:first/sh:property/sh:path ?property }\n" +

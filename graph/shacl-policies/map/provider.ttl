@@ -22,7 +22,8 @@
   mui:showWhenEmpty true ;
   schema:author "ChatGPT (GPT-6)" .
 
-<gttp://ggg.maestro.ecosys/shacl/provider/map-input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/shacl/provider/map-input>
+    a mui:InputShape;
   rdfs:label "Map input shape"@en ;
   rdfs:comment "A geographic resource must provide at least one supported coordinate or geometry representation."@en ;
   sh:or (

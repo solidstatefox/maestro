@@ -72,15 +72,17 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
   if (!acceptedValues) return "";
   const datatypeList = [
     "    ?propertyShape sh:or ?orList .",
-    "    ?orList rdf:rest* ?orMember .",
-    "    ?orMember rdf:first ?datatypeNode .",
+    "    { ?orList rdf:first ?datatypeNode }",
+    "    UNION",
+    "    { ?orList rdf:rest+ ?orMember . ?orMember rdf:first ?datatypeNode }",
     "    ?datatypeNode sh:datatype ?datatype .",
   ].join("\n");
   const datatypeMatch = [
     "{",
     "  ?propertyShape sh:or ?orList .",
-    "  ?orList rdf:rest* ?orMember .",
-    "  ?orMember rdf:first ?datatypeNode .",
+    "  { ?orList rdf:first ?datatypeNode }",
+    "  UNION",
+    "  { ?orList rdf:rest+ ?orMember . ?orMember rdf:first ?datatypeNode }",
     "  ?datatypeNode sh:datatype ?datatype .",
     "}",
     "UNION",

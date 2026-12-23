@@ -80,7 +80,7 @@ const FORBIDDEN_EXTENSIONS = /(?:http:\/\/saxon\.sf\.net\/|http:\/\/saxonica\.co
  */
 function stylesheetWithoutComments(source: string): string {
   // Process CDATA before XML comments so comment-like text in JavaScript
-  // strings or code is not mistaken for an XML comment.
+  return source.replace(/<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->/g,
   return source.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>|<!--[\\s\\S]*?-->/g,
     (match, body: string | undefined) => {
       if (body === undefined) return "";

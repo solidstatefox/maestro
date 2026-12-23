@@ -645,9 +645,11 @@
       void renderSafely(1);
     });
     const changeTime = () => {
-      if (!selected()) return;
-      input.value = selected() + 'T' + readTime(hour) + ':' + readTime(minute);
-      void renderSafely(); updateRange();
+      if (selected()) {
+        input.value = selected() + 'T' + readTime(hour) + ':' + readTime(minute);
+        updateRange();
+      }
+      void renderSafely();
     };
     const bindTimeSelect = (trigger, content) => {
       const open = () => {

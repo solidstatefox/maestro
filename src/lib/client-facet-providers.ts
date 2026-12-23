@@ -13,7 +13,6 @@ const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SH = "http://www.w3.org/ns/shacl#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
-const XSD = "http://www.w3.org/2001/XMLSchema#";
 const valid = (value: string) => value.length > 0 && value.length < 4096 &&
   /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\\]+$/i.test(value);
 const unique = <T,>(values: T[]) => [...new Set(values)];
@@ -89,8 +88,8 @@ function rowsToCandidates(rows: Row[]): FacetProviderCandidate[] {
 /** Evaluate provider contracts against one complete, occurrence-scoped population. */
 /** Evaluate provider contracts against one complete, occurrence-scoped population. */
 type FacetShapeConstraintRow = Row & {
-  propertyShape?: Binding; minCount?: Binding; maxCount?: Binding;
-  requiredDatatype?: Binding; extensionalDatatype?: Binding;
+  propertyShape?: Binding; propertyPath?: Binding; minCount?: Binding; maxCount?: Binding;
+  requiredDatatype?: Binding;
   alternativeShape?: Binding; alternativeDatatype?: Binding;
 };
 /** Retrieve constraints as rows and evaluate them client-side. Virtuoso rejects
@@ -120,7 +119,7 @@ function acceptedEvidenceEvaluationQuery(property: string, graph: string,
 function evaluateFacetShapeConstraints(rows: FacetShapeConstraintRow[],
   items: ProviderPopulationEvidence["items"]): Set<string> {
   const grouped = new Map<string, { provider: string; shape: string; minCount: number;
-    maxCount: number; required: Set<string>; extensional: Set<string>;
+    maxCount: number; paths: Set<string>; required: Set<string>;
     hasAlternatives: boolean; alternatives: Array<{ datatype?: string }> }>();
   for (const row of rows) {
     const provider = row.provider?.value ?? "", shape = row.shape?.value ?? "";
@@ -129,15 +128,15 @@ function evaluateFacetShapeConstraints(rows: FacetShapeConstraintRow[],
     const key = provider+"|"+shape+"|"+propertyShape;
     let entry = grouped.get(key);
     if (!entry) {
-      entry = { provider, shape, minCount: 0, maxCount: -1, required: new Set(),
-        extensional: new Set(), hasAlternatives: false, alternatives: [] };
+      entry = { provider, shape, minCount: 0, maxCount: -1, paths: new Set(), required: new Set(),
+        hasAlternatives: false, alternatives: [] };
       grouped.set(key, entry);
     }
     const min = Number(row.minCount?.value), max = Number(row.maxCount?.value);
     if (Number.isFinite(min)) entry.minCount = Math.max(entry.minCount, min);
     if (Number.isFinite(max)) entry.maxCount = entry.maxCount < 0 ? max : Math.min(entry.maxCount, max);
+    if (row.propertyPath?.value) entry.paths.add(row.propertyPath.value);
     if (row.requiredDatatype?.value) entry.required.add(row.requiredDatatype.value);
-    if (row.extensionalDatatype?.value) entry.extensional.add(row.extensionalDatatype.value);
     if (row.alternativeShape?.value) {
       entry.hasAlternatives = true;
       entry.alternatives.push({ datatype: row.alternativeDatatype?.value });
@@ -146,17 +145,23 @@ function evaluateFacetShapeConstraints(rows: FacetShapeConstraintRow[],
   const accepted = new Set<string>();
   const totalCount = items.reduce((sum, item) => sum + item.count, 0);
   for (const entry of grouped.values()) {
+    // Predicate and datatype are sibling acceptance branches: either an
+    // exact sh:path match, or a datatype branch matching this occurrence, is
+    // sufficient. Never require a path on datatype-only input shapes.
+    const pathBranchMatches = entry.paths.has(items[0]?.predicate ?? "");
     const matchingCount = items.reduce((sum, item) => {
       if (item.termKind !== "literal") return sum;
       const datatype = item.datatype ?? "";
       if (entry.required.size && !entry.required.has(datatype)) return sum;
-      if (entry.extensional.size && !entry.extensional.has(datatype)) return sum;
       if (entry.hasAlternatives && !entry.alternatives.some(alternative =>
         !alternative.datatype || alternative.datatype === datatype)) return sum;
       return sum + item.count;
     }, 0);
-    if (matchingCount > 0 && (entry.minCount === 0 || matchingCount >= entry.minCount) &&
-      (entry.maxCount < 0 || totalCount <= entry.maxCount)) accepted.add(entry.provider+"|"+entry.shape);
+    const datatypeBranchMatches = matchingCount > 0 &&
+      (entry.minCount === 0 || matchingCount >= entry.minCount) &&
+      (entry.maxCount < 0 || totalCount <= entry.maxCount);
+    if (pathBranchMatches || datatypeBranchMatches)
+      accepted.add(entry.provider+"|"+entry.shape);
   }
   return accepted;
 }

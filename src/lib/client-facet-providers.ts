@@ -7,7 +7,6 @@ import { writeClientProviderDiscovery } from "@/lib/client-provider-provenance";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { type ProviderMatches, type FacetProviderMatch, type FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
 import { fctQueryIriContext } from "@/lib/fct-iri";
-import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SH = "http://www.w3.org/ns/shacl#";
@@ -16,7 +15,7 @@ const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
 const valid = (value: string) => value.length > 0 && value.length < 4096 &&
   /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\\]+$/i.test(value);
 const unique = <T,>(values: T[]) => [...new Set(values)];
-type Population = { property: string; addr?: string; evidence: ProviderPopulationEvidence };
+type Population = { property: string; addr?: string; datatypeEvidence?: string[] };
 type Binding = { value?: string; type?: string };
 type Row = Record<string, Binding | undefined>;
 
@@ -25,12 +24,8 @@ export function facetProviderDiscoveryProperties(properties: string[], queryXml 
   return unique(properties.map(value => iriContext.expand(value.trim())).filter(valid)).slice(0, 200);
 }
 
-function populationDatatypes(population: Population | undefined, property: string): string[] {
-  if (!population?.evidence.complete) return [];
-  return unique(population.evidence.items
-    .filter(item => item.predicate === property && item.count > 0 && item.termKind === "literal" &&
-      item.datatype && valid(item.datatype))
-    .map(item => item.datatype!));
+function populationDatatypes(population: Population | undefined): string[] {
+  return unique((population?.datatypeEvidence ?? []).filter(valid));
 }
 
 type FacetProviderCandidate = {
@@ -107,7 +102,7 @@ export async function discoverClientFacetProviders(
     signal?.throwIfAborted();
     const population = populations.find(item => iriContext.expand(item.property) === property);
     const datatypeEvidence = unique([
-      ...populationDatatypes(population, property),
+      ...populationDatatypes(population),
       ...acceptedTypes,
     ]);
     const addr = population?.addr ?? ctx.addr;

@@ -2,6 +2,7 @@
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 @prefix schema: <https://schema.org/> .
 @prefix dbo: <http://dbpedia.org/ontology/> .
 @prefix foaf: <http://xmlns.com/foaf/0.1/> .
@@ -19,11 +20,11 @@
 
 <gttp://ggg.maestro.ui/provider/email-regex-input> a mui:InputShape, sh:NodeShape ;
   sh:or (
-    [ sh:property [ sh:path schema:email ] ]
-    [ sh:property [ sh:path <http://schema.org/email> ] ]
-    [ sh:property [ sh:path foaf:mbox ] ]
-    [ sh:property [ sh:path dbo:email ] ]
-    [ sh:property [ sh:path <http://dbpedia.org/property/email> ] ]
+    [ sh:property [ sh:path schema:email ; sh:datatype xsd:string ] ]
+    [ sh:property [ sh:path <http://schema.org/email> ; sh:datatype xsd:string ] ]
+    [ sh:property [ sh:path foaf:mbox ; sh:datatype xsd:string ] ]
+    [ sh:property [ sh:path dbo:email ; sh:datatype xsd:string ] ]
+    [ sh:property [ sh:path <http://dbpedia.org/property/email> ; sh:datatype xsd:string ] ]
   ) .
 
 <gttp://ggg.maestro.ui/widget/email-regex> a mui:FacetWidget ;

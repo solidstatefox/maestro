@@ -62,7 +62,8 @@ function values(iris: string[]): string {
 
 /** The single provider-discovery query. mui:accepts is the only provider
  * entry point; the accepted SHACL NodeShape declares datatype/class evidence.
- * RDFS subclass traversal includes FacetProvider subclasses of Provider.\n * Personal facet shapes use mui:facetValue, while Categories uses rdf:type. */
+ * RDFS subclass traversal includes FacetProvider subclasses of Provider.
+ * Personal facet shapes use mui:facetValue, while Categories uses rdf:type. */
 function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string): string {
   const acceptedValues = values(acceptedTypes);
   if (!acceptedValues) return "";

@@ -58,23 +58,23 @@ function providerDiscoveryQuery(graph: string, properties: string[], datatypeEvi
   const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
   const predicateValues = properties.map(iri).join(" ");
   const datatypeValues = datatypeEvidence.map(iri).join(" ");
-  return "PREFIX mui: <"+MUI+">\\nPREFIX sh: <"+SH+">\\nPREFIX rdfs: <"+RDFS+">\\n\\n" +
-    "SELECT DISTINCT ?provider ?shape ?predicate ?datatypeEvidence ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\\n" +
-    "  GRAPH <"+graph+"> {\\n" +
-    "    ?provider mui:accepts ?shape .\\n" +
-    "    FILTER (\\n" +
-    "      EXISTS { ?shape mui:datatype ?datatypeEvidence . VALUES ?datatypeEvidence { "+datatypeValues+" } }\\n" +
-    "      ||\\n" +
-    "      EXISTS { ?shape sh:path ?predicate . VALUES ?predicate { "+predicateValues+" } }\\n" +
-    "    )\\n" +
-    "    OPTIONAL { ?shape mui:datatype ?datatypeEvidence }\\n" +
-    "    OPTIONAL { ?shape sh:path ?predicate }\\n" +
-    "    OPTIONAL { ?provider mui:icon ?icon }\\n" +
-    "    OPTIONAL { ?provider mui:widget ?widget }\\n" +
-    "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\\n" +
-    "    OPTIONAL { ?widget rdfs:label ?label }\\n" +
-    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n" +
-    "  }\\n" +
+  return "PREFIX mui: <"+MUI+">\nPREFIX sh: <"+SH+">\nPREFIX rdfs: <"+RDFS+">\n\n" +
+    "SELECT DISTINCT ?provider ?shape ?predicate ?datatypeEvidence ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
+    "  GRAPH <"+graph+"> {\n" +
+    "    ?provider mui:accepts ?shape .\n" +
+    "    FILTER (\n" +
+    "      EXISTS { ?shape mui:datatype ?datatypeEvidence . VALUES ?datatypeEvidence { "+datatypeValues+" } }\n" +
+    "      ||\n" +
+    "      EXISTS { ?shape sh:path ?predicate . VALUES ?predicate { "+predicateValues+" } }\n" +
+    "    )\n" +
+    "    OPTIONAL { ?shape mui:datatype ?datatypeEvidence }\n" +
+    "    OPTIONAL { ?shape sh:path ?predicate }\n" +
+    "    OPTIONAL { ?provider mui:icon ?icon }\n" +
+    "    OPTIONAL { ?provider mui:widget ?widget }\n" +
+    "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\n" +
+    "    OPTIONAL { ?widget rdfs:label ?label }\n" +
+    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
+    "  }\n" +
     "} ORDER BY ?provider ?shape";
 }
 function rowsToCandidates(rows: Row[]): FacetProviderCandidate[] {

@@ -42,7 +42,7 @@ function populationEvidence(population: Population): Evidence {
   const datatypes = unique(literals.flatMap(item => [item.datatype, item.originalDatatype])
     .filter((value): value is string => Boolean(value && valid(value))));
   const dateFormats = unique(literals.filter(item => Number.isSafeInteger(item.count) && item.count > 0)
-    .flatMap(item => (item.annotations?.dateFormat ?? "").split(/\\s+/)).filter(Boolean));
+    .flatMap(item => (item.annotations?.dateFormat ?? "").split(/\s+/)).filter(Boolean));
   const everyLiteral = items.length > 0 && literals.length === items.length &&
     items.every(item => Number.isSafeInteger(item.count) && item.count > 0);
   const numericLexical = everyLiteral && items.some(item => item.annotations?.numericLexical === "true");

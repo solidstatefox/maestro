@@ -124,7 +124,7 @@ function evaluateValueShape(graph: ShapeGraph, node: string,
   let result: Evaluation = "pass";
   const datatypes = values(graph, node, SH+"datatype");
   if (datatypes.length && (item.termKind !== "literal" ||
-      !datatypes.includes(item.datatype ?? "") && !datatypes.includes(item.originalDatatype ?? ""))) result = "fail";
+      !datatypes.includes(item.datatype ?? ""))) result = "fail";
   const extensional = values(graph, node, MUI+"datatype");
   if (extensional.length && !extensional.some(type => extensionalTypes(item).includes(type))) result = "fail";
   if (hasUnsupportedValueRange(graph, node)) result = "indeterminate";
@@ -160,7 +160,7 @@ function evaluatePropertyShape(graph: ShapeGraph, node: string,
   let result: Evaluation = "pass";
   const datatypes = values(graph, node, SH+"datatype");
   if (datatypes.length && items.some(item => item.termKind !== "literal" ||
-      !datatypes.includes(item.datatype ?? "") && !datatypes.includes(item.originalDatatype ?? ""))) return "fail";
+      !datatypes.includes(item.datatype ?? ""))) return "fail";
 
   const extensional = values(graph, node, MUI+"datatype");
   if (extensional.length) {

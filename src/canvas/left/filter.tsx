@@ -568,7 +568,6 @@ export function PersonalWidgetQueryListener({
                         annotations: {
                           nativeFinite: item.nativeFinite ? "true" : "false",
                           numericLexical: item.numericLexical ? "true" : "false",
-                          ...(item.dateFormats?.length ? { dateFormat: item.dateFormats.join(" ") } : {}),
                         },
                       })) }
                     : undefined,

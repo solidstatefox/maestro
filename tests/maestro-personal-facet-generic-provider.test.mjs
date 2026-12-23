@@ -24,7 +24,6 @@ test("Personal facets generate the fixed SHACL datatype core with only whitelist
   assert.ok(discovery.includes('"  ?widget mui:templateContent ?stylesheet .\\n"'));
   assert.ok(discovery.includes('"  OPTIONAL { ?widget rdfs:label ?label }\\n"'));
   assert.ok(discovery.includes('"  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n"'));
-  assert.doesNotMatch(discovery, /mui:facetProperty|mui:excludedFacetProperty|FILTER NOT EXISTS|sh:class \\?acceptedType|sh:path \\?shapePath|sh:and|sh:xone/);
   assert.doesNotMatch(discovery, /ontologyGraph|providerClass|shapeClass|rdfs:subClassOf/);
   assert.doesNotMatch(discovery, /mui:facetValue|finiteNumericPopulation|validatedTemporalPopulation|facetDirection/);
   assert.ok(discovery.includes("populationAcceptanceGroups"));

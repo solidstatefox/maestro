@@ -135,7 +135,7 @@ export function FacetEvidenceIndicator({status,message}: {
       <Popover.Positioner side="bottom" align="start" sideOffset={6}>
         <Popover.Popup className="z-50 max-h-72 w-[min(30rem,calc(100vw-2rem))] overflow-auto rounded-lg border bg-popover p-3 text-popover-foreground shadow-md outline-none">
           <div className={`mb-2 text-sm font-semibold ${tone}`}>Facet evidence discovery · {status}</div>
-          <pre className="whitespace-pre-wrap break-words text-xs">{message || "No additional validation details were returned."}</pre>
+          <pre className="whitespace-pre-wrap break-words text-xs">{message || "No additional discovery details were returned."}</pre>
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>

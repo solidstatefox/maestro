@@ -15,7 +15,8 @@
   mui:widget <gttp://ggg.maestro.ecosys/analyze/predicate-clusters/widget> ;
   ma:stylesheet <gttp://ggg.maestro.ecosys/analyze/predicate-clusters#xslt> .
 
-<gttp://ggg.maestro.ecosys/analyze/predicate-clusters/input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/analyze/predicate-clusters/input>
+    a mui:InputShape;
   sh:property [ sh:path mui:query ; sh:minCount 1 ; sh:maxCount 1 ] ;
   sh:property [ sh:path mui:focus ; sh:minCount 1 ; sh:maxCount 1 ] .
 

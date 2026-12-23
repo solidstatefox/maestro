@@ -117,7 +117,7 @@ export function useFacetPresentation({direction, predicate, queryXml, enabled, a
     select:(uri:string)=> {if(providers.some(row=>row.uri===uri))setChoice({scope,uri,active:true});}};
 }
 
-export function FacetValidationIndicator({status,message}: {
+export function FacetEvidenceIndicator({status,message}: {
   status: "idle" | "validating" | "passed" | "violation" | "indeterminate";
   message: string;
 }) {

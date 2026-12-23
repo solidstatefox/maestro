@@ -109,8 +109,8 @@
 
   <!-- The standard provider envelope carries the detached live FCT query and
        the FCT result XML. No bespoke JS object model is the provider input. -->
-  <!-- Stage 1: compile an occurrence-scoped check for a complete
-       population consisting entirely of plain or language-tagged strings. -->
+  <!-- Stage 1: compile an occurrence-scoped check for at least one
+       plain or language-tagged string in the selected predicate's population. -->
   <xsl:template match="/mctx:context[mctx:compiled]">
     <xsl:variable name="node-id" select="string(mctx:population-evidence/@node-id)"/>
     <xsl:variable name="where" select="string(mctx:compiled/mctx:where)"/>
@@ -130,13 +130,13 @@
     </query-request>
   </xsl:template>
 
-  <!-- Stage 2: only an entirely string-valued occurrence is applicable. -->
+  <!-- Stage 2: one or more string-valued terms make the occurrence applicable. -->
   <xsl:template match="/mctx:provider-results">
     <xsl:variable name="bindings" select="mctx:sparql-results/s:sparql/s:results/s:result/s:binding"/>
     <xsl:variable name="total" select="number($bindings[@name='__maestro_total']/*)"/>
     <xsl:variable name="eligible" select="number($bindings[@name='__maestro_eligible']/*)"/>
-    <provider-evidence applicable="{exists($bindings) and $total gt 0 and $eligible = $total}">
-      <xsl:if test="$total gt 0 and $eligible = $total">
+    <provider-evidence applicable="{exists($bindings) and $total gt 0 and $eligible ge 1}">
+      <xsl:if test="$total gt 0 and $eligible ge 1">
       </xsl:if>
     </provider-evidence>
   </xsl:template>

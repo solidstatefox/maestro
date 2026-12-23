@@ -9,7 +9,8 @@
 <gttp://ggg.maestro.ui/provider/tag-cloud> a mui:FacetProvider ;
   rdfs:label "Tag cloud"@en ;
   mui:icon "tags" ;
-  mui:accepts <gttp://ggg.maestro.ui/provider/tag-cloud-input> .
+  mui:accepts <gttp://ggg.maestro.ui/provider/tag-cloud-input> ;
+  mui:widget <gttp://ggg.maestro.ui/widget/tag-cloud> .
 
 <gttp://ggg.maestro.ui/provider/tag-cloud-input>
     a mui:InputShape ;

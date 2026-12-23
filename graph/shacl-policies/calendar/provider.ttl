@@ -218,7 +218,8 @@
       displayed month, weekday offset, month length, labels, and date cells. -->
  <xsl:template match="/calendar-picker-state">
   <xsl:variable name="direction" as="xs:integer" select="xs:integer((@direction, '0')[1])"/>
-  <xsl:variable name="base" as="xs:date" select="xs:date(concat(format-integer(xs:integer(@year), '0000'), '-', format-integer(xs:integer(@month), '00'), '-01'))"/>
+  <xsl:variable name="base-date" as="xs:date" select="if (@follow-selection = 'true' and matches(string(@selected), '^[0-9]{4}-[0-9]{2}-[0-9]{2}')) then xs:date(substring(string(@selected), 1, 10)) else if (@year castable as xs:integer and @month castable as xs:integer) then xs:date(concat(format-integer(xs:integer(@year), '0000'), '-', format-integer(xs:integer(@month), '00'), '-01')) else current-date()"/>
+  <xsl:variable name="base" as="xs:date" select="xs:date(concat(format-integer(year-from-date($base-date), '0000'), '-', format-integer(month-from-date($base-date), '00'), '-01'))"/>
   <xsl:variable name="base-key" as="xs:string" select="format-date($base, '[Y0001]-[M01]')"/>
   <xsl:variable name="minimum" as="xs:string" select="string(@min)"/>
   <xsl:variable name="maximum" as="xs:string" select="string(@max)"/>
@@ -517,9 +518,8 @@
     const label = root.querySelector('[data-picker-label="' + which + '"]');
     const display = root.querySelector('[data-picker-display="' + which + '"]');
     const initial = input.value || '';
-    let shown = parseDay(initial) || new Date();
-    let year = initial ? shown.getUTCFullYear() : shown.getFullYear();
-    let month = initial ? shown.getUTCMonth() : shown.getMonth();
+    let year = null;
+    let month = null;
     const xmlAttribute = value => String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&apos;');
     const readTime = trigger => trigger.dataset.value || '00';
     const writeTime = (trigger, content, value) => {
@@ -546,11 +546,13 @@
     writeTime(minute,minuteContent,initial.slice(14,16) || '00');
     const selected = () => input.value.slice(0,10);
     let renderRevision = 0;
-    const render = async (direction = 0) => {
+    const render = async (direction = 0, followSelection = false) => {
       const revision = ++renderRevision;
-      const state = '<calendar-picker-state which="' + which +
-        '" year="' + year + '" month="' + (month + 1) +
-        '" direction="' + direction +
+      const monthState = Number.isInteger(year) && Number.isInteger(month)
+        ? ' year="' + year + '" month="' + (month + 1) + '"' : '';
+      const state = '<calendar-picker-state which="' + which + '"' + monthState +
+        ' direction="' + direction +
+        '" follow-selection="' + String(followSelection) +
         '" selected="' + xmlAttribute(input.value) +
         '" min="' + xmlAttribute(domain?.min || '') +
         '" max="' + xmlAttribute(domain?.max || '') +
@@ -571,6 +573,11 @@
       label.textContent = output.getAttribute('data-picker-label') || '';
       grid.replaceChildren(...Array.from(output.children, child => document.importNode(child, true)));
     };
+    const renderSafely = (direction = 0, followSelection = false) => render(direction, followSelection).catch(error => {
+      if (signal.aborted) return;
+      const message = error instanceof Error ? error.message : 'Calendar date-picker rendering failed.';
+      root.dispatchEvent(new CustomEvent('maestro:provider-error',{bubbles:true,detail:{message}}));
+    });
     grid.addEventListener('click', event => {
       const button = event.target instanceof Element ? event.target.closest('button[data-picker-day]') : null;
       if (!button || !grid.contains(button) || button.disabled) return;
@@ -578,7 +585,7 @@
       popup.hidden = true;
       trigger.setAttribute('aria-expanded','false');
       trigger.dataset.state='closed';
-      void render();
+      void renderSafely();
       updateRange();
     });
     trigger.addEventListener('click',()=>{
@@ -593,20 +600,20 @@
       popup.hidden = !popup.hidden;
       trigger.setAttribute('aria-expanded',String(!popup.hidden));
       trigger.dataset.state = popup.hidden ? 'closed' : 'open';
-      if (!popup.hidden) { closeTimeSelects(); void render(); }
+      if (!popup.hidden) { closeTimeSelects(); void renderSafely(); }
     });
     previous.addEventListener('click',()=>{
       if(previous.disabled)return;
-      void render(-1);
+      void renderSafely(-1);
     });
     next.addEventListener('click',()=>{
       if(next.disabled)return;
-      void render(1);
+      void renderSafely(1);
     });
     const changeTime = () => {
       if (!selected()) return;
       input.value = selected() + 'T' + readTime(hour) + ':' + readTime(minute);
-      void render(); updateRange();
+      void renderSafely(); updateRange();
     };
     const bindTimeSelect = (trigger, content) => {
       const open = () => {
@@ -650,13 +657,11 @@
       if (!wrapper.contains(event.target)) { popup.hidden=true;trigger.setAttribute('aria-expanded','false');trigger.dataset.state='closed';closeTimeSelects(); }
     });
     const refresh = () => {
-      const date = parseDay(selected());
-      if (date) { year=date.getUTCFullYear();month=date.getUTCMonth(); }
       if (input.value.length >= 16) {
         writeTime(hour,hourContent,input.value.slice(11,13) || '00');
         writeTime(minute,minuteContent,input.value.slice(14,16) || '00');
       }
-      void render();
+      void renderSafely(0, true);
     };
     void refresh();
     return {refresh};

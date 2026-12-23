@@ -353,8 +353,6 @@
     data-domain-min="{$effective-min}" data-domain-max="{$effective-max}"
     data-prev-disabled="{($effective-min!='' and $prev-end - xs:dayTimeDuration('P1D') lt xs:date($effective-min)) or ($effective-max!='' and $prev-start gt xs:date($effective-max))}"
     data-next-disabled="{($effective-min!='' and $next-end - xs:dayTimeDuration('P1D') lt xs:date($effective-min)) or ($effective-max!='' and $next-start gt xs:date($effective-max))}"
-   data-prev-disabled="{($minimum!='' and $prev-end - xs:dayTimeDuration('P1D') lt xs:date($minimum)) or ($maximum!='' and $prev-start gt xs:date($maximum))}"
-   data-next-disabled="{($minimum!='' and $next-end - xs:dayTimeDuration('P1D') lt xs:date($minimum)) or ($maximum!='' and $next-start gt xs:date($maximum))}"
    data-prev-label="{concat('Previous ',if ($resolution='years') then 'year' else if ($resolution='weeks') then 'week' else 'month')}" data-next-label="{concat('Next ',if ($resolution='years') then 'year' else if ($resolution='weeks') then 'week' else 'month')}">
    <xsl:choose>
     <xsl:when test="$resolution='years'">

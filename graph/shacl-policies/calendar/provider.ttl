@@ -320,6 +320,16 @@
    <span><xsl:value-of select="$label"/></span><span class="text-muted-foreground"><xsl:value-of select="format-number($count,'0')"/></span>
   </button>
  </xsl:template>
+  <xsl:template match="/calendar-range-state">
+   <xsl:variable name="from" select="string(@from)"/><xsl:variable name="to" select="string(@to)"/>
+   <xsl:variable name="from-dt" as="xs:dateTime?" select="if ($from castable as xs:dateTime) then xs:dateTime($from) else ()"/>
+   <xsl:variable name="to-dt" as="xs:dateTime?" select="if ($to castable as xs:dateTime) then xs:dateTime($to) else ()"/>
+   <xsl:variable name="from-day" as="xs:date?" select="if (exists($from-dt)) then xs:date(substring($from,1,10)) else ()"/>
+   <xsl:variable name="to-day" as="xs:date?" select="if (exists($to-dt)) then xs:date(substring($to,1,10)) else ()"/>
+   <xsl:variable name="minimum" as="xs:date?" select="if (@minimum castable as xs:date) then xs:date(@minimum) else ()"/>
+   <xsl:variable name="maximum" as="xs:date?" select="if (@maximum castable as xs:date) then xs:date(@maximum) else ()"/>
+   <range error="{if (exists($from-dt) and exists($to-dt) and $from-dt gt $to-dt) then 'From must not be after To.' else if ((exists($from-day) and ((exists($minimum) and $from-day lt $minimum) or (exists($maximum) and $from-day gt $maximum))) or (exists($to-day) and ((exists($minimum) and $to-day lt $minimum) or (exists($maximum) and $to-day gt $maximum))) then 'Date selection is outside the available range.' else ''}"/>
+  </xsl:template>
  <xsl:template match="/calendar-buckets-state">
   <xsl:variable name="resolution" select="string(@resolution)"/><xsl:variable name="direction" as="xs:integer" select="if (@direction castable as xs:integer) then xs:integer(@direction) else 0"/>
   <xsl:variable name="focus" as="xs:date" select="if (@focus-date castable as xs:date) then xs:date(@focus-date) else current-date()"/>
@@ -885,27 +895,28 @@
     fromInput.value = localDate(savedStart);
     toInput.value = localDate(savedEnd);
     clearButton.hidden = !(savedStart || savedEnd);
-    const validateRange = () => {
-      const from = fromInput.value, to = toInput.value;
-      const a = utcDate(from), b = utcDate(to);
-      if (from && to && a > b) {
-        errorNode.hidden=false;errorNode.textContent='From must not be after To.';
-      } else if (domain && ((from && (a.slice(0,10)<domain.min || a.slice(0,10)>domain.max)) ||
-          (to && (b.slice(0,10)<domain.min || b.slice(0,10)>domain.max)))) {
-        errorNode.hidden=false;errorNode.textContent='Date selection is outside the available range.';
-      } else {
-        errorNode.hidden=true;errorNode.textContent='';
-      }
-    };
-    updateRange = () => {
-      const from = fromInput.value, to = toInput.value;
-      selectedCell = '';
-      validateRange();
-      if (from && to && errorNode.hidden) {
-        clearButton.hidden=false;
-        setAction(utcDate(from),utcDate(to),resolution,'');
-      }
-    };
+     let rangeValidationRevision = 0;
+     const validateRange = async () => {
+       const revision = ++rangeValidationRevision;
+       const stateDoc = document.implementation.createDocument("", "calendar-range-state", null);
+       const state = stateDoc.documentElement;
+       state.setAttribute("from", utcDate(fromInput.value));
+       state.setAttribute("to", utcDate(toInput.value));
+       state.setAttribute("minimum", domain?.min || "");
+       state.setAttribute("maximum", domain?.max || "");
+       const result = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(stateDoc), signal);
+       signal.throwIfAborted();
+       if (revision !== rangeValidationRevision) return false;
+       const message = parseXml(result).documentElement.getAttribute("error") || "";
+       errorNode.hidden = !message; errorNode.textContent = message;
+       return !message;
+     };
+     updateRange = async () => {
+       const from = fromInput.value, to = toInput.value; selectedCell = '';
+       const valid = await validateRange();
+       if (from && to && valid) { clearButton.hidden=false; setAction(utcDate(from),utcDate(to),resolution,''); }
+     };
+     fromInput.addEventListener('change',updateRange);
     fromInput.addEventListener('change',updateRange);
     toInput.addEventListener('change',updateRange);
     clearButton.addEventListener('click',()=>{
@@ -962,7 +973,7 @@
         domainLoading = false;
         if (!signal.aborted && fromPicker) {
           fromPicker.refresh(); toPicker.refresh();
-          validateRange(); render();
+          void validateRange(); void render();
         }
       }
     })();

@@ -105,7 +105,7 @@ export async function readClientProviderScriptPermissions(
       }
       OPTIONAL { GRAPH <${status}> {
         ?provider mui:allowScript ?allowed .
-        OPTIONAL { ?provider mui:allowScriptDigest ?grantDigest }
+        OPTIONAL { ?provider mui:implementationDigest ?grantDigest }
       } }
     }`;
   const rows=await selectPersonal(query,ctx,signal,"ProviderScriptPermissionLookup","view",scope??{tab:"personal",ribbon:"session"});

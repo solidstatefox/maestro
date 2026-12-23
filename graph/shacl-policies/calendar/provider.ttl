@@ -9,13 +9,13 @@
 # One Calendar facet provider. Its accepted evidence is explicit: native
 # temporal RDF datatypes and supported extrinsic date-format evidence.
 # The provider remains subject to the independent approval policy.
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred> a mui:FacetProvider ;
+<gttp://ggg.maestro.ecosys/shacl/provider/calendar> a mui:FacetProvider ;
   rdfs:label "Calendar (date/time)"@en ;
   mui:icon "calendar-days" ;
-  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input> ;
+  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/calendar-input> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
-  mui:applicabilityStage "xslt" .
-<gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred-input>
+  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
+<gttp://ggg.maestro.ecosys/shacl/provider/calendar-input>
     a mui:InputShape;
   sh:property [
     sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]

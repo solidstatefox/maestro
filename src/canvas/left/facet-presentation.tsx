@@ -77,7 +77,9 @@ export function useFacetPresentation({direction, predicate, queryXml, enabled, a
         const discovered = await discoverClientFacetProviders({
           properties: [predicate], queryXml, direction,
         }, controller.signal, undefined, message => {
-          if (!controller.signal.aborted) setState(current => current.key === key ? {...current,error:message} : current);
+          if (!controller.signal.aborted) setState(current => current.key === key
+            ? {...current,error:message,validationStatus:"indeterminate",validationMessage:`Provider discovery did not complete: ${message}`}
+            : current);
         }, reportQuery, reportValidation);
         if (controller.signal.aborted) return;
         const candidates = discovered.providers.map(row => ({

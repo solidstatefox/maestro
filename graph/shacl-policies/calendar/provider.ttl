@@ -228,7 +228,7 @@
   <xsl:variable name="year" as="xs:integer" select="year-from-date($first)"/>
   <xsl:variable name="month" as="xs:integer" select="month-from-date($first)"/>
   <xsl:variable name="month-key" as="xs:string" select="format-date($first, '[Y0001]-[M01]')"/>
-  <xsl:variable name="offset" as="xs:integer" select="(day-of-week-from-date($first) + 5) mod 7"/>
+  <xsl:variable name="offset" as="xs:integer" select="xs:integer(format-date($first, '[F1]', 'en', 'ISO', 'US')) - 1"/>
   <xsl:variable name="days" as="xs:integer" select="day-from-date($first + xs:yearMonthDuration('P1M') - xs:dayTimeDuration('P1D'))"/>
   <xsl:variable name="selected" as="xs:string" select="string(@selected)"/>
   <xsl:variable name="selected-day" as="xs:string" select="substring($selected, 1, 10)"/>

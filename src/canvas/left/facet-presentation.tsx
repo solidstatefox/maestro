@@ -487,7 +487,7 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
   useEffect(()=>{
     if (!presentation.active || !provider) return;
     const controller=new AbortController();
-    void transformWithMaestroSaxon(provider.stylesheet,source,{signal:controller.signal})
+    void transformWithMaestroSaxon(provider.stylesheet,source,{signal:controller.signal,providerUri:provider.uri,providerLabel:provider.label})
       .then(output=>{if(!controller.signal.aborted)setResult({key,html:sanitizeMarkup(output),error:""});})
       .catch(error=>{if(!controller.signal.aborted){browserLog.warn("facet-presentation.transform.unavailable",error);
         setResult({key,html:"",error:error instanceof Error ? `${error.name}: ${error.message}` : "Facet XSLT rendering failed."});}});

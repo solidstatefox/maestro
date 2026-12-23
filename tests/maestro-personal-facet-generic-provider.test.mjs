@@ -8,7 +8,9 @@ test("Personal facets generate the fixed SHACL datatype core with only whitelist
   const discovery = read("src/lib/client-facet-providers.ts");
   assert.ok(discovery.includes("function acceptedEvidenceDiscoveryQuery"));
   assert.ok(discovery.includes('"SELECT DISTINCT ?provider ?shape ?datatype ?icon ?widget ?label ?stylesheet ?requestsClassTree\\n"'));
-  assert.ok(discovery.includes('"            mui:facetProperty <"+property+"> ;\\n"'));
+  assert.ok(discovery.includes('"  ?shape sh:property ?propertyShape .\\n" +'));
+  assert.ok(discovery.includes('"  ?propertyShape sh:path <"+property+"> ;\\n" +'));
+  assert.doesNotMatch(discovery, /mui:facetProperty/);
   assert.ok(discovery.includes('"  ?shape sh:property/sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype .\\n\\n"'));
   assert.ok(discovery.includes('"  VALUES ?datatype {\\n"'));
   assert.ok(discovery.includes('"  ?widget mui:templateContent ?stylesheet .\\n"'));
@@ -35,7 +37,7 @@ test("Categories uses the same accepted-evidence query with rdfs:Class", () => {
   assert.doesNotMatch(discovery, /sh:class \\?acceptedType/);
   const sunburst = read("graph/shacl-policies/sunburst/provider.ttl");
   assert.ok(sunburst.includes("mui:accepts <gttp://ggg.maestro.ui/provider/category-sunburst-input>"));
-  assert.ok(sunburst.includes("mui:facetProperty rdf:type"));
+  assert.doesNotMatch(sunburst, /mui:facetProperty/);
   assert.ok(sunburst.includes("sh:path rdf:type ; sh:class rdfs:Class"));
 });
 
@@ -77,7 +79,9 @@ test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
   assert.match(tag, /mui:accepts <gttp:\/\/ggg\.maestro\.ui\/provider\/tag-cloud-input>/);
   assert.match(tag, /a mui:InputShape;/);
   assert.doesNotMatch(tag, /a mui:InputShape, sh:NodeShape/);
-  assert.doesNotMatch(tag, /sh:path mui:facetValue|mui:tagPopulation/);
+  assert.doesNotMatch(tag, /mui:facetProperty|sh:path mui:facetValue|mui:tagPopulation/);
+  assert.match(tag, /sh:path <http:\/\/www\.w3\.org\/2004\/02\/skos\/core#prefLabel>/);
+  assert.match(tag, /sh:path <http:\/\/www\.w3\.org\/2004\/02\/skos\/core#altLabel>/);
   assert.match(tag, /sh:datatype xsd:string/);
   assert.match(tag, /sh:datatype rdf:langString/);
   assert.doesNotMatch(tag, /mui:tagPopulation|name="tagPopulation"/);

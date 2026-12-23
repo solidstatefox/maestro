@@ -54,27 +54,25 @@ type FacetProviderCandidate = {
   uri: string; icon: string; widget: string; label: string; shapeUri: string;
   stylesheet: string; requestsClassTree: boolean;
 };
-function providerDiscoveryQuery(graph: string, properties: string[], datatypeEvidence: string[]): string {
+function providerDiscoveryQuery(graph: string, property: string, datatypeEvidence: string[]): string {
   const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
-  const predicateValues = properties.map(iri).join(" ");
   const datatypeValues = datatypeEvidence.map(iri).join(" ");
-  return "PREFIX mui: <"+MUI+">\nPREFIX sh: <"+SH+">\nPREFIX rdfs: <"+RDFS+">\n\n" +
-    "SELECT DISTINCT ?provider ?shape ?predicate ?datatypeEvidence ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
-    "  GRAPH <"+graph+"> {\n" +
-    "    ?provider mui:accepts ?shape .\n" +
-    "    FILTER (\n" +
-    "      EXISTS { ?shape mui:datatype ?datatypeEvidence . VALUES ?datatypeEvidence { "+datatypeValues+" } }\n" +
-    "      ||\n" +
-    "      EXISTS { ?shape sh:path ?predicate . VALUES ?predicate { "+predicateValues+" } }\n" +
-    "    )\n" +
-    "    OPTIONAL { ?shape mui:datatype ?datatypeEvidence }\n" +
-    "    OPTIONAL { ?shape sh:path ?predicate }\n" +
-    "    OPTIONAL { ?provider mui:icon ?icon }\n" +
-    "    OPTIONAL { ?provider mui:widget ?widget }\n" +
-    "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\n" +
-    "    OPTIONAL { ?widget rdfs:label ?label }\n" +
-    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
-    "  }\n" +
+  const propertyShapePath = "(sh:property|sh:or/rdf:rest*/rdf:first)*";
+  return "PREFIX mui: <"+MUI+">\\nPREFIX sh: <"+SH+">\\nPREFIX rdf: <"+RDF+">\\nPREFIX rdfs: <"+RDFS+">\\n\\n" +
+    "SELECT DISTINCT ?provider ?shape ?predicate ?datatypeEvidence ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\\n" +
+    "  GRAPH <"+graph+"> {\\n" +
+    "    ?provider mui:accepts ?shape .\\n" +
+    "    FILTER (\\n" +
+    "      EXISTS { ?shape "+propertyShapePath+" ?propertyShape . ?propertyShape sh:path "+iri(property)+" }\\n" +
+    (datatypeValues ? "      || EXISTS { ?shape "+propertyShapePath+" ?propertyShape . { ?propertyShape sh:datatype ?datatypeEvidence } UNION { ?propertyShape mui:datatype ?datatypeEvidence } UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatypeEvidence } VALUES ?datatypeEvidence { "+datatypeValues+" } }\\n" : "") +
+    "    )\\n" +
+    "    OPTIONAL { ?shape "+propertyShapePath+" ?discoveredPropertyShape . OPTIONAL { ?discoveredPropertyShape sh:path ?predicate } OPTIONAL { ?discoveredPropertyShape sh:datatype ?datatypeEvidence } OPTIONAL { ?discoveredPropertyShape mui:datatype ?datatypeEvidence } OPTIONAL { ?discoveredPropertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatypeEvidence } }\\n" +
+    "    OPTIONAL { ?provider mui:icon ?icon }\\n" +
+    "    OPTIONAL { ?provider mui:widget ?widget }\\n" +
+    "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\\n" +
+    "    OPTIONAL { ?widget rdfs:label ?label }\\n" +
+    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n" +
+    "  }\\n" +
     "} ORDER BY ?provider ?shape";
 }
 function rowsToCandidates(rows: Row[]): FacetProviderCandidate[] {
@@ -89,38 +87,44 @@ function rowsToCandidates(rows: Row[]): FacetProviderCandidate[] {
     .map(row => [row.uri+"|"+row.shapeUri, row] as const)).values()];
 }
 /** Evaluate provider contracts against one complete, occurrence-scoped population. */
+/** Evaluate provider contracts against one complete, occurrence-scoped population. */
 function acceptedEvidenceEvaluationQuery(property: string, graph: string,
   candidates: FacetProviderCandidate[], items: ProviderPopulationEvidence["items"]): string {
   const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
   const literal = (value: string) => '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
-  const candidateValues = candidates.map(item => "("+iri(item.uri)+" "+iri(item.shapeUri)+")").join("\n    ");
+  const candidateValues = candidates.map(item => "("+iri(item.uri)+" "+iri(item.shapeUri)+")").join("\\n    ");
   const populationValues = items.map(item => {
     const datatype = item.datatype ? iri(item.datatype) : "UNDEF";
-    const numeric = item.annotations?.numericLexical === "true" ? "true" : "false";
-    const date = item.annotations?.dateFormat ? "true" : "false";
-    const string = item.termKind === "literal" && [XSD+"string", RDF+"langString"].includes(item.datatype ?? "") ? "true" : "false";
-    return "("+literal(item.termKind)+" "+datatype+" "+numeric+" "+date+" "+string+" "+String(item.count)+")";
-  }).join("\n    ");
+    return "("+literal(item.termKind)+" "+datatype+" "+String(item.count)+")";
+  }).join("\\n    ");
   if (!candidateValues || !populationValues) return "";
-  const matched = "((!BOUND(?intensionalDatatype) || (?termKind = \"literal\" && ?datatype = ?intensionalDatatype)) && " +
-    "(!BOUND(?extensionalDatatype) || (?extensionalDatatype = mui:numericalLexical && ?numericLexical) || " +
-    "(?extensionalDatatype = mui:dateFormat && ?dateFormat) || (?extensionalDatatype = mui:string && ?stringValue)))";
+  const datatypeMatches =
+    "(!EXISTS { ?propertyShape sh:datatype ?requiredDatatype } || " +
+    "EXISTS { ?propertyShape sh:datatype ?requiredDatatype . FILTER(?datatype = ?requiredDatatype) })";
+  const extensionalDatatypeMatches =
+    "(!EXISTS { ?propertyShape mui:datatype ?extensionalDatatype } || " +
+    "EXISTS { ?propertyShape mui:datatype ?extensionalDatatype . FILTER(?datatype = ?extensionalDatatype) })";
+  const orDatatypeMatches =
+    "(!EXISTS { ?propertyShape sh:or ?datatypeAlternatives } || " +
+    "EXISTS { ?propertyShape sh:or/rdf:rest*/rdf:first ?alternativeShape . " +
+    "FILTER(!EXISTS { ?alternativeShape sh:datatype ?alternativeDatatype } || " +
+    "EXISTS { ?alternativeShape sh:datatype ?alternativeDatatype . FILTER(?datatype = ?alternativeDatatype) }) })";
+  const matched = '(?termKind = "literal" && '+datatypeMatches+" && "+
+    extensionalDatatypeMatches+" && "+orDatatypeMatches+")";
   const matchedCount = "SUM(IF("+matched+", ?populationCount, 0))";
   const totalCount = "SUM(?populationCount)";
-  return "PREFIX mui: <"+MUI+">\nPREFIX sh: <"+SH+">\nPREFIX rdf: <"+RDF+">\n\n" +
+  return "PREFIX mui: <"+MUI+">\\nPREFIX sh: <"+SH+">\\nPREFIX rdf: <"+RDF+">\\n\\n" +
     "SELECT ?provider ?shape ?propertyShape ("+matchedCount+" AS ?matchingCount) " +
-    "(MAX(COALESCE(?minCount, 0)) AS ?requiredCount) WHERE {\n" +
-    "  VALUES (?provider ?shape) {\n    "+candidateValues+"\n  }\n" +
-    "  VALUES (?termKind ?datatype ?numericLexical ?dateFormat ?stringValue ?populationCount) {\n    "+populationValues+"\n  }\n" +
-    "  GRAPH <"+graph+"> {\n" +
-    "    ?provider mui:accepts ?shape .\n" +
-    "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\n" +
-    "    ?propertyShape sh:path <"+property+"> .\n" +
-    "    OPTIONAL { ?propertyShape sh:minCount ?minCount }\n" +
-    "    OPTIONAL { ?propertyShape sh:maxCount ?maxCount }\n" +
-    "    OPTIONAL { ?propertyShape sh:datatype ?intensionalDatatype }\n" +
-    "    OPTIONAL { ?propertyShape mui:datatype ?extensionalDatatype }\n" +
-    "  }\n" +
+    "(MAX(COALESCE(?minCount, 0)) AS ?requiredCount) WHERE {\\n" +
+    "  VALUES (?provider ?shape) {\\n    "+candidateValues+"\\n  }\\n" +
+    "  VALUES (?termKind ?datatype ?populationCount) {\\n    "+populationValues+"\\n  }\\n" +
+    "  GRAPH <"+graph+"> {\\n" +
+    "    ?provider mui:accepts ?shape .\\n" +
+    "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\\n" +
+    "    ?propertyShape sh:path "+iri(property)+" .\\n" +
+    "    OPTIONAL { ?propertyShape sh:minCount ?minCount }\\n" +
+    "    OPTIONAL { ?propertyShape sh:maxCount ?maxCount }\\n" +
+    "  }\\n" +
     "} GROUP BY ?provider ?shape ?propertyShape HAVING ("+matchedCount+" > 0 && " +
     "(MAX(COALESCE(?minCount, 0)) = 0 || "+matchedCount+" >= MAX(COALESCE(?minCount, 0))) && " +
     "(MAX(COALESCE(?maxCount, -1)) < 0 || "+totalCount+" <= MAX(COALESCE(?maxCount, -1))))";
@@ -150,26 +154,6 @@ export async function discoverClientFacetProviders(
   const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
   const occurrences = (input.populations ?? []).filter(item =>
     properties.includes(iriContext.expand(item.property)));
-  const datatypeEvidence = unique(occurrences.flatMap(occurrence =>
-    occurrence.evidence.items.filter(item => item.count > 0 && item.termKind === "literal" &&
-      item.datatype && valid(item.datatype)).map(item => item.datatype!)));
-  const discoveryQuery = providerDiscoveryQuery(graph, properties, datatypeEvidence);
-  let candidates: FacetProviderCandidate[];
-  try {
-    const rows = await runFacetProviderQuery(discoveryQuery, "facet-provider-discovery",
-      properties[0], "Population-filtered provider discovery (datatype OR SHACL path)", ctx.addr, ctx, signal, onQuery);
-    candidates = rowsToCandidates(rows);
-    for (const property of properties.slice(1)) onQuery?.({
-      type: "facet-provider-discovery", property,
-      label: "Population-filtered provider discovery (datatype OR SHACL path)", query: discoveryQuery, addr: ctx.addr,
-    });
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    const message = error instanceof Error ? error.message : String(error);
-    onFailure?.("Provider discovery: "+message);
-    for (const property of properties) onStatus?.({property,addr:ctx.addr,status:"indeterminate",message});
-    return empty;
-  }
   const requests = occurrences.map(occurrence => ({
     property: iriContext.expand(occurrence.property), population: occurrence,
     addr: occurrence.addr ?? ctx.addr, evidenceScope: occurrence.evidence.scope,
@@ -188,9 +172,24 @@ export async function discoverClientFacetProviders(
         message:"The complete counted population evidence required for SHACL cardinality evaluation is unavailable."});
       continue;
     }
+    const datatypeEvidence = unique(items.filter(item => item.termKind === "literal" &&
+      item.datatype && valid(item.datatype)).map(item => item.datatype!));
+    const discoveryQuery = providerDiscoveryQuery(graph, property, datatypeEvidence);
+    let candidates: FacetProviderCandidate[];
+    try {
+      const rows = await runFacetProviderQuery(discoveryQuery, "facet-provider-discovery",
+        property, "Occurrence-scoped provider discovery (SHACL path OR datatype)", addr, ctx, signal, onQuery);
+      candidates = rowsToCandidates(rows);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      onFailure?.("Provider discovery ("+property+"): "+message);
+      onStatus?.({property,addr,status:"indeterminate",message});
+      continue;
+    }
     if (!candidates.length) {
       onStatus?.({property,addr,status:"passed",
-        message:"Open-ended mui:accepts discovery completed; no provider candidates were declared."});
+        message:"Occurrence-scoped mui:accepts discovery completed; no provider candidates matched this predicate or its datatypes."});
       continue;
     }
     const query=acceptedEvidenceEvaluationQuery(property,graph,candidates,items);
@@ -203,7 +202,7 @@ export async function discoverClientFacetProviders(
         if(candidate)matches.push({...candidate,property,evidenceScope,nodeId});
       }
       onStatus?.({property,addr,status:"passed",
-        message:"SPARQL evaluated each discovered provider contract against this complete population occurrence, including declared sh:minCount/sh:maxCount."});
+        message:"SPARQL evaluated this complete population occurrence against nested SHACL property shapes, datatype alternatives, and declared cardinality constraints."});
     } catch(error) {
       if(signal?.aborted)throw error;
       const message=error instanceof Error?error.message:String(error);

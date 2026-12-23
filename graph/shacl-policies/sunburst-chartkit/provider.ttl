@@ -7,7 +7,7 @@
 # the installed React demo: its arcs, labels, percentages and input are entirely
 # computed from the RDF Categories hierarchy supplied as <facet><hierarchy>.
 # Shares the existing SHACL applicability and separate approval semantics.
-<gttp://ggg.maestro.ui/provider/category-sunburst-chartkit> a mui:Provider, mui:FacetProvider ;
+<gttp://ggg.maestro.ui/provider/category-sunburst-chartkit> a mui:FacetProvider ;
   rdfs:label "Sunburst (Chart Kit)"@en ;
   mui:icon "chart-pie" ;
   mui:requestsClassTree true ;

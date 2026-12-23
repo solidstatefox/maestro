@@ -134,9 +134,9 @@ export async function changeProviderScriptPermission(
   const query=`PREFIX mui: <${STATUS_MUI}>
     SELECT DISTINCT ?digest WHERE {
       {
-        GRAPH <${shapes}> { <${uri}> a mui:Provider ; mui:implementationDigest ?digest }
+        GRAPH <${shapes}> { <${uri}> mui:implementationDigest ?digest }
       } UNION {
-        GRAPH <${otc}> { <${uri}> a mui:Provider ; mui:implementationDigest ?digest }
+        GRAPH <${otc}> { <${uri}> mui:implementationDigest ?digest }
       }
     }`;
   const rows=await selectPersonal(query,ctx,signal,"approval-update:changeProviderScriptPermission","view",{tab:"personal",ribbon:"session"});

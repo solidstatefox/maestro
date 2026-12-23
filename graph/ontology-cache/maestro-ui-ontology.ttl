@@ -195,11 +195,11 @@ mui:inputShape a owl:ObjectProperty ; rdfs:domain mui:Provider ;
 mui:accepts a owl:ObjectProperty ; rdfs:domain mui:Provider ;
     rdfs:range rdfs:Resource ; rdfs:label "accepts datatype or evidence kind"@en .
 
-# Extrinsic evidence kinds are explicit resources accepted alongside RDF datatypes.
-mui:ExtrinsicDatatype a rdfs:Class ; rdfs:label "Extrinsic datatype evidence"@en .
-mui:numericalLexical a mui:ExtrinsicDatatype ; rdfs:label "Numerical lexical evidence"@en .
-mui:dateFormat a mui:ExtrinsicDatatype ; rdfs:label "Date format evidence"@en .
-mui:finiteNumericPopulation a mui:ExtrinsicDatatype ; rdfs:label "Finite numeric population evidence"@en .
+# Extensional evidence kinds are explicit resources accepted alongside RDF datatypes.
+mui:ExtensionalDatatype a rdfs:Class ; rdfs:label "Extensional datatype evidence"@en .
+mui:numericalLexical a mui:ExtensionalDatatype ; rdfs:label "Numerical lexical evidence"@en .
+mui:dateFormat a mui:ExtensionalDatatype ; rdfs:label "Date format evidence"@en .
+mui:finiteNumericPopulation a mui:ExtensionalDatatype ; rdfs:label "Finite numeric population evidence"@en .
 
 mui:RecordViewerWidget a owl:Class ; rdfs:subClassOf mui:XsltTemplate .
 mui:CardGridWidget a owl:Class ; rdfs:subClassOf mui:XsltTemplate .

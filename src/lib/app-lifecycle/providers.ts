@@ -1,7 +1,7 @@
 import { assign, createActor, setup } from "xstate";
 import { fctQueryIriContext } from "@/lib/fct-iri";
 
-/** An approved family-specific provider match for one Personal facet property and evidence scope. */
+/** An approved provider match discovered for one Personal facet property. */
 export type FacetProviderMatch = {
   uri: string;
   property: string;
@@ -11,9 +11,6 @@ export type FacetProviderMatch = {
   shapeUri: string;
   stylesheet: string;
   requestsClassTree?: boolean;
-  /** Present only when datatype or lexical evidence matched one exact facet-population scope. */
-  evidenceScope?: string;
-  nodeId?: string;
   /** Provider-neutral annotations supplied by the approved provider contract. */
   annotations?: Array<{ name: string; value: string; kind?: "iri" | "literal"; datatype?: string; lang?: string }>;
 };
@@ -21,8 +18,8 @@ export type ProviderMatches = { providers: FacetProviderMatch[] };
 export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "empty" | "failed";
 const noMatches = (): ProviderMatches => ({ providers: [] });
 export type FacetDiscoveryQuery = {
-  /** Exact provider-discovery or occurrence-evidence SPARQL executed for this facet. */
-  type: "facet-validation" | "facet-provider-discovery" | "facet-evidence-evaluation";
+  /** Exact provider-discovery SPARQL executed for this facet. */
+  type: "facet-validation" | "facet-provider-discovery";
   /** Facet property whose occurrence produced this query. */
   property: string;
   label: string;
@@ -141,14 +138,13 @@ export function selectProviderMatches(
     snapshot.context.resolvedKey === applicabilityKey &&
     (!_evidenceKey || snapshot.context.resolvedEvidenceKey === _evidenceKey) &&
     (phase === "discovering" || phase === "failed" || phase === "ready");
-  // Tag Cloud is property/shape structural discovery, not population evidence
-  // discovery. Publish those approved matches while Calendar/Numeric evidence
-  // queries are still running; occurrence-scoped matches wait for final resolve.
-  const independentMatches = (phase === "discovering" || phase === "failed") && snapshot.context.requestKey === requestKey &&
+  // All provider matches come from the same mui:accepts discovery query and
+  // can be published as soon as the discovery callback resolves.
+  const earlyMatches = (phase === "discovering" || phase === "failed") && snapshot.context.requestKey === requestKey &&
     snapshot.context.applicabilityKey === applicabilityKey && snapshot.context.providersResolved
-    ? snapshot.context.matches.providers.filter(item => !item.evidenceScope)
+    ? snapshot.context.matches.providers
     : [];
-  return { providers: verified ? snapshot.context.matches.providers : independentMatches, phase,
+  return { providers: verified ? snapshot.context.matches.providers : earlyMatches, phase,
     error: snapshot.context.requestKey === requestKey ? snapshot.context.error : "" };
 }
 

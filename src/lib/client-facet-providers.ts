@@ -65,6 +65,7 @@ function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, no
     uri: row.provider?.value ?? "", property: row.property?.value ?? property,
     icon: row.icon?.value ?? "", widget: row.widget?.value ?? "", label: row.label?.value ?? "",
     shapeUri: row.shape?.value ?? "", stylesheet: row.stylesheet?.value ?? "",
+    requestsClassTree: row.requestsClassTree?.value === "true",
     ...(evidenceScope ? { evidenceScope } : {}), ...(nodeId ? { nodeId } : {}),
   })).filter(row => valid(row.uri) && row.property === property && row.icon.length > 0 && row.icon.length <= 128 && isProviderIconName(row.icon) &&
     valid(row.widget) && valid(row.shapeUri) && row.stylesheet.length > 0 &&
@@ -74,6 +75,25 @@ function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, no
 
 function values(iris: string[]): string {
   return unique(iris.filter(valid)).map(value => "<" + value + ">").join(" ");
+}
+
+/** Categories supplies class evidence explicitly: rdf:type values are RDF
+ * classes, so an accepted SHACL property shape must declare sh:class rdfs:Class.
+ * The provider is discovered through mui:accepts, exactly like other facets. */
+function classEvidenceDiscoveryQuery(property: string, graph: string): string {
+  return "PREFIX mui: <"+MUI+"> PREFIX sh: <"+SH+"> PREFIX rdfs: <"+RDFS+">\\n" +
+    "SELECT DISTINCT ?provider ?shape ?property ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\\n" +
+    "  VALUES ?property { <"+property+"> }\\n" +
+    "  VALUES ?acceptedType { <"+RDFS+"Class> }\\n" +
+    "  GRAPH <"+graph+"> {\\n" +
+    "    ?provider a mui:Provider, mui:FacetProvider ; mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\\n" +
+    "    ?shape a mui:InputShape, sh:NodeShape ; sh:property ?propertyShape .\\n" +
+    "    ?propertyShape sh:path ?property ; sh:class ?acceptedType .\\n" +
+    "    ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .\\n" +
+    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n" +
+    "    OPTIONAL { ?widget rdfs:label ?label }\\n" +
+    "  }\\n" +
+    "} ORDER BY ?provider";
 }
 
 function calendarDiscoveryQuery(property: string, evidence: Evidence, graph: string, ontology: string): string {
@@ -180,7 +200,7 @@ function numericContractMatches(matches: FacetProviderMatch[], evidence: Evidenc
  * normal FCT extrinsic datatype/date-format/finite-numeric evidence. This path
  * does not fetch provider shape closures or run client-side SHACL Core. */
 export async function discoverClientFacetProviders(
-  input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Population[] },
+  input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Population[]; direction?: "class" | "forward" | "reverse" },
   signal?: AbortSignal,
   onProviders?: (approvedProviders: FacetProviderMatch[]) => void,
   onFailure?: (message: string) => void,
@@ -196,6 +216,25 @@ export async function discoverClientFacetProviders(
   signal?.throwIfAborted();
   const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
   const ontology = resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base);
+
+  // Categories is an RDF class population, not a literal datatype population.
+  // Its evidence is rdfs:Class and is matched against the accepted SHACL shape.
+  if (input.direction === "class") {
+    const property = properties[0];
+    const query = classEvidenceDiscoveryQuery(property, graph);
+    const rows = await runDiscoveryQuery(query, property, "Categories class-evidence provider discovery",
+      ctx.addr, ctx, signal, onQuery);
+    const candidates = rowsToMatches(rows, property);
+    const uris = unique(candidates.map(item => item.uri));
+    const decisions = uris.length ? await readClientPolicyApprovals(uris, signal,
+      "client-facet-providers:categories-class-evidence-approval", { tab: "shared", ribbon: "query" }) : [];
+    const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
+    const matches = candidates.filter(item => approved.has(item.uri));
+    onStatus?.({ property, addr: ctx.addr, status: "passed",
+      message: "Categories datatype evidence: rdfs:Class. Provider input shapes were matched through mui:accepts." });
+    if (!signal?.aborted) onProviders?.(matches);
+    return { providers: matches };
+  }
   const occurrences = (input.populations ?? []).filter(item => {
     const property = iriContext.expand(item.property);
     return properties.includes(property) && item.evidence.complete &&

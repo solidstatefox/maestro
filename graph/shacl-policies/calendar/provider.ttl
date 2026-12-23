@@ -342,7 +342,7 @@
   <xsl:variable name="year" as="xs:integer" select="year-from-date($shifted)"/><xsl:variable name="month" as="xs:integer" select="month-from-date($shifted)"/>
   <xsl:variable name="year-start" as="xs:date" select="xs:date(concat(format-integer($year,'0000'),'-01-01'))"/><xsl:variable name="next-year" as="xs:date" select="$year-start + xs:yearMonthDuration('P1Y')"/>
   <xsl:variable name="month-start" as="xs:date" select="xs:date(concat(format-integer($year,'0000'),'-',format-integer($month,'00'),'-01'))"/><xsl:variable name="next-month" as="xs:date" select="$month-start + xs:yearMonthDuration('P1M')"/>
-  <xsl:variable name="week-start" as="xs:date" select="if ($resolution='weeks') then $shifted else $month-start - xs:dayTimeDuration(concat('P',(day-of-week-from-date($month-start)+5) mod 7,'D'))"/>
+  <xsl:variable name="week-start" as="xs:date" select="if ($resolution='weeks') then $shifted else $month-start - xs:dayTimeDuration(concat('P',(xs:integer(format-date($month-start, '[F1]', 'en', 'ISO', 'US'))+6) mod 7,'D'))"/>
    <xsl:variable name="result-rows" select=".//*[local-name()='result']"/>
    <xsl:variable name="counts">
     <xsl:for-each select="$result-rows">

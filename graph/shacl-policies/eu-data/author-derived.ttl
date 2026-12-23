@@ -9,7 +9,7 @@
 # and the word "and"; commas remain part of names.
 # The generic FCT compiler evaluates the pattern against the source relationship
 # and its transported/structural scope. It does not rewrite the original author list.
-<gttp://ggg.maestro.ecosys/eu-data/provider/result-authors> a mui:Provider, mui:FacetProvider ;
+<gttp://ggg.maestro.ecosys/eu-data/provider/result-authors> a mui:FacetProvider ;
   rdfs:label "EURIO Research Result · Individual authors"@en ;
   mui:icon "pickaxe" ;
   mui:accepts <gttp://ggg.maestro.ecosys/eu-data/provider/result-authors-input> ;

@@ -14,17 +14,24 @@ test('Lucide SHACL diagnostic icons use HTML tooltip wrapper, not invalid SVG ti
   assert.doesNotMatch(jsx, /<Indicator[^>]*\stitle=/);
 });
 
-test('generic calendar provider is an opt-in SHACL datatype policy', () => {
-  const rdf = read('graph/maestro-personal-perspectives.ttl');
-  const curator = read('graph/maestro-curation-providers.ttl');
-  assert.match(rdf, /shacl\/provider\/temporal-inferred> a mui:Provider/);
-  assert.match(rdf, /sh:qualifiedValueShape \[ sh:in \([\s\S]*?xsd:date[\s\S]*?xsd:dateTime[\s\S]*?xsd:gYear[\s\S]*?xsd:gYearMonth[\s\S]*?\) \]/);
-  assert.match(rdf, /sh:qualifiedMinCount 1/);
-  assert.doesNotMatch(rdf.split('shacl/provider/temporal-inferred> a mui:Provider')[1], /sh:path <http:\/\/dbpedia\.org/);
-  assert.match(curator, /rdf:first <gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/temporal-inferred>/);
+test('Calendar provider accepts datatype-only input through the shared sibling-branch discovery contract', () => {
+  const rdf = read('graph/shacl-policies/calendar/provider.ttl');
+  const curator = read('graph/shacl-policies/maestro-curation-providers.ttl');
   const registry = read('graph/manifest.json');
-  assert.match(registry, /maestro-personal-perspectives\.ttl/);
-  assert.match(registry, /maestro-curation-providers\.ttl/);
+  const source = read('src/lib/client-facet-providers.ts');
+  assert.match(rdf, /shacl\/provider\/calendar> a mui:FacetProvider/);
+  assert.match(rdf, /mui:accepts <gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/calendar-input>/);
+  assert.match(rdf, /sh:datatype xsd:dateTime/);
+  assert.match(rdf, /sh:datatype mui:dateFormat/);
+  assert.doesNotMatch(rdf, /sh:path|mui:inferredDatatype|mui:inferredDateFormat|mui:inferredDatePredicate/);
+  assert.match(curator, /rdf:first <gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/calendar>/);
+  assert.match(registry, /shacl-policies\/calendar\/provider\.ttl/);
+  assert.match(source, /\?provider mui:accepts \?shape/);
+  assert.match(source, /\?propertyShape sh:path /);
+  assert.match(source, /\|\| EXISTS \{/);
+  assert.match(source, /OPTIONAL \{ \?propertyShape sh:path \?propertyPath \}/);
+  assert.doesNotMatch(source, /\?propertyShape sh:path \+iri\(property\)/);
+  assert.doesNotMatch(source, /mui:datatype|mui:inferredDatatype|mui:inferredDateFormat|mui:inferredDatePredicate/);
 });
 
 test('facet provider discovery is driven by mui:accepts and observed population evidence, without direction flags or generic class evidence', () => {

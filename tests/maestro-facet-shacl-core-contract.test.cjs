@@ -14,6 +14,7 @@ test('FCT exposes exact direction-aware typed RDF evidence for the facet focus',
   assert.match(compiler, /outputVariable\("c1"\)/);
   assert.match(compiler, /outputVariable\("c4"\)/);
   assert.match(compiler, /limit: 10001, offset: 0/);
+  assert.match(compiler, /shacl_neighbor_type/);
   assert.match(route, /compiled\.view === FCT_VIEW_TYPES\.VALIDATE_DATA/);
 });
 
@@ -45,6 +46,7 @@ test('SHACL validation consumes real RDF terms and fails closed on incomplete ne
   assert.match(evidence, /\\$\\{SH\\}node/);
   assert.match(evidence, /non-simple property path/);
   assert.match(validator, /rdf\.blankNode\(dataBlankNodes\(value\)\)/);
+  assert.match(validator, /filter\(value => value\.startsWith\("_:"\)\)\.sort\(\)/);
 });
 
 test('provider input shapes are validated on real focus nodes with provider-derived evidence kept separate', () => {

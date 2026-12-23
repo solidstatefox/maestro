@@ -108,7 +108,7 @@ export async function transformWithMaestroSaxon(
   });
   if (sandboxViolations.length) {
     const details = sandboxViolations.map(item =>
-      item.rule + ": matched " + JSON.stringify(item.match) + " at line " + item.line + ", column " + item.column + "\n" +
+      item.rule + " (" + pattern.source + "): matched " + JSON.stringify(item.match) + " at line " + item.line + ", column " + item.column + "\n" +
       "Line: " + item.lineText + "\nContext: " + item.context
     ).join("\n\n");
     const provider = [options.providerLabel, options.providerUri].filter(Boolean).join(" | ");

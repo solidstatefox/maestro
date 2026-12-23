@@ -10,25 +10,32 @@
   rdfs:label "Tag cloud"@en ;
   mui:icon "tags" ;
   mui:accepts <gttp://ggg.maestro.ui/provider/tag-cloud-input> ;
-  mui:facetProperty
-    <http://www.w3.org/2004/02/skos/core#prefLabel>,
-    <http://www.w3.org/2004/02/skos/core#altLabel>,
-    <http://www.w3.org/2000/01/rdf-schema#label>,
-    <http://purl.org/dc/terms/subject>,
-    <http://purl.org/dc/terms/title>,
-    <https://schema.org/keywords>,
-    <http://schema.org/keywords>,
-    <https://schema.org/name>,
-    <http://schema.org/name>,
-    <http://xmlns.com/foaf/0.1/name> ;
   mui:widget <gttp://ggg.maestro.ui/widget/tag-cloud> ;
   mui:applicabilityStage "xslt" .
 
 <gttp://ggg.maestro.ui/provider/tag-cloud-input>
     a mui:InputShape;
-  sh:property [
-    sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
-  ] .
+  sh:property
+    [ sh:path <http://www.w3.org/2004/02/skos/core#prefLabel> ;
+      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
+    [ sh:path <http://www.w3.org/2004/02/skos/core#altLabel> ;
+      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
+    [ sh:path <http://www.w3.org/2000/01/rdf-schema#label> ;
+      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
+    [ sh:path <http://purl.org/dc/terms/subject> ;
+      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
+    [ sh:path <http://purl.org/dc/terms/title> ;
+      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
+    [ sh:path <https://schema.org/keywords> ;
+      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
+    [ sh:path <http://schema.org/keywords> ;
+      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
+    [ sh:path <https://schema.org/name> ;
+      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
+    [ sh:path <http://schema.org/name> ;
+      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
+    [ sh:path <http://xmlns.com/foaf/0.1/name> ;
+      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ] .
 
 <gttp://ggg.maestro.ui/widget/tag-cloud> a mui:FacetWidget ;
   rdfs:label "Weighted tag cloud"@en ;

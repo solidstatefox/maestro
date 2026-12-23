@@ -3,6 +3,27 @@ import assert from "node:assert/strict";
 import { createPersonalInitializationController } from "../src/lib/app-lifecycle/personal-initialization-machine";
 import { createMaestroAccessController, selectMaestroCapabilities } from "../src/lib/app-lifecycle/access";
 
+test("Strict Mode effect replay preserves the active restore instead of aborting and refetching seeds", async () => {
+  const controller=createPersonalInitializationController();controller.start();
+  let signal:AbortSignal|undefined;
+  let entered=()=>{};
+  let finish=()=>{};
+  const started=new Promise<void>(resolve=>{entered=resolve;});
+  const first=controller.run("same-session",async ({signal:activeSignal})=>{
+    signal=activeSignal;entered();
+    await new Promise<void>(resolve=>{finish=resolve;});
+    return true;
+  });
+  await started;
+  controller.deferStop();
+  controller.start();
+  assert.equal(signal?.aborted,false,"Strict Mode remount must reclaim the active task");
+  assert.equal(controller.getSnapshot().matches("running"),true);
+  finish();
+  assert.equal(await first,true);
+  controller.stop();
+});
+
 test("replacing an in-flight seed aborts it and starts a distinct authenticated initialization", async () => {
   const controller=createPersonalInitializationController();controller.start();
   let oldSignal:AbortSignal|undefined;

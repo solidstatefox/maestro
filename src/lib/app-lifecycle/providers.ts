@@ -21,7 +21,7 @@ export type ProviderMatches = { providers: FacetProviderMatch[] };
 export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "empty" | "failed";
 const noMatches = (): ProviderMatches => ({ providers: [] });
 export type FacetDiscoveryQuery = {
-  /** Exact provider-discovery SPARQL executed for this facet. */
+  /** Exact provider-discovery or occurrence-evidence SPARQL executed for this facet. */
   type: "facet-validation" | "facet-provider-discovery" | "facet-evidence-evaluation";
   /** Facet property whose occurrence produced this query. */
   property: string;

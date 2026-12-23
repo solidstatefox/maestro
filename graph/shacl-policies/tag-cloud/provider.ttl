@@ -27,10 +27,8 @@
 <gttp://ggg.maestro.ui/provider/tag-cloud-input>
     a mui:InputShape;
   sh:property [
-    sh:path mui:facetValue ;
     sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
-  ] ;
-  sh:property [ sh:path mui:tagPopulation ; sh:hasValue true ] .
+  ] .
 
 <gttp://ggg.maestro.ui/widget/tag-cloud> a mui:FacetWidget ;
   rdfs:label "Weighted tag cloud"@en ;

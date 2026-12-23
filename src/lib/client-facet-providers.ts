@@ -58,14 +58,13 @@ function providerDiscoveryQuery(graph: string, property: string, datatypeEvidenc
   const datatypeValues = datatypeEvidence.map(iri).join(" ");
   const propertyShapePath = "(sh:property|sh:or/rdf:rest*/rdf:first)*";
   return "PREFIX mui: <"+MUI+">\nPREFIX sh: <"+SH+">\nPREFIX rdf: <"+RDF+">\nPREFIX rdfs: <"+RDFS+">\n\n" +
-    "SELECT DISTINCT ?provider ?shape ?predicate ?datatypeEvidence ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
+    "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
     "  GRAPH <"+graph+"> {\n" +
     "    ?provider mui:accepts ?shape .\n" +
     "    FILTER (\n" +
     "      EXISTS { ?shape "+propertyShapePath+" ?propertyShape . ?propertyShape sh:path "+iri(property)+" }\n" +
     (datatypeValues ? "      || EXISTS { ?shape "+propertyShapePath+" ?propertyShape . { ?propertyShape sh:datatype ?datatypeEvidence } UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatypeEvidence } VALUES ?datatypeEvidence { "+datatypeValues+" } }\n" : "") +
     "    )\n" +
-    "    OPTIONAL { ?shape "+propertyShapePath+" ?discoveredPropertyShape . OPTIONAL { ?discoveredPropertyShape sh:path ?predicate } OPTIONAL { ?discoveredPropertyShape sh:datatype ?datatypeEvidence } OPTIONAL { ?discoveredPropertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatypeEvidence } }\n" +
     "    OPTIONAL { ?provider mui:icon ?icon }\n" +
     "    OPTIONAL { ?provider mui:widget ?widget }\n" +
     "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\n" +
@@ -158,7 +157,7 @@ function evaluateFacetShapeConstraints(rows: FacetShapeConstraintRow[],
         !alternative.datatype || alternative.datatype === datatype)) return sum;
       return sum + item.count;
     }, 0);
-    const datatypeBranchMatches = matchingCount > 0 &&
+    const datatypeBranchMatches = (entry.required.size > 0 || entry.hasAlternatives) && matchingCount > 0 &&
       (entry.minCount === 0 || matchingCount >= entry.minCount) &&
       (entry.maxCount < 0 || totalCount <= entry.maxCount);
     if (pathBranchMatches || datatypeBranchMatches)

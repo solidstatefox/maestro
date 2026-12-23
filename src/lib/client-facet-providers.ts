@@ -60,12 +60,11 @@ function values(iris: string[]): string {
   return unique(iris.filter(valid)).map(value => "<" + value + ">").join(" ");
 }
 
-/** The single provider-discovery query. mui:accepts is the only provider
- * entry point; the accepted SHACL NodeShape declares datatype/class evidence.
- * RDFS subclass traversal includes FacetProvider subclasses of Provider.
- * A declared sh:path must be the actual facet predicate; without sh:path,
- * applicability is matched from datatype evidence. Categories uses rdf:type. */
-function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string, ontologyGraph: string): string {
+/** One provider-discovery query for literal datatypes and RDF class evidence.
+ * mui:accepts links the provider to its input shape; mui:facetProperty binds
+ * that provider to the facet predicate. A declared sh:path must match it;
+ * otherwise the accepted datatype/class evidence supplies applicability. */
+function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string): string {
   const acceptedValues = values(acceptedTypes);
   if (!acceptedValues) return "";
   return "PREFIX mui: <"+MUI+"> PREFIX sh: <"+SH+"> PREFIX rdf: <"+RDF+"> PREFIX rdfs: <"+RDFS+">\n" +
@@ -73,24 +72,18 @@ function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[
     "  VALUES ?property { <"+property+"> }\n" +
     "  VALUES ?acceptedType { "+acceptedValues+" }\n" +
     "  GRAPH <"+graph+"> {\n" +
-    "    ?provider rdf:type ?providerClass ; mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
-    "    ?shape a ?shapeClass .\n" +
-    "    ?shape (sh:property|sh:or/rdf:rest*/rdf:first/sh:property|sh:and/rdf:rest*/rdf:first/sh:property|sh:xone/rdf:rest*/rdf:first/sh:property) ?propertyShape .\n" +
+    "    ?provider mui:accepts ?shape ; mui:facetProperty ?property ; mui:icon ?icon ; mui:widget ?widget .\n" +
+    "    ?shape sh:property ?propertyShape .\n" +
     "    OPTIONAL { ?propertyShape sh:path ?shapePath }\n" +
     "    FILTER (!BOUND(?shapePath) || ?shapePath = ?property)\n" +
     "    { ?propertyShape sh:datatype ?acceptedType }\n" +
     "    UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +
-    "    UNION { ?propertyShape sh:and/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +
-    "    UNION { ?propertyShape sh:xone/rdf:rest*/rdf:first/sh:datatype ?acceptedType }\n" +
     "    UNION { ?propertyShape sh:class ?acceptedType }\n" +
+    "    UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:class ?acceptedType }\n" +
     "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
-    "    OPTIONAL { ?provider mui:facetProperty ?declaredProperty }\n" +
-    "    FILTER (!BOUND(?declaredProperty) || ?declaredProperty = ?property)\n" +
-    "    FILTER NOT EXISTS { ?provider mui:excludedFacetProperty ?property }\n" +
-    "    ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .\n" +
+    "    ?widget mui:templateContent ?stylesheet .\n" +
     "    OPTIONAL { ?widget rdfs:label ?label }\n" +
     "  }\n" +
-    "  GRAPH <"+ontologyGraph+"> { ?providerClass rdfs:subClassOf* mui:Provider . ?shapeClass rdfs:subClassOf* sh:NodeShape }\n" +
     "} ORDER BY ?provider ?acceptedType";
 }
 
@@ -126,7 +119,7 @@ function matchesAcceptedEvidence(rows: Row[], property: string, acceptanceGroups
 }
 
 export async function discoverClientFacetProviders(
-  input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Population[] },
+  input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Population[]; acceptedTypes?: string[] },
   signal?: AbortSignal,
   onProviders?: (approvedProviders: FacetProviderMatch[]) => void,
   onFailure?: (message: string) => void,
@@ -142,7 +135,6 @@ export async function discoverClientFacetProviders(
   const ctx = await personalContext();
   signal?.throwIfAborted();
   const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
-  const ontologyGraph = resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base);
   const candidates: FacetProviderMatch[] = [];
   const errors: string[] = [];
 
@@ -153,34 +145,44 @@ export async function discoverClientFacetProviders(
       item.evidence.nodeId === item.nodeId && item.evidence.items.length > 0 &&
       item.evidence.scope.length <= 200_000;
   });
-  const completedProperties = new Set(occurrences.map(item => iriContext.expand(item.property)));
+  const explicitAcceptedTypes = unique((input.acceptedTypes ?? []).filter(valid));
+  const requests = explicitAcceptedTypes.length
+    ? properties.map(property => ({
+        property, acceptanceGroups: [explicitAcceptedTypes], addr: ctx.addr,
+        evidenceScope: undefined as string | undefined, nodeId: undefined as string | undefined,
+      }))
+    : occurrences.map(occurrence => ({
+        property: iriContext.expand(occurrence.property),
+        acceptanceGroups: populationAcceptanceGroups(occurrence),
+        addr: occurrence.addr ?? ctx.addr,
+        evidenceScope: occurrence.evidence.scope,
+        nodeId: occurrence.nodeId,
+      }));
+  const completedProperties = new Set(requests.map(item => item.property));
 
-  for (const occurrence of occurrences) {
+  for (const request of requests) {
     signal?.throwIfAborted();
-    const property = iriContext.expand(occurrence.property);
-    const acceptanceGroups = populationAcceptanceGroups(occurrence);
+    const { property, acceptanceGroups, addr, evidenceScope, nodeId } = request;
     const acceptedTypes = unique(acceptanceGroups.flat());
-    const addr = occurrence.addr ?? ctx.addr;
     if (!acceptedTypes.length || acceptanceGroups.some(group => !group.length)) {
       onStatus?.({ property, addr, status: "indeterminate",
-        message: "This population has no usable datatype evidence for provider matching." });
+        message: "This facet has no usable accepted datatype/class evidence for provider matching." });
       continue;
     }
-    const query = acceptedEvidenceDiscoveryQuery(property, acceptedTypes, graph, ontologyGraph);
+    const query = acceptedEvidenceDiscoveryQuery(property, acceptedTypes, graph);
     try {
       const rows = await runDiscoveryQuery(query, property, "Facet provider discovery", addr, ctx, signal, onQuery);
-      const matches = matchesAcceptedEvidence(rows, property, acceptanceGroups,
-        occurrence.evidence.scope, occurrence.nodeId);
+      const matches = matchesAcceptedEvidence(rows, property, acceptanceGroups, evidenceScope, nodeId);
       candidates.push(...matches);
       onQuery?.({ type: "facet-provider-discovery", property, label: "Facet evidence match result",
-        query: "# Providers whose accepted input shapes cover this occurrence's datatype evidence.",
+        query: "# Providers whose accepted input shapes cover this facet's datatype/class evidence.",
         addr, result: matches.length + " provider candidate(s); evidence=" + acceptedTypes.join(", ") + "." });
       onStatus?.({ property, addr, status: "passed",
-        message: "Datatype evidence was matched against provider input shapes through mui:accepts." });
+        message: "Accepted datatype/class evidence was matched against provider input shapes through mui:accepts." });
     } catch (error) {
       if (signal?.aborted) throw error;
       const message = error instanceof Error ? error.message : String(error);
-      errors.push(property + " (" + occurrence.nodeId + "): " + message);
+      errors.push(property + (nodeId ? " (" + nodeId + ")" : "") + ": " + message);
       onStatus?.({ property, addr, status: "indeterminate", message });
       onQuery?.({ type: "facet-provider-discovery", property, label: "Facet provider discovery", query, addr, result: message });
     }
@@ -188,7 +190,7 @@ export async function discoverClientFacetProviders(
 
   for (const property of properties) {
     if (!completedProperties.has(property)) onStatus?.({ property, addr: ctx.addr, status: "indeterminate",
-      message: "No complete population evidence was supplied for this facet." });
+      message: "No complete population evidence or explicit accepted type was supplied for this facet." });
   }
 
   const uniqueCandidates = [...new Map(candidates.map(item =>

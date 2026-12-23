@@ -21,31 +21,6 @@ type Population = { property: string; nodeId?: string; addr?: string; queryXml?:
 type Binding = { value?: string; type?: string };
 type Row = Record<string, Binding | undefined>;
 
-function termKey(term?: Binding): string {
-  if (!term?.value) return "";
-  return term.type === "bnode" ? "_:" + term.value : term.value;
-}
-
-/** Preserve counts and both datatype dimensions. Each evidence row is an
- * aggregate of values, not an individual value that can be tested in isolation. */
-function populationItems(population: Population, property: string) {
-  return population.evidence.items.filter(item => item.predicate === property && item.count > 0);
-}
-function extensionalTypes(item: ProviderPopulationEvidence["items"][number]): string[] {
-  return unique([
-    ...(item.annotations?.numericLexical === "true" ? [NUMERIC_LEXICAL] : []),
-    ...(item.annotations?.dateFormat ? [DATE_FORMAT] : []),
-    ...(item.termKind === "literal" && [XSD + "string", RDF + "langString"].includes(item.datatype ?? "")
-      ? [STRING_DATATYPE] : []),
-  ]);
-}
-/** Each item's count is the SPARQL COUNT(*) for one predicate/term-kind/
- * datatype evidence group. Summing those disjoint groups gives the complete
- * property-path value count without treating evidence rows as values. */
-function populationTotal(items: ProviderPopulationEvidence["items"]): number {
-  return items.reduce((total, item) => total + item.count, 0);
-}
-
 function rowsToMatches(rows: Row[], property: string, evidenceScope?: string, nodeId?: string): FacetProviderMatch[] {
   return [...new Map(rows.map(row => ({
     uri: row.provider?.value ?? "", property,

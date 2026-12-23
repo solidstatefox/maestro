@@ -86,24 +86,24 @@ function acceptedEvidenceDiscoveryQuery(property: string, graph: string,
     "(?extensionalDatatype = mui:dateFormat && ?dateFormat) || (?extensionalDatatype = mui:string && ?stringValue)))";
   const matchedCount = "SUM(IF(" + matched + ", ?populationCount, 0))";
   const totalCount = "SUM(?populationCount)";
-  return "PREFIX mui: <"+MUI+">\\n" + "PREFIX sh: <"+SH+">\\n" +
-    "PREFIX rdf: <"+RDF+">\\n" + "PREFIX rdfs: <"+RDFS+">\\n\\n" +
-    "SELECT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree ?propertyShape ("+matchedCount+" AS ?matchingCount) (MAX(COALESCE(?minCount, 0)) AS ?requiredCount)\\n" +
-    "FROM <"+graph+">\\nWHERE {\\n" +
-    "  VALUES (?termKind ?datatype ?numericLexical ?dateFormat ?stringValue ?populationCount) {\\n    "+populationValues+"\\n  }\\n" +
-    "  ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\\n" +
-    "  ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\\n" +
-    "  ?propertyShape sh:path <"+property+"> .\\n" +
-    "  OPTIONAL { ?propertyShape sh:minCount ?minCount }\\n" +
-    "  OPTIONAL { ?propertyShape sh:maxCount ?maxCount }\\n" +
-    "  OPTIONAL { ?propertyShape sh:datatype ?intensionalDatatype }\\n" +
-    "  OPTIONAL { ?propertyShape mui:datatype ?extensionalDatatype }\\n" +
-    "  ?widget mui:templateContent ?stylesheet .\\n" +
-    "  OPTIONAL { ?widget rdfs:label ?label }\\n" +
-    "  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n" +
-    "}\\nGROUP BY ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree ?propertyShape\\n" +
-    "HAVING ("+matchedCount+" > 0 && (MAX(COALESCE(?minCount, 0)) = 0 || "+matchedCount+" >= MAX(?minCount)) && " +
-    "(MAX(COALESCE(?maxCount, -1)) < 0 || "+totalCount+" <= MAX(?maxCount)))";
+  return "PREFIX mui: <"+MUI+">\n" + "PREFIX sh: <"+SH+">\n" +
+    "PREFIX rdf: <"+RDF+">\n" + "PREFIX rdfs: <"+RDFS+">\n\n" +
+    "SELECT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree ?propertyShape ("+matchedCount+" AS ?matchingCount) (MAX(COALESCE(?minCount, 0)) AS ?requiredCount)\n" +
+    "FROM <"+graph+">\nWHERE {\n" +
+    "  VALUES (?termKind ?datatype ?numericLexical ?dateFormat ?stringValue ?populationCount) {\n    "+populationValues+"\n  }\n" +
+    "  ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
+    "  ?shape (sh:property|sh:or/rdf:rest*/rdf:first)* ?propertyShape .\n" +
+    "  ?propertyShape sh:path <"+property+"> .\n" +
+    "  OPTIONAL { ?propertyShape sh:minCount ?minCount }\n" +
+    "  OPTIONAL { ?propertyShape sh:maxCount ?maxCount }\n" +
+    "  OPTIONAL { ?propertyShape sh:datatype ?intensionalDatatype }\n" +
+    "  OPTIONAL { ?propertyShape mui:datatype ?extensionalDatatype }\n" +
+    "  ?widget mui:templateContent ?stylesheet .\n" +
+    "  OPTIONAL { ?widget rdfs:label ?label }\n" +
+    "  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
+    "}\nGROUP BY ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree ?propertyShape\n" +
+    "HAVING ("+matchedCount+" > 0 && (MAX(COALESCE(?minCount, 0)) = 0 || "+matchedCount+" >= MAX(COALESCE(?minCount, 0))) && " +
+    "(MAX(COALESCE(?maxCount, -1)) < 0 || "+totalCount+" <= MAX(COALESCE(?maxCount, -1))))";
 }
 async function runDiscoveryQuery(query: string, property: string, label: string, addr: string,
   ctx: Awaited<ReturnType<typeof personalContext>>, signal?: AbortSignal,

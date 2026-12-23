@@ -203,7 +203,8 @@ mui:finiteNumericPopulation a mui:ExtensionalDatatype ; rdfs:label "Finite numer
 
 mui:datatype a rdf:Property ;
     rdfs:label "extensional datatype"@en ;
-    rdfs:comment "Specifies an extensional datatype classification accepted for values, based on lexical or population evidence rather than the RDF literal's declared datatype."@en .
+    rdfs:comment "Specifies an extensional datatype classification accepted for values, based on lexical or population evidence rather than the RDF literal's declared datatype."@en ;
+    rdfs:range mui:ExtensionalDatatype .
 
 mui:RecordViewerWidget a owl:Class ; rdfs:subClassOf mui:XsltTemplate .
 mui:CardGridWidget a owl:Class ; rdfs:subClassOf mui:XsltTemplate .

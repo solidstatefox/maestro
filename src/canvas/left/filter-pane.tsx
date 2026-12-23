@@ -240,7 +240,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
   const categoryValidationQueries = classPresentation.discoveryQueries.filter(item => item.type === "facet-validation");
   const categoryDiscoveryQueries = classPresentation.discoveryQueries.filter(item => item.type === "facet-provider-discovery");
   const categoryTraceCode = (items: typeof classPresentation.discoveryQueries) => items.map(item =>
-    `# ${item.label} — ${item.property}\n${item.query}${item.result ? `\n# Result: ${item.result.replace(/\n/g, "\\n")}` : ""}`
+    `# ${item.label} — ${item.property}\n${item.query}${item.result ? "\n" + item.result.split("\n").map(line => "# Result: " + line).join("\n") : ""}`
   ).join("\n\n");
   const categoryValidationCode = categoryTraceCode(categoryValidationQueries) || "# SHACL validation has not executed for Categories yet.";
   const categoryDiscoveryCode = categoryTraceCode(categoryDiscoveryQueries) || "# Provider discovery has not executed for Categories yet.";

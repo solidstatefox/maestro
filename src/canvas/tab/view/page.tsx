@@ -11,7 +11,7 @@ import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 
 import { ViewPage } from "@/canvas/tab/view/view-components";
 import { canRefreshApprovedProvider } from "@/lib/app-lifecycle/context-guards";
-import { changeApprovals } from "@/lib/approval-update";
+import { changeApprovals, changeProviderScriptPermission } from "@/lib/approval-update";
 import { usesPerspectiveProviderHost } from "@/lib/provider-workspace-furniture";
 import { PerspectiveProviderRuntime, usePerspectiveFacetTerms } from "@/canvas/tab/view/perspective-provider-runtime";
 import { PersonalPerspectives } from "@/canvas/tab/view/personal-perspectives";
@@ -230,9 +230,16 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
                       window.dispatchEvent(new Event("maestro:bookmark-query-request"));
                       return;
                     }
-                    const statusAction = action === "forget" ? "forget" : checked ? "approve" : "pending";
                     const originQuery = workspace.queryXml;
                     const originProvider = workspace.viewProvider;
+                    if (action === "script") {
+                      void changeProviderScriptPermission(uri, checked, originQuery).then(() => {
+                        workspace.setPolicyApprovalRevision(current => current + 1);
+                        if (approvalCurrent(originQuery, originProvider)) workspace.refreshQuery();
+                      }).catch(error => toast.add({ title: "Script permission update failed", description: error instanceof Error ? error.message : "The permission could not be saved.", type: "error" }));
+                      return;
+                    }
+                    const statusAction = action === "forget" ? "forget" : checked ? "approve" : "pending";
                     void changeApprovals([uri], statusAction === "forget" ? null : statusAction === "approve" ? "Approved" : "Pending",
                       workspace.authSession?.graphPrefix ?? "", originQuery).then(() => {
                       workspace.setPolicyApprovalRevision(current => current + 1);

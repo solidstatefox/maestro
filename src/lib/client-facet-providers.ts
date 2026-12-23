@@ -60,40 +60,37 @@ function values(iris: string[]): string {
   return unique(iris.filter(valid)).map(value => "<" + value + ">").join(" ");
 }
 
-/** One compact provider-discovery query for literal datatypes and RDF class evidence.
- * mui:accepts links the provider to its input shape. Direct sh:property
- * constraints and the sh:or RDF list are matched with separate triple patterns,
- * avoiding compound property paths. Declared facetProperty or sh:path narrows applicability. */
+/** The provider query has one fixed SHACL evidence core. Only the consumer
+ * metadata fields in its whitelist are added around that core. */
 function acceptedEvidenceDiscoveryQuery(property: string, acceptedTypes: string[], graph: string): string {
-  const acceptedValues = values(acceptedTypes);
+  const acceptedValues = unique(acceptedTypes.filter(valid)).map(value =>
+    value.startsWith("http://www.w3.org/2001/XMLSchema#")
+      ? "xsd:" + value.slice("http://www.w3.org/2001/XMLSchema#".length)
+      : value.startsWith(MUI) ? "mui:" + value.slice(MUI.length)
+      : "<" + value + ">"
+  ).join("\\n    ");
   if (!acceptedValues) return "";
-  return "PREFIX mui: <"+MUI+"> PREFIX sh: <"+SH+"> PREFIX rdf: <"+RDF+"> PREFIX rdfs: <"+RDFS+">\n" +
-    "SELECT DISTINCT ?provider ?shape ?property ?icon ?widget ?label ?stylesheet ?acceptedType ?requestsClassTree WHERE {\n" +
-    "  VALUES ?property { <"+property+"> }\n" +
-    "  VALUES ?acceptedType { "+acceptedValues+" }\n" +
-    "  GRAPH <"+graph+"> {\n" +
-    "    ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
-    "    OPTIONAL { ?provider mui:facetProperty ?declaredProperty }\n" +
-    "    FILTER (!BOUND(?declaredProperty) || ?declaredProperty = ?property)\n" +
-    "    FILTER NOT EXISTS { ?provider mui:excludedFacetProperty ?property }\n" +
-    "    ?shape sh:property ?propertyShape .\n" +
-    "    OPTIONAL { ?propertyShape sh:path ?shapePath }\n" +
-    "    FILTER (!BOUND(?shapePath) || ?shapePath = ?property)\n" +
-    "    { ?propertyShape sh:datatype ?acceptedType }\n" +
-    "    UNION {\n" +
-    "      ?propertyShape sh:or ?orList .\n" +
-    "      ?orList rdf:rest* ?orMember .\n" +
-    "      ?orMember rdf:first ?alternative .\n" +
-    "      ?alternative sh:datatype ?acceptedType\n" +
-    "    }\n" +
-    "    UNION { ?propertyShape sh:class ?acceptedType }\n" +
-    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
-    "    ?widget mui:templateContent ?stylesheet .\n" +
-    "    OPTIONAL { ?widget rdfs:label ?label }\n" +
-    "  }\n" +
-    "} ORDER BY ?provider ?acceptedType";
+  return "PREFIX mui: <"+MUI+">\\n" +
+    "PREFIX sh: <"+SH+">\\n" +
+    "PREFIX rdf: <"+RDF+">\\n" +
+    "PREFIX rdfs: <"+RDFS+">\\n" +
+    "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\\n\\n" +
+    "SELECT DISTINCT ?provider ?shape ?datatype ?icon ?widget ?label ?stylesheet ?requestsClassTree\\n" +
+    "FROM <"+graph+">\\n" +
+    "WHERE {\\n" +
+    "  ?provider mui:accepts ?shape ;\\n" +
+    "            mui:facetProperty <"+property+"> ;\\n" +
+    "            mui:icon ?icon ;\\n" +
+    "            mui:widget ?widget .\\n\\n" +
+    "  ?shape sh:property/sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype .\\n\\n" +
+    "  VALUES ?datatype {\\n" +
+    "    "+acceptedValues+"\\n" +
+    "  }\\n\\n" +
+    "  ?widget mui:templateContent ?stylesheet .\\n" +
+    "  OPTIONAL { ?widget rdfs:label ?label }\\n" +
+    "  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n" +
+    "}";
 }
-
 async function runDiscoveryQuery(query: string, property: string, label: string, addr: string,
   ctx: Awaited<ReturnType<typeof personalContext>>, signal?: AbortSignal,
   onQuery?: (query: FacetDiscoveryQuery) => void): Promise<Row[]> {
@@ -110,7 +107,7 @@ function matchesAcceptedEvidence(rows: Row[], property: string, acceptanceGroups
   for (const row of rows) {
     const uri = row.provider?.value ?? "";
     const shape = row.shape?.value ?? "";
-    const accepted = row.acceptedType?.value ?? "";
+    const accepted = row.datatype?.value ?? "";
     if (!uri || !shape || !accepted) continue;
     const key = uri + "|" + shape;
     const types = acceptedByProvider.get(key) ?? new Set<string>();

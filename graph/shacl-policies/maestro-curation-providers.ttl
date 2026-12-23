@@ -39,7 +39,7 @@
         <gttp://ggg.maestro.ecosys/shacl/provider/resource-status-machine>
         <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created>
         <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history>
-        <gttp://ggg.maestro.ecosys/shacl/provider/temporal-inferred>
+        <gttp://ggg.maestro.ecosys/shacl/provider/calendar>
         <gttp://ggg.maestro.ui/provider/category-sunburst>
         <gttp://ggg.maestro.ui/provider/category-sunburst-chartkit>
         <gttp://ggg.maestro.ui/provider/email-regex>

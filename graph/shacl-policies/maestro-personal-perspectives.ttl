@@ -119,10 +119,9 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
       [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
       [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
       [ sh:datatype mui:dateFormat ] )
-  ] ;
-  .
-# Preserve PR10's path-scoped string-date policies. These providers are
-# still checked by the same occurrence-scoped XSLT before SHACL approval.
+  ] .
+# These providers are restricted to their declared facet predicates and are
+# checked by the same occurrence-scoped XSLT before SHACL approval.
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created> a mui:FacetProvider ;
   rdfs:label "Date/time"@en ;
   mui:icon "calendar-days" ;
@@ -137,8 +136,7 @@ Depth <xsl:value-of select="@depth"/> · Siblings/node <xsl:value-of select="@av
       [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
       [ sh:datatype xsd:gYearMonth ] [ sh:datatype xsd:string ]
       [ sh:datatype mui:dateFormat ] )
-  ] ;
-  .
+  ] .
 
 <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history> a mui:FacetProvider ;
   rdfs:label "Date/time"@en ;

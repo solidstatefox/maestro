@@ -268,8 +268,8 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           }}
             enabled={Boolean(facetDiscovery?.progressEnabled && facetDiscovery.participating?.has(widgetPropertyIri) && !widget.error)}
             provider={provider}
-            waitingForData={waitingForData}
-            dataPhase={dataPhase ?? (widget.loading ? "preloading" : widget.error ? "failed" : "ready")}>
+            waitingForData={false}
+            dataPhase={widget.loading ? "preloading" : widget.error ? "failed" : "ready"}>
           <WidgetArticle
             id={componentId}
             key={widgetKey}
@@ -326,7 +326,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                       executionScope={{tab:"shared",ribbon:"query"}}
                       extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql),
                       ...(providerDiscoveryQueries.length && facetDiscovery?.queryXml ? [{id:"provider-scope-xml",label:"Provider scope XML",query:facetDiscovery.queryXml,filename:"provider-scope.xml",language:"xml" as const,executable:false}] : []),
-                      ...providerDiscoveryQueries.map(item=>({id:`provider-discovery-${item.id}`,label:item.label,query:item.query,filename:`provider-discovery-${item.id}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}
+                      ...providerDiscoveryQueries.map((item,index)=>({id:`provider-discovery-${index}`,label:item.label,query:item.query,filename:`provider-discovery-${index}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}
                     /> },
                     { id: "group", label: isGroupByFacet ? "Stop grouping" : "Group results", icon: <UsersRound className="size-4"/>,
                       when: workspaceTab === "browse" && !widget.excluded, disabled: !canGroupByFacet, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<UsersRound className="size-4" aria-hidden="true" />), {"type":"button", "disabled":(!canGroupByFacet), "aria-pressed":(isGroupByFacet), "onClick":(() => {

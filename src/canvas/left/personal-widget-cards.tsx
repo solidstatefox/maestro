@@ -305,7 +305,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     sessionKey={workspace.accessController.getSnapshot().context.sessionKey}
                     sessionActive={workspace.accessCapabilities.canUsePersonalStore} actions={[
                     ...(providerToggleAction ? [providerToggleAction] : []),
-                     { id: "inspector", label: "Inspect facet discovery", icon: <Code2 className="size-4"/>, render: <div className="inline-flex items-center gap-1">
+                     { id: "inspector", label: "Inspect facet discovery", icon: <Code2 className="size-4"/>, wide: true, render: <div className="inline-flex items-center gap-1">
                       <FacetEvidenceIndicator status={facetEvidenceStatus?.status ?? "idle"} message={facetEvidenceStatus?.message ?? ""}/>
                       <QueryInspectorButton
                         query={discoveryCode}

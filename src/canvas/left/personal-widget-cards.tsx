@@ -325,28 +325,25 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                       primaryTabLabel="XML"
                       executionScope={{tab:"shared",ribbon:"query"}}
                       extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql),
-                      {id:"datatype-evidence",label:"Datatype evidence",query:JSON.stringify({
-                        facet:widget.uri,
-                        page:widget.page + 1,
-                        pageSize:workspace.FACET_PAGE_SIZE,
-                        resultCount:widget.values.length,
-                        evidence:"Source RDF term metadata returned for each result on this facet page; datatypes are not inferred or rewritten.",
-                        results:widget.values.map((item,index)=>({
-                          index:index + 1,
-                          value:item.uri,
-                          label:item.title ?? item.label,
-                          termType:item.termType ?? null,
-                          datatype:item.datatype ?? null,
-                          language:item.lang ?? null,
-                          columns:item.columns?.map(column=>({
-                            variable:column.attributes.var ?? column.name ?? null,
-                            value:column.value,
-                            termType:column.termType ?? null,
-                            datatype:column.datatype ?? column.attributes.datatype ?? null,
-                            language:column.lang ?? null,
-                          })) ?? [],
-                        })),
-                      },null,2),filename:"personal-facet-datatype-evidence.json",language:"json" as const,executable:false},
+                      {id:"datatype-evidence",label:"Datatype evidence",query:"",filename:"personal-facet-datatype-evidence",language:"json" as const,executable:false,
+                        content:<div className="min-h-0 flex-1 overflow-auto rounded-md border">
+                          <div className="border-b px-3 py-2 text-xs text-muted-foreground">RDF term metadata for facet page {widget.page + 1}. Source datatypes are shown unchanged.</div>
+                          <table className="w-full border-collapse text-left text-xs">
+                            <thead className="sticky top-0 bg-muted">
+                              <tr><th className="px-3 py-2 font-semibold">#</th><th className="px-3 py-2 font-semibold">Value</th><th className="px-3 py-2 font-semibold">Term type</th><th className="px-3 py-2 font-semibold">Datatype</th><th className="px-3 py-2 font-semibold">Language</th></tr>
+                            </thead>
+                            <tbody>
+                              {widget.values.slice(widget.page * workspace.FACET_PAGE_SIZE,(widget.page + 1) * workspace.FACET_PAGE_SIZE).map((item,index)=><tr key={fctTermKey(item)} className="border-t align-top">
+                                <td className="px-3 py-2 tabular-nums">{widget.page * workspace.FACET_PAGE_SIZE + index + 1}</td>
+                                <td className="max-w-xl break-all px-3 py-2">{item.title ?? item.label ?? item.uri}</td>
+                                <td className="px-3 py-2">{item.termType ?? "—"}</td>
+                                <td className="break-all px-3 py-2 font-mono">{item.datatype ?? "—"}</td>
+                                <td className="px-3 py-2">{item.lang ?? "—"}</td>
+                              </tr>)}
+                            </tbody>
+                          </table>
+                          {widget.values.length === 0 && <p className="px-3 py-4 text-sm text-muted-foreground">No result datatype evidence is available on this page.</p>}
+                        </div>},
                       ...(providerDiscoveryQueries.length && facetDiscovery?.queryXml ? [{id:"provider-scope-xml",label:"Provider scope XML",query:facetDiscovery.queryXml,filename:"provider-scope.xml",language:"xml" as const,executable:false}] : []),
                       ...providerDiscoveryQueries.map((item,index)=>({id:`provider-discovery-${index}`,label:item.label,query:item.query,filename:`provider-discovery-${index}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}
                     /> },

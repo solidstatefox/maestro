@@ -584,6 +584,7 @@
         ' direction="' + direction +
         '" follow-selection="' + String(followSelection) +
         '" selected="' + xmlAttribute(input.value) +
+        '" hour="' + readTime(hour) + '" minute="' + readTime(minute) +
         '" min="' + xmlAttribute(domain?.min || '') +
         '" max="' + xmlAttribute(domain?.max || '') +
         '" domain-loading="' + String(domainLoading) + '"/>';
@@ -601,7 +602,13 @@
       next.disabled = output.getAttribute('data-next-disabled') === 'true';
       display.textContent = output.getAttribute('data-display') || '';
       label.textContent = output.getAttribute('data-picker-label') || '';
-      grid.replaceChildren(...Array.from(output.children, child => document.importNode(child, true)));
+      const hourOptions = output.querySelector('[data-picker-hour-options]');
+      const minuteOptions = output.querySelector('[data-picker-minute-options]');
+      const gridChildren = Array.from(output.children).filter(child =>
+        !child.matches('[data-picker-hour-options], [data-picker-minute-options]'));
+      grid.replaceChildren(...gridChildren.map(child => document.importNode(child, true)));
+      hourContent.replaceChildren(...Array.from(hourOptions?.children ?? [], child => document.importNode(child, true)));
+      minuteContent.replaceChildren(...Array.from(minuteOptions?.children ?? [], child => document.importNode(child, true)));
     };
     const renderSafely = (direction = 0, followSelection = false) => render(direction, followSelection).catch(error => {
       if (signal.aborted) return;
@@ -674,12 +681,14 @@
         else return;
         event.preventDefault();options[nextIndex]?.focus();
       });
-      content.querySelectorAll('[data-value]').forEach(option=>option.addEventListener('click',()=>{
-        writeTime(trigger,content,option.dataset.value || '00');
+      content.addEventListener('click',event=>{
+        const option = event.target instanceof Element ? event.target.closest('[data-value]') : null;
+        if (!option || !content.contains(option)) return;
+        writeTime(trigger,content,option.getAttribute('data-value') || '00');
         closeTimeSelects();
         changeTime();
         trigger.focus();
-      }));
+      });
     };
     bindTimeSelect(hour,hourContent);
     bindTimeSelect(minute,minuteContent);

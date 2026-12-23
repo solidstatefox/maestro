@@ -280,7 +280,7 @@ const dbActivity = getText("db-activity");
     count: Number(e.getAttribute("count") ?? "0"),
     nativeFinite: e.getAttribute("native-finite") === "true",
     numericLexical: e.getAttribute("numeric-lexical") === "true",
-    dateFormats: (e.getAttribute("date-formats") ?? "").split(/\\s+/).filter(Boolean),
+    dateFormats: (e.getAttribute("date-formats") ?? "").split(/\s+/).filter(Boolean),
   })).filter(e => e.predicate && (e.termKind === "iri" || Boolean(e.datatype)) && Number.isFinite(e.count) && e.count > 0) : [];
   // Only completed evidence for the requested view updates the canonical registry.
   if (evidenceStatus === "complete" && datatypeEvidence.length) {

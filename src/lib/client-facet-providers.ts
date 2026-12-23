@@ -7,7 +7,6 @@ import { writeClientProviderDiscovery } from "@/lib/client-provider-provenance";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { type ProviderMatches, type FacetProviderMatch, type FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
 import { fctQueryIriContext } from "@/lib/fct-iri";
-import { isNativeNumericDatatype } from "@/lib/virtuoso-numeric-coercion";
 import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
@@ -21,6 +20,9 @@ const valid = (value: string) => value.length > 0 && value.length < 4096 &&
   /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\\]+$/i.test(value);
 const unique = <T,>(values: T[]) => [...new Set(values)];
 const DATE_DATATYPES = new Set([XSD+"date", XSD+"dateTime", XSD+"dateTimeStamp", XSD+"gYear", XSD+"gYearMonth"]);
+function isNativeNumericDatatype(datatype: string | undefined): boolean {
+  return Boolean(datatype && /^(?:http:\/\/www\.w3\.org\/2001\/XMLSchema#)?(?:integer|decimal|double|float|long|int|short|byte|nonNegativeInteger|positiveInteger|nonPositiveInteger|negativeInteger|unsignedLong|unsignedInt|unsignedShort|unsignedByte)$/.test(datatype));
+}
 type Population = { property: string; nodeId?: string; addr?: string; queryXml?: string; evidence: ProviderPopulationEvidence };
 type Evidence = { datatypes: string[]; dateFormats: string[]; numericFinite: boolean; numericLexical: boolean; numericAcceptedTypes: string[] };
 type Row = Record<string, { value?: string } | undefined>;

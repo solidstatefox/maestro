@@ -1,7 +1,6 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
-import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import { updateSessionSnapshot, readSessionHydration } from "@/lib/client-digest-session";
 import { hydrateAuthBootstrap } from "@/lib/client-auth-bootstrap";
 
@@ -114,26 +113,4 @@ export async function changeApprovals(uris: string[], status: "Approved" | "Pend
     const latest=await readSessionHydration(auth);
     if(latest.snapshot)hydrateAuthBootstrap(auth,latest.snapshot.bindings,latest.snapshot.buttons);
   }
-}
-
-
-/** A script grant is independent of provider approval and curator grants.
- * Only a directly approved provider may receive this explicit boolean. */
-export async function changeProviderScriptPermission(
-  providerUri: string, enabled: boolean, bookmarkedQueryXml: string, signal?: AbortSignal,
-): Promise<void> {
-  if(!validIri(providerUri)||!bookmarkedQueryXml)throw new Error("A valid approved provider and bookmarked query are required.");
-  const auth=await loadPersonalAuthSession();
-  if(!auth?.graphPrefix)throw new Error("Log in to grant provider script permission.");
-  const ctx=await personalContext();
-  if(ctx.session!==auth)throw new Error("Personal user session changed.");
-  const approval=(await readClientPolicyApprovals([providerUri],signal,"ProviderScriptPermissionApproval",{tab:"view",ribbon:"providers"}))[0];
-  if(approval?.status!=="Approved"||approval.category!=="Provider")throw new Error("Only an approved provider can receive script permission.");
-  const graph=resolveGraph(GRAPH.STATUS,ctx.base);
-  const subject=iri(providerUri);
-  const value=enabled ? '"true"^^<http://www.w3.org/2001/XMLSchema#boolean>' : '"false"^^<http://www.w3.org/2001/XMLSchema#boolean>';
-  const update=`DELETE { GRAPH <${graph}> { ${subject} <${STATUS_MUI}scriptPermission> ?old } }
-    INSERT { GRAPH <${graph}> { ${subject} <${STATUS_MUI}scriptPermission> ${value} } }
-    WHERE { OPTIONAL { GRAPH <${graph}> { ${subject} <${STATUS_MUI}scriptPermission> ?old } } }`;
-  await updatePersonal(update,signal,bookmarkedQueryXml,"approval-update:provider-script-permission",undefined,"view",{tab:"view",ribbon:"providers"});
 }

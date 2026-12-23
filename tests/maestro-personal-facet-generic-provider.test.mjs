@@ -8,10 +8,10 @@ test("Personal facets use one mui:accepts query driven by occurrence datatype ev
   const discovery = read("src/lib/client-facet-providers.ts");
   assert.match(discovery, /function acceptedEvidenceDiscoveryQuery/);
   assert.match(discovery, /mui:accepts \?shape/);
-  assert.match(discovery, /rdf:type \\?providerClass/);
-  assert.match(discovery, /GRAPH <"\\+ontologyGraph\\+">/);
-  assert.match(discovery, /\\?providerClass rdfs:subClassOf\\* mui:Provider/);
-  assert.match(discovery, /resolveGraph\\(GRAPH\\.ONTOLOGY_CACHE, ctx\\.base\\)/);
+  assert.match(discovery, /rdf:type \?providerClass/);
+  assert.match(discovery, /GRAPH <"\+ontologyGraph\+">/);
+  assert.match(discovery, /\?providerClass rdfs:subClassOf\* mui:Provider/);
+  assert.match(discovery, /resolveGraph\(GRAPH\.ONTOLOGY_CACHE, ctx\.base\)/);
   assert.doesNotMatch(discovery, /a mui:Provider,\s*mui:FacetProvider/);
   assert.match(discovery, /VALUES \?acceptedType/);
   assert.match(discovery, /populationAcceptanceGroups/);
@@ -28,7 +28,7 @@ test("Personal facets use one mui:accepts query driven by occurrence datatype ev
 test("Categories uses the same accepted-evidence query with rdfs:Class", () => {
   const discovery = read("src/lib/client-facet-providers.ts");
   assert.match(discovery, /function classEvidenceDiscoveryQuery/);
-  assert.match(discovery, /acceptedEvidenceDiscoveryQuery\(property, \[RDFS\+"Class"\], graph\)/);
+  assert.match(discovery, /acceptedEvidenceDiscoveryQuery\(property, \[RDFS\+"Class"\], graph, ontologyGraph\)/);
   assert.match(discovery, /sh:datatype \?acceptedType/);
   assert.match(discovery, /sh:class \?acceptedType/);
 });

@@ -126,11 +126,13 @@
 
 # DCAT input shapes extend the existing Graph Servers widget. Recipes are
 # descriptive discovery metadata only; runtime uses the live page merge-values.
-<gttp://ggg.maestro.ecosys/shacl/provider/dcat-service-input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/shacl/provider/dcat-service-input>
+    a mui:InputShape;
     sh:class <http://www.w3.org/ns/dcat#DataService> ;
     sh:targetClass <http://www.w3.org/ns/dcat#DataService> ;
     mui:endpointDiscoveryQuery <gttp://ggg.maestro.ecosys/shacl/provider/dcat-endpoint-urls>, <gttp://ggg.maestro.ecosys/shacl/provider/dcat-services> .
-<gttp://ggg.maestro.ecosys/shacl/provider/dcat-distribution-input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/shacl/provider/dcat-distribution-input>
+    a mui:InputShape;
     sh:class <http://www.w3.org/ns/dcat#Distribution> ;
     sh:targetClass <http://www.w3.org/ns/dcat#Distribution> ;
     mui:endpointDiscoveryQuery <gttp://ggg.maestro.ecosys/shacl/provider/dcat-endpoint-urls>, <gttp://ggg.maestro.ecosys/shacl/provider/dcat-services> .
@@ -154,7 +156,8 @@ WHERE {
 }
 LIMIT 100""" .
 
-<gttp://ggg.maestro.ecosys/shacl/provider/sd-service-input> a mui:InputShape, sh:NodeShape ;
+<gttp://ggg.maestro.ecosys/shacl/provider/sd-service-input>
+    a mui:InputShape;
     sh:class <http://www.w3.org/ns/sparql-service-description#Service> ;
     sh:targetClass <http://www.w3.org/ns/sparql-service-description#Service> ;
     mui:endpointDiscoveryQuery <gttp://ggg.maestro.ecosys/shacl/provider/sd-services> .

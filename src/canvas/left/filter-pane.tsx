@@ -53,6 +53,8 @@ import { formatPagePosition } from "@/canvas/utils/pagination";
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
 
 import { serializeFctQuery, createPersonalFacetValuesQuery } from "@/lib/fct-query-api";
+import { buildFctCountSparql } from "@/lib/fct-count-sparql";
+import { createDistinctCountQuery } from "@/lib/fct-query-derived";
 
 import type { FilterPaneWorkspace } from "@/canvas/controllers/workspace-interfaces";
 

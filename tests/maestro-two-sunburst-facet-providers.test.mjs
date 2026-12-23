@@ -29,7 +29,7 @@ test('both Sunbursts are independently seeded, curated, approval-gated mui:Facet
   }
   assert.match(host,/discoverClientFacetProviders/);
   assert.match(pipeline,/readClientPolicyApprovals/);
-  assert.match(pipeline,/candidates\\.filter\\(item => approved\\.has\\(item\\.uri\\)\\)/);
+  assert.match(pipeline,/candidates\.filter\(item => approved\.has\(item\.uri\)\)/);
   assert.match(pipeline,/classEvidenceDiscoveryQuery/);
   assert.match(host,/presentation\.providers\.map\(/);
   assert.match(host,/presentation\.select\(/);

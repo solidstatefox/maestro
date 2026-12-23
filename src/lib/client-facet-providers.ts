@@ -296,7 +296,7 @@ export async function discoverClientFacetProviders(
   for (const property of properties) {
     const status = statusByProperty.get(property);
     onStatus?.({ property, addr: ctx.addr, status: status?.ok === false ? "indeterminate" : "passed",
-      message: status?.message ?? "Facet evidence discovery completed. No SHACL Core validation was run." });
+      message: status?.message ?? "Evidence matching completed for this facet population." });
   }
   if (errors.length) onFailure?.(errors.join("\n"));
   if (input.queryXml.includes("<query") && input.queryXml.length <= 200_000 && matches.length) {

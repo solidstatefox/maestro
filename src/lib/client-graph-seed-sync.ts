@@ -171,19 +171,54 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
             insertedDocuments++;
           }
           if(!graphTriples.length)throw new Error(`No RDF triples were found in the graph archive for ${sink.graph}.`);
+          const runSeedUpdate=async(operation:string,stage:string,batchIndex?:number,batchCount?:number):Promise<void>=>{
+            signal.throwIfAborted();
+            try{
+              await updatePersonal(operation,signal,undefined,stage,session,"personal-initialization");
+            }catch(updateError){
+              const cause=updateError instanceof Error?updateError:new Error(String(updateError));
+              const diagnostic=[
+                "SHACL graph seed SPARQL update failed.",
+                "Archive: "+sink.archive,
+                "Graph key: "+sink.graph,
+                "Target graph: "+targetGraph,
+                "Stage: "+stage,
+                "Batch: "+(batchIndex===undefined?"not applicable":(batchIndex+1)+" of "+batchCount),
+                "Source members: "+JSON.stringify(sourceDiagnostics),
+                "Parsed documents: "+insertedDocuments,
+                "Total triples: "+graphTriples.length,
+                "Update characters: "+operation.length,
+                "Original error: "+cause.message,
+                "Generated SPARQL operation (seed data only; no credentials):\\n"+operation,
+                cause.stack?"Error stack:\\n"+cause.stack:"",
+              ].filter(Boolean).join("\\n");
+              console.error("[Maestro] SHACL graph seed SPARQL update diagnostic",{
+                archive:sink.archive,graph:sink.graph,targetGraph,stage,batchIndex,batchCount,
+                sourceMembers:sourceDiagnostics,parsedDocuments:insertedDocuments,totalTriples:graphTriples.length,
+                updateCharacters:operation.length,generatedSparql:operation,errorName:cause.name,
+                errorMessage:cause.message,errorStack:cause.stack,
+              });
+              throw new Error(diagnostic,{cause:updateError});
+            }
+          };
           // Invalidate any marker for the previous representation before
           // changing the destination; its ETag can no longer certify this graph.
-          await updatePersonal(
+          await runSeedUpdate(
             `DELETE WHERE { GRAPH <${stateGraph}> { <${subject}> <${SEED_STATE_PREDICATE}> ?oldEtag } }`,
-            signal,undefined,"GraphSeed:ClearRecoveryMarker",session,"personal-initialization",
+            "GraphSeed:ClearRecoveryMarker",
           );
-          await updatePersonal(`CLEAR SILENT GRAPH <${targetGraph}>`,signal,undefined,"GraphSeed:ClearGraph",session,"personal-initialization");
-          const updates=clientRdfInsertBatches(targetGraph,graphTriples);
+          await runSeedUpdate(`CLEAR SILENT GRAPH <${targetGraph}>`,"GraphSeed:ClearGraph");
+          let updates:string[];
+          try{
+            updates=clientRdfInsertBatches(targetGraph,graphTriples);
+          }catch(batchError){
+            const cause=batchError instanceof Error?batchError:new Error(String(batchError));
+            throw new Error("Failed to generate graph-seed INSERT DATA batches. Archive: "+sink.archive+"; graph: "+targetGraph+"; source members: "+JSON.stringify(sourceDiagnostics)+"; triples: "+graphTriples.length+"; cause: "+cause.message,{cause:batchError});
+          }
           const finalIndex=updates.length-1;
-          updates[finalIndex]=updates[finalIndex].replace(/\s*}\s*$/, ` GRAPH <${stateGraph}> { <${subject}> <${SEED_STATE_PREDICATE}> ${JSON.stringify(etag)} } }`);
-          for(const update of updates){
-            signal.throwIfAborted();
-            await updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",session,"personal-initialization");
+          updates[finalIndex]=updates[finalIndex].replace(/\\s*}\\s*$/, ` GRAPH <${stateGraph}> { <${subject}> <${SEED_STATE_PREDICATE}> ${JSON.stringify(etag)} } }`);
+          for(const [batchIndex,update] of updates.entries()){
+            await runSeedUpdate(update,"GraphSeed:Synchronize",batchIndex,updates.length);
           }
           // If this read fails after the atomic final batch committed, the
           // next attempt will find the marker above and avoid duplicate writes.

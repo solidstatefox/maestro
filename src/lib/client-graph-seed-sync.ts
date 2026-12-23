@@ -155,12 +155,12 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
                 excerpt?"Source context:\n"+excerpt:"",
                 error.stack?"Parser stack:\n"+error.stack:"",
               ].filter(Boolean).join("\n");
-              console.error("[Maestro] SHACL seed RDF parse diagnostic",{
+              console.error("[Maestro] SHACL seed RDF parse diagnostic",JSON.stringify({
                 archive:sink.archive,graph:sink.graph,targetGraph,member:file.path,extension,
                 memberBytes:file.bytes.byteLength,decodedCharacters:document.length,
                 parserName:error.name,parserMessage:error.message,parserLine:lineNumber,parserColumn:columnNumber,
                 parserMetadata:parserDetails,sourceContext:excerpt,parserStack:error.stack,
-              });
+              }));
               throw new Error(detail,{cause:parseError});
             }
             sourceDiagnostics.push({member:file.path,bytes:file.bytes.byteLength,lines:document.split(/\r?\n/).length,triples:triples.length});
@@ -236,10 +236,10 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
         if(signal.aborted||(error instanceof Error&&error.name==="AbortError"))throw error;
         const message=error instanceof Error?error.message:(typeof error==="string"?error:JSON.stringify(error)??String(error));
         failedSinks.push({graph:targetGraph,archive:sink.archive,error:message});
-        console.error("[Maestro] Graph seed SPARQL insertion failed; continuing with remaining graphs.",{
+        console.error("[Maestro] Graph seed SPARQL insertion failed; continuing with remaining graphs.",JSON.stringify({
           graph:targetGraph,archive:sink.archive,errorName:error instanceof Error?error.name:"UnknownError",
           errorMessage:message,errorCause:error instanceof Error?String(error.cause??""):"",
-        });
+        }));
       }
     }
     if(failedSinks.length){

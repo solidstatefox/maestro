@@ -118,14 +118,12 @@ export function useFacetPresentation({direction, predicate, queryXml, enabled, a
 }
 
 export function FacetEvidenceIndicator({status,message}: {
-  status: "idle" | "validating" | "passed" | "violation" | "indeterminate";
+  status: "idle" | "discovering" | "passed" | "indeterminate";
   message: string;
 }) {
   const [open,setOpen]=useState(false);
-  if(status==="idle" || status==="validating") return null;
-  const tone=status==="passed" ? "text-emerald-600 dark:text-emerald-400"
-    : status==="violation" ? "text-red-600 dark:text-red-400"
-    : "text-amber-600 dark:text-amber-400";
+  if(status==="idle" || status==="discovering") return null;
+  const tone=status==="passed" ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400";
   return <Popover.Root open={open} onOpenChange={setOpen}>
     <Popover.Trigger render={<button type="button" className={`inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${tone}`}
       aria-label={`Facet evidence discovery: ${status}`} title={`Facet evidence discovery: ${status}`}>

@@ -118,7 +118,46 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
             signal.throwIfAborted();
             const extension=file.path.slice(file.path.lastIndexOf(".")).toLowerCase();
             const document=new TextDecoder("utf-8",{fatal:true}).decode(file.bytes);
-            const triples=await parseClientRdf(document,extension,"https://seed.maestro.invalid/base");
+            let triples:ClientRdfTriple[];
+            try{
+              triples=await parseClientRdf(document,extension,"https://seed.maestro.invalid/base");
+            }catch(parseError){
+              const error=parseError instanceof Error?parseError:new Error(String(parseError));
+              const lineMatch=error.message.match(/\bline\s+(\d+)\b/i);
+              const lineNumber=lineMatch?Number(lineMatch[1]):null;
+              const lines=document.split(/\r?\n/);
+              const firstLine=lineNumber&&lineNumber>0?Math.max(1,lineNumber-2):1;
+              const excerpt=lineNumber&&lineNumber>0
+                ?lines.slice(firstLine-1,Math.min(lines.length,lineNumber+2))
+                  .map((text,index)=>String(firstLine+index).padStart(6," ")+(firstLine+index===lineNumber?" >>> ":"     ")+text)
+                  .join("\n")
+                :"";
+              const parserDetails=Object.fromEntries(Object.entries(error as Error & Record<string,unknown>)
+                .filter(([key])=>!["name","message","stack"].includes(key)));
+              const detail=[
+                "SHACL graph seed RDF parse failed.",
+                "Archive: "+sink.archive,
+                "Graph key: "+sink.graph,
+                "Target graph: "+targetGraph,
+                "Archive member: "+file.path,
+                "RDF format: "+extension,
+                "Member bytes: "+file.bytes.byteLength,
+                "Decoded characters: "+document.length,
+                "Parser: "+error.name,
+                "Parser error: "+error.message,
+                "Parser line: "+(lineNumber??"not reported"),
+                "Parser metadata: "+JSON.stringify(parserDetails),
+                excerpt?"Source context:\n"+excerpt:"",
+                error.stack?"Parser stack:\n"+error.stack:"",
+              ].filter(Boolean).join("\n");
+              console.error("[Maestro] SHACL seed RDF parse diagnostic",{
+                archive:sink.archive,graph:sink.graph,targetGraph,member:file.path,extension,
+                memberBytes:file.bytes.byteLength,decodedCharacters:document.length,
+                parserName:error.name,parserMessage:error.message,parserLine:lineNumber,
+                parserMetadata:parserDetails,sourceContext:excerpt,parserStack:error.stack,
+              });
+              throw new Error(detail,{cause:parseError});
+            }
             if(!triples.length)continue;
             for(const triple of triples){
               const scope=(term:ClientRdfTriple["subject"]):ClientRdfTriple["subject"]=>

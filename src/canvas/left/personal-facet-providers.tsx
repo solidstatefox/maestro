@@ -11,7 +11,6 @@ import {
   type FacetDiscoveryQuery,
 } from "@/lib/app-lifecycle/providers";
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
-import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
 
 /** Evidence-first Personal facet provider discovery using each occurrence's datatype evidence. */
 export function usePersonalFacetProviders(
@@ -23,7 +22,7 @@ export function usePersonalFacetProviders(
     refreshRevision?: number;
     sessionKey?: string;
     provenanceQueryXml?: string;
-    populations?: Array<{property:string;nodeId?:string;addr?:string;queryXml?:string;evidence:ProviderPopulationEvidence}>;
+    populations?: Array<{property:string;addr?:string;datatypeEvidence?:string[]}>;
   } = {},
 ): {
   providers: Map<string, FacetProviderMatch[]>;
@@ -42,7 +41,7 @@ export function usePersonalFacetProviders(
   );
   const enabled = options.enabled !== false && Boolean(options.sessionKey ?? "local");
   const populations = options.populations ?? [];
-  const evidenceKey = JSON.stringify(populations.map(item => [item.property,item.nodeId ?? "",item.addr ?? "",item.queryXml ?? "",item.evidence.scope,item.evidence.complete,item.evidence.items]));
+  const evidenceKey = JSON.stringify(populations.map(item => [item.property,item.addr ?? "",item.datatypeEvidence ?? []]));
   const applicabilityKey = useMemo(
     () => enabled && discoveryProperties.length
       ? JSON.stringify([

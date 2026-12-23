@@ -13,7 +13,6 @@
   rdfs:label "Calendar (date/time)"@en ;
   mui:icon "calendar-days" ;
   mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/calendar-input> ;
-  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> ;
   mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
 <gttp://ggg.maestro.ecosys/shacl/provider/calendar-input>
     a mui:InputShape;

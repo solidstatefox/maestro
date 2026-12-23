@@ -7,18 +7,23 @@ const read = path => fs.readFileSync(new URL("../" + path, import.meta.url), "ut
 test("Personal facets generate the fixed SHACL datatype core with only whitelisted metadata", () => {
   const discovery = read("src/lib/client-facet-providers.ts");
   assert.ok(discovery.includes("function acceptedEvidenceDiscoveryQuery"));
-  assert.ok(discovery.includes('"SELECT DISTINCT ?provider ?shape ?datatype ?icon ?widget ?label ?stylesheet ?requestsClassTree\\n"'));
+  assert.ok(discovery.includes('"SELECT DISTINCT ?provider ?shape ?datatype ?predicateMatch ?icon ?widget ?label ?stylesheet ?requestsClassTree\\n"'));
   assert.ok(discovery.includes('"  ?shape sh:property ?propertyShape .\\n" +'));
+  assert.ok(discovery.includes('"    BIND(true AS ?predicateMatch)\\n" +'));
+  assert.ok(discovery.includes('"    BIND(false AS ?predicateMatch)\\n" +'));
+  assert.ok(discovery.includes('"  ?orList rdf:rest* ?orMember .'));
+  assert.ok(discovery.includes('"  ?orMember rdf:first ?datatypeNode .'));
+  assert.ok(discovery.includes('"  ?datatypeNode sh:datatype ?datatype .'));
   assert.ok(discovery.includes('"    ?propertyShape sh:path <"+property+"> .\\n" +'));
   assert.ok(discovery.includes('"  UNION\\n" +'));
-  assert.ok(discovery.includes('"    FILTER NOT EXISTS { ?propertyShape sh:path ?declaredPath }\\n" +'));
+
   assert.ok(discovery.includes('"    { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatype }\\n" +'));
   assert.ok(discovery.includes('"    { ?propertyShape sh:class ?datatype }\\n" +'));
   assert.ok(discovery.includes('"  VALUES ?datatype {\\n"'));
   assert.ok(discovery.includes('"  ?widget mui:templateContent ?stylesheet .\\n"'));
   assert.ok(discovery.includes('"  OPTIONAL { ?widget rdfs:label ?label }\\n"'));
   assert.ok(discovery.includes('"  OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\\n"'));
-  assert.doesNotMatch(discovery, /mui:excludedFacetProperty|sh:class \\?acceptedType|sh:path \\?shapePath|sh:and|sh:xone/);
+  assert.doesNotMatch(discovery, /mui:facetProperty|mui:excludedFacetProperty|FILTER NOT EXISTS|sh:class \\?acceptedType|sh:path \\?shapePath|sh:and|sh:xone/);
   assert.doesNotMatch(discovery, /ontologyGraph|providerClass|shapeClass|rdfs:subClassOf/);
   assert.doesNotMatch(discovery, /mui:facetValue|finiteNumericPopulation|validatedTemporalPopulation|facetDirection/);
   assert.ok(discovery.includes("populationAcceptanceGroups"));
@@ -27,6 +32,7 @@ test("Personal facets generate the fixed SHACL datatype core with only whitelist
   assert.ok(discovery.includes("item.annotations?.numericLexical"));
   assert.ok(discovery.includes("item.annotations?.dateFormat"));
   assert.ok(discovery.includes("matchesAcceptedEvidence"));
+  assert.ok(discovery.includes("predicateMatches.has(key)"));
   assert.ok(discovery.includes("readClientPolicyApprovals"));
   assert.doesNotMatch(discovery, /calendarDiscoveryQuery|numericDiscoveryQuery|tagDiscoveryQuery|calendarContractMatches|numericContractMatches/);
 });
@@ -96,7 +102,8 @@ test("Tag Cloud, Numeric and Calendar declare accepted datatype shapes", () => {
 
   const calendar = read("graph/shacl-policies/maestro-personal-perspectives.ttl");
   assert.match(calendar, /mui:accepts <gttp:\/\/ggg\.maestro\.ecosys\/shacl\/provider\/temporal-inferred-input>/);
-  assert.doesNotMatch(calendar, /sh:path mui:facetValue|mui:validatedTemporalPopulation|sh:path mui:dateFormat/);
+  assert.doesNotMatch(calendar, /sh:path mui:facetValue|mui:validatedTemporalPopulation|sh:path mui:dateFormat|mui:facetProperty|mui:excludedFacetProperty/);
+  assert.equal((calendar.match(/a mui:FacetProvider/g) ?? []).length, 1);
   assert.match(calendar, /sh:datatype mui:dateFormat/);
   assert.doesNotMatch(calendar, /mui:inputShape/);
 

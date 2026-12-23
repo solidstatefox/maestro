@@ -24,6 +24,7 @@ import { Popover } from "@base-ui/react/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ProviderIcon, isProviderIconName } from "@/components/ui/provider-icon";
 
+const RDFS_CLASS = "http://www.w3.org/2000/01/rdf-schema#Class";
 const validIri = (value: string) => value.length > 0 && value.length <= 4096 && /^[a-z][a-z0-9+.-]*:[^\s<>\"{}|^`\\]+$/i.test(value);
 type Provider = { uri: string; label: string; icon: string; stylesheet: string; requestsClassTree: boolean };
 export type FacetPresentation = {
@@ -75,7 +76,7 @@ export function useFacetPresentation({predicate, queryXml, enabled, approvalRevi
     void (async () => {
       try {
         const discovered = await discoverClientFacetProviders({
-          properties: [predicate], queryXml,
+          properties: [predicate], queryXml, acceptedTypes: [RDFS_CLASS],
         }, controller.signal, undefined, message => {
           if (!controller.signal.aborted) setState(current => current.key === key
             ? {...current,error:message,

@@ -58,8 +58,10 @@ function providerDiscoveryQuery(graph: string): string {
   return "PREFIX mui: <"+MUI+">\nPREFIX rdfs: <"+RDFS+">\n\n" +
     "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
     "  GRAPH <"+graph+"> {\n" +
-    "    ?provider mui:accepts ?shape ; mui:icon ?icon ; mui:widget ?widget .\n" +
-    "    ?widget mui:templateContent ?stylesheet .\n" +
+    "    ?provider mui:accepts ?shape .\n" +
+    "    OPTIONAL { ?provider mui:icon ?icon }\n" +
+    "    OPTIONAL { ?provider mui:widget ?widget }\n" +
+    "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\n" +
     "    OPTIONAL { ?widget rdfs:label ?label }\n" +
     "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
     "  }\n" +

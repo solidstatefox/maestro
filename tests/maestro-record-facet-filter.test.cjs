@@ -14,16 +14,16 @@ test("Record header exposes a funnel toggle beside Linked Data dereference", () 
   assert.match(source, /const displayedRoles = recordFacetsOnly \? facetVisibleRoles : visibleRoles/);
 });
 
-test("Record facet-only mode filters by predicate direction and selected RDF terms", () => {
+test("Record facet-only mode filters properties by predicate direction without filtering their values", () => {
   const source = fs.readFileSync("src/canvas/right/pane.tsx", "utf8");
   assert.match(source, /node\.name === "property" \|\| node\.name === "property-of"/);
   assert.match(source, /active\.add\(/);
-  assert.match(source, /const activeRecordFacetValues = useMemo/);
-  assert.match(source, /node\.children\.filter\(child => child\.name === "value"/);
-  assert.match(source, /const filterRecordFacetRows = \(rows: typeof visibleProperties\)/);
-  assert.match(source, /const selected = activeRecordFacetValues\.get\(/);
-  assert.match(source, /const values = item\.values\.filter\(value => selected\.some\(node =>/);
-  assert.match(source, /return values\.length \? \[\{ \.\.\.item, values \}\] : \[\]/);
+  assert.match(source, /activeRecordFacetUris\.has\(/);
+  assert.match(source, /const facetVisibleProperties = visibleProperties\.filter/);
+  assert.match(source, /const facetVisibleRoles = visibleRoles\.filter/);
+  assert.doesNotMatch(source, /activeRecordFacetValues/);
+  assert.doesNotMatch(source, /filterRecordFacetRows/);
+  assert.doesNotMatch(source, /const values = item\.values\.filter\(value => selected/);
   assert.match(source, /displayedProperties\.map\(\(item\)/);
   assert.match(source, /displayedRoles\.map\(\(item\)/);
 });

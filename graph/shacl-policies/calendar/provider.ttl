@@ -106,7 +106,7 @@
     data-node-id="{$node-id}" data-shape-uri="{$shape-uri}" data-provider-phase="loading" aria-busy="true">
    <div data-maestro-calendar-picker="true" data-domain-ready="false"
      data-node-id="{$node-id}" data-start="{$selected/@rangeStart}" data-end="{$selected/@rangeEnd}"/>
-   <textarea hidden="hidden" data-provider-field="queryXml"><xsl:value-of select="mctx:query-text"/></textarea>
+   <textarea style="display:none" data-provider-field="queryXml"><xsl:value-of select="mctx:query-text"/></textarea>
    <script type="text/javascript"><![CDATA[
 (async function () {
   const script = document.currentScript;

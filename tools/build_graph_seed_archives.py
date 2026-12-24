@@ -13,15 +13,6 @@ ROOT = Path(__file__).resolve().parents[1]
 GRAPH_ROOT = ROOT / "graph"
 SOURCE_MANIFEST = GRAPH_ROOT / "manifest.json"
 DIGEST_MANIFEST = GRAPH_ROOT / "digests.json"
-SINKS = {
-    "builder": "builder.tar.gz",
-    "graphs": "graphs.tar.gz",
-    "ontology-cache": "ontology/cache.tar.gz",
-    "otc-transcoders": "otc/transcoders.tar.gz",
-    "shacl-policies": "shacl-policies.tar.gz",
-    "state-machines": "state-machines.tar.gz",
-    "tensor": "tensor.tar.gz",
-}
 RDF_SUFFIXES = {".ttl", ".nt", ".n3", ".trig", ".nq", ".n4", ".rdf", ".rdfs", ".owl", ".xml"}
 
 
@@ -35,7 +26,7 @@ def source_groups() -> dict[str, list[tuple[str, Path]]]:
         raise ValueError("graph/manifest.json must be a non-empty RDF filename-to-graph object.")
 
     root = GRAPH_ROOT.resolve()
-    groups = {graph: [] for graph in SINKS}
+    groups: dict[str, list[tuple[str, Path]]] = {}
     for name, graph in manifest.items():
         if not isinstance(name, str) or not isinstance(graph, str):
             raise ValueError("Every graph manifest entry must map a filename to a graph key.")
@@ -45,14 +36,12 @@ def source_groups() -> dict[str, list[tuple[str, Path]]]:
                 or not all(part and all(ch.isalnum() or ch in "._-" for ch in part) for part in rel.parts)
                 or rel.name == "manifest.json" or rel.suffix.lower() not in RDF_SUFFIXES):
             raise ValueError("Unsafe or non-RDF source path in graph/manifest.json: " + name)
-        if graph not in groups:
-            raise ValueError("Unknown graph destination in graph/manifest.json: " + graph)
-        if len(name.encode("utf-8")) > 100:
+                if len(name.encode("utf-8")) > 100:
             raise ValueError("Source path exceeds the USTAR filename field: " + name)
         source = (GRAPH_ROOT / Path(*rel.parts)).resolve()
         if not source.is_relative_to(root) or not source.is_file():
             raise ValueError("Missing or out-of-tree RDF source: " + name)
-        groups[graph].append((name, source))
+        groups.setdefault(graph, []).append((name, source))
 
     for graph, entries in groups.items():
         if not entries:
@@ -93,8 +82,8 @@ def main() -> None:
     groups = source_groups()
     archive_records: dict[str, dict[str, object]] = {}
 
-    for graph, filename in SINKS.items():
-        entries = groups[graph]
+    for graph, entries in sorted(groups.items()):
+        filename = graph + ".tar.gz"
         data = build_archive(entries)
         with gzip.GzipFile(fileobj=io.BytesIO(data), mode="rb") as stream:
             uncompressed_bytes = len(stream.read())
@@ -119,7 +108,7 @@ def main() -> None:
     manifest_bytes = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
     if not DIGEST_MANIFEST.exists() or DIGEST_MANIFEST.read_bytes() != manifest_bytes:
         DIGEST_MANIFEST.write_bytes(manifest_bytes)
-    print("Generated and byte-verified seven deterministic graph archives and graph/digests.json.")
+    print("Generated and byte-verified " + str(len(archive_records)) + " deterministic graph archives and graph/digests.json.")
 
 
 if __name__ == "__main__":

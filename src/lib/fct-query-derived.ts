@@ -7,6 +7,7 @@ import { isBlankNodeTerm } from "./bnode";
 import { attachViewToPropertyInQueryTree } from "./fct-query";
 import { fctQueryTreeApi, cloneFctQueryNode } from "./fct-query-api";
 import type { FctQueryNode, FctQueryTree } from "./fct-query";
+import { nextFctQueryId } from "./fct-node-identity";
 
 export type QueryResultValue = {
   uri: string;
@@ -127,6 +128,7 @@ export function createCooccurringPropertyWidgetQuery(tree: FctQueryTree, propert
   const countCarrierId = "id" in focus ? focus.id : focus.attributes.id ?? "";
   if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Co-occurring tag counts require a canonical focus node ID.");
   const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
+  const projectionIdentity = nextFctQueryId(data);
   const stripView = (nodes: FctQueryNode[]): FctQueryNode[] => nodes
     .filter(node => node.name !== "view")
     .map(node => ({ ...node, attributes: { ...node.attributes }, children: stripView(node.children) }));
@@ -138,14 +140,14 @@ export function createCooccurringPropertyWidgetQuery(tree: FctQueryTree, propert
       inserted = true;
       const legacyAttributes = Object.fromEntries(Object.entries(view.attributes)
         .filter(([key]) => !["sort-asc", "sort-desc", "countAncestor", "kind", "kindFilter", "kind-property", "kindFilter-property", "kind-role", "kindFilter-role"].includes(key)));
-      children.push({ id: `tag-cloud-projection-${encodeURIComponent(propertyUri)}`, name: "property",
+      children.push({ id: projectionIdentity.id, name: "property",
         attributes: { iri: propertyUri }, children: [{ ...view, attributes: { ...legacyAttributes, type: FCT_VIEW_TYPES.LIST,
           "sort-desc": countExpression, offset: "0", limit: "300" }, children: [] }] });
     }
     return children;
   };
   const projected = withProjection(stripView(data.children));
-  return inserted ? { ...data, children: projected } : createPersonalFacetValuesQuery(data, propertyUri, "forward", {limit: 300, offset: 0});
+  return inserted ? { ...data, attributes: { ...data.attributes, ctr: projectionIdentity.ctr }, children: projected } : createPersonalFacetValuesQuery(data, propertyUri, "forward", {limit: 300, offset: 0});
 }
 
 /** Relocate the one cloned view to an exact existing relationship. No new edge,

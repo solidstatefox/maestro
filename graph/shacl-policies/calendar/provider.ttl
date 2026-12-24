@@ -126,7 +126,7 @@
   <xsl:param name="edge" as="xs:string"/>
   <xsl:variable name="lex" select="concat('STR(', $value, ')')"/>
   <xsl:variable name="us-expression">
-   <xsl:text>IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^[0-9]/[0-9]/"), REPLACE(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^([0-9])/([0-9])/([0-9]{4})$", "$3-0$1-0$2"), IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^[0-9]/"), REPLACE(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^([0-9])/([0-9]{1,2})/([0-9]{4})$", "$3-0$1-$2"), IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^[0-9]{1,2}/[0-9]/"), REPLACE(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^([0-9]{1,2})/([0-9])/([0-9]{4})$", "$3-$1-0$2"), REPLACE(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})$", "$3-$1-$2")))</xsl:text>
+   <xsl:text>IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^[0-9]/[0-9]/"), REPLACE(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^([0-9])/([0-9])/([0-9]{4})$", "$3-0$1-0$2"), IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^[0-9]/"), REPLACE(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^([0-9])/([0-9]{1,2})/([0-9]{4})$", "$3-0$1-$2"), IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^[0-9]{1,2}/[0-9]/"), REPLACE(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^([0-9]{1,2})/([0-9])/([0-9]{4})$", "$3-$1-0$2"), REPLACE(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})$", "$3-$1-$2"))))</xsl:text>
   </xsl:variable>
   <xsl:variable name="compact-expression" select="concat('REPLACE(', $lex, ', &quot;^([0-9]{4})([0-9]{2})([0-9]{2})$&quot;, &quot;$1-$2-$3&quot;)')"/>
   <xsl:variable name="year-expression" select="if ($edge = 'max') then concat('CONCAT(', $lex, ', &quot;-12-31&quot;)') else concat('CONCAT(', $lex, ', &quot;-01-01&quot;)')"/>
@@ -143,7 +143,7 @@
   <xsl:text>, IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "</xsl:text><xsl:value-of select="$compact"/><xsl:text>"), </xsl:text><xsl:value-of select="$compact-expression"/>
   <xsl:text>, IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "</xsl:text><xsl:value-of select="$gyear-month"/><xsl:text>"), </xsl:text><xsl:value-of select="$year-month-expression"/>
   <xsl:text>, IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "</xsl:text><xsl:value-of select="$gyear"/><xsl:text>"), </xsl:text><xsl:value-of select="$year-expression"/>
-  <xsl:text>, SUBSTR(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, 1, 10))))</xsl:text>
+  <xsl:text>, SUBSTR(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, 1, 10)))))</xsl:text>
  </xsl:template>
 
  <!-- Stage 2: compile both temporal domain and day-bucket aggregates from the

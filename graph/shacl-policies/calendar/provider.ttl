@@ -33,34 +33,18 @@
  exclude-result-prefixes="xs mctx fct s mui">
  <xsl:output method="xml" omit-xml-declaration="yes" cdata-section-elements="h:script"/>
  <xsl:mode name="domain-copy" on-no-match="shallow-copy"/>
- <xsl:variable name="year" select="'(000[1-9]|00[1-9][0-9]|0[1-9][0-9]{2}|[1-9][0-9]{3})'"/>
- <xsl:variable name="leap" select="'([0-9]{2}(0[48]|[2468][048]|[13579][26])|([02468][048]|[13579][26])00)'"/>
- <xsl:variable name="month-day" select="'((01|03|05|07|08|10|12)-(0[1-9]|[12][0-9]|3[01])|(04|06|09|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))'"/>
- <xsl:variable name="compact-md" select="'((01|03|05|07|08|10|12)(0[1-9]|[12][0-9]|3[01])|(04|06|09|11)(0[1-9]|[12][0-9]|30)|02(0[1-9]|1[0-9]|2[0-8]))'"/>
- <xsl:variable name="iso" select="concat('^(', $year, '-', $month-day, '|', $leap, '-02-29)$')"/>
- <xsl:variable name="compact" select="concat('^(', $year, $compact-md, '|', $leap, '0229)$')"/>
- <xsl:variable name="time" select="'((([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9])([.][0-9]+)?)'"/>
- <xsl:variable name="zone" select="'(Z|[+]([0-1][0-3]):[0-5][0-9]|[+]14:00|[-]([0-1][0-3]):[0-5][0-9]|[-]14:00)?'"/>
- <xsl:variable name="date-time" select="concat('^(', $year, '-', $month-day, '|', $leap, '-02-29)T', $time, $zone, '$')"/>
- <xsl:variable name="rfc" select="concat('^(', $year, '-', $month-day, '|', $leap, '-02-29)T', $time, '(Z|[+]([0-1][0-3]):[0-5][0-9]|[+]14:00|[-]([0-1][0-3]):[0-5][0-9]|[-]14:00)$')"/>
- <xsl:variable name="sql" select="concat('^(', $year, '-', $month-day, '|', $leap, '-02-29) ', $time, '$')"/>
- <xsl:variable name="us" select="concat('^((0?[13578]|1[02])/(0?[1-9]|[12][0-9]|3[01])/', $year, '|(0?[469]|11)/(0?[1-9]|[12][0-9]|30)/', $year, '|0?2/(0?[1-9]|1[0-9]|2[0-8])/', $year, '|0?2/29/', $leap, ')$')"/>
- <xsl:variable name="gyear" select="concat('^', $year, '$')"/>
- <xsl:variable name="gyear-month" select="concat('^', $year, '-(0[1-9]|1[0-2])$')"/>
-
  <!-- Stage 1: detach the current FCT query and remove only this property's
       existing range. The other active query constraints remain untouched. -->
  <xsl:template match="/temporal-query">
   <xsl:apply-templates select="fct:query" mode="domain-copy">
    <xsl:with-param name="node-id" select="string(@node-id)" tunnel="yes"/>
-   <xsl:with-param name="kind" select="string(@view-type)" tunnel="yes"/>
+   <xsl:with-param name="view-type" select="string(@view-type)" tunnel="yes"/>
    <xsl:with-param name="formats" select="string(@date-formats)" tunnel="yes"/>
   </xsl:apply-templates>
  </xsl:template>
  <xsl:template match="fct:query" mode="domain-copy">
   <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
   <xsl:param name="view-type" as="xs:string" tunnel="yes"/>
-  <xsl:param name="formats" as="xs:string" tunnel="yes"/>
   <xsl:variable name="view" select="(.//fct:view)[1]"/>
   <xsl:copy>
    <xsl:copy-of select="@*"/>
@@ -76,7 +60,7 @@
   <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
   <xsl:param name="view" tunnel="yes"/>
   <xsl:copy>
-   <xsl:copy-of select="@*[not((local-name() = 'exclude' and ../@id = $node-id) or (local-name() = 'project' and ../@id = $node-id))]"/>
+   <xsl:copy-of select="@*[not(local-name() = 'project' and ../@id = $node-id)]"/>
    <xsl:apply-templates select="node()" mode="domain-copy"/>
    <xsl:if test="@id = $node-id and exists($view)">
     <fct:view>
@@ -90,7 +74,7 @@
   </xsl:copy>
  </xsl:template>
  <xsl:template match="fct:view" mode="domain-copy"/>
- <xsl:template match="fct:value[@rangeStart or @rangeEnd]" mode="domain-copy">
+ <xsl:template match="fct:value" mode="domain-copy">
   <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
   <xsl:if test="not(parent::*[@id = $node-id])"><xsl:next-match/></xsl:if>
  </xsl:template>

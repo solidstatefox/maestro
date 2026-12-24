@@ -204,8 +204,10 @@
     signal.throwIfAborted();
     const derivedXml = await api.executeQuery({kind:"fct", queryXml:projectedXml, requireComplete:true}, signal);
     signal.throwIfAborted();
-    const resultEnvelope = "<tag-cloud-results property=\"" + property + "\" node-id=\"" + nodeId + "\">" +
-      queryText + initialText + derivedXml + "</tag-cloud-results>";
+    const resultEnvelope = [
+      '<tag-cloud-results property="', property, '" node-id="', nodeId, '">',
+      queryText, initialText, derivedXml, '</tag-cloud-results>'
+    ].join("");
     // XSLT performs RDF-term deduplication, selected visibility, weighting,
     // label selection and final HTML rendering.
     const markup = await api.transformXml(stylesheet, resultEnvelope, signal);

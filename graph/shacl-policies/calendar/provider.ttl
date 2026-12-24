@@ -210,10 +210,6 @@
    </div>
    <div data-calendar-grid="true" class="grid grid-cols-3 gap-1"/>
    <div data-calendar-error="true" class="text-xs text-destructive" role="alert" hidden="hidden"/>
-   <details data-calendar-diagnostics="true" hidden="hidden" class="text-xs">
-    <summary class="cursor-pointer text-muted-foreground">Request diagnostics</summary>
-    <pre data-calendar-diagnostic-text="true" class="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2"/>
-   </details>
    <button type="button" hidden="hidden" data-calendar-range-action="true"
      mui:action="fctQueryTreeApi.setPropertyRange(undefined, event.currentTarget.dataset.nodeId, event.currentTarget.dataset.start, event.currentTarget.dataset.end, &quot;dateTime&quot;, event.currentTarget.dataset.resolution, event.currentTarget.dataset.cell)"/>
    <textarea hidden="hidden" data-provider-field="queryXml"><xsl:value-of select="mctx:query-text"/></textarea>

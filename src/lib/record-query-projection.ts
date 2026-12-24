@@ -1,6 +1,6 @@
 import { parseFctAuthoringTree } from "./fct-query-clone";
 import { activeTransportedFacets } from "./fct-facet-alias";
-import type { FctQueryNode, FctQueryTree } from "./fct-query-api";
+import type { FctQueryNode } from "./fct-query-api";
 
 export type RecordFacetProjectionStep = { iri: string; direction: "forward" | "reverse" };
 export type RecordFacetProjectionPath = { path: RecordFacetProjectionStep[] };

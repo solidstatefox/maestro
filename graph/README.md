@@ -40,7 +40,7 @@ Maestro uses **SaxonJS 2.7**, Saxonica's browser distribution.
 
 The runtime validates stylesheet and source XML before execution. Provider stylesheets are bounded in size, external document/resource access and extension functions are prohibited, and imports/includes/packages and other unsafe XSLT instructions are rejected. Dynamic provider stylesheets are compiled from source by SaxonJS. Verified first-party compiled SEFs can use the build-artifact optimization; dynamic provider source continues through the source-XSLT path.
 
-The provider host deliberately permits provider executable markup after the provider has passed discovery and approval. Scripts parsed from the returned HTML are inert by default, so `mountMaestroProviderHtml` replaces them with connected script elements to execute them. Provider scripts must still use the documented bridge and mount signal; they must not create their own query queue or lifecycle.
+The provider host activates provider-authored scripts directly after the provider has passed discovery and the independent provider-approval gate. There is no separate script-permission lookup or approval round trip. `mountMaestroProviderHtml` replaces parsed script nodes with connected executable script elements. Provider scripts must still use the documented bridge and mount signal; they must not create their own query queue or lifecycle.
 
 ## 3. The XML contract: FCT query and FCT results
 

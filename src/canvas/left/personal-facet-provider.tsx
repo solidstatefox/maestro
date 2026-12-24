@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { FctResult } from "@/canvas/utils/fct-response";
 import { facetMembershipCount } from "@/canvas/utils/fct-response";
 import type { FctQueryTree, FctQueryNode } from "@/lib/fct-query-api";
@@ -62,9 +62,17 @@ export function PersonalFacetProvider({ property, values, tree, selected, busy, 
     error: error ?? "",
     shapeUri,
   }), [property, selected?.id, busy, error, shapeUri]);
-  const renderIdentity = JSON.stringify([stylesheet, providerUri, componentUrn, queryXml, resultXml, property, selected?.id ?? "", busy, error ?? "", populationEvidence?.scope ?? "", populationEvidence?.complete ?? false, populationEvidence?.items ?? [], providerAnnotations ?? []]);
-  const [rendered, setRendered] = useState<{identity:string;ready:boolean}>({identity:"",ready:false});
-  const onRendered = useCallback(() => setRendered({identity:renderIdentity,ready:true}), [renderIdentity]);
+  // Identity is a render token, not a serialized copy of the facet population.
+  // The memo dependencies track the already-stable inputs by reference/value.
+  const renderIdentity = useMemo(() => ({}), [
+    stylesheet, providerUri, componentUrn, queryXml, resultXml, property,
+    selected?.id, busy, error, populationEvidence, providerAnnotations,
+  ]);
+  const renderIdentityRef = useRef(renderIdentity);
+  renderIdentityRef.current = renderIdentity;
+  const [rendered, setRendered] = useState<{identity:object;ready:boolean}>({identity:{},ready:false});
+  // Stable callback: changing facet values must not restart the provider host.
+  const onRendered = useCallback(() => setRendered({identity:renderIdentityRef.current,ready:true}), []);
   useFacetProviderRendered(!busy && rendered.identity === renderIdentity && rendered.ready);
   return <MaestroProviderHost
     providerUri={providerUri}

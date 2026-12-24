@@ -39,6 +39,19 @@ test("Calendar and Tag Cloud query templates win over their generic context rend
   assert.match(tagCloud, /template match="\\/mctx:context\\[mctx:compiled\\]" priority="2"/);
 });
 
+test("Tag Cloud provider script remains parseable and uses the shared raw-script activation path", () => {
+  const quads = new Parser().parse(fs.readFileSync("graph/shacl-policies/tag-cloud/provider.ttl", "utf8"));
+  const widget = "gttp://ggg.maestro.ui/widget/tag-cloud";
+  const template = quads.find(q =>
+    q.subject.value === widget &&
+    q.predicate.value === "gttp://ggg.maestro.ecosys/ns/ui#templateContent"
+  )?.object.value;
+  assert.ok(template, "Tag Cloud XSLT template must be present");
+  const script = template.match(/<script\\b[^>]*><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/script>/i)?.[1];
+  assert.ok(script, "Tag Cloud script must be embedded as a CDATA source block");
+  assert.doesNotThrow(() => new vm.Script(script), "Tag Cloud script must parse before browser activation");
+});
+
 test("Calendar query compilation permits inert provider script markup without executing it", () => {
   const source = fs.readFileSync("src/lib/provider-xslt-query.ts", "utf8");
   assert.match(source, /transformWithMaestroSaxon\(stylesheet, compiled\.xml, \{ signal, providerExecutableMarkup: true \}\)/);

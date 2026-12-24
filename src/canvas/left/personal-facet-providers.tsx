@@ -54,16 +54,19 @@ export function usePersonalFacetProviders(
       : "",
     [enabled, propertiesKey, queryXml, options.sessionKey, options.approvalRevision, datatypeKey],
   );
+  // Selected values are intentionally absent: applicabilityKey has already
+  // normalized them out for the participating facet properties.
   const requestKey = enabled && applicabilityKey
-    ? JSON.stringify([applicabilityKey, queryXml, options.refreshRevision ?? 0])
+    ? JSON.stringify([applicabilityKey, options.refreshRevision ?? 0])
     : "";
+  const queryXmlRef = useRef(queryXml);
+  queryXmlRef.current = queryXml;
+  const provenanceXmlRef = useRef(options.provenanceQueryXml ?? queryXml);
+  provenanceXmlRef.current = options.provenanceQueryXml ?? queryXml;
   const [registry] = useState(createMaestroProviderDiscoveryController);
   const snapshot = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
   const { attempt, queued, watch } = useFacetProviderQueue(requestKey);
-  const provenance = useRef(options.provenanceQueryXml ?? queryXml);
-  useEffect(() => { provenance.current = options.provenanceQueryXml ?? queryXml; }, [options.provenanceQueryXml, queryXml]);
-
-  useEffect(() => {
+   useEffect(() => {
     registry.start();
     return () => registry.stop();
   }, [registry]);
@@ -80,7 +83,7 @@ export function usePersonalFacetProviders(
       if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_QUERY", requestKey, query });
     };
     void discoverClientFacetProviders(
-      { properties: discoveryProperties, queryXml: provenance.current, namespaceQueryXml: queryXml, populations },
+      { properties: discoveryProperties, queryXml: provenanceXmlRef.current, namespaceQueryXml: queryXmlRef.current, populations },
       controller.signal,
       matches => {
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_PROVIDERS_RESOLVED", requestKey, providers: matches });
@@ -101,7 +104,7 @@ export function usePersonalFacetProviders(
       }
     });
     return () => { controller.abort(); close(); };
-  }, [registry, requestKey, applicabilityKey, propertiesKey, queryXml, options.provenanceQueryXml, watch, datatypeKey]);
+  }, [registry, requestKey, applicabilityKey, propertiesKey, watch, datatypeKey]);
 
   const selected = selectProviderMatches(snapshot, requestKey, applicabilityKey, datatypeKey);
   const providers = useMemo(() => {

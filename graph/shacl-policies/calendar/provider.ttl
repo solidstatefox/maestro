@@ -211,7 +211,7 @@
    const first=resolution==='weeks'?new Date(weekStart+'T00:00:00Z'):monthStart;
    const length=resolution==='weeks'?7:new Date(Date.UTC(currentYear,currentMonth+1,0)).getUTCDate();
    for(let i=0;i<length;i++){const start=new Date(first.getTime()+i*DAY_MS),end=new Date(start.getTime()+DAY_MS),key=iso(start);
-    const label=resolution==='weeks'?new Intl.DateTimeFormat(undefined,{weekday:'short',timeZone:'UTC'}).format(start):String(start.getUTCDate());
+    const label=String(start.getUTCDate());
     buttons.push(makeBucket(label,countFor(start),start,end,'day:'+key));
    }
   }

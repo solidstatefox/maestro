@@ -797,12 +797,14 @@ async function handlePost(request: Request) {
           patterns.push(step.direction === "forward"
             ? `${current} <${step.iri}> ${next}`
             : `${next} <${step.iri}> ${current}`);
-          subject = step.direction === "forward" ? current : next;
-          object = step.direction === "forward" ? next : current;
+          if (stepIndex === 0) {
+            subject = step.direction === "forward" ? current : next;
+            object = step.direction === "forward" ? next : current;
+          }
           current = next;
         });
-        const last = entry.path[entry.path.length - 1];
-        patterns.push(`BIND(${subject} AS ?subject) BIND(<${last.iri}> AS ?predicate) BIND(${object} AS ?object)`);
+        const first = entry.path[0];
+        patterns.push(`BIND(${subject} AS ?subject) BIND(<${first.iri}> AS ?predicate) BIND(${object} AS ?object)`);
         return `{ ${patterns.join(" . ")} }`;
       });
       let query = termType === "literal"

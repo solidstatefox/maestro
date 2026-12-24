@@ -356,6 +356,28 @@ svg[data-maestro-icon] { stroke-width: var(--maestro-icon-stroke-width) !importa
   .maestro-facet-provider-spectrum { animation: none; }
 }
 
+/* Provider-originated inspector tabs use the active theme accent. The token-based
+   mix keeps this identity distinct in every palette and in both color modes. */
+.maestro-provider-query-tab {
+  border: 1px solid color-mix(in srgb, var(--primary) 38%, var(--border));
+  background: color-mix(in srgb, var(--primary) 9%, var(--background));
+  color: color-mix(in srgb, var(--primary) 78%, var(--foreground));
+}
+.maestro-provider-query-tab:hover {
+  background: color-mix(in srgb, var(--primary) 16%, var(--background));
+}
+.maestro-provider-query-tab[data-active="true"] {
+  border-color: color-mix(in srgb, var(--primary) 62%, var(--border));
+  border-bottom-color: transparent;
+  background: color-mix(in srgb, var(--primary) 20%, var(--background));
+  color: var(--foreground);
+  font-weight: 600;
+}
+.maestro-provider-query-tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 /* Foregrounding a Spider series changes styling, not its vertex JSX or geometry. */
 [data-radar-series][data-foregrounded="true"] .maestro-spider-vertex { r: 5.5px; }
 [data-radar-series][data-foregrounded="true"] .maestro-spider-dense-dots { stroke-width: 12px; }

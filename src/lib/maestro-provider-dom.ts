@@ -9,6 +9,9 @@ import { ProviderFacetPresentation, type ProviderFacetValues } from "./provider-
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { fctProjectPage } from "@/lib/fct-client";
 import { createCooccurringPropertyWidgetQuery, parseFctAuthoringTree, serializeFctQuery, snapshotFctQueryXml } from "./fct-query-api";
+import { parseFctQueryXml } from "@/canvas/utils/query-controller";
+import { buildFctTemporalDomainSparql } from "@/lib/fct-count-sparql";
+import { readMaestroWidgetTimeouts } from "@/lib/maestro-query-timeouts";
 import { mergeValuesQueryClone } from "@/canvas/utils/fct-response";
 import { publishXsltFacetDecorations, resetFacetDecorations, type DecorationFacet } from "@/lib/facet-decoration-contract";
 import { dispatchMaestroQueryAction } from "@/lib/maestro-query-action";
@@ -217,6 +220,53 @@ export function unregisterMaestroProviderMount(urn: string, signal: AbortSignal)
   furnitureMounts.delete(signal);
 }
 
+/** Calendar domain construction follows the original TypeScript facet path:
+ * clone the live data-plane query, remove only this Calendar node's range,
+ * move the view onto that property, then use Maestro's FCT temporal compiler.
+ * Rendering remains a separate provider-XSLT operation.
+ */
+function compileTemporalDomainQuery(queryXml: string, nodeId: string, signal: AbortSignal): {
+  addr: string; sparql: string; timeoutMs: number;
+} {
+  signal.throwIfAborted();
+  if (!nodeId.trim()) throw new Error("Calendar requires its FCT property node ID.");
+  const snapshot = snapshotFctQueryXml(queryXml, "data");
+  const doc = new DOMParser().parseFromString(snapshot, "application/xml");
+  if (doc.querySelector("parsererror") || doc.documentElement.localName !== "query")
+    throw new Error("Calendar could not parse the current FCT query.");
+  const view = Array.from(doc.getElementsByTagName("*")).find(element => element.localName === "view");
+  const scope = view?.parentElement;
+  if (!view || !scope) throw new Error("Calendar requires the current FCT view.");
+  const facet = Array.from(scope.children).find(element =>
+    (element.localName === "property" || element.localName === "property-of") &&
+    element.getAttribute("id") === nodeId);
+  if (!facet) throw new Error("Calendar property is no longer present in the current FCT query.");
+  Array.from(facet.children).filter(element =>
+    element.localName === "value" &&
+    (element.hasAttribute("rangeStart") || element.hasAttribute("rangeEnd")))
+    .forEach(element => element.remove());
+  view.remove();
+  facet.appendChild(view);
+  signal.throwIfAborted();
+  const tree = parseFctQueryXml(new XMLSerializer().serializeToString(doc));
+  if (!tree) throw new Error("Calendar could not parse its derived FCT query.");
+  const findNode = (nodes: typeof tree.children): (typeof tree.children)[number] | undefined => {
+    for (const node of nodes) {
+      if (node.id === nodeId) return node;
+      const nested = findNode(node.children);
+      if (nested) return nested;
+    }
+    return undefined;
+  };
+  const property = findNode(tree.children)?.attributes.iri ?? "";
+  if (!property) throw new Error("Calendar FCT property has no predicate IRI.");
+  const sparql = buildFctTemporalDomainSparql(tree, property);
+  const addr = tree.attributes.addr?.trim() ?? "";
+  if (!sparql || !addr) throw new Error("Calendar temporal domain query could not be compiled.");
+  signal.throwIfAborted();
+  return { addr, sparql, timeoutMs: readMaestroWidgetTimeouts().personal * 1000 };
+}
+
 /** A thin bridge to the EXISTING proxy, XSLT and FCT value-projection systems.
  * The provider's XSLT/embedded code decides what to query and what to render. */
 export type MaestroProviderBrowserApi = {
@@ -234,6 +284,8 @@ export type MaestroProviderBrowserApi = {
   /** Build an isolated Tag Cloud co-occurrence query through the shared FCT query API. */
   createCooccurringQuery: (queryXml: string, propertyUri: string, selectedNodeId: string, signal: AbortSignal) => string;
   compileQuery: typeof compileProviderXsltQuery;
+  /** Build Calendar MIN/MAX SPARQL in TypeScript from the live FCT population. */
+  compileTemporalDomainQuery: (queryXml: string, nodeId: string, signal: AbortSignal) => { addr: string; sparql: string; timeoutMs: number };
   transformXml: (stylesheet: string, xml: string, signal?: AbortSignal) => Promise<string>;
   projectPage: typeof fctProjectPage;
   projectValues: (queryXml: string, resources: { type: string; value: string }[], projections: { property: string; direction: string; hops?: Array<{ iri: string; direction: "forward" | "reverse" }> }[], mountSignal: AbortSignal, requestSignal?: AbortSignal) => Promise<string>;
@@ -305,6 +357,10 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
       const derivedTree = createCooccurringPropertyWidgetQuery(sourceTree, propertyUri, selectedNodeId);
       signal.throwIfAborted();
       return serializeFctQuery(derivedTree);
+    },
+    compileTemporalDomainQuery: (queryXml, nodeId, signal) => {
+      requireMountScope(signal);
+      return compileTemporalDomainQuery(queryXml, nodeId, signal);
     },
     compileQuery: async (queryXml, shapeUri, stylesheet, signal, expectedEvidence) => {
       const compiled = await compileProviderXsltQuery(queryXml, shapeUri, stylesheet, signal, expectedEvidence);

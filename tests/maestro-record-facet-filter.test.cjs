@@ -19,6 +19,10 @@ test("Record facet-only mode filters complete property and role rows by active q
   assert.match(source, /node\.name === "property" \|\| node\.name === "property-of"/);
     assert.match(source, /const facetVisibleProperties = visibleProperties\.filter\(item => activeRecordFacetUris\.has\(\`\$\{item\.direction\}\\\\u0000\$\{item\.property\}\`\)\)/);
     assert.match(source, /const facetVisibleRoles = visibleRoles\.filter\(item => activeRecordFacetUris\.has\(\`\$\{item\.direction\}\\\\u0000\$\{item\.property\}\`\)\)/);
+  assert.match(source, /const activeRecordFacetValues = useMemo/);
+  assert.match(source, /node\.children\.filter\(child => child\.name === "value"/);
+  assert.match(source, /const values = item\.values\.filter\(value => selected\.some\(node =>/);
+  assert.match(source, /return values\.length \? \[\{ \.\.\.item, values \}\] : \[\]/);
   assert.match(source, /displayedProperties\.map\(\(item\)/);
   assert.match(source, /displayedRoles\.map\(\(item\)/);
 });

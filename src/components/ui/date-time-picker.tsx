@@ -4,6 +4,7 @@ import { MaestroSelect } from "@/components/ui/maestro-select";
 import { useEffect, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { fctQueryTreeApi } from "@/lib/fct-query-api";
 
 /** Shadcn-style date and time picker backed by the Base UI Popover.
  * Exposes the same local datetime string used by Maestro's UTC conversion.
@@ -78,8 +79,6 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
   </div>;
 }
 
-
-import { fctQueryTreeApi } from "@/lib/fct-query-api";
 
 const XSD_DATE = "http://www.w3.org/2001/XMLSchema#date";
 

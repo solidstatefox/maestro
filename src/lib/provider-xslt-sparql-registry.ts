@@ -1,22 +1,23 @@
-export type ProviderXsltSparqlQuery = {
+export type ProviderInspectorQuery = {
   id: string;
   label: string;
+  kind: "fct" | "sparql";
   query: string;
   addr?: string;
   sequence: number;
 };
 
-const queriesByComponent = new Map<string, ProviderXsltSparqlQuery[]>();
-const listenersByComponent = new Map<string, Set<(queries: readonly ProviderXsltSparqlQuery[]) => void>>();
+const queriesByComponent = new Map<string, ProviderInspectorQuery[]>();
+const listenersByComponent = new Map<string, Set<(queries: readonly ProviderInspectorQuery[]) => void>>();
 
 function publish(componentUrn: string) {
   const snapshot = queriesByComponent.get(componentUrn) ?? [];
   for (const listener of listenersByComponent.get(componentUrn) ?? []) listener(snapshot);
 }
 
-export function registerProviderXsltSparqlQuery(
+export function registerProviderInspectorQuery(
   componentUrn: string,
-  query: ProviderXsltSparqlQuery,
+  query: ProviderInspectorQuery,
 ): void {
   if (!componentUrn || !query.query.trim()) return;
   const current = queriesByComponent.get(componentUrn) ?? [];
@@ -25,25 +26,25 @@ export function registerProviderXsltSparqlQuery(
   publish(componentUrn);
 }
 
-export function getProviderXsltSparqlQueries(componentUrn: string): readonly ProviderXsltSparqlQuery[] {
+export function getProviderInspectorQueries(componentUrn: string): readonly ProviderInspectorQuery[] {
   return queriesByComponent.get(componentUrn) ?? [];
 }
 
-export function subscribeProviderXsltSparqlQueries(
+export function subscribeProviderInspectorQueries(
   componentUrn: string,
-  listener: (queries: readonly ProviderXsltSparqlQuery[]) => void,
+  listener: (queries: readonly ProviderInspectorQuery[]) => void,
 ): () => void {
   const listeners = listenersByComponent.get(componentUrn) ?? new Set();
   listeners.add(listener);
   listenersByComponent.set(componentUrn, listeners);
-  listener(getProviderXsltSparqlQueries(componentUrn));
+  listener(getProviderInspectorQueries(componentUrn));
   return () => {
     listeners.delete(listener);
     if (!listeners.size) listenersByComponent.delete(componentUrn);
   };
 }
 
-export function clearProviderXsltSparqlQueries(componentUrn: string): void {
+export function clearProviderInspectorQueries(componentUrn: string): void {
   queriesByComponent.delete(componentUrn);
   publish(componentUrn);
 }

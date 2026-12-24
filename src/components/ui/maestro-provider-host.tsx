@@ -49,7 +49,9 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   const [permissionSaving,setPermissionSaving]=useState(false);
   const facetSnapshot=useRef(facetValues);
   const shareNavigation=useRef(onOpenShareUrl);
+  const renderedCallback=useRef(onRendered);
   useLayoutEffect(()=>{shareNavigation.current=onOpenShareUrl;},[onOpenShareUrl]);
+  useLayoutEffect(()=>{renderedCallback.current=onRendered;},[onRendered]);
   useLayoutEffect(()=>{
     const receive=(event:Event)=>{
       const detail=(event as CustomEvent<{componentUrn?:string;incomplete?:boolean;message?:string}>).detail;
@@ -75,7 +77,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
     // the selected Perspective and its implementation provider are distinct IDs.
     const receiveRendered = (event: Event) => {
       const detail = (event as CustomEvent<{componentUrn?:string}>).detail;
-      if (detail?.componentUrn === componentUrn) onRendered?.();
+      if (detail?.componentUrn === componentUrn) renderedCallback.current?.();
     };
     const receiveScriptPermissionChange = (event: Event) => {
       const detail=(event as CustomEvent<{providerUri?:string}>).detail;
@@ -87,7 +89,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       // Providers may report a recoverable/partial diagnostic while other
       // requests are still running. They mark those events terminal:false;
       // an unqualified error is a terminal failure and releases the indicator.
-      if (detail?.terminal !== false) onRendered?.();
+      if (detail?.terminal !== false) renderedCallback.current?.();
     };
     window.addEventListener("maestro:provider-script-permission-changed", receiveScriptPermissionChange);
     target.addEventListener("maestro:provider-rendered", receiveRendered);
@@ -140,7 +142,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
               : "This provider needs script permission to finish rendering. Its scripts are currently inactive.");
             // Inert markup is not an in-progress render. Surface the terminal
             // permission state and release the facet loading indicator now.
-            onRendered?.();
+            renderedCallback.current?.();
           }
         }
       } catch (error) {
@@ -150,7 +152,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
           target.replaceChildren();
           target.removeAttribute("role");
           furniture?.fail(signal, message);
-          onRendered?.();
+          renderedCallback.current?.();
         }
       }
       await lifetime;
@@ -160,7 +162,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
         setProviderError(error instanceof Error ? error.message : "Provider execution failed.");
         target.replaceChildren();
         target.removeAttribute("role");
-        onRendered?.();
+        renderedCallback.current?.();
       }
     });
     return () => {
@@ -170,7 +172,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       target.removeEventListener("maestro:provider-error", receiveProviderError);
       target.removeEventListener("maestro:provider-action-error", receiveProviderError);
     };
-  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady, providerScope, onRendered, retryRevision, populationEvidence, providerAnnotations]);
+  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady, providerScope, retryRevision, populationEvidence, providerAnnotations]);
   const permissionRequired = /script permission|scripts were kept inactive/i.test(providerError);
   const requestScriptPermission = async () => {
     setPermissionSaving(true);

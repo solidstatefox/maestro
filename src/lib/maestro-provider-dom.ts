@@ -44,6 +44,14 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
     });
     providerActionRoots.add(target);
   }
+  // Capture provider JavaScript from the serialized XSLT output before the
+  // HTML parser handles script raw-text content. Keep character references
+  // literal; only unwrap an XML CDATA boundary when one is present.
+  const serializedScriptSources = Array.from(html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script\\s*>/gi), match => {
+    const raw = match[1] ?? "";
+    const cdata = /^\\s*<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>\\s*$/.exec(raw);
+    return cdata ? cdata[1] : raw;
+  });
   const parsed = new DOMParser().parseFromString(html, outputFormat === "xhtml" ? "application/xhtml+xml" : "text/html");
   const fragment = document.createDocumentFragment();
   if (outputFormat === "xhtml") {
@@ -58,24 +66,18 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
   // Provider scripts remain inert unless the user has explicitly granted
   // this provider script permission. Re-rendering with allowScripts activates
   // the exact same stylesheet output only after the persisted boolean grant.
-  const pending = Array.from(fragment.querySelectorAll("script")).map(script => {
+  const pending = Array.from(fragment.querySelectorAll("script")).map((script, index) => {
     const marker = document.createComment("provider-script");
+    const source = serializedScriptSources[index] ?? script.textContent ?? "";
     script.replaceWith(marker);
-    return { script, marker };
+    return { script, marker, source };
   });
   target.replaceChildren(fragment);
-  for (const { script, marker } of pending) {
+  for (const { script, marker, source } of pending) {
     if (options.allowScripts === true) {
       const executable = document.createElement("script");
       for (const attr of Array.from(script.attributes)) executable.setAttribute(attr.name, attr.value);
-      // HTML script elements are raw-text: character references in provider
-      // JavaScript are source characters, not markup entities. Decoding them
-      // through a textarea corrupts strings such as "&quot;" and "&amp;".
-      // Only remove an XML CDATA wrapper when the serializer retained it.
-      const source = script.textContent ?? "";
-      const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(source);
-      const decodedSource = cdata ? cdata[1] : source;
-      executable.textContent = decodedSource;
+      executable.textContent = source;
       const parent = marker.parentNode;
       if (parent) {
         // Inline-script syntax errors are reported as window ErrorEvents rather

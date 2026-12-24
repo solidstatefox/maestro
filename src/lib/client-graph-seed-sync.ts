@@ -2,7 +2,7 @@
 import type { PersonalAuthSession } from "@/lib/personal-auth";
 import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
 import { observeProxyFetch } from "@/lib/proxy-transport-observation";
-import { GRAPH_SEED_SINKS, resolveGraph } from "@/constants";
+import { GRAPH_SEED_SINKS, graphSeedArchiveName, resolveGraph } from "@/constants";
 import { graphForPrefix } from "@/lib/personal-auth";
 import { clientRdfInsertBatches, parseClientRdf, type ClientRdfTriple } from "@/lib/client-rdf-ingest";
 import { extractGraphTarGzip } from "@/lib/graph-seed-tar";
@@ -63,12 +63,13 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
     const failedSinks:GraphSeedProvisioningResult["failedSinks"]=[];
     for(const sink of GRAPH_SEED_SINKS){
       signal.throwIfAborted();
+      const archive=graphSeedArchiveName(sink.graph);
       const targetGraph=resolveGraph(sink.graph,base);
       try{
-        await withGraphSeedLock(`maestro-graph-seed:${session.graphStore}:${session.graphPrefix}:${session.username}:${targetGraph}:${sink.archive}`,async()=>{
+        await withGraphSeedLock(`maestro-graph-seed:${session.graphStore}:${session.graphPrefix}:${session.username}:${targetGraph}:${archive}`,async()=>{
           signal.throwIfAborted();
-          const archiveUrl="/graph/"+sink.archive.split("/").map(encodeURIComponent).join("/");
-          const etagStorageKey=`maestro:graph-seed-etag:${targetGraph}:${sink.archive}`;
+          const archiveUrl="/graph/"+archive.split("/").map(encodeURIComponent).join("/");
+          const etagStorageKey=`maestro:graph-seed-etag:${targetGraph}:${archive}`;
           let appliedEtag:string|null=null;
           try{appliedEtag=window.localStorage.getItem(etagStorageKey);}catch{/* Marker recovery remains available without localStorage. */}
           // Fetch forbids application code from setting If-None-Match. Send the
@@ -78,7 +79,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           let response=await observeProxyFetch(archiveUrl,{
             method:"GET",cache:"no-cache",credentials:"same-origin",signal,headers,
           });
-          const {stateGraph,subject}=seedStateIdentity(targetGraph,sink.archive);
+          const {stateGraph,subject}=seedStateIdentity(targetGraph,archive);
           let etag=response.headers.get("ETag");
           if(response.status===304){
             if(etag && await readAppliedMarker(session,stateGraph,subject,signal)===etag){
@@ -140,7 +141,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
                 .filter(([key])=>!["name","message","stack"].includes(key)));
               const detail=[
                 "SHACL graph seed RDF parse failed.",
-                "Archive: "+sink.archive,
+                "Archive: "+archive,
                 "Graph key: "+sink.graph,
                 "Target graph: "+targetGraph,
                 "Archive member: "+file.path,
@@ -156,7 +157,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
                 error.stack?"Parser stack:\n"+error.stack:"",
               ].filter(Boolean).join("\n");
               console.error("[Maestro] SHACL seed RDF parse diagnostic",JSON.stringify({
-                archive:sink.archive,graph:sink.graph,targetGraph,member:file.path,extension,
+                archive:archive,graph:sink.graph,targetGraph,member:file.path,extension,
                 memberBytes:file.bytes.byteLength,decodedCharacters:document.length,
                 parserName:error.name,parserMessage:error.message,parserLine:lineNumber,parserColumn:columnNumber,
                 parserMetadata:parserDetails,sourceContext:excerpt,parserStack:error.stack,
@@ -181,7 +182,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
               const cause=updateError instanceof Error?updateError:new Error(String(updateError));
               const diagnostic=[
                 "SHACL graph seed SPARQL update failed.",
-                "Archive: "+sink.archive,
+                "Archive: "+archive,
                 "Graph key: "+sink.graph,
                 "Target graph: "+targetGraph,
                 "Stage: "+stage,
@@ -195,7 +196,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
                 cause.stack?"Error stack:\n"+cause.stack:"",
               ].filter(Boolean).join("\n");
               console.error("[Maestro] SHACL graph seed SPARQL update diagnostic",{
-                archive:sink.archive,graph:sink.graph,targetGraph,stage,batchIndex,batchCount,
+                archive:archive,graph:sink.graph,targetGraph,stage,batchIndex,batchCount,
                 sourceMembers:sourceDiagnostics,parsedDocuments:insertedDocuments,totalTriples:graphTriples.length,
                 updateCharacters:operation.length,generatedSparql:operation,errorName:cause.name,
                 errorMessage:cause.message,errorStack:cause.stack,
@@ -215,7 +216,7 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
             updates=clientRdfInsertBatches(targetGraph,graphTriples);
           }catch(batchError){
             const cause=batchError instanceof Error?batchError:new Error(String(batchError));
-            throw new Error("Failed to generate graph-seed INSERT DATA batches. Archive: "+sink.archive+"; graph: "+targetGraph+"; source members: "+JSON.stringify(sourceDiagnostics)+"; triples: "+graphTriples.length+"; cause: "+cause.message,{cause:batchError});
+            throw new Error("Failed to generate graph-seed INSERT DATA batches. Archive: "+archive+"; graph: "+targetGraph+"; source members: "+JSON.stringify(sourceDiagnostics)+"; triples: "+graphTriples.length+"; cause: "+cause.message,{cause:batchError});
           }
           const finalIndex=updates.length-1;
           updates[finalIndex]=updates[finalIndex].replace(/\s*}\s*$/, " GRAPH <"+stateGraph+"> { <"+subject+"> <"+SEED_STATE_PREDICATE+"> "+JSON.stringify(etag)+" } }");
@@ -235,9 +236,9 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
       }catch(error){
         if(signal.aborted||(error instanceof Error&&error.name==="AbortError"))throw error;
         const message=error instanceof Error?error.message:(typeof error==="string"?error:JSON.stringify(error)??String(error));
-        failedSinks.push({graph:targetGraph,archive:sink.archive,error:message});
+        failedSinks.push({graph:targetGraph,archive:archive,error:message});
         console.error("[Maestro] Graph seed SPARQL insertion failed; continuing with remaining graphs.",JSON.stringify({
-          graph:targetGraph,archive:sink.archive,errorName:error instanceof Error?error.name:"UnknownError",
+          graph:targetGraph,archive:archive,errorName:error instanceof Error?error.name:"UnknownError",
           errorMessage:message,errorCause:error instanceof Error?String(error.cause??""):"",
         }));
       }

@@ -338,9 +338,7 @@
     errorNode.textContent = message;
     diagnostic.textContent = request || message;
     diagnosticDetails.hidden = false;
-    root.dispatchEvent(new CustomEvent('maestro:provider-error', {bubbles:true,detail:{message:message + (request ? '
-
-' + request : '')}}));
+    root.dispatchEvent(new CustomEvent('maestro:provider-error', {bubbles:true,detail:{message:message + (request ? '\\n\\n' + request : '')}}));
     root.dispatchEvent(new CustomEvent('maestro:provider-rendered', {bubbles:true,detail:{componentUrn:urn}}));
   };
   const restoredFocus = () => {

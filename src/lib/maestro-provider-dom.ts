@@ -37,12 +37,12 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
   const target = resolveMaestroComponent(componentUrn);
   if (!target) throw new Error(`Maestro component ${componentUrn} is not mounted.`);
   if (!providerActionRoots.has(target)) {
-    target.addEventListener("click", event => {
+    const dispatchAction = (event: Event) => {
       if (!(event.target instanceof Element)) return;
       let actionElement: Element | null = event.target;
       while (actionElement && actionElement !== target && !actionElement.hasAttribute("mui:action")) actionElement = actionElement.parentElement;
       if (!actionElement || !actionElement.hasAttribute("mui:action")) return;
-      event.preventDefault();
+      if (event.type === "click") event.preventDefault();
       event.stopPropagation();
       try {
         dispatchMaestroQueryAction(actionElement.getAttribute("mui:action") ?? "", actionElement);
@@ -52,7 +52,9 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
         target.setAttribute("data-maestro-action-error", message);
         target.dispatchEvent(new CustomEvent("maestro:provider-action-error", {detail:{message}}));
       }
-    });
+    };
+    target.addEventListener("click", dispatchAction);
+    target.addEventListener("change", dispatchAction);
     providerActionRoots.add(target);
   }
   // Read each source from the exact parsed script node. Script raw-text is

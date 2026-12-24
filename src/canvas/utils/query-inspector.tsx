@@ -136,7 +136,7 @@ export function QueryInspectorButton({
   useEffect(() => {
     if (activeTab !== "widget" && !showingCount && !selectedExtraQuery) setActiveTab("widget");
   }, [activeTab, showingCount, selectedExtraQuery]);
-  const displayedExecutionAddr = selectedExtraQuery?.executable===false ? undefined : (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;
+  const displayedExecutionAddr = selectedExtraQuery && "executable" in selectedExtraQuery && selectedExtraQuery.executable === false ? undefined : (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;
   const selectedSource: CodeQuerySource = showingCount ? countQuery! : selectedExtraQuery?.query ?? query;
   const selectedSourceKey = `${queryIdentity}\u0000${activeTab}`;
   const selectedSourceRef = useRef(selectedSource);
@@ -162,7 +162,7 @@ export function QueryInspectorButton({
   })();
   const displayedFilename = showingCount ? (countFilename ?? "first-item-count.sparql").replace(/\.xml$/i, ".sparql") : selectedExtraQuery?.filename ?? filename;
   const execute = async () => {
-    if (selectedExtraQuery?.executable===false || !displayedExecutionAddr || !displayedCode.trim() || displayedLanguage !== "sparql") return;
+    if ((selectedExtraQuery && "executable" in selectedExtraQuery && selectedExtraQuery.executable === false) || !displayedExecutionAddr || !displayedCode.trim() || displayedLanguage !== "sparql") return;
     const operation = new AbortController();
     setExecution({ code: "", error: "", loading: true });
     try {
@@ -253,12 +253,12 @@ export function QueryInspectorButton({
             )}
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>{displayedFilename} · {displayedLanguage.toUpperCase()}</span>
-              {selectedExtraQuery?.executable!==false && (selectedExtraQuery ? true : primaryExecutable) && displayedLanguage === "sparql" && displayedExecutionAddr && <button type="button" onClick={() => void execute()} disabled={!isResolved || execution.loading || !/\b(?:SELECT|ASK)\b/i.test(displayedCode)}
+              {(!selectedExtraQuery || !("executable" in selectedExtraQuery) || selectedExtraQuery.executable !== false) && (selectedExtraQuery ? true : primaryExecutable) && displayedLanguage === "sparql" && displayedExecutionAddr && <button type="button" onClick={() => void execute()} disabled={!isResolved || execution.loading || !/\b(?:SELECT|ASK)\b/i.test(displayedCode)}
                 className="rounded border border-input px-3 py-1 text-foreground hover:bg-accent disabled:opacity-50">{execution.loading ? "Executing…" : "Execute Query"}</button>}
             </div>
             {execution.error && <ErrorDetails prefix="Query execution" error={execution.error} />}
             {execution.code && <div className="max-h-44 overflow-auto rounded border p-2"><div className="mb-2 flex justify-end"><CopyExecutionResultButton text={execution.code} className="inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" /></div><pre className="whitespace-pre-wrap break-all text-xs">{execution.code}</pre></div>}
-            {selectedExtraQuery?.content ?? <CodeBlock className="min-h-0 flex-1" code={displayedCode} language={displayedLanguage} filename={displayedFilename} executionAddr={displayedExecutionAddr} />}
+            {(selectedExtraQuery && "content" in selectedExtraQuery ? selectedExtraQuery.content : undefined) ?? <CodeBlock className="min-h-0 flex-1" code={displayedCode} language={displayedLanguage} filename={displayedFilename} executionAddr={displayedExecutionAddr} />}
         <DialogFooter className="-mx-3 -mb-3"><Button variant="outline" onClick={()=>setOpen(false)}>Close</Button></DialogFooter>
     </DialogContent>
       </Dialog>

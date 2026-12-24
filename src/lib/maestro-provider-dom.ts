@@ -78,12 +78,36 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
       const decoder = document.createElement("textarea");
       decoder.innerHTML = source;
       let decodedSource = decoder.value;
-      if (decodedSource.startsWith("<![CDATA[") && decodedSource.endsWith("]]>")) {
-        decodedSource = decodedSource.slice(9, -3);
-      }
+      // Some XML serializers retain CDATA delimiters and surrounding whitespace
+      // in script text. Remove the wrapper as a whole, not only when the closing
+      // delimiter is the final character.
+      const cdata = /^\\s*<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>\\s*$/.exec(decodedSource);
+      if (cdata) decodedSource = cdata[1];
       executable.textContent = decodedSource;
       const parent = marker.parentNode;
-      if (parent) parent.replaceChild(executable, marker);
+      if (parent) {
+        // Inline-script syntax errors are reported as window ErrorEvents rather
+        // than thrown by replaceChild. Capture the synchronous activation error
+        // so the provider host can report its real source location.
+        let activationError: ErrorEvent | null = null;
+        const captureActivationError = (event: ErrorEvent) => { activationError = event; };
+        window.addEventListener("error", captureActivationError, true);
+        try {
+          parent.replaceChild(executable, marker);
+        } finally {
+          window.removeEventListener("error", captureActivationError, true);
+        }
+        if (activationError) {
+          const detail = {
+            message: activationError.message || "Provider script could not be parsed.",
+            line: activationError.lineno || 0,
+            column: activationError.colno || 0,
+            filename: activationError.filename || "",
+          };
+          target.dispatchEvent(new CustomEvent("maestro:provider-script-error", { detail }));
+          throw new Error(`Provider script syntax error at ${detail.line}:${detail.column}: ${detail.message}`);
+        }
+      }
     } else {
       script.setAttribute("type", "application/x-maestro-inert");
       const parent = marker.parentNode;

@@ -860,6 +860,13 @@
       next.setAttribute("aria-label", output.getAttribute("data-next-label") || "Next period");
       grid.className = output.getAttribute("data-grid-class") || "grid gap-1 grid-cols-3";
       grid.replaceChildren(...Array.from(output.children, child => document.importNode(child, true)));
+      if (root.dataset.calendarRenderError) {
+        delete root.dataset.calendarRenderError;
+        if (errorNode.textContent.startsWith("Calendar rendering failed (")) {
+          errorNode.hidden = true;
+          errorNode.textContent = "";
+        }
+      }
        const effectiveMin = output.getAttribute("data-domain-min") || "";
        const effectiveMax = output.getAttribute("data-domain-max") || "";
        const domainChanged = effectiveMin !== (domain?.min || "") || effectiveMax !== (domain?.max || "");

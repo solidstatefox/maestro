@@ -24,45 +24,165 @@
   mui:templateContent """<?xml version="1.0" encoding="UTF-8"?>
 <xsl:stylesheet version="3.0"
  xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+ xmlns:xs="http://www.w3.org/2001/XMLSchema"
  xmlns:mctx="gttp://ggg.maestro.ui/context"
  xmlns:fct="http://openlinksw.com/services/facets/1.0"
  xmlns:mui="gttp://ggg.maestro.ecosys/ns/ui#"
- exclude-result-prefixes="mctx fct">
+ exclude-result-prefixes="xs mctx fct mui">
  <xsl:output method="html" html-version="5" omit-xml-declaration="yes"/>
+ <xsl:mode name="domain-copy" on-no-match="shallow-copy"/>
+
+ <!-- Stage 1: clone the live FCT query, remove only this occurrence's
+      selected range, and retain the rest of its population constraints. -->
+ <xsl:template match="/calendar-domain-query">
+  <xsl:apply-templates select="fct:query" mode="domain-copy">
+   <xsl:with-param name="node-id" select="string(@node-id)" tunnel="yes"/>
+  </xsl:apply-templates>
+ </xsl:template>
+ <xsl:template match="fct:query" mode="domain-copy">
+  <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
+  <xsl:variable name="view" select="(.//fct:view)[1]"/>
+  <xsl:copy>
+   <xsl:copy-of select="@*"/>
+   <xsl:attribute name="mui:facet-node-id" namespace="gttp://ggg.maestro.ecosys/ns/ui#" select="$node-id"/>
+   <xsl:apply-templates select="node()[not(self::fct:view)]" mode="domain-copy">
+    <xsl:with-param name="view" select="$view" tunnel="yes"/>
+   </xsl:apply-templates>
+  </xsl:copy>
+ </xsl:template>
+ <xsl:template match="fct:property | fct:property-of" mode="domain-copy">
+  <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
+  <xsl:param name="view" tunnel="yes"/>
+  <xsl:copy>
+   <xsl:copy-of select="@*[not(local-name() = 'exclude' and ../@id = $node-id)]"/>
+   <xsl:apply-templates select="node()" mode="domain-copy"/>
+   <xsl:if test="@id = $node-id and exists($view)">
+    <fct:view>
+     <xsl:copy-of select="$view/@*[not(local-name() = ('type','offset'))]"/>
+     <xsl:attribute name="type">list</xsl:attribute>
+     <xsl:attribute name="offset">0</xsl:attribute>
+     <xsl:copy-of select="$view/node()"/>
+    </fct:view>
+   </xsl:if>
+  </xsl:copy>
+ </xsl:template>
+ <xsl:template match="fct:view" mode="domain-copy"/>
+ <xsl:template match="fct:value[@rangeStart or @rangeEnd]" mode="domain-copy">
+  <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
+  <xsl:if test="not(parent::*[@id = $node-id])"><xsl:next-match/></xsl:if>
+ </xsl:template>
+
+ <!-- Stage 2: compile the cloned FCT query through Maestro's normal compiler.
+      Add a normalized date projection over the compiled complete population. -->
+ <xsl:template match="/mctx:context[mctx:compiled]">
+  <xsl:variable name="query" select="mctx:query/fct:query"/>
+  <xsl:variable name="node-id" select="string(($query/@mui:facet-node-id, mctx:population-evidence/@node-id)[1])"/>
+  <xsl:variable name="node" select="$query//*[(@id = $node-id) and (self::fct:property or self::fct:property-of)][1]"/>
+  <xsl:variable name="value" select="concat('?', $node-id)"/>
+  <xsl:variable name="where" select="string(mctx:compiled/mctx:where)"/>
+  <query-request timeout="{mctx:compiled/@timeout}" valid="{exists($node) and $where != ''}">
+   <sparql>
+    <xsl:value-of select="mctx:compiled/mctx:prefix"/>
+    <xsl:text>SELECT (MIN(?calendarDate) AS ?__maestro_min) (MAX(?calendarDate) AS ?__maestro_max) (COUNT(?calendarDate) AS ?__maestro_dates) WHERE {&#10;</xsl:text>
+    <xsl:value-of select="$where"/>
+    <xsl:text>&#10;BIND (STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>) AS ?calendarRaw)&#10;</xsl:text>
+    <xsl:text>BIND (IF(DATATYPE(</xsl:text><xsl:value-of select="$value"/><xsl:text>) = &lt;http://www.w3.org/2001/XMLSchema#dateTime&gt; || DATATYPE(</xsl:text><xsl:value-of select="$value"/><xsl:text>) = &lt;http://www.w3.org/2001/XMLSchema#dateTimeStamp&gt;, SUBSTR(?calendarRaw, 1, 10), IF(DATATYPE(</xsl:text><xsl:value-of select="$value"/><xsl:text>) = &lt;http://www.w3.org/2001/XMLSchema#gYear&gt;, CONCAT(?calendarRaw, "-01-01"), IF(DATATYPE(</xsl:text><xsl:value-of select="$value"/><xsl:text>) = &lt;http://www.w3.org/2001/XMLSchema#gYearMonth&gt;, CONCAT(?calendarRaw, "-01"), IF(REGEX(?calendarRaw, "^[0-9]{8}$"), CONCAT(SUBSTR(?calendarRaw, 1, 4), "-", SUBSTR(?calendarRaw, 5, 2), "-", SUBSTR(?calendarRaw, 7, 2)), ?calendarRaw)))) AS ?calendarIso)&#10;</xsl:text>
+    <xsl:text>BIND (&lt;http://www.w3.org/2001/XMLSchema#date&gt;(?calendarIso) AS ?calendarDate)&#10;</xsl:text>
+    <xsl:text>}</xsl:text>
+   </sparql>
+  </query-request>
+ </xsl:template>
+
+ <!-- Stage 3: render a host-mounted shadcn-style calendar picker. The
+      provider script obtains the actual domain before enabling date input. -->
  <xsl:template match="/mctx:context">
   <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'])"/>
+  <xsl:variable name="shape-uri" select="string(mctx:metadata/mctx:entry[@name='shapeUri'])"/>
   <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
-  <xsl:variable name="start" select="string($selected/@rangeStart)"/>
-  <xsl:variable name="end" select="string($selected/@rangeEnd)"/>
-  <div class="flex min-w-0 flex-col gap-2 px-2 py-2" data-maestro-calendar="true">
-   <label class="flex flex-col gap-1 text-xs">
-    <span>From</span>
-    <input type="date" data-calendar-from="true" data-node-id="{$node-id}" data-range-start="{$start}" data-range-end="{$end}" value="{substring($start,1,10)}" mui:action="fctQueryTreeApi.setPropertyRange(undefined,event.currentTarget.dataset.nodeId,event.currentTarget.dataset.rangeStart,event.currentTarget.dataset.rangeEnd,'http://www.w3.org/2001/XMLSchema#date')" class="rounded-md border border-input bg-background px-2 py-1 text-xs"/>
-   </label>
-   <label class="flex flex-col gap-1 text-xs">
-    <span>To</span>
-    <input type="date" data-calendar-to="true" data-node-id="{$node-id}" data-range-start="{$start}" data-range-end="{$end}" value="{substring($end,1,10)}" mui:action="fctQueryTreeApi.setPropertyRange(undefined,event.currentTarget.dataset.nodeId,event.currentTarget.dataset.rangeStart,event.currentTarget.dataset.rangeEnd,'http://www.w3.org/2001/XMLSchema#date')" class="rounded-md border border-input bg-background px-2 py-1 text-xs"/>
-   </label>
-   <script>
-    (function () {
-      var root = document.currentScript && document.currentScript.parentElement;
-      if (!root) return;
-      var from = root.querySelector('[data-calendar-from]');
-      var to = root.querySelector('[data-calendar-to]');
-      if (!from || !to) return;
-      function syncRange() {
-        var start = from.value || '';
-        var end = to.value || '';
-        [from, to].forEach(function (input) {
-          input.dataset.rangeStart = start;
-          input.dataset.rangeEnd = end;
-        });
-      }
-      from.addEventListener('change', syncRange);
-      to.addEventListener('change', syncRange);
-    })();
-   </script>
-  </div>
+  <section class="min-w-0" data-maestro-calendar="true" data-component-urn="{mctx:component/@uri}"
+    data-node-id="{$node-id}" data-shape-uri="{$shape-uri}" data-provider-phase="loading" aria-busy="true">
+   <div data-maestro-calendar-picker="true" data-domain-ready="false"
+     data-node-id="{$node-id}" data-start="{$selected/@rangeStart}" data-end="{$selected/@rangeEnd}"/>
+   <textarea hidden="hidden" data-provider-field="queryXml"><xsl:value-of select="mctx:query-text"/></textarea>
+   <script type="text/javascript"><![CDATA[
+(async function () {
+  const script = document.currentScript;
+  const root = script && script.closest('[data-maestro-calendar]');
+  const api = window.MaestroProvider;
+  if (!root || !api) return;
+  const urn = root.dataset.componentUrn;
+  const signal = api.getMountSignal(urn);
+  if (!signal || signal.aborted) return;
+  const picker = root.querySelector('[data-maestro-calendar-picker]');
+  const queryXml = root.querySelector('[data-provider-field="queryXml"]')?.value || '';
+  const nodeId = root.dataset.nodeId || '';
+  const shapeUri = root.dataset.shapeUri || '';
+  const parse = source => {
+    const doc = new DOMParser().parseFromString(source, 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('Invalid calendar provider XML.');
+    return doc;
+  };
+  const bindingValue = (doc, name) => {
+    const binding = Array.from(doc.getElementsByTagName('*')).find(node =>
+      node.localName === 'binding' && node.getAttribute('name') === name);
+    return binding?.firstElementChild?.textContent?.trim() || '';
+  };
+  const finish = () => {
+    root.dataset.providerPhase = 'ready';
+    root.removeAttribute('aria-busy');
+    root.dispatchEvent(new CustomEvent('maestro:provider-rendered', {
+      bubbles: true, detail: { componentUrn: urn }
+    }));
+  };
+  let diagnostic = '';
+  try {
+    signal.throwIfAborted();
+    const source = parse(queryXml);
+    const envelope = parse('<calendar-domain-query/>');
+    envelope.documentElement.setAttribute('node-id', nodeId);
+    envelope.documentElement.appendChild(envelope.importNode(source.documentElement, true));
+    const domainQueryXml = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(envelope), signal);
+    signal.throwIfAborted();
+    const compiled = await api.compileQuery(domainQueryXml, shapeUri, stylesheet, signal);
+    const addr = source.documentElement.getAttribute('addr') || '';
+    if (!addr) throw new Error('The current FCT query has no graph address.');
+    diagnostic = 'Address: ' + addr + '\n\nCalendar domain SPARQL:\n' + compiled.sparql;
+    const evidence = await api.executeEvidenceQuery({
+      addr, sparql: compiled.sparql, timeoutMs: compiled.timeoutMs,
+      maxResponseBytes: 4000000, allowPartial: true
+    }, signal);
+    signal.throwIfAborted();
+    if (evidence.status < 200 || evidence.status >= 300) throw new Error('Calendar domain HTTP ' + evidence.status + '.');
+    const payload = JSON.parse(new TextDecoder().decode(evidence.bytes));
+    const response = parse(api.bindingsToXml(payload));
+    const min = bindingValue(response, '__maestro_min').slice(0, 10);
+    const max = bindingValue(response, '__maestro_max').slice(0, 10);
+    const count = Number(bindingValue(response, '__maestro_dates'));
+    if (!min || !max || !Number.isFinite(count) || count <= 0 || min > max)
+      throw new Error('The current facet population has no usable date range.');
+    if (evidence.partial) root.dispatchEvent(new CustomEvent('maestro:provider-incomplete', {
+      bubbles: true, detail: { componentUrn: urn, incomplete: true,
+        message: evidence.message || 'Virtuoso returned incomplete calendar domain evidence.' }
+    }));
+    picker.dataset.minDate = min;
+    picker.dataset.maxDate = max;
+    picker.dataset.domainReady = 'true';
+    picker.dispatchEvent(new CustomEvent('maestro:calendar-domain-ready'));
+    finish();
+  } catch (error) {
+    if (signal.aborted) return;
+    const message = error instanceof Error ? error.message : 'Calendar range lookup failed.';
+    picker.dataset.domainError = message;
+    picker.dataset.domainReady = 'true';
+    picker.dispatchEvent(new CustomEvent('maestro:calendar-domain-ready'));
+    root.dispatchEvent(new CustomEvent('maestro:provider-error', {
+      bubbles: true, detail: { message: message + (diagnostic ? '\n\n' + diagnostic : '') }
+    }));
+    finish();
+  }
+})();
+]]></script>
+  </section>
  </xsl:template>
 </xsl:stylesheet>
 """ .

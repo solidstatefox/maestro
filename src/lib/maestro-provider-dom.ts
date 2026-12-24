@@ -147,7 +147,7 @@ function publishCompiledProviderSparql(signal: AbortSignal, responseXml: string)
   const response = new DOMParser().parseFromString(responseXml, "application/xml");
   if (response.querySelector("parsererror")) return;
   const sparql = Array.from(response.getElementsByTagName("*")).find(node => node.localName === "sparql")?.textContent?.trim() ?? "";
-  if (sparql) publishProviderInspectorQuery(signal, "sparql", sparql, "FCT SPARQL");
+  if (sparql) publishProviderInspectorQuery(signal, "sparql", sparql, "Compiled SPARQL");
 }
 type ProviderShareNavigation = {queryXml:string;openShareUrl:(url:string)=>boolean};
 const shareNavigationMounts = new WeakMap<AbortSignal,ProviderShareNavigation>();
@@ -259,7 +259,7 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
         publishProviderInspectorQuery(signal!, "sparql", query.sparql, query.label, query.addr);
         return executeProviderDerivedQuery(query, signal, scope);
       }
-      publishProviderInspectorQuery(signal!, "fct", query.queryXml, "Provider FCT");
+      publishProviderInspectorQuery(signal!, "fct", query.queryXml);
       try {
         const responseXml = await executeProviderDerivedQuery(query, signal, scope);
         publishCompiledProviderSparql(signal!, responseXml);
@@ -283,7 +283,7 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
     transformXml: (stylesheet, xml, signal) => transformWithMaestroSaxon(stylesheet, xml, { signal, providerExecutableMarkup: true }),
     projectPage: (xml, resources, columns, signal, bookmarked, fresh) =>
       fctProjectPage(xml, resources, columns, signal, bookmarked, fresh, requireMountScope(signal), undefined, undefined, {
-        onRequest: queryXml => publishProviderInspectorQuery(signal!, "fct", queryXml, "Provider FCT"),
+        onRequest: queryXml => publishProviderInspectorQuery(signal!, "fct", queryXml),
         onResponse: (_queryXml, responseXml) => publishCompiledProviderSparql(signal!, responseXml),
       }),
     projectValues: async (queryXml, resources, projections, mountSignal, requestSignal) => {
@@ -292,7 +292,7 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
       const xml = mergeValuesQueryClone(queryXml,
         projections.map(({property,direction,hops}) => ({property, direction: direction === "reverse" ? "reverse" as const : "forward" as const, ...(hops?.length ? { hops } : {})})),
         resources.map(({type,value}) => ({type: type === "literal" ? "literal" as const : "uri" as const, value})));
-      publishProviderInspectorQuery(mountSignal, "fct", xml, "Provider FCT");
+      publishProviderInspectorQuery(mountSignal, "fct", xml);
       const response = await cachedFetchFct("/proxy/api/fct", {
         method: "POST", cache: "no-store", signal,
         headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon, "Content-Type": "text/xml; charset=utf-8" },

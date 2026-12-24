@@ -337,6 +337,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                       language="xml"
                       primaryTabLabel="XML"
                       executionScope={{tab:"shared",ribbon:"query"}}
+                      providerComponentUrn={selectedProviderChoice ? `urn:maestro:component:personal-facet-provider:${encodeURIComponent(widgetKey)}:${encodeURIComponent(selectedProviderChoice.uri)}` : undefined}
                       extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql),
                       {id:"datatype-evidence",label:"Datatype evidence",query:"",filename:"personal-facet-datatype-evidence",language:"json" as const,executable:false,
                         content:<div className="min-h-0 flex-1 overflow-auto rounded-md border">

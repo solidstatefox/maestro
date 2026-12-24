@@ -7,6 +7,7 @@ on:
     paths:
       - 'graph/**'
       - 'tools/build_graph_seed_archives.py'
+      - 'tools/generate_provider_implementation_digests.py'
       - 'src/lib/graph-seed-tar.ts'
       - 'src/constants.ts'
       - 'tests/maestro-graph-seed-archives.test.ts'
@@ -30,6 +31,6 @@ jobs:
       - name: Install exact lockfile dependencies
         run: npm ci
       - name: Generate and verify seven deterministic graph-directory tar.gz archives
-        run: python tools/build_graph_seed_archives.py
+        run: python tools/generate_provider_implementation_digests.py && python tools/build_graph_seed_archives.py
       - name: Verify TypeScript archive extraction and byte parity
         run: node --import tsx --test tests/maestro-graph-seed-archives.test.ts tests/maestro-graph-seed-tar.test.ts

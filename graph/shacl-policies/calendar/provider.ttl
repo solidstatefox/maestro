@@ -20,5 +20,4 @@
       [ sh:datatype <urn:maestro:date-format:iso-date> ] [ sh:datatype <urn:maestro:date-format:xsd-dateTime> ] [ sh:datatype <urn:maestro:date-format:rfc3339> ] [ sh:datatype <urn:maestro:date-format:sql-dateTime> ] [ sh:datatype <urn:maestro:date-format:compact-yyyyMMdd> ] [ sh:datatype <urn:maestro:date-format:us-M-d-yyyy> ] )
   ] .
 <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;
-  rdfs:label "Date/time"@en ;
-""" .
+  rdfs:label "Date/time"@en .

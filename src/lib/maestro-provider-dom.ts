@@ -82,7 +82,8 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
       if (parent) parent.replaceChild(executable, marker);
     } else {
       script.setAttribute("type", "application/x-maestro-inert");
-      marker.replaceWith(script);
+      const parent = marker.parentNode;
+      if (parent) parent.replaceChild(script, marker);
     }
   }
   return target;

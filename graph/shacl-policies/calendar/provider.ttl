@@ -53,13 +53,13 @@
  <xsl:template match="/temporal-query">
   <xsl:apply-templates select="fct:query" mode="domain-copy">
    <xsl:with-param name="node-id" select="string(@node-id)" tunnel="yes"/>
-   <xsl:with-param name="kind" select="string(@kind)" tunnel="yes"/>
+   <xsl:with-param name="kind" select="string(@view-type)" tunnel="yes"/>
    <xsl:with-param name="formats" select="string(@date-formats)" tunnel="yes"/>
   </xsl:apply-templates>
  </xsl:template>
  <xsl:template match="fct:query" mode="domain-copy">
   <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
-  <xsl:param name="kind" as="xs:string" tunnel="yes"/>
+  <xsl:param name="view-type" as="xs:string" tunnel="yes"/>
   <xsl:param name="formats" as="xs:string" tunnel="yes"/>
   <xsl:variable name="view" select="(.//fct:view)[1]"/>
   <xsl:copy>
@@ -76,12 +76,13 @@
   <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
   <xsl:param name="view" tunnel="yes"/>
   <xsl:copy>
-   <xsl:copy-of select="@*[not(local-name() = 'exclude' and ../@id = $node-id)]"/>
+   <xsl:copy-of select="@*[not((local-name() = 'exclude' and ../@id = $node-id) or (local-name() = 'project' and ../@id = $node-id))]"/>
    <xsl:apply-templates select="node()" mode="domain-copy"/>
    <xsl:if test="@id = $node-id and exists($view)">
     <fct:view>
-     <xsl:copy-of select="$view/@*[not(local-name() = ('type','offset'))]"/>
-     <xsl:attribute name="type">list</xsl:attribute>
+     <xsl:copy-of select="$view/@*[not(local-name() = ('type','offset','limit'))]"/>
+     <xsl:attribute name="type" select="$view-type"/>
+     <xsl:attribute name="limit">500</xsl:attribute>
      <xsl:attribute name="offset">0</xsl:attribute>
      <xsl:copy-of select="$view/node()"/>
     </fct:view>
@@ -94,214 +95,6 @@
   <xsl:if test="not(parent::*[@id = $node-id])"><xsl:next-match/></xsl:if>
  </xsl:template>
 
- <!-- Strict lexical patterns are provider-owned; the domain query validates
-      every value in the exact scoped population before rendering Calendar. -->
- <xsl:template name="date-filter">
-  <xsl:param name="value" as="xs:string"/>
-  <xsl:param name="formats" as="xs:string"/>
-  <xsl:variable name="patterns" as="xs:string*" select="(
-    if (contains($formats,'urn:maestro:date-format:iso-date')) then $iso else (),
-    if (contains($formats,'urn:maestro:date-format:xsd-dateTime')) then $date-time else (),
-    if (contains($formats,'urn:maestro:date-format:rfc3339')) then $rfc else (),
-    if (contains($formats,'urn:maestro:date-format:sql-dateTime')) then $sql else (),
-    if (contains($formats,'urn:maestro:date-format:compact-yyyyMMdd')) then $compact else (),
-    if (contains($formats,'urn:maestro:date-format:us-M-d-yyyy')) then $us else (),
-    if (normalize-space($formats) = '') then ($iso,$date-time,$rfc,$sql,$compact,$us,$gyear,$gyear-month) else ()
-  )"/>
-  <xsl:text>BIND (isLiteral(</xsl:text><xsl:value-of select="$value"/><xsl:text>) &amp;&amp; (</xsl:text>
-  <xsl:choose>
-   <xsl:when test="exists($patterns)">
-    <xsl:for-each select="$patterns">
-     <xsl:if test="position() gt 1"><xsl:text> || </xsl:text></xsl:if>
-     <xsl:text>REGEX(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>), "</xsl:text><xsl:value-of select="."/><xsl:text>")</xsl:text>
-    </xsl:for-each>
-   </xsl:when>
-   <xsl:otherwise><xsl:text>false</xsl:text></xsl:otherwise>
-  </xsl:choose>
-  <xsl:text>) AS ?__maestro_date_valid)</xsl:text>
- </xsl:template>
-
- <xsl:template name="day-expression">
-  <xsl:param name="value" as="xs:string"/>
-  <xsl:param name="edge" as="xs:string"/>
-  <xsl:variable name="lex" select="concat('STR(', $value, ')')"/>
-  <xsl:variable name="us-expression">
-   <xsl:text>IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^[0-9]/[0-9]/"), REPLACE(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^([0-9])/([0-9])/([0-9]{4})$", "$3-0$1-0$2"), IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^[0-9]/"), REPLACE(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^([0-9])/([0-9]{1,2})/([0-9]{4})$", "$3-0$1-$2"), IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^[0-9]{1,2}/[0-9]/"), REPLACE(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^([0-9]{1,2})/([0-9])/([0-9]{4})$", "$3-$1-0$2"), REPLACE(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})$", "$3-$1-$2"))))</xsl:text>
-  </xsl:variable>
-  <xsl:variable name="compact-expression" select="concat('REPLACE(', $lex, ', &quot;^([0-9]{4})([0-9]{2})([0-9]{2})$&quot;, &quot;$1-$2-$3&quot;)')"/>
-  <xsl:variable name="year-expression" select="if ($edge = 'max') then concat('CONCAT(', $lex, ', &quot;-12-31&quot;)') else concat('CONCAT(', $lex, ', &quot;-01-01&quot;)')"/>
-  <xsl:variable name="year-month-day">
-   <xsl:choose>
-    <xsl:when test="$edge = 'max'">
-     <xsl:text>IF(SUBSTR(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, 6, 2) IN ("01","03","05","07","08","10","12"), "31", IF(SUBSTR(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, 6, 2) IN ("04","06","09","11"), "30", IF(REGEX(SUBSTR(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, 1, 4), "^</xsl:text><xsl:value-of select="$leap"/><xsl:text>$"), "29", "28")))</xsl:text>
-    </xsl:when>
-    <xsl:otherwise><xsl:text>"01"</xsl:text></xsl:otherwise>
-   </xsl:choose>
-  </xsl:variable>
-  <xsl:variable name="year-month-expression" select="concat('CONCAT(', $lex, ', &quot;-&quot;, ', string($year-month-day), ')')"/>
-  <xsl:text>IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "</xsl:text><xsl:value-of select="$us"/><xsl:text>"), </xsl:text><xsl:value-of select="$us-expression"/>
-  <xsl:text>, IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "</xsl:text><xsl:value-of select="$compact"/><xsl:text>"), </xsl:text><xsl:value-of select="$compact-expression"/>
-  <xsl:text>, IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "</xsl:text><xsl:value-of select="$gyear-month"/><xsl:text>"), </xsl:text><xsl:value-of select="$year-month-expression"/>
-  <xsl:text>, IF(REGEX(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, "</xsl:text><xsl:value-of select="$gyear"/><xsl:text>"), </xsl:text><xsl:value-of select="$year-expression"/>
-  <xsl:text>, SUBSTR(</xsl:text><xsl:value-of select="$lex"/><xsl:text>, 1, 10)))))</xsl:text>
- </xsl:template>
-
- <!-- Stage 2: compile both temporal domain and day-bucket aggregates from the
-      generic FCT scope and exact selected relationship variable. -->
- <xsl:template match="/mctx:context[mctx:compiled]" priority="2">
-  <xsl:variable name="query" select="mctx:query/fct:query"/>
-  <xsl:variable name="node-id" select="string(($query/@mui:facet-node-id, mctx:population-evidence/@node-id)[1])"/>
-  <xsl:variable name="kind" select="string(($query/@mui:temporal-query-kind, 'domain')[1])"/>
-  <xsl:variable name="formats" select="string($query/@mui:date-formats)"/>
-  <xsl:variable name="node" select="$query//*[(@id = $node-id) and (self::fct:property or self::fct:property-of)][1]"/>
-  <xsl:variable name="value" select="concat('?', $node-id)"/>
-  <xsl:variable name="focus" select="string(mctx:compiled/@target)"/>
-  <xsl:variable name="where" select="string(mctx:compiled/mctx:where)"/>
-  <xsl:variable name="filter"><xsl:call-template name="date-filter"><xsl:with-param name="value" select="$value"/><xsl:with-param name="formats" select="$formats"/></xsl:call-template></xsl:variable>
-  <xsl:variable name="min-day"><xsl:call-template name="day-expression"><xsl:with-param name="value" select="$value"/><xsl:with-param name="edge" select="'min'"/></xsl:call-template></xsl:variable>
-  <xsl:variable name="max-day"><xsl:call-template name="day-expression"><xsl:with-param name="value" select="$value"/><xsl:with-param name="edge" select="'max'"/></xsl:call-template></xsl:variable>
-  <query-request timeout="{mctx:compiled/@timeout}" valid="{exists($node) and $where != '' and ($kind = 'domain' or $kind = 'buckets')}">
-   <sparql>
-    <xsl:value-of select="mctx:compiled/mctx:prefix"/>
-    <xsl:choose>
-     <xsl:when test="$kind = 'domain'">
-      <xsl:text>SELECT (MIN(?__maestro_calendar_min_day) AS ?__maestro_min) (MAX(?__maestro_calendar_max_day) AS ?__maestro_max) (COUNT(*) AS ?__maestro_total) (SUM(IF(?__maestro_date_valid, 1, 0)) AS ?__maestro_eligible)</xsl:text>
-      <xsl:text> (SUM(IF(REGEX(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>), "</xsl:text><xsl:value-of select="$iso"/><xsl:text>"), 1, 0)) AS ?__maestro_iso_date_count)</xsl:text>
-      <xsl:text> (SUM(IF(REGEX(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>), "</xsl:text><xsl:value-of select="$date-time"/><xsl:text>"), 1, 0)) AS ?__maestro_xsd_date_time_count)</xsl:text>
-      <xsl:text> (SUM(IF(REGEX(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>), "</xsl:text><xsl:value-of select="$rfc"/><xsl:text>"), 1, 0)) AS ?__maestro_rfc3339_count)</xsl:text>
-      <xsl:text> (SUM(IF(REGEX(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>), "</xsl:text><xsl:value-of select="$sql"/><xsl:text>"), 1, 0)) AS ?__maestro_sql_date_time_count)</xsl:text>
-      <xsl:text> (SUM(IF(REGEX(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>), "</xsl:text><xsl:value-of select="$compact"/><xsl:text>"), 1, 0)) AS ?__maestro_compact_date_count)</xsl:text>
-      <xsl:text> (SUM(IF(REGEX(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>), "</xsl:text><xsl:value-of select="$us"/><xsl:text>"), 1, 0)) AS ?__maestro_us_date_count) WHERE {&#10;</xsl:text>
-      <xsl:value-of select="$where"/><xsl:text>&#10;</xsl:text><xsl:value-of select="$filter"/>
-      <xsl:text>&#10;BIND (IF(?__maestro_date_valid, </xsl:text><xsl:value-of select="$min-day"/><xsl:text>, "9999-12-31") AS ?__maestro_calendar_min_day)&#10;</xsl:text>
-      <xsl:text>BIND (IF(?__maestro_date_valid, </xsl:text><xsl:value-of select="$max-day"/><xsl:text>, "0001-01-01") AS ?__maestro_calendar_max_day)&#10;} </xsl:text>
-     </xsl:when>
-     <xsl:otherwise>
-      <xsl:text>SELECT ?__maestro_calendar_day (COUNT(DISTINCT </xsl:text><xsl:value-of select="$focus"/><xsl:text> ) AS ?__maestro_calendar_count) WHERE {&#10;</xsl:text>
-      <xsl:value-of select="$where"/><xsl:text>&#10;</xsl:text><xsl:value-of select="$filter"/>
-      <xsl:text>&#10;FILTER (?__maestro_date_valid)&#10;BIND (</xsl:text><xsl:value-of select="$min-day"/><xsl:text> AS ?__maestro_calendar_day)&#10;} GROUP BY ?__maestro_calendar_day ORDER BY ?__maestro_calendar_day</xsl:text>
-     </xsl:otherwise>
-    </xsl:choose>
-   </sparql>
-  </query-request>
- </xsl:template>
-
- <!-- Provider-owned applicability result: every row in the exact population
-      must satisfy one of the supported, strictly validated date lexicals. -->
- <xsl:template match="/mctx:provider-results">
-  <xsl:variable name="bindings" select="mctx:sparql-results/s:sparql/s:results/s:result/s:binding"/>
-  <xsl:variable name="total" select="number($bindings[@name='__maestro_total']/*)"/>
-  <xsl:variable name="eligible" select="number($bindings[@name='__maestro_eligible']/*)"/>
-  <xsl:variable name="iso-count" select="number($bindings[@name='__maestro_iso_date_count']/*)"/>
-  <xsl:variable name="date-time-count" select="number($bindings[@name='__maestro_xsd_date_time_count']/*)"/>
-  <xsl:variable name="rfc-count" select="number($bindings[@name='__maestro_rfc3339_count']/*)"/>
-  <xsl:variable name="sql-count" select="number($bindings[@name='__maestro_sql_date_time_count']/*)"/>
-  <xsl:variable name="compact-count" select="number($bindings[@name='__maestro_compact_date_count']/*)"/>
-  <xsl:variable name="us-count" select="number($bindings[@name='__maestro_us_date_count']/*)"/>
-  <provider-evidence applicable="{exists($bindings) and $total gt 0 and $eligible = $total}">
-   <xsl:if test="$total gt 0 and $eligible = $total">
-    <xsl:if test="$iso-count gt 0"><mctx:annotation name="dateFormat" value="urn:maestro:date-format:iso-date" kind="iri"/></xsl:if>
-    <xsl:if test="$date-time-count gt 0"><mctx:annotation name="dateFormat" value="urn:maestro:date-format:xsd-dateTime" kind="iri"/></xsl:if>
-    <xsl:if test="$rfc-count gt 0"><mctx:annotation name="dateFormat" value="urn:maestro:date-format:rfc3339" kind="iri"/></xsl:if>
-    <xsl:if test="$sql-count gt 0"><mctx:annotation name="dateFormat" value="urn:maestro:date-format:sql-dateTime" kind="iri"/></xsl:if>
-    <xsl:if test="$compact-count gt 0"><mctx:annotation name="dateFormat" value="urn:maestro:date-format:compact-yyyyMMdd" kind="iri"/></xsl:if>
-    <xsl:if test="$us-count gt 0"><mctx:annotation name="dateFormat" value="urn:maestro:date-format:us-M-d-yyyy" kind="iri"/></xsl:if>
-   </xsl:if>
-  </provider-evidence>
- </xsl:template>
-
- <!-- Date-picker rendering is a transformation, not provider JavaScript.
-      The browser supplies only current picker state; XSLT calculates the
-      displayed month, weekday offset, month length, labels, and date cells. -->
- <xsl:template match="/calendar-picker-state">
-  <xsl:variable name="direction" as="xs:integer" select="xs:integer((@direction, '0')[1])"/>
-  <xsl:variable name="base-date" as="xs:date" select="if (@follow-selection = 'true' and matches(string(@selected), '^[0-9]{4}-[0-9]{2}-[0-9]{2}')) then xs:date(substring(string(@selected), 1, 10)) else if (@year castable as xs:integer and @month castable as xs:integer) then xs:date(concat(format-integer(xs:integer(@year), '0000'), '-', format-integer(xs:integer(@month), '00'), '-01')) else current-date()"/>
-  <xsl:variable name="base" as="xs:date" select="xs:date(concat(format-integer(year-from-date($base-date), '0000'), '-', format-integer(month-from-date($base-date), '00'), '-01'))"/>
-  <xsl:variable name="base-key" as="xs:string" select="format-date($base, '[Y0001]-[M01]')"/>
-  <xsl:variable name="minimum" as="xs:string" select="string(@min)"/>
-  <xsl:variable name="maximum" as="xs:string" select="string(@max)"/>
-  <xsl:variable name="effective-base" as="xs:date" select="if ($minimum != '' and ($base-key lt substring($minimum, 1, 7) or ($maximum != '' and $base-key gt substring($maximum, 1, 7)))) then xs:date(concat(substring($minimum, 1, 7), '-01')) else $base"/>
-  <xsl:variable name="first" as="xs:date" select="$effective-base + xs:yearMonthDuration(concat(if ($direction lt 0) then '-P' else 'P', abs($direction), 'M'))"/>
-  <xsl:variable name="year" as="xs:integer" select="year-from-date($first)"/>
-  <xsl:variable name="month" as="xs:integer" select="month-from-date($first)"/>
-  <xsl:variable name="month-key" as="xs:string" select="format-date($first, '[Y0001]-[M01]')"/>
-  <xsl:variable name="offset" as="xs:integer" select="xs:integer(format-date($first, '[F1]', 'en', 'ISO', 'US')) - 1"/>
-  <xsl:variable name="days" as="xs:integer" select="day-from-date($first + xs:yearMonthDuration('P1M') - xs:dayTimeDuration('P1D'))"/>
-  <xsl:variable name="selected" as="xs:string" select="string(@selected)"/>
-  <xsl:variable name="selected-day" as="xs:string" select="substring($selected, 1, 10)"/>
-<xsl:variable name="hour" as="xs:string" select="if (matches(string(@hour), '^[0-9]{2}$')) then string(@hour) else '00'"/>
-<xsl:variable name="minute" as="xs:string" select="if (matches(string(@minute), '^[0-9]{2}$')) then string(@minute) else '00'"/>
-  <xsl:variable name="domain-loading" as="xs:boolean" select="string(@domain-loading) = 'true'"/>
-  <div xmlns="http://www.w3.org/1999/xhtml"
-    data-picker-render="true"
-    data-year="{$year}" data-month="{$month}"
-    data-hour="{$hour}" data-minute="{$minute}"
-    data-month-label="{format-date($first, '[MNn] [Y0001]', 'en', 'AD', 'US')}"
-    data-previous-disabled="{$minimum != '' and $month-key le substring($minimum, 1, 7)}"
-    data-next-disabled="{$maximum != '' and $month-key ge substring($maximum, 1, 7)}"
-    data-display="{if ($selected = '') then 'Select date and time' else replace($selected, 'T', ' · ')}"
-    data-picker-label="{if (@which = 'from') then concat('From (min: ', if ($minimum != '') then $minimum else if ($domain-loading) then 'loading…' else 'unknown', ')') else concat('To (max: ', if ($maximum != '') then $maximum else if ($domain-loading) then 'loading…' else 'unknown', ')')}">
-   <xsl:for-each select="('Mo','Tu','We','Th','Fr','Sa','Su')">
-    <span class="py-1 text-muted-foreground"><xsl:value-of select="."/></span>
-   </xsl:for-each>
-   <xsl:for-each select="1 to $offset">
-    <span aria-hidden="true"/>
-   </xsl:for-each>
-   <xsl:for-each select="1 to $days">
-    <xsl:variable name="day" as="xs:string" select="concat(format-integer($year, '0000'), '-', format-integer($month, '00'), '-', format-integer(., '00'))"/>
-    <button type="button" data-picker-day="true" data-date="{$day}"
-      aria-label="{$day}" aria-pressed="{$selected-day = $day}"
-      class="size-8 rounded-md hover:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:bg-transparent">
-     <xsl:if test="($minimum != '' and $day lt $minimum) or ($maximum != '' and $day gt $maximum)">
-      <xsl:attribute name="disabled">disabled</xsl:attribute>
-     </xsl:if>
-     <xsl:value-of select="."/>
-    </button>
-   </xsl:for-each>
-   <div data-picker-hour-options="true">
-    <xsl:for-each select="0 to 23">
-     <xsl:variable name="value" select="format-integer(., '00')"/>
-     <button type="button" role="option" data-value="{$value}"
-       aria-selected="{$value = $hour}" data-state="{if ($value = $hour) then 'checked' else 'unchecked'}"
-       tabindex="{if ($value = $hour) then 0 else -1}"
-       class="relative flex min-h-8 w-full cursor-default select-none items-center rounded-md py-1 pl-2 pr-8 text-xs outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
-      <span data-slot="select-item-text"><xsl:value-of select="$value"/></span>
-      <span data-slot="select-item-indicator" class="absolute right-2 inline-flex items-center">
-       <xsl:if test="$value != $hour"><xsl:attribute name="hidden">hidden</xsl:attribute></xsl:if>
-       <svg xmlns="http://www.w3.org/2000/svg" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg>
-      </span>
-     </button>
-    </xsl:for-each>
-   </div>
-   <div data-picker-minute-options="true">
-    <xsl:for-each select="0 to 59">
-     <xsl:variable name="value" select="format-integer(., '00')"/>
-     <button type="button" role="option" data-value="{$value}"
-       aria-selected="{$value = $minute}" data-state="{if ($value = $minute) then 'checked' else 'unchecked'}"
-       tabindex="{if ($value = $minute) then 0 else -1}"
-       class="relative flex min-h-8 w-full cursor-default select-none items-center rounded-md py-1 pl-2 pr-8 text-xs outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
-      <span data-slot="select-item-text"><xsl:value-of select="$value"/></span>
-      <span data-slot="select-item-indicator" class="absolute right-2 inline-flex items-center">
-       <xsl:if test="$value != $minute"><xsl:attribute name="hidden">hidden</xsl:attribute></xsl:if>
-       <svg xmlns="http://www.w3.org/2000/svg" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg>
-      </span>
-     </button>
-    </xsl:for-each>
-   </div>
-  </div>
- </xsl:template>
-  <xsl:template match="/calendar-domain-state">
-   <xsl:variable name="bindings" select=".//*[local-name()='binding']"/>
-   <xsl:variable name="min-raw" as="xs:string" select="string(($bindings[@name='__maestro_min']/*)[1])"/>
-   <xsl:variable name="max-raw" as="xs:string" select="string(($bindings[@name='__maestro_max']/*)[1])"/>
-   <xsl:variable name="total" select="string(($bindings[@name='__maestro_total']/*)[1])"/>
-   <xsl:variable name="eligible" select="string(($bindings[@name='__maestro_eligible']/*)[1])"/>
-    <xsl:variable name="min-date" as="xs:date?" select="if ($min-raw='' ) then () else if (matches($min-raw,'^[0-9]{4}$') and concat($min-raw,'-01-01') castable as xs:date) then xs:date(concat($min-raw,'-01-01')) else if (matches($min-raw,'^[0-9]{4}-[0-9]{2}$') and concat($min-raw,'-01') castable as xs:date) then xs:date(concat($min-raw,'-01')) else if (matches($min-raw,'^[0-9]{4}-[0-9]{2}-[0-9]{2}') and substring($min-raw,1,10) castable as xs:date) then xs:date(substring($min-raw,1,10)) else ()"/>
-    <xsl:variable name="max-date" as="xs:date?" select="if ($max-raw='' ) then () else if (matches($max-raw,'^[0-9]{4}$') and concat($max-raw,'-12-31') castable as xs:date) then xs:date(concat($max-raw,'-12-31')) else if (matches($max-raw,'^[0-9]{4}-[0-9]{2}$') and concat($max-raw,'-01') castable as xs:date) then xs:date(concat($max-raw,'-01')) + xs:yearMonthDuration('P1M') - xs:dayTimeDuration('P1D') else if (matches($max-raw,'^[0-9]{4}-[0-9]{2}-[0-9]{2}') and substring($max-raw,1,10) castable as xs:date) then xs:date(substring($max-raw,1,10)) else ()"/>
-    <xsl:variable name="total-valid" as="xs:boolean" select="if ($total castable as xs:integer and $eligible castable as xs:integer) then xs:integer($total) gt 0 and xs:integer($eligible)=xs:integer($total) else false()"/>
-   <xsl:variable name="range-valid" as="xs:boolean" select="exists($min-date) and exists($max-date) and $min-date le $max-date"/>
-   <domain min="{if (exists($min-date)) then format-date($min-date,'[Y0001]-[M01]-[D01]') else ''}" max="{if (exists($max-date)) then format-date($max-date,'[Y0001]-[M01]-[D01]') else ''}" error="{if (@partial!='true' and not($total-valid)) then 'Every value in this facet population must have a supported valid date/time lexical form.' else if (@partial!='true' and not($range-valid)) then 'No valid date domain returned for this property.' else ''}"/>
-  </xsl:template>
  <xsl:template name="calendar-bucket-button">
   <xsl:param name="label" as="xs:string"/><xsl:param name="count" as="xs:decimal"/><xsl:param name="start" as="xs:date"/><xsl:param name="end" as="xs:date"/><xsl:param name="cell" as="xs:string"/>
   <xsl:param name="minimum" as="xs:string"/><xsl:param name="maximum" as="xs:string"/><xsl:param name="selection-start" as="xs:string"/><xsl:param name="selection-end" as="xs:string"/><xsl:param name="selected-cell" as="xs:string"/>
@@ -317,16 +110,6 @@
    <span><xsl:value-of select="$label"/></span><span class="text-muted-foreground"><xsl:value-of select="format-number($count,'0')"/></span>
   </button>
  </xsl:template>
-  <xsl:template match="/calendar-range-state">
-   <xsl:variable name="from" select="string(@from)"/><xsl:variable name="to" select="string(@to)"/>
-   <xsl:variable name="from-dt" as="xs:dateTime?" select="if ($from castable as xs:dateTime) then xs:dateTime($from) else ()"/>
-   <xsl:variable name="to-dt" as="xs:dateTime?" select="if ($to castable as xs:dateTime) then xs:dateTime($to) else ()"/>
-   <xsl:variable name="from-day" as="xs:date?" select="if (exists($from-dt)) then xs:date(substring($from,1,10)) else ()"/>
-   <xsl:variable name="to-day" as="xs:date?" select="if (exists($to-dt)) then xs:date(substring($to,1,10)) else ()"/>
-   <xsl:variable name="minimum" as="xs:date?" select="if (@minimum castable as xs:date) then xs:date(@minimum) else ()"/>
-   <xsl:variable name="maximum" as="xs:date?" select="if (@maximum castable as xs:date) then xs:date(@maximum) else ()"/>
-   <range error="{if (exists($from-dt) and exists($to-dt) and $from-dt gt $to-dt) then 'From must not be after To.' else if ((exists($from-day) and ((exists($minimum) and $from-day lt $minimum) or (exists($maximum) and $from-day gt $maximum))) or (exists($to-day) and ((exists($minimum) and $to-day lt $minimum) or (exists($maximum) and $to-day gt $maximum)))) then 'Date selection is outside the available range.' else ''}"/>
-  </xsl:template>
  <xsl:template match="/calendar-buckets-state">
   <xsl:variable name="resolution" select="string(@resolution)"/><xsl:variable name="direction" as="xs:integer" select="if (@direction castable as xs:integer) then xs:integer(@direction) else 0"/>
   <xsl:variable name="focus" as="xs:date" select="if (@focus-date castable as xs:date) then xs:date(@focus-date) else current-date()"/>
@@ -340,17 +123,22 @@
   <xsl:variable name="year-start" as="xs:date" select="xs:date(concat(format-integer($year,'0000'),'-01-01'))"/><xsl:variable name="next-year" as="xs:date" select="$year-start + xs:yearMonthDuration('P1Y')"/>
   <xsl:variable name="month-start" as="xs:date" select="xs:date(concat(format-integer($year,'0000'),'-',format-integer($month,'00'),'-01'))"/><xsl:variable name="next-month" as="xs:date" select="$month-start + xs:yearMonthDuration('P1M')"/>
   <xsl:variable name="week-start" as="xs:date" select="if ($resolution='weeks') then $shifted else $month-start - xs:dayTimeDuration(concat('P',(xs:integer(format-date($month-start, '[F1]', 'en', 'ISO', 'US'))+6) mod 7,'D'))"/>
-   <xsl:variable name="result-rows" select=".//*[local-name()='result']"/>
    <xsl:variable name="counts">
-    <xsl:for-each select="$result-rows">
-     <count day="{string((.//*[local-name()='binding'][@name='__maestro_calendar_day']/*)[1])}" value="{string((.//*[local-name()='binding'][@name='__maestro_calendar_count']/*)[1])}"/>
-    </xsl:for-each>
+    <xsl:choose>
+     <xsl:when test="count"><xsl:copy-of select="count"/></xsl:when>
+     <xsl:otherwise>
+      <xsl:variable name="result-rows" select=".//*[local-name()='result']"/>
+      <xsl:for-each select="$result-rows">
+       <count day="{string((.//*[local-name()='binding'][@name='__maestro_calendar_day']/*)[1])}" value="{string((.//*[local-name()='binding'][@name='__maestro_calendar_count']/*)[1])}"/>
+      </xsl:for-each>
+     </xsl:otherwise>
+    </xsl:choose>
    </xsl:variable>
-    <xsl:variable name="observed-days" as="xs:date*" select="for $r in $counts/count return if (matches(string($r/@day),'^[0-9]{4}-[0-9]{2}-[0-9]{2}$') and string($r/@day) castable as xs:date and string($r/@value) castable as xs:decimal) then (if (xs:decimal($r/@value) gt 0) then xs:date(string($r/@day)) else ()) else ()"/>
+   <xsl:variable name="observed-days" as="xs:date*" select="for $r in $counts/count return if (matches(string($r/@day),'^[0-9]{4}-[0-9]{2}-[0-9]{2}$') and string($r/@day) castable as xs:date and string($r/@value) castable as xs:decimal) then (if (xs:decimal($r/@value) gt 0) then xs:date(string($r/@day)) else ()) else ()"/>
    <xsl:variable name="observed-min" as="xs:string" select="if (exists($observed-days)) then format-date(min($observed-days),'[Y0001]-[M01]-[D01]') else ''"/>
    <xsl:variable name="observed-max" as="xs:string" select="if (exists($observed-days)) then format-date(max($observed-days),'[Y0001]-[M01]-[D01]') else ''"/>
-   <xsl:variable name="effective-min" as="xs:string" select="if ($minimum='' or ($observed-min!='' and $observed-min lt $minimum)) then $observed-min else $minimum"/>
-   <xsl:variable name="effective-max" as="xs:string" select="if ($maximum='' or ($observed-max!='' and $observed-max gt $maximum)) then $observed-max else $maximum"/>
+   <xsl:variable name="effective-min" as="xs:string" select="''"/>
+   <xsl:variable name="effective-max" as="xs:string" select="''"/>
    <xsl:variable name="selection-start" select="string(@selection-start)"/><xsl:variable name="selection-end" select="string(@selection-end)"/><xsl:variable name="selected-cell" select="string(@selected-cell)"/>
   <xsl:variable name="counts-loaded" select="string(@counts-loaded)='true'"/><xsl:variable name="fetching" select="string(@fetching)='true'"/><xsl:variable name="bucket-error" select="string(@bucket-error)"/>
   <xsl:variable name="prev-start" as="xs:date" select="if ($resolution='years') then $year-start - xs:yearMonthDuration('P1Y') else if ($resolution='weeks') then $shifted - xs:dayTimeDuration('P7D') else $month-start - xs:yearMonthDuration('P1M')"/>
@@ -406,661 +194,128 @@
    <div data-calendar-loading="true" class="flex min-w-0 items-center justify-center py-2 text-muted-foreground" aria-label="Loading calendar population">
     <svg xmlns="http://www.w3.org/2000/svg" class="size-4 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/><path d="m19 14 1.2 2.8L23 18l-2.8 1.2L19 22l-1.2-2.8L15 18l2.8 1.2L19 14z"/></svg>
    </div>
-   <div data-calendar-controls="true">
-   <div class="flex flex-col gap-2">
-    <div class="relative flex min-w-0 flex-col gap-1" data-date-picker="from">
-     <span class="text-xs text-muted-foreground" data-picker-label="from">From</span>
-     <button type="button" data-slot="popover-trigger" data-picker-trigger="from" data-state="closed" aria-expanded="false" aria-haspopup="dialog" aria-label="Choose From date and time"
-       class="flex h-9 min-w-0 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs hover:bg-accent">
-      <svg xmlns="http://www.w3.org/2000/svg" class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg><span class="truncate" data-picker-display="from">Select date and time</span>
-     </button>
-     <div data-slot="popover-positioner" data-picker-popup="from" hidden="hidden" class="absolute left-0 top-full z-50 mt-1.5"><div data-slot="popover-popup" role="dialog" class="w-72 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg outline-none">
-      <div class="mb-2 flex items-center justify-between text-sm font-medium">
-       <button type="button" data-picker-prev="from" class="rounded p-1 hover:bg-accent disabled:cursor-not-allowed disabled:cursor-not-allowed disabled:opacity-30" aria-label="Previous month"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
-       <span data-picker-month="from"/>
-       <button type="button" data-picker-next="from" class="rounded p-1 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-30" aria-label="Next month"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
-      </div>
-      <div class="grid grid-cols-7 gap-1 text-center text-xs" data-picker-grid="from"/>
-      <div class="mt-3 flex items-center gap-2 border-t pt-3 text-xs">
-       <span class="text-muted-foreground">Time</span>
-       <div class="relative" data-picker-time-select="from-hour">
-        <button type="button" data-picker-select-trigger="true" data-picker-hour="from" data-value="00" data-slot="select-trigger" data-size="sm" data-state="closed" dir="ltr" role="combobox" aria-expanded="false" aria-label="From hour" aria-controls="maestro-date-{$node-id}-from-hour-options" class="flex h-8 w-auto min-w-[4.5rem] items-center justify-between gap-1.5 rounded-md border border-input bg-background px-2 text-xs text-foreground shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 [&amp;>svg]:shrink-0">
-         <span data-slot="select-value" data-picker-select-value="true" style="pointer-events:none">00</span>
-         <svg xmlns="http://www.w3.org/2000/svg" class="ml-auto size-3.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <div id="maestro-date-{$node-id}-from-hour-options" data-picker-select-content="true" data-picker-hour-content="from" data-slot="select-content" data-state="closed" role="listbox" hidden="hidden" class="absolute left-0 top-full z-50 max-h-80 min-w-[4.5rem] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md">
-         <div data-slot="select-viewport" class="max-h-72 overflow-y-auto p-1">
-          <xsl:for-each select="0 to 23">
-           <button type="button" role="option" aria-selected="{. = 0}" data-slot="select-item" data-value="{format-number(., '00')}" data-state="{if (. = 0) then 'checked' else 'unchecked'}" class="relative flex min-h-8 w-full cursor-default select-none items-center rounded-md py-1 pl-2 pr-8 text-xs outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
-            <span data-slot="select-item-text"><xsl:value-of select="format-number(., '00')"/></span>
-            <span data-slot="select-item-indicator" hidden="hidden" class="absolute right-2 inline-flex items-center"><svg xmlns="http://www.w3.org/2000/svg" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg></span>
-           </button>
-          </xsl:for-each>
-         </div>
-        </div>
-       </div>
-       <span>:</span>
-       <div class="relative" data-picker-time-select="from-minute">
-        <button type="button" data-picker-select-trigger="true" data-picker-minute="from" data-value="00" data-slot="select-trigger" data-size="sm" data-state="closed" role="combobox" aria-expanded="false" aria-label="From minute" aria-controls="maestro-date-{$node-id}-from-minute-options" class="flex h-8 w-auto min-w-[4.5rem] items-center justify-between gap-1.5 rounded-md border border-input bg-background px-2 text-xs text-foreground shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 [&amp;>svg]:shrink-0">
-         <span data-slot="select-value" data-picker-select-value="true" style="pointer-events:none">00</span>
-         <svg xmlns="http://www.w3.org/2000/svg" class="ml-auto size-3.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <div id="maestro-date-{$node-id}-from-minute-options" data-picker-select-content="true" data-picker-minute-content="from" data-slot="select-content" data-state="closed" role="listbox" hidden="hidden" class="absolute left-0 top-full z-50 max-h-80 min-w-[4.5rem] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md">
-         <div data-slot="select-viewport" class="p-1">
-          <xsl:for-each select="0 to 59">
-           <button type="button" role="option" aria-selected="{. = 0}" data-slot="select-item" data-value="{format-number(., '00')}" data-state="{if (. = 0) then 'checked' else 'unchecked'}" class="relative flex min-h-8 w-full cursor-default select-none items-center rounded-md py-1 pl-2 pr-8 text-xs outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
-            <span data-slot="select-item-text"><xsl:value-of select="format-number(., '00')"/></span>
-            <span data-slot="select-item-indicator" hidden="hidden" class="absolute right-2 inline-flex items-center"><svg xmlns="http://www.w3.org/2000/svg" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg></span>
-           </button>
-          </xsl:for-each>
-         </div>
-        </div>
-       </div>
-      </div>
-     </div>
-      </div>
-    </div>
-    <div class="relative flex min-w-0 flex-col gap-1" data-date-picker="to">
-     <span class="text-xs text-muted-foreground" data-picker-label="to">To</span>
-     <button type="button" data-slot="popover-trigger" data-picker-trigger="to" data-state="closed" aria-expanded="false" aria-haspopup="dialog" aria-label="Choose To date and time"
-       class="flex h-9 min-w-0 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs hover:bg-accent">
-      <svg xmlns="http://www.w3.org/2000/svg" class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg><span class="truncate" data-picker-display="to">Select date and time</span>
-     </button>
-     <div data-slot="popover-positioner" data-picker-popup="to" hidden="hidden" class="absolute left-0 top-full z-50 mt-1"><div data-slot="popover-popup" class="w-72 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg outline-none">
-      <div class="mb-2 flex items-center justify-between text-sm font-medium">
-       <button type="button" data-picker-prev="to" class="rounded p-1 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-30" aria-label="Previous month"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
-       <span data-picker-month="to"/>
-       <button type="button" data-picker-next="to" class="rounded p-1 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-30" aria-label="Next month"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
-      </div>
-      <div class="grid grid-cols-7 gap-1 text-center text-xs" data-picker-grid="to"/>
-      <div class="mt-3 flex items-center gap-2 border-t pt-3 text-xs">
-       <span class="text-muted-foreground">Time</span>
-       <div class="relative" data-picker-time-select="to-hour">
-        <button type="button" data-picker-select-trigger="true" data-picker-hour="to" data-value="00" data-slot="select-trigger" data-size="sm" data-state="closed" role="combobox" aria-expanded="false" aria-label="To hour" aria-controls="maestro-date-{$node-id}-to-hour-options" class="flex h-8 w-auto min-w-[4.5rem] items-center justify-between gap-1.5 rounded-md border border-input bg-background px-2 text-xs text-foreground shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 [&amp;>svg]:shrink-0">
-         <span data-slot="select-value" data-picker-select-value="true" style="pointer-events:none">00</span>
-         <svg xmlns="http://www.w3.org/2000/svg" class="ml-auto size-3.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <div id="maestro-date-{$node-id}-to-hour-options" data-picker-select-content="true" data-picker-hour-content="to" data-slot="select-content" data-state="closed" role="listbox" hidden="hidden" class="absolute left-0 top-full z-50 max-h-80 min-w-[4.5rem] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md">
-         <div data-slot="select-viewport" class="p-1">
-          <xsl:for-each select="0 to 23">
-           <button type="button" role="option" aria-selected="{. = 0}" data-slot="select-item" data-value="{format-number(., '00')}" data-state="{if (. = 0) then 'checked' else 'unchecked'}" class="relative flex min-h-8 w-full cursor-default select-none items-center rounded-md py-1 pl-2 pr-8 text-xs outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
-            <span data-slot="select-item-text"><xsl:value-of select="format-number(., '00')"/></span>
-            <span data-slot="select-item-indicator" hidden="hidden" class="absolute right-2 inline-flex items-center"><svg xmlns="http://www.w3.org/2000/svg" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg></span>
-           </button>
-          </xsl:for-each>
-         </div>
-        </div>
-       </div>
-       <span>:</span>
-       <div class="relative" data-picker-time-select="to-minute">
-        <button type="button" data-picker-select-trigger="true" data-picker-minute="to" data-value="00" data-slot="select-trigger" data-size="sm" data-state="closed" role="combobox" aria-expanded="false" aria-label="To minute" aria-controls="maestro-date-{$node-id}-to-minute-options" class="flex h-8 w-auto min-w-[4.5rem] items-center justify-between gap-1.5 rounded-md border border-input bg-background px-2 text-xs text-foreground shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 [&amp;>svg]:shrink-0">
-         <span data-slot="select-value" data-picker-select-value="true" style="pointer-events:none">00</span>
-         <svg xmlns="http://www.w3.org/2000/svg" class="ml-auto size-3.5 shrink-0 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <div id="maestro-date-{$node-id}-to-minute-options" data-picker-select-content="true" data-picker-minute-content="to" data-slot="select-content" data-state="closed" role="listbox" hidden="hidden" class="absolute left-0 top-full z-50 max-h-80 min-w-[4.5rem] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md">
-         <div data-slot="select-viewport" class="p-1">
-          <xsl:for-each select="0 to 59">
-           <button type="button" role="option" aria-selected="{. = 0}" data-slot="select-item" data-value="{format-number(., '00')}" data-state="{if (. = 0) then 'checked' else 'unchecked'}" class="relative flex min-h-8 w-full cursor-default select-none items-center rounded-md py-1 pl-2 pr-8 text-xs outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
-            <span data-slot="select-item-text"><xsl:value-of select="format-number(., '00')"/></span>
-            <span data-slot="select-item-indicator" hidden="hidden" class="absolute right-2 inline-flex items-center"><svg xmlns="http://www.w3.org/2000/svg" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg></span>
-           </button>
-          </xsl:for-each>
-         </div>
-        </div>
-       </div>
-      </div>
-     </div>
-      </div>
-    </div>
-    <input type="hidden" data-calendar-from="true" value="{substring(string($selected/@rangeStart),1,16)}"/>
-    <input type="hidden" data-calendar-to="true" value="{substring(string($selected/@rangeEnd),1,16)}"/>
+   <div data-calendar-controls="true" class="flex flex-col gap-2">
+    <label class="flex flex-col gap-1 text-xs text-muted-foreground">From
+     <input type="datetime-local" data-calendar-from="true" value="{substring(string($selected/@rangeStart),1,16)}" class="h-8 rounded-md border bg-background px-2 text-sm text-foreground"/>
+    </label>
+    <label class="flex flex-col gap-1 text-xs text-muted-foreground">To
+     <input type="datetime-local" data-calendar-to="true" value="{substring(string($selected/@rangeEnd),1,16)}" class="h-8 rounded-md border bg-background px-2 text-sm text-foreground"/>
+    </label>
     <div class="flex gap-2">
+     <button type="button" data-calendar-apply="true" class="rounded-md border px-2 py-1 text-xs hover:bg-accent">Apply</button>
      <button type="button" data-calendar-clear="true" class="rounded-md border px-2 py-1 text-xs hover:bg-accent">
       <xsl:if test="not($selected/@rangeStart or $selected/@rangeEnd)"><xsl:attribute name="hidden">hidden</xsl:attribute></xsl:if>Clear
      </button>
     </div>
     <div class="mt-2 flex flex-col gap-2 border-t pt-2" aria-label="Temporal calendar">
-     <div data-slot="button-group" class="flex w-full items-stretch [&amp;>button]:focus-visible:relative [&amp;>button]:focus-visible:z-10" role="group" data-orientation="horizontal" aria-label="Calendar resolution">
+     <div data-slot="button-group" class="flex w-full items-stretch" role="group" aria-label="Calendar resolution">
       <div data-slot="toggle-group" class="inline-flex w-full items-center gap-0">
-       <button type="button" data-slot="toggle-group-item" data-resolution="years" data-state="off" aria-pressed="false" class="inline-flex h-8 min-w-0 items-center justify-center px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground disabled:opacity-50 flex-1">Year</button>
-       <button type="button" data-slot="toggle-group-item" data-resolution="months" data-state="off" aria-pressed="false" class="inline-flex h-8 min-w-0 items-center justify-center px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground disabled:opacity-50 flex-1">Month</button>
-       <button type="button" data-slot="toggle-group-item" data-resolution="weeks" data-state="off" aria-pressed="false" class="inline-flex h-8 min-w-0 items-center justify-center px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground disabled:opacity-50 flex-1">Week</button>
-       <button type="button" data-slot="toggle-group-item" data-resolution="days" data-state="off" aria-pressed="false" class="inline-flex h-8 min-w-0 items-center justify-center px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-accent data-[state=on]:text-foreground disabled:opacity-50 flex-1">Day</button>
+       <button type="button" data-resolution="years" aria-pressed="false" class="flex-1 rounded-md px-2 py-1 text-xs">Year</button>
+       <button type="button" data-resolution="months" aria-pressed="false" class="flex-1 rounded-md px-2 py-1 text-xs">Month</button>
+       <button type="button" data-resolution="weeks" aria-pressed="false" class="flex-1 rounded-md px-2 py-1 text-xs">Week</button>
+       <button type="button" data-resolution="days" aria-pressed="false" class="flex-1 rounded-md px-2 py-1 text-xs">Day</button>
       </div>
      </div>
      <div class="flex items-center justify-between gap-2 text-xs">
-      <button type="button" data-calendar-prev="true" aria-label="Previous month" class="rounded p-1 hover:bg-accent disabled:opacity-30"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+      <button type="button" data-calendar-prev="true" aria-label="Previous period" class="rounded p-1 hover:bg-accent">‹</button>
       <span data-calendar-heading="true" class="font-medium">Calendar</span>
-      <button type="button" data-calendar-next="true" aria-label="Next month" class="rounded p-1 hover:bg-accent disabled:opacity-30"><svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+      <button type="button" data-calendar-next="true" aria-label="Next period" class="rounded p-1 hover:bg-accent">›</button>
      </div>
      <div data-calendar-grid="true" class="grid gap-1 grid-cols-3"/>
-
     </div>
-   </div>
    </div>
    <div data-calendar-error="true" class="text-xs text-destructive" role="alert" hidden="hidden"/>
    <button type="button" hidden="hidden" data-calendar-range-action="true"
      mui:action="fctQueryTreeApi.setPropertyRange(undefined, event.currentTarget.dataset.nodeId, event.currentTarget.dataset.start, event.currentTarget.dataset.end, &quot;dateTime&quot;, event.currentTarget.dataset.resolution, event.currentTarget.dataset.cell)"/>
    <textarea hidden="hidden" data-provider-field="queryXml"><xsl:value-of select="mctx:query-text"/></textarea>
    <script type="text/javascript"><![CDATA[
-
 (async function () {
-  const script = document.currentScript;
-  const root = script && script.closest('[data-maestro-calendar]');
-  const api = window.MaestroProvider;
-  if (!root || !api) return;
-  const urn = root.dataset.componentUrn;
-  const signal = api.getMountSignal(urn);
-  if (!signal || signal.aborted) return;
-  const queryXml = root.querySelector('[data-provider-field="queryXml"]')?.value || '';
-  const nodeId = root.dataset.nodeId;
-  const shapeUri = root.dataset.shapeUri;
-  const formats = root.dataset.dateFormats || '';
-  const host = api.getComponent(urn);
-  const stylesheet = host?.dataset.maestroStylesheet || '';
-  const markIncomplete = message => root.dispatchEvent(new CustomEvent('maestro:provider-incomplete',{bubbles:true,detail:{componentUrn:urn,incomplete:true,message}}));
-  const errorNode = root.querySelector('[data-calendar-error]');
-  const loadingNode = root.querySelector('[data-calendar-loading]');
-  const fromInput = root.querySelector('[data-calendar-from]');
-  const toInput = root.querySelector('[data-calendar-to]');
-  const grid = root.querySelector('[data-calendar-grid]');
-  const heading = root.querySelector('[data-calendar-heading]');
-  const previous = root.querySelector('[data-calendar-prev]');
-  const next = root.querySelector('[data-calendar-next]');
-  const action = root.querySelector('[data-calendar-range-action]');
-  const clearButton = root.querySelector('[data-calendar-clear]');
-  const localDate = value => {
-    if (!value) return '';
-    const d = new Date(value);
-    if (!Number.isFinite(d.getTime())) return '';
-    return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,16);
-  };
-  const utcDate = value => {
-    if (!value) return '';
-    const d = new Date(value);
-    return Number.isFinite(d.getTime()) ? d.toISOString().replace(/\\.[0-9]{3}Z$/, 'Z') : '';
-  };
-  const parseXml = source => {
-    const doc = new DOMParser().parseFromString(source, 'application/xml');
-    if (doc.querySelector('parsererror')) throw new Error('Invalid Calendar provider XML.');
-    return doc;
-  };
-  const execute = async kind => {
-     const source = parseXml(api.cloneQuery(queryXml, signal, 'exact'));
-    const envelope = parseXml('<temporal-query/>');
-    envelope.documentElement.setAttribute('node-id', nodeId);
-    envelope.documentElement.setAttribute('kind', kind);
-    envelope.documentElement.setAttribute('date-formats', formats);
-    envelope.documentElement.appendChild(envelope.importNode(source.documentElement, true));
-    const derived = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(envelope), signal);
-    signal.throwIfAborted();
-    const compiled = await api.compileQuery(derived, shapeUri, stylesheet, signal);
-    const addr = source.documentElement.getAttribute('addr') || '';
-    if (!addr) throw new Error('The current FCT query has no graph address.');
-    const result = await api.executeEvidenceQuery({
-      addr, sparql: compiled.sparql, timeoutMs: compiled.timeoutMs,
-      label: kind === "domain" ? "Date Domain" : "Date Buckets",
-      maxResponseBytes: 8000000, allowPartial: true
-    }, signal);
-    signal.throwIfAborted();
-    const payload = JSON.parse(new TextDecoder().decode(result.bytes));
-    if (result.status < 200 || result.status >= 300) throw new Error('Calendar evidence HTTP ' + result.status + '.\\nAddress: ' + addr + '\\nSPARQL:\\n' + compiled.sparql);
-    return { xml: api.bindingsToXml(payload), status: result.status, partial: result.partial, message: result.message, sparql: compiled.sparql };
-  };
-  const createDatePicker = (which, input) => {
-    const wrapper = root.querySelector('[data-date-picker="' + which + '"]');
-    const trigger = root.querySelector('[data-picker-trigger="' + which + '"]');
-    const popup = root.querySelector('[data-picker-popup="' + which + '"]');
-    const grid = root.querySelector('[data-picker-grid="' + which + '"]');
-    const monthLabel = root.querySelector('[data-picker-month="' + which + '"]');
-    const previous = root.querySelector('[data-picker-prev="' + which + '"]');
-    const next = root.querySelector('[data-picker-next="' + which + '"]');
-    const hour = root.querySelector('[data-picker-hour="' + which + '"]');
-    const minute = root.querySelector('[data-picker-minute="' + which + '"]');
-    const hourContent = root.querySelector('[data-picker-hour-content="' + which + '"]');
-    const minuteContent = root.querySelector('[data-picker-minute-content="' + which + '"]');
-    const label = root.querySelector('[data-picker-label="' + which + '"]');
-    const display = root.querySelector('[data-picker-display="' + which + '"]');
-    const initial = input.value || '';
-    let year = null;
-    let month = null;
-    const readTime = trigger => trigger.dataset.value || '00';
-    const writeTime = (trigger, content, value) => {
-      trigger.dataset.value = value;
-      trigger.querySelector('[data-picker-select-value]').textContent = value;
-      content.querySelectorAll('[data-value]').forEach(option => {
-        const active = option.dataset.value === value;
-        option.dataset.state = active ? 'checked' : 'unchecked';
-        option.setAttribute('aria-selected',String(active));
-        option.tabIndex = active ? 0 : -1;
-        const indicator = option.querySelector('[data-slot="select-item-indicator"]');
-        if (indicator) indicator.hidden = !active;
-      });
-    };
-    const closeTimeSelects = () => {
-      wrapper.querySelectorAll('[data-picker-select-content]').forEach(content => {
-        content.hidden = true; content.dataset.state = 'closed';
-      });
-      wrapper.querySelectorAll('[data-picker-select-trigger]').forEach(trigger => {
-        trigger.setAttribute('aria-expanded','false'); trigger.dataset.state = 'closed';
-      });
-    };
-    writeTime(hour,hourContent,initial.slice(11,13) || '00');
-    writeTime(minute,minuteContent,initial.slice(14,16) || '00');
-    const selected = () => input.value.slice(0,10);
-    let renderRevision = 0;
-    const render = async (direction = 0, followSelection = false) => {
-      const revision = ++renderRevision;
-       const stateDoc = document.implementation.createDocument("", "calendar-picker-state", null);
-       const state = stateDoc.documentElement;
-       state.setAttribute("which", which);
-       state.setAttribute("direction", String(direction));
-       state.setAttribute("follow-selection", String(followSelection));
-       state.setAttribute("selected", input.value);
-       state.setAttribute("hour", readTime(hour));
-       state.setAttribute("minute", readTime(minute));
-       state.setAttribute("min", domain?.min || "");
-       state.setAttribute("max", domain?.max || "");
-       state.setAttribute("domain-loading", String(domainLoading));
-       if (Number.isInteger(year) && Number.isInteger(month)) {
-         state.setAttribute("year", String(year));
-         state.setAttribute("month", String(month + 1));
-       }
-       const rendered = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(stateDoc), signal);
-      signal.throwIfAborted();
-      if (revision !== renderRevision) return;
-      const renderedDocument = parseXml(rendered);
-      const output = renderedDocument.documentElement;
-      if (output.localName !== 'div' || output.getAttribute('data-picker-render') !== 'true')
-        throw new Error('Calendar date-picker XSLT returned an invalid rendering.');
-      year = Number(output.getAttribute('data-year'));
-      month = Number(output.getAttribute('data-month')) - 1;
-      monthLabel.textContent = output.getAttribute('data-month-label') || '';
-      previous.disabled = output.getAttribute('data-previous-disabled') === 'true';
-      next.disabled = output.getAttribute('data-next-disabled') === 'true';
-      display.textContent = output.getAttribute('data-display') || '';
-      label.textContent = output.getAttribute('data-picker-label') || '';
-      const hourOptions = output.querySelector('[data-picker-hour-options]');
-      const minuteOptions = output.querySelector('[data-picker-minute-options]');
-      const gridChildren = Array.from(output.children).filter(child =>
-        !child.matches('[data-picker-hour-options], [data-picker-minute-options]'));
-      grid.replaceChildren(...gridChildren.map(child => renderedDocument.importNode(child, true)));
-      hourContent.replaceChildren(...Array.from(hourOptions?.children ?? [], child => renderedDocument.importNode(child, true)));
-      minuteContent.replaceChildren(...Array.from(minuteOptions?.children ?? [], child => renderedDocument.importNode(child, true)));
-    };
-    const renderSafely = (direction = 0, followSelection = false) => render(direction, followSelection).catch(error => {
-      if (signal.aborted) return;
-      const message = error instanceof Error ? error.message : 'Calendar date-picker rendering failed.';
-      root.dispatchEvent(new CustomEvent('maestro:provider-error',{bubbles:true,detail:{message,terminal:false}}));
-    });
-    grid.addEventListener('click', event => {
-      const button = event.target instanceof Element ? event.target.closest('button[data-picker-day]') : null;
-      if (!button || !grid.contains(button) || button.disabled) return;
-      input.value = (button.getAttribute('data-date') || '') + 'T' + readTime(hour) + ':' + readTime(minute);
-      popup.hidden = true;
-      trigger.setAttribute('aria-expanded','false');
-      trigger.dataset.state='closed';
-      void renderSafely();
-      updateRange();
-    });
-    trigger.addEventListener('click',()=>{
-      root.querySelectorAll('[data-picker-popup]').forEach(other=>{if(other!==popup)other.hidden=true;});
-      root.querySelectorAll('[data-picker-trigger]').forEach(other=>{
-        if(other!==trigger){other.setAttribute('aria-expanded','false');other.dataset.state='closed';}
-      });
-      root.querySelectorAll('[data-picker-select-content]').forEach(content=>{content.hidden=true;content.dataset.state='closed';});
-      root.querySelectorAll('[data-picker-select-trigger]').forEach(other=>{
-        other.setAttribute('aria-expanded','false');other.dataset.state='closed';
-      });
-      popup.hidden = !popup.hidden;
-      trigger.setAttribute('aria-expanded',String(!popup.hidden));
-      trigger.dataset.state = popup.hidden ? 'closed' : 'open';
-      if (!popup.hidden) { closeTimeSelects(); void renderSafely(); }
-    });
-    previous.addEventListener('click',()=>{
-      if(previous.disabled)return;
-      void renderSafely(-1);
-    });
-    next.addEventListener('click',()=>{
-      if(next.disabled)return;
-      void renderSafely(1);
-    });
-    const changeTime = () => {
-      if (!selected()) return;
-      input.value = selected() + 'T' + readTime(hour) + ':' + readTime(minute);
-      void renderSafely(); updateRange();
-    };
-    const bindTimeSelect = (trigger, content) => {
-      const open = () => {
-        closeTimeSelects();
-        content.hidden = false; content.dataset.state = 'open';
-        trigger.setAttribute('aria-expanded','true'); trigger.dataset.state = 'open';
-        const selected = Array.from(content.querySelectorAll('[data-value]')).find(option=>option.dataset.value===readTime(trigger));
-        (selected || content.querySelector('[data-value]'))?.focus();
-      };
-      trigger.addEventListener('click',()=>{
-        if (content.hidden) open();
-        else closeTimeSelects();
-      });
-      trigger.addEventListener('keydown',event=>{
-        if (event.key==='ArrowDown' || event.key==='Enter' || event.key===' ') {
-          event.preventDefault(); open();
-        }
-      });
-      content.addEventListener('keydown',event=>{
-        const options=Array.from(content.querySelectorAll('[data-value]'));
-        const index=options.indexOf(document.activeElement);
-        let nextIndex=index;
-        if(event.key==='ArrowDown')nextIndex=Math.min(options.length-1,index+1);
-        else if(event.key==='ArrowUp')nextIndex=Math.max(0,index-1);
-        else if(event.key==='Home')nextIndex=0;
-        else if(event.key==='End')nextIndex=options.length-1;
-        else if(event.key==='Escape'){event.preventDefault();closeTimeSelects();trigger.focus();return;}
-        else return;
-        event.preventDefault();options[nextIndex]?.focus();
-      });
-      content.addEventListener('click',event=>{
-        const option = event.target instanceof Element ? event.target.closest('[data-value]') : null;
-        if (!option || !content.contains(option)) return;
-        writeTime(trigger,content,option.getAttribute('data-value') || '00');
-        closeTimeSelects();
-        changeTime();
-        trigger.focus();
-      });
-    };
-    bindTimeSelect(hour,hourContent);
-    bindTimeSelect(minute,minuteContent);
-    document.addEventListener('pointerdown',event=>{
-      if (!wrapper.contains(event.target)) { popup.hidden=true;trigger.setAttribute('aria-expanded','false');trigger.dataset.state='closed';closeTimeSelects(); }
-    });
-    const refresh = () => {
-      if (input.value.length >= 16) {
-        writeTime(hour,hourContent,input.value.slice(11,13) || '00');
-        writeTime(minute,minuteContent,input.value.slice(14,16) || '00');
-      }
-      void renderSafely(0, true);
-    };
-    void refresh();
-    return {refresh};
-  };
-   const savedStart = root.dataset.initialStart || '';
-   const savedEnd = root.dataset.initialEnd || '';
-   const savedResolution = root.dataset.initialResolution || '';
-   const savedCell = root.dataset.initialCell || '';
-  let resolution = ['years','months','weeks','days'].includes(savedResolution) ? savedResolution : 'years';
-  let selectedCell = savedCell;
-  let domain = null;
-   let bucketResults = null;
-  let incompleteMessage = '';
-  let countsLoaded = false;
-  let fetching = true;
-  let domainLoading = true;
-  let bucketError = '';
-  let domainError = '';
-  let currentYear, currentMonth, weekStart;
-  let fromPicker = null, toPicker = null;
-  let updateRange = () => {};
-  const setAction = (start, end, level, cell) => {
-    action.dataset.nodeId = nodeId;
-    action.dataset.start = start || '';
-    action.dataset.end = end || '';
-    action.dataset.resolution = level || '';
-    action.dataset.cell = cell || '';
-    action.click();
-  };
-  const fail = (message, request) => {
-    if (loadingNode) loadingNode.hidden = true;
-    errorNode.hidden = false;
-    errorNode.textContent = message;
-    root.removeAttribute('aria-busy');
-    root.dispatchEvent(new CustomEvent('maestro:provider-error', {bubbles:true,detail:{message:message + (request ? '\\n\\n' + request : '')}}));
-    root.dispatchEvent(new CustomEvent('maestro:provider-rendered', {bubbles:true,detail:{componentUrn:urn}}));
-  };
-  let bucketRenderRevision = 0;
-  const render = async (direction = 0) => {
-    const revision = ++bucketRenderRevision;
-    let requestXml = "";
-    let responseXml = "";
-    let stage = "build-state";
-    try {
-      const stateDoc = document.implementation.createDocument("", "calendar-buckets-state", null);
-      const state = stateDoc.documentElement;
-      const set = (name, value) => state.setAttribute(name, String(value ?? ""));
-      set("resolution", resolution);
-      set("direction", direction);
-      set("focus-date", (savedStart || savedEnd).slice(0,10));
-      if (Number.isInteger(currentYear)) set("year", currentYear);
-      if (Number.isInteger(currentMonth)) set("month", currentMonth + 1);
-      if (weekStart) set("week-start", weekStart);
-      set("minimum", domain?.min || "");
-      set("maximum", domain?.max || "");
-      set("selection-start", (savedStart || utcDate(fromInput.value)).slice(0,10));
-      set("selection-end", (savedEnd || utcDate(toInput.value)).slice(0,10));
-      set("selected-cell", selectedCell);
-      set("counts-loaded", countsLoaded);
-      set("fetching", fetching);
-      set("bucket-error", bucketError);
-      if (bucketResults?.documentElement) stateDoc.documentElement.appendChild(stateDoc.importNode(bucketResults.documentElement, true));
-      requestXml = new XMLSerializer().serializeToString(stateDoc);
-      stage = "bucket-xslt-transform";
-      const rendered = await api.transformXml(stylesheet, requestXml, signal);
-      responseXml = typeof rendered === "string" ? rendered : String(rendered ?? "");
-      signal.throwIfAborted();
-      if (revision !== bucketRenderRevision) return;
-      stage = "validate-xslt-output";
-      const outputDoc = parseXml(responseXml);
-      const output = outputDoc.documentElement;
-      if (output.localName !== "div" || output.getAttribute("data-bucket-render") !== "true")
-        throw new Error("Calendar bucket XSLT returned an invalid rendering.");
-      currentYear = Number(output.getAttribute("data-year"));
-      currentMonth = Number(output.getAttribute("data-month")) - 1;
-      if (resolution === "weeks") weekStart = output.getAttribute("data-week-start") || "";
-      heading.textContent = output.getAttribute("data-heading") || "";
-      previous.disabled = output.getAttribute("data-prev-disabled") === "true";
-      next.disabled = output.getAttribute("data-next-disabled") === "true";
-      previous.setAttribute("aria-label", output.getAttribute("data-prev-label") || "Previous period");
-      next.setAttribute("aria-label", output.getAttribute("data-next-label") || "Next period");
-      grid.className = output.getAttribute("data-grid-class") || "grid gap-1 grid-cols-3";
-      grid.replaceChildren(...Array.from(output.children, child => document.importNode(child, true)));
-      if (root.dataset.calendarRenderError) {
-        delete root.dataset.calendarRenderError;
-        if (errorNode.textContent.startsWith("Calendar rendering failed (")) {
-          errorNode.hidden = true;
-          errorNode.textContent = "";
-        }
-      }
-       const effectiveMin = output.getAttribute("data-domain-min") || "";
-       const effectiveMax = output.getAttribute("data-domain-max") || "";
-       const domainChanged = effectiveMin !== (domain?.min || "") || effectiveMax !== (domain?.max || "");
-       domain = effectiveMin && effectiveMax ? {min:effectiveMin,max:effectiveMax} : null;
-       if (domainChanged && fromPicker && toPicker) { fromPicker.refresh(); toPicker.refresh(); await validateRange(); }
-      root.querySelectorAll("[data-resolution]").forEach(button => {
-        const active = button.dataset.resolution === resolution;
-        button.setAttribute("aria-pressed", String(active));
-        button.setAttribute("data-state", active ? "on" : "off");
-      });
-    } catch (error) {
-      if (signal.aborted) return;
-      const message = error instanceof Error ? error.message : "Calendar bucket rendering failed.";
-      const diagnostic = {
-        componentUrn: urn,
-        stage,
-        message,
-        resolution,
-        countsLoaded,
-        fetching,
-        bucketResultsReceived: Boolean(bucketResults?.documentElement),
-        bucketError: bucketError || "",
-        stylesheetAvailable: Boolean(stylesheet),
-        request: requestXml,
-        response: responseXml
-      };
-      errorNode.hidden = false;
-      errorNode.textContent = "Calendar rendering failed (" + stage + "): " + message;
-      grid.replaceChildren();
-      root.dataset.providerPhase = "error";
-      root.dataset.calendarRenderError = stage;
-      root.dispatchEvent(new CustomEvent("maestro:provider-error",{bubbles:true,detail:{...diagnostic,terminal:false}}));
-    }
-  };
-  const navigate = direction => { void render(direction); };
-  grid.addEventListener("click", event => {
-    const button = event.target instanceof Element ? event.target.closest("button[data-calendar-bucket]") : null;
-    if (!button || !grid.contains(button) || button.disabled) return;
-    const start = button.getAttribute("data-start") || "";
-    const end = button.getAttribute("data-end") || "";
-    const cell = button.getAttribute("data-cell") || "";
-    if (!start || !end) return;
-    selectedCell = cell;
-    clearButton.hidden = false;
-    fromInput.value = localDate(start);
-    toInput.value = localDate(end);
-    const selectedResolution = cell.startsWith('month:') ? 'months'
-      : cell.startsWith('week:') ? 'weeks'
-      : cell.startsWith('day:') ? 'days' : resolution;
-    resolution = selectedResolution;
-    if (cell.startsWith('month:')) {
-      const selectedMonth = /^month:(\\d{4})-(\\d{1,2})$/.exec(cell);
-      if (selectedMonth) {
-        currentYear = Number(selectedMonth[1]);
-        currentMonth = Number(selectedMonth[2]);
-      }
-    }
-    setAction(start,end,selectedResolution,cell);
-    void render();
-  });
-  try {
-    signal.throwIfAborted();
-    currentYear = null; currentMonth = null; weekStart = '';
-    fromInput.value = localDate(savedStart);
-    toInput.value = localDate(savedEnd);
-    clearButton.hidden = !(savedStart || savedEnd);
-     let rangeValidationRevision = 0;
-     const validateRange = async () => {
-       const revision = ++rangeValidationRevision;
-       const stateDoc = document.implementation.createDocument("", "calendar-range-state", null);
-       const state = stateDoc.documentElement;
-       state.setAttribute("from", utcDate(fromInput.value));
-       state.setAttribute("to", utcDate(toInput.value));
-       state.setAttribute("minimum", domain?.min || "");
-       state.setAttribute("maximum", domain?.max || "");
-       const result = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(stateDoc), signal);
-       signal.throwIfAborted();
-       if (revision !== rangeValidationRevision) return false;
-       const message = parseXml(result).documentElement.getAttribute("error") || "";
-       errorNode.hidden = !message; errorNode.textContent = message;
-       return !message;
-     };
-     updateRange = async () => {
-       const from = fromInput.value, to = toInput.value; selectedCell = '';
-       const valid = await validateRange();
-       if (from && to && valid) { clearButton.hidden=false; setAction(utcDate(from),utcDate(to),resolution,''); }
-     };
-    fromInput.addEventListener('change',updateRange);
-    toInput.addEventListener('change',updateRange);
-    clearButton.addEventListener('click',()=>{
-      fromInput.value='';toInput.value='';selectedCell='';clearButton.hidden=true;
-      fromPicker.refresh();toPicker.refresh();setAction('','','','');render();
-    });
-    const resolutionButtons = Array.from(root.querySelectorAll('[data-resolution]'));
-    resolutionButtons.forEach((button,index)=> {
-      button.addEventListener('click',()=>{
-        const nextResolution=button.dataset.resolution;
-        if (!nextResolution) return;
-        resolution=nextResolution;
-        if (savedStart && savedEnd) setAction(savedStart,savedEnd,resolution,selectedCell);
-        render();
-      });
-      button.addEventListener('keydown',event=>{
-        let nextIndex=index;
-        if(event.key==='ArrowRight'||event.key==='ArrowDown')nextIndex=(index+1)%resolutionButtons.length;
-        else if(event.key==='ArrowLeft'||event.key==='ArrowUp')nextIndex=(index+resolutionButtons.length-1)%resolutionButtons.length;
-        else if(event.key==='Home')nextIndex=0;
-        else if(event.key==='End')nextIndex=resolutionButtons.length-1;
-        else return;
-        event.preventDefault();resolutionButtons[nextIndex].focus();resolutionButtons[nextIndex].click();
-      });
-    });
-    previous.addEventListener('click',()=>navigate(-1));
-    next.addEventListener('click',()=>navigate(1));
-    fromPicker = createDatePicker('from',fromInput);
-    toPicker = createDatePicker('to',toInput);
-    render();
-    const domainWork = (async () => {
-      try {
-        const domainResult = await execute('domain');
-        if (domainResult.partial) {
-          incompleteMessage = domainResult.message || 'Virtuoso returned incomplete temporal-domain evidence.';
-          markIncomplete(incompleteMessage);
-        }
-         const domainStateDoc = document.implementation.createDocument("", "calendar-domain-state", null);
-         domainStateDoc.documentElement.setAttribute("partial", String(domainResult.partial));
-         domainStateDoc.documentElement.appendChild(domainStateDoc.importNode(parseXml(domainResult.xml).documentElement, true));
-         const normalized = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(domainStateDoc), signal);
-        const normalizedDoc = parseXml(normalized);
-        const normalizedDomain = normalizedDoc.documentElement;
-        if (normalizedDomain.localName !== "domain") throw new Error("Calendar domain XSLT returned an invalid result.");
-        const domainMessage = normalizedDomain.getAttribute("error") || "";
-        if (domainMessage) throw new Error(domainMessage);
-        const min = normalizedDomain.getAttribute("min") || "";
-        const max = normalizedDomain.getAttribute("max") || "";
-        if (min && max && min <= max) domain = {min,max};
-        else if (!domainResult.partial) throw new Error("No valid date domain returned for this property.");
-      } catch (cause) {
-        domainError = cause instanceof Error ? cause.message : 'Date domain unavailable.';
-      } finally {
-        domainLoading = false;
-        if (!signal.aborted && fromPicker) {
-          fromPicker.refresh(); toPicker.refresh();
-          void validateRange(); void render();
-        }
-      }
-    })();
-    const bucketWork = (async () => {
-      try {
-        const bucketResult = await execute('buckets');
-        if (bucketResult.partial) {
-          incompleteMessage = bucketResult.message || 'Virtuoso returned incomplete calendar bucket results.';
-          markIncomplete(incompleteMessage);
-        }
-         bucketResults = parseXml(bucketResult.xml);
-         countsLoaded = true;
-      } catch (cause) {
-        bucketError = cause instanceof Error ? cause.message : 'Calendar counts unavailable.';
-        bucketResults = null;
-      } finally {
-        fetching = false;
-        if (!signal.aborted) render();
-      }
-    })();
-    await Promise.all([domainWork,bucketWork]);
-    signal.throwIfAborted();
-     // Bucket dates are merged with the domain by the Calendar XSLT.
-    if (domainError || bucketError) {
-      errorNode.hidden = false;
-      errorNode.textContent = (domainError ? 'Date domain: ' + domainError : '') +
-        (domainError && bucketError ? ' · ' : '') + (bucketError ? 'Calendar: ' + bucketError : '');
-    }
-    if (domainError || bucketError) {
-      const diagnostic = (domainError ? 'Date domain (calendar remains available): ' + domainError : '') +
-        (domainError && bucketError ? '\\n\\n' : '') + (bucketError ? 'Calendar: ' + bucketError : '');
-      root.dispatchEvent(new CustomEvent('maestro:provider-error',{bubbles:true,detail:{message:diagnostic,terminal:false}}));
-    }
-    fromPicker.refresh(); toPicker.refresh();
-    await validateRange();
-    await render();
-    if (loadingNode) loadingNode.hidden = true;
-    root.dataset.providerPhase = 'ready';
-    root.removeAttribute('aria-busy');
-    root.dispatchEvent(new CustomEvent('maestro:provider-rendered',{bubbles:true,detail:{componentUrn:urn}}));
-  } catch (error) {
-    if (signal.aborted) return;
-    const message = error instanceof Error ? error.message : 'Calendar query failed.';
-    fail(message, 'FCT query:\\n' + queryXml);
-  }
+ const script=document.currentScript,root=script&&script.closest('[data-maestro-calendar]'),api=window.MaestroProvider;
+ if(!root||!api)return;
+ const urn=root.dataset.componentUrn,signal=api.getMountSignal(urn);
+ if(!signal||signal.aborted)return;
+ const queryXml=root.querySelector('[data-provider-field="queryXml"]')?.value||'';
+ const stylesheet=api.getComponent(urn)?.dataset.maestroStylesheet||'',nodeId=root.dataset.nodeId;
+ const fromInput=root.querySelector('[data-calendar-from]'),toInput=root.querySelector('[data-calendar-to]');
+ const grid=root.querySelector('[data-calendar-grid]'),heading=root.querySelector('[data-calendar-heading]');
+ const previous=root.querySelector('[data-calendar-prev]'),next=root.querySelector('[data-calendar-next]');
+ const errorNode=root.querySelector('[data-calendar-error]'),loadingNode=root.querySelector('[data-calendar-loading]');
+ const action=root.querySelector('[data-calendar-range-action]'),applyButton=root.querySelector('[data-calendar-apply]');
+ const clearButton=root.querySelector('[data-calendar-clear]');
+ const parseXml=value=>{const doc=new DOMParser().parseFromString(value,'application/xml');if(doc.querySelector('parsererror'))throw new Error('Invalid Calendar XML.');return doc;};
+ const localDate=value=>{if(!value)return '';const d=new Date(value);return Number.isFinite(d.getTime())?new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16):'';};
+ const utcDate=value=>{if(!value)return '';const d=new Date(value);return Number.isFinite(d.getTime())?d.toISOString().replace(/\\.[0-9]{3}Z$/,'Z'):'';};
+ const savedStart=root.dataset.initialStart||'',savedEnd=root.dataset.initialEnd||'';
+ let resolution=['years','months','weeks','days'].includes(root.dataset.initialResolution)?root.dataset.initialResolution:'years';
+ let selectedCell=root.dataset.initialCell||'',currentYear=null,currentMonth=null,weekStart='';
+ let counts=[],loadedView='',loading=false,renderRevision=0;
+ const bucketView=value=>value==='years'?'months':'days';
+ const setAction=(start,end,level,cell)=>{action.dataset.nodeId=nodeId;action.dataset.start=start||'';action.dataset.end=end||'';action.dataset.resolution=level||'';action.dataset.cell=cell||'';action.click();};
+ const fail=error=>{const message=error instanceof Error?error.message:'Calendar query failed.';errorNode.hidden=false;errorNode.textContent=message;root.dispatchEvent(new CustomEvent('maestro:provider-error',{bubbles:true,detail:{message,terminal:false}}));};
+ const render=async(direction=0)=>{
+  const revision=++renderRevision,stateDoc=document.implementation.createDocument('','calendar-buckets-state',null),state=stateDoc.documentElement;
+  const set=(name,value)=>state.setAttribute(name,String(value??''));
+  set('resolution',resolution);set('direction',direction);set('focus-date',(savedStart||savedEnd||new Date().toISOString()).slice(0,10));
+  if(Number.isInteger(currentYear))set('year',currentYear);if(Number.isInteger(currentMonth))set('month',currentMonth+1);if(weekStart)set('week-start',weekStart);
+  set('minimum','');set('maximum','');set('selection-start',utcDate(fromInput.value).slice(0,10));set('selection-end',utcDate(toInput.value).slice(0,10));
+  set('selected-cell',selectedCell);set('counts-loaded',loadedView!=='');set('fetching',loading);set('bucket-error','');
+  for(const item of counts){const c=stateDoc.createElement('count');c.setAttribute('day',item.day);c.setAttribute('value',String(item.value));state.appendChild(c);}
+  const outputText=await api.transformXml(stylesheet,new XMLSerializer().serializeToString(stateDoc),signal);signal.throwIfAborted();if(revision!==renderRevision)return;
+  const output=parseXml(outputText).documentElement;if(output.localName!=='div'||output.getAttribute('data-bucket-render')!=='true')throw new Error('Calendar XSLT returned an invalid rendering.');
+  currentYear=Number(output.getAttribute('data-year'));currentMonth=Number(output.getAttribute('data-month'))-1;weekStart=output.getAttribute('data-week-start')||weekStart;
+  heading.textContent=output.getAttribute('data-heading')||'';previous.disabled=output.getAttribute('data-prev-disabled')==='true';next.disabled=output.getAttribute('data-next-disabled')==='true';
+  previous.setAttribute('aria-label',output.getAttribute('data-prev-label')||'Previous period');next.setAttribute('aria-label',output.getAttribute('data-next-label')||'Next period');
+  grid.className=output.getAttribute('data-grid-class')||'grid gap-1 grid-cols-3';grid.replaceChildren(...Array.from(output.children,c=>document.importNode(c,true)));
+  root.querySelectorAll('[data-resolution]').forEach(b=>{const active=b.dataset.resolution===resolution;b.setAttribute('aria-pressed',String(active));b.dataset.state=active?'on':'off';});
+ };
+ const loadBuckets=async()=>{
+  const viewType=bucketView(resolution);if(loading||loadedView===viewType){await render();return;}
+  loading=true;if(loadingNode)loadingNode.hidden=false;await render();
+  try{
+   const source=parseXml(api.cloneQuery(queryXml,signal,'exact')),envelope=document.implementation.createDocument('','temporal-query',null);
+   envelope.documentElement.setAttribute('node-id',nodeId);envelope.documentElement.setAttribute('view-type',viewType);
+   envelope.documentElement.appendChild(envelope.importNode(source.documentElement,true));
+   const derived=await api.transformXml(stylesheet,new XMLSerializer().serializeToString(envelope),signal);signal.throwIfAborted();
+   const responseXml=await api.executeQuery({kind:'fct',queryXml:derived},signal);signal.throwIfAborted();
+   const response=parseXml(responseXml),result=Array.from(response.getElementsByTagName('*')).find(n=>n.localName==='result');
+   if(!result){const error=Array.from(response.getElementsByTagName('*')).find(n=>n.localName==='error');throw new Error(error?.textContent||'Calendar FCT response did not contain a result.');}
+   const totals=new Map(),rows=Array.from(result.getElementsByTagName('*')).filter(n=>n.localName==='row');
+   for(const row of rows){const cols=Array.from(row.children).filter(n=>n.localName==='column'),raw=cols[0]?.textContent?.trim()||'';
+    const lexical=viewType==='months'?(/^\\d{4}-\\d{2}/.exec(raw)?.[0]||''):(/^\\d{4}-\\d{2}-\\d{2}/.exec(raw)?.[0]||'');
+    const key=lexical?(viewType==='months'?lexical+'-01':lexical):'',value=Number(cols[1]?.textContent??0);
+    if(key&&Number.isFinite(value)&&value>=0)totals.set(key,(totals.get(key)||0)+value);
+   }
+   counts=Array.from(totals,([day,value])=>({day,value}));loadedView=viewType;
+  }catch(error){if(!signal.aborted)fail(error);counts=[];loadedView=viewType;}
+  finally{loading=false;if(loadingNode)loadingNode.hidden=true;if(!signal.aborted)await render();}
+ };
+ const chooseResolution=value=>{
+  if(!['years','months','weeks','days'].includes(value)||value===resolution)return;
+  const before=bucketView(resolution);resolution=value;
+  if(before!==bucketView(value)){loadedView='';void loadBuckets();}else void render();
+ };
+ grid.addEventListener('click',event=>{
+  const button=event.target instanceof Element?event.target.closest('button[data-calendar-bucket]'):null;
+  if(!button||!grid.contains(button)||button.disabled)return;
+  const start=button.dataset.start||'',end=button.dataset.end||'',cell=button.dataset.cell||'';if(!start||!end)return;
+  selectedCell=cell;fromInput.value=localDate(start);toInput.value=localDate(end);
+  const nextResolution=cell.startsWith('month:')?'months':cell.startsWith('week:')?'weeks':cell.startsWith('day:')?'days':resolution;
+  if(cell.startsWith('month:')){const m=/^month:(\\d{4})-(\\d{1,2})$/.exec(cell);if(m){currentYear=Number(m[1]);currentMonth=Number(m[2]);}}
+  if(cell.startsWith('week:'))weekStart=start.slice(0,10);
+  const before=bucketView(resolution);resolution=nextResolution;setAction(start,end,nextResolution,cell);
+  if(before!==bucketView(resolution)){loadedView='';void loadBuckets();}else void render();
+ });
+ previous.addEventListener('click',()=>void render(-1));next.addEventListener('click',()=>void render(1));
+ root.querySelectorAll('[data-resolution]').forEach(b=>b.addEventListener('click',()=>chooseResolution(b.dataset.resolution)));
+ applyButton.addEventListener('click',()=>{const start=utcDate(fromInput.value),end=utcDate(toInput.value);if(start&&end&&start>end){fail(new Error('From must not be after To.'));return;}selectedCell='';clearButton.hidden=!(start||end);setAction(start,end,resolution,'');});
+ clearButton.addEventListener('click',()=>{fromInput.value='';toInput.value='';selectedCell='';clearButton.hidden=true;setAction('','','','');void render();});
+ fromInput.addEventListener('change',()=>{selectedCell='';});toInput.addEventListener('change',()=>{selectedCell='';});
+ try{signal.throwIfAborted();fromInput.value=localDate(savedStart);toInput.value=localDate(savedEnd);clearButton.hidden=!(savedStart||savedEnd);
+  await loadBuckets();signal.throwIfAborted();root.dataset.providerPhase='ready';root.removeAttribute('aria-busy');
+  root.dispatchEvent(new CustomEvent('maestro:provider-rendered',{bubbles:true,detail:{componentUrn:urn}}));
+ }catch(error){if(!signal.aborted)fail(error);}
 })();
-]]></script>
-  </section>
+]]></script>  </section>
  </xsl:template>
 </xsl:stylesheet>
 """ .

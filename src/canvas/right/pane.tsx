@@ -325,41 +325,10 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     visit(queryTree.children);
     return active;
   }, [queryTree]);
-  const activeRecordFacetValues = useMemo(() => {
-    const active = new Map<string, typeof queryTree.children>();
-    const visit = (nodes: typeof queryTree.children) => {
-      for (const node of nodes) {
-        if ((node.name === "property" || node.name === "property-of") &&
-            node.attributes.iri && !containsView(node.children)) {
-          active.set(`${node.name}\u0000${node.attributes.iri}`, node.children.filter(child => child.name === "value" && child.text !== undefined && !child.attributes.rangeStart && !child.attributes.rangeEnd && (!child.attributes.op || child.attributes.op === "=" || child.attributes.op === "eq")));
-        }
-        visit(node.children);
-      }
-    };
-    const containsView = (nodes: typeof queryTree.children): boolean =>
-      nodes.some(node => node.name === "view" || containsView(node.children));
-    visit(queryTree.children);
-    return active;
-  }, [queryTree]);
-  const filterRecordFacetRows = (rows: typeof visibleProperties) => rows.flatMap(item => {
-    const selected = activeRecordFacetValues.get(`${item.direction}\u0000${item.property}`);
-    if (!selected) return [];
-    if (!selected.length) return [item];
-    const values = item.values.filter(value => selected.some(node => {
-      if ((node.text ?? "") !== value.value) return false;
-      const selectedLanguage = (node.attributes["xml:lang"] ?? "").toLowerCase();
-      if (selectedLanguage !== (value.lang ?? "").toLowerCase()) return false;
-      const datatype = node.attributes.datatype ?? "";
-      if (datatype === "uri") return value.termType === "uri";
-      if (!datatype || datatype === "string" || datatype === "http://www.w3.org/2001/XMLSchema#string") {
-        return value.termType !== "uri";
-      }
-      return value.termType !== "uri" && value.datatype === datatype;
-    }));
-    return values.length ? [{ ...item, values }] : [];
-  });
-  const facetVisibleProperties = filterRecordFacetRows(visibleProperties);
-  const facetVisibleRoles = filterRecordFacetRows(visibleRoles);
+  const facetVisibleProperties = visibleProperties.filter(item =>
+    activeRecordFacetUris.has(`${item.direction}\u0000${item.property}`));
+  const facetVisibleRoles = visibleRoles.filter(item =>
+    activeRecordFacetUris.has(`${item.direction}\u0000${item.property}`));
   const displayedProperties = recordFacetsOnly ? facetVisibleProperties : visibleProperties;
   const displayedRoles = recordFacetsOnly ? facetVisibleRoles : visibleRoles;
   const [inlineWands, setInlineWands] = useState<InlineWandItem[]>([]);

@@ -114,7 +114,7 @@
        the FCT result XML. No bespoke JS object model is the provider input. -->
   <!-- Stage 1: compile an occurrence-scoped check for at least one
        plain or language-tagged string in the selected predicate's population. -->
-  <xsl:template match="/mctx:context[mctx:compiled]">
+  <xsl:template match="/mctx:context[mctx:compiled]" priority="2">
     <xsl:variable name="node-id" select="string(mctx:population-evidence/@node-id)"/>
     <xsl:variable name="where" select="string(mctx:compiled/mctx:where)"/>
     <query-request timeout="{mctx:compiled/@timeout}" valid="{matches($node-id, '^[a-z][a-z0-9]*$') and $where != ''}">

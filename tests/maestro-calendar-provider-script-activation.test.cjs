@@ -22,11 +22,11 @@ test("Calendar provider script is valid JavaScript in its RDF source", () => {
 
 test("provider script activation preserves raw JavaScript entities and replaces comment markers through their parent", () => {
   const source = fs.readFileSync("src/lib/maestro-provider-dom.ts", "utf8");
-  assert.ok(source.includes('const source = script.textContent ?? ""'));
-  assert.ok(source.includes("const cdata ="));
+  assert.ok(source.includes("serializedScriptSources = Array.from(html.matchAll("));
+  assert.ok(source.includes("const source = serializedScriptSources[index] ?? script.textContent ??"));
   assert.ok(!source.includes('createElement("textarea")'));
   assert.ok(!source.includes("decoder.innerHTML = source"));
-  assert.ok(source.includes("executable.textContent = decodedSource"));
+  assert.ok(source.includes("executable.textContent = source"));
   assert.ok(source.includes("maestro:provider-script-error"));
   assert.ok(source.includes("parent.replaceChild(executable, marker)"));
   assert.ok(!source.includes("marker.replaceWith("));

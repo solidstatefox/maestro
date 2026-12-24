@@ -21,7 +21,7 @@ export async function compileProviderXsltQuery(queryXml: string, shapeUri: strin
   }
   if (doc.documentElement.localName !== "query-request") {
     const rootName = doc.documentElement.nodeName || "(no document element)";
-    throw new Error(`Provider query XSLT returned <${rootName}> instead of <query-request>. Output: ${output.slice(0, 500)}`);
+    throw new Error(`Provider query XSLT returned <${rootName}> instead of <query-request>.`);
   }
   if (doc.documentElement.getAttribute("valid") === "false") throw new Error("Provider input shape has no usable query alternatives.");
   const sparql = doc.documentElement.getElementsByTagName("sparql")[0]?.textContent?.trim() ?? "";

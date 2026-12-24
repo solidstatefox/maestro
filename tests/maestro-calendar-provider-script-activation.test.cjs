@@ -46,8 +46,10 @@ test("Calendar and Tag Cloud query templates win over their generic context rend
   const tagCloud = fs.readFileSync("graph/shacl-policies/tag-cloud/provider.ttl", "utf8");
   assert.match(calendar, /template match="\/mctx:context\[mctx:compiled\]" priority="2"/);
   assert.match(tagCloud, /template match="\/mctx:context\[mctx:compiled\]" priority="2"/);
-  assert.match(calendar, /<xsl:output method="xml"[^>]*cdata-section-elements="script"/);
-  assert.match(tagCloud, /<xsl:output method="html"[^>]*cdata-section-elements="script"/);
+  assert.match(calendar, /xmlns:h="http:\/\/www\.w3\.org\/1999\/xhtml"/);
+  assert.match(tagCloud, /xmlns:h="http:\/\/www\.w3\.org\/1999\/xhtml"/);
+  assert.match(calendar, /<xsl:output method="xml"[^>]*cdata-section-elements="h:script"/);
+  assert.match(tagCloud, /<xsl:output method="html"[^>]*cdata-section-elements="h:script"/);
 });
 
 test("Tag Cloud provider script remains parseable and uses the shared raw-script activation path", () => {

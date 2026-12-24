@@ -188,9 +188,9 @@
   };
   void (async () => {
     signal.throwIfAborted();
-    // The context stylesheet has already serialized the detached data-plane
-    // query and current results. Keep FCT XML opaque in JavaScript: XSLT
-    // clones/rewrites the query and combines both result documents.
+    // The context stylesheet has serialized the detached data-plane query
+    // and current results. The shared FCT query API derives the co-occurrence
+    // query; XSLT is used only to render the returned result documents.
     const property = escapeAttribute(root.dataset.property || "");
     const nodeId = escapeAttribute(root.dataset.nodeId || "");
     // Query-tree derivation and ID allocation belong to the shared static FCT

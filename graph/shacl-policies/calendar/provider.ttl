@@ -915,9 +915,18 @@
     clearButton.hidden = false;
     fromInput.value = localDate(start);
     toInput.value = localDate(end);
-    fromPicker.refresh();
-    toPicker.refresh();
-    setAction(start,end,resolution,cell);
+    const selectedResolution = cell.startsWith('month:') ? 'months'
+      : cell.startsWith('week:') ? 'weeks'
+      : cell.startsWith('day:') ? 'days' : resolution;
+    resolution = selectedResolution;
+    if (cell.startsWith('month:')) {
+      const selectedMonth = /^month:(\\d{4})-(\\d{1,2})$/.exec(cell);
+      if (selectedMonth) {
+        currentYear = Number(selectedMonth[1]);
+        currentMonth = Number(selectedMonth[2]);
+      }
+    }
+    setAction(start,end,selectedResolution,cell);
     void render();
   });
   try {

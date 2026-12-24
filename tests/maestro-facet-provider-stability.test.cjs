@@ -6,27 +6,27 @@ const read = path => fs.readFileSync(path, "utf8");
 
 test("facet render readiness uses a lightweight token and a stable callback", () => {
   const source = read("src/canvas/left/personal-facet-provider.tsx");
-  assert.doesNotMatch(source, /JSON\\.stringify\\(\\[stylesheet, providerUri, componentUrn, queryXml, resultXml/);
-  assert.match(source, /const renderIdentity = useMemo\\(\\(\\) => \\(\\{\\}\\)/);
-  assert.match(source, /const onRendered = useCallback\\(\\(\\) => setRendered\\(\\{identity:renderIdentityRef\\.current,ready:true\\}\\), \\[\\]\\)/);
+  assert.doesNotMatch(source, /JSON\.stringify\(\[stylesheet, providerUri, componentUrn, queryXml, resultXml/);
+  assert.match(source, /const renderIdentity = useMemo\(\(\) => \(\{\}\)/);
+  assert.match(source, /const onRendered = useCallback\(\(\) => setRendered\(\{identity:renderIdentityRef\.current,ready:true\}\), \[\]\)/);
 });
 
 test("provider host keeps the latest rendered callback without making it an execution dependency", () => {
   const source = read("src/components/ui/maestro-provider-host.tsx");
-  assert.match(source, /const renderedCallback=useRef\\(onRendered\\)/);
-  assert.match(source, /renderedCallback\\.current=onRendered/);
+  assert.match(source, /const renderedCallback=useRef\(onRendered\)/);
+  assert.match(source, /renderedCallback\.current=onRendered/);
   const effect = source.slice(source.indexOf("foregroundCoordinator.execute") - 1800, source.indexOf("const permissionRequired"));
   assert.doesNotMatch(effect, /providerScope, onRendered,/);
-  assert.match(effect, /renderedCallback\\.current\\?\\.\\(\\)/);
+  assert.match(effect, /renderedCallback\.current\?\.\(\)/);
 });
 
 test("selected facet values do not participate in provider discovery request identity or effect dependencies", () => {
   const source = read("src/canvas/left/personal-facet-providers.tsx");
-  assert.match(source, /JSON\\.stringify\\(\\[applicabilityKey, options\\.refreshRevision \\?\\? 0\\]\\)/);
+  assert.match(source, /JSON\.stringify\(\[applicabilityKey, options\.refreshRevision \?\? 0\]\)/);
   const effect = source.slice(source.indexOf("void discoverClientFacetProviders"), source.indexOf("const selected ="));
-  assert.doesNotMatch(effect, /\\bqueryXml\\b/);
-  assert.match(effect, /queryXmlRef\\.current/);
-  assert.match(effect, /provenanceXmlRef\\.current/);
+  assert.doesNotMatch(effect, /\bqueryXml\b/);
+  assert.match(effect, /queryXmlRef\.current/);
+  assert.match(effect, /provenanceXmlRef\.current/);
 });
 
 test("provider discovery and XSLT phases expose opt-in timings", () => {
@@ -42,7 +42,7 @@ test("provider discovery and XSLT phases expose opt-in timings", () => {
 
 test("provider script activation uses exact serialized source before HTML parsing", () => {
   const source = read("src/lib/maestro-provider-dom.ts");
-  assert.match(source, /serializedScriptSources = Array\\.from\\(html\\.matchAll/);
-  assert.match(source, /serializedScriptSources\\[index\\] \\?\\? script\\.textContent/);
-  assert.match(source, /executable\\.textContent = source/);
+  assert.match(source, /serializedScriptSources = Array\.from\(html\.matchAll/);
+  assert.match(source, /serializedScriptSources\[index\] \?\? script\.textContent/);
+  assert.match(source, /executable\.textContent = source/);
 });

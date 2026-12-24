@@ -107,7 +107,7 @@
   xmlns:map="http://www.w3.org/2005/xpath-functions/map"
   xmlns:s="http://www.w3.org/2005/sparql-results#"
   exclude-result-prefixes="xs math fct mctx mui map s">
-  <xsl:output method="html" omit-xml-declaration="yes"/>
+  <xsl:output method="html" omit-xml-declaration="yes" cdata-section-elements="script"/>
   <xsl:mode name="query-copy" on-no-match="shallow-copy"/>
 
   <!-- The standard provider envelope carries the detached live FCT query and

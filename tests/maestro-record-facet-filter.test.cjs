@@ -17,8 +17,8 @@ test("Record header exposes a funnel toggle beside Linked Data dereference", () 
 test("Record facet-only mode filters complete property and role rows by active query predicates", () => {
   const source = fs.readFileSync("src/canvas/right/pane.tsx", "utf8");
   assert.match(source, /node\.name === "property" \|\| node\.name === "property-of"/);
-  assert.match(source, /const facetVisibleProperties = visibleProperties\.filter\(item => activeRecordFacetUris\.has\(item\.property\)\)/);
-  assert.match(source, /const facetVisibleRoles = visibleRoles\.filter\(item => activeRecordFacetUris\.has\(item\.property\)\)/);
+    assert.match(source, /const facetVisibleProperties = visibleProperties\.filter\(item => activeRecordFacetUris\.has\(\`\$\{item\.direction\}\\\\u0000\$\{item\.property\}\`\)\)/);
+    assert.match(source, /const facetVisibleRoles = visibleRoles\.filter\(item => activeRecordFacetUris\.has\(\`\$\{item\.direction\}\\\\u0000\$\{item\.property\}\`\)\)/);
   assert.match(source, /displayedProperties\.map\(\(item\)/);
   assert.match(source, /displayedRoles\.map\(\(item\)/);
 });

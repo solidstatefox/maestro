@@ -15,7 +15,14 @@ export async function compileProviderXsltQuery(queryXml: string, shapeUri: strin
   // executed here; activation remains gated by the independent mui:allowScript grant.
   const output = await transformWithMaestroSaxon(stylesheet, compiled.xml, { signal, providerExecutableMarkup: true });
   const doc = new DOMParser().parseFromString(output, "application/xml");
-  if (doc.querySelector("parsererror") || doc.documentElement.localName !== "query-request") throw new Error("Provider returned an invalid query request.");
+  const parserError = doc.getElementsByTagName("parsererror")[0];
+  if (parserError) {
+    throw new Error(`Provider query XSLT returned malformed XML: ${(parserError.textContent ?? "").trim().slice(0, 500)}`);
+  }
+  if (doc.documentElement.localName !== "query-request") {
+    const rootName = doc.documentElement.nodeName || "(no document element)";
+    throw new Error(`Provider query XSLT returned <${rootName}> instead of <query-request>. Output: ${output.slice(0, 500)}`);
+  }
   if (doc.documentElement.getAttribute("valid") === "false") throw new Error("Provider input shape has no usable query alternatives.");
   const sparql = doc.documentElement.getElementsByTagName("sparql")[0]?.textContent?.trim() ?? "";
   if (!sparql || !/\bSELECT\b/i.test(sparql) || !/\bWHERE\b/i.test(sparql))

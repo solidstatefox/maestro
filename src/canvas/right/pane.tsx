@@ -172,6 +172,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     setRecordKindFilterState(kind);
     if(typeof window!=="undefined")try{window.localStorage.setItem("maestro:kind:record",kind);}catch{}
   };
+  const [recordFacetsOnly, setRecordFacetsOnly] = useState(false);
   const [xsltPortals, setXsltPortals] = useState<ReturnType<typeof getMaestroComponentPortals>>([]);
   const [recordExportOpen, setRecordExportOpen] = useState(false);
   const [recordExportFormat, setRecordExportFormat] = useState<RecordExportFormat>("turtle");
@@ -314,13 +315,18 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     const containsView = (nodes: typeof queryTree.children): boolean => nodes.some(node => node.name === "view" || containsView(node.children));
     const visit = (nodes: typeof queryTree.children) => {
       for (const node of nodes) {
-        if (node.name === "property" && node.attributes.iri && !containsView(node.children)) active.add(node.attributes.iri);
+        if ((node.name === "property" || node.name === "property-of") &&
+            node.attributes.iri && !containsView(node.children)) active.add(node.attributes.iri);
         visit(node.children);
       }
     };
     visit(queryTree.children);
     return active;
   }, [queryTree]);
+  const facetVisibleProperties = visibleProperties.filter(item => activeRecordFacetUris.has(item.property));
+  const facetVisibleRoles = visibleRoles.filter(item => activeRecordFacetUris.has(item.property));
+  const displayedProperties = recordFacetsOnly ? facetVisibleProperties : visibleProperties;
+  const displayedRoles = recordFacetsOnly ? facetVisibleRoles : visibleRoles;
   const [inlineWands, setInlineWands] = useState<InlineWandItem[]>([]);
   const wandPortalsRef = useRef<InlineWandItem[]>([]);
   const formattedRef = fullscreenPane ? fullscreenFormattedRef : formattedRecordContainerRef;
@@ -697,6 +703,17 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                     </button>} />
                     <TooltipContent>{includeLinkedData ? "Linked Data import enabled" : "Import Linked Data into your Personal Graph Server"}</TooltipContent>
                   </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger render={<button type="button"
+                      aria-label={recordFacetsOnly ? "Show all Record properties" : "Show only faceted Record properties"}
+                      aria-pressed={recordFacetsOnly}
+                      title={recordFacetsOnly ? "Show all properties and values" : "Show only properties and values that are facets"}
+                      onClick={() => setRecordFacetsOnly(value => !value)}
+                      className={`inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background ${recordFacetsOnly ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>
+                      <Funnel className="size-4" aria-hidden="true" />
+                    </button>} />
+                    <TooltipContent>{recordFacetsOnly ? "Showing only active query facets" : "Show only active query facets"}</TooltipContent>
+                  </Tooltip>
                   {linkedDataImportError && <ErrorDetails prefix="Linked Data import" error={linkedDataImportError} />}
                   {sessionIndex === 0 && workspace.accessCapabilities.canShowRecordStatusActions && recordStatus.enabled && selectedRecordTermType !== "bnode" && <RecordStatusButtons statuses={recordStatus} />}
                   {recordGraphError && endpointReadyForQuery && <ErrorDetails prefix="Graph discovery failed" error={recordGraphError} />}{loadingRecordAuthors && <span className="text-xs text-muted-foreground"><ElapsedStatus label="Loading authors" category="record" operationClock={workspace.recordAuthorClock} /></span>}{recordAuthorError && <ErrorDetails prefix="Author metadata" error={recordAuthorError} />}
@@ -877,7 +894,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                     </Tabs>
                   </div>
                 )}
-                {visibleProperties.length > 0 && <section>
+                {displayedProperties.length > 0 && <section>
                   <h3 className="mb-2 text-sm font-semibold">Properties</h3>
                   <table className={DEFAULT_RECORD_TABLE} about={selectedUri} data-maestro-record-subject="true">
                     <thead>
@@ -887,7 +904,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                       </tr>
                     </thead>
                     <tbody>
-                      {visibleProperties.map((item) => (
+                      {displayedProperties.map((item) => (
                         <tr key={`${item.property}`} data-maestro-predicate={item.property} data-maestro-direction={item.direction} className={DEFAULT_RECORD_ROW}>
                           <td className={DEFAULT_RECORD_PROPERTY_CELL}>
                             <button type="button" className={DEFAULT_RECORD_PROPERTY_BUTTON}
@@ -962,7 +979,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                     </tbody>
                   </table>
                 </section>}
-                {visibleRoles.length > 0 && <section className="mt-6">
+                {displayedRoles.length > 0 && <section className="mt-6">
                   <h3 className="mb-2 text-sm font-semibold">Roles</h3>
                   <table className={DEFAULT_RECORD_TABLE} about={selectedUri} data-maestro-record-subject="true">
                     <thead>
@@ -972,7 +989,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                       </tr>
                     </thead>
                     <tbody>
-                      {visibleRoles.map((item) => (
+                      {displayedRoles.map((item) => (
                         <tr key={`${item.property}-of`} data-maestro-predicate={item.property} data-maestro-direction={item.direction} className={DEFAULT_RECORD_ROW}>
                           <td className={DEFAULT_RECORD_PROPERTY_CELL}>
                             <button type="button" className={DEFAULT_RECORD_PROPERTY_BUTTON}

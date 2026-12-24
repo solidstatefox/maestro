@@ -76,10 +76,12 @@ async function runFacetProviderQuery(query: string, property: string, addr: stri
   onQuery?: (query: FacetDiscoveryQuery) => void): Promise<Row[]> {
   onQuery?.({ type: "facet-provider-discovery", property, label: "Provider discovery", query, addr });
   const started = performance.now();
-  const rows = await selectPersonal(query, ctx, signal, "client-facet-providers:discoverClientFacetProviders",
-    "view", { tab: "shared", ribbon: "query" }) as Row[];
-  reportRecordPerformance("facet-provider-discovery-query", started, "query");
-  return rows;
+  try {
+    return await selectPersonal(query, ctx, signal, "client-facet-providers:discoverClientFacetProviders",
+      "view", { tab: "shared", ribbon: "query" }) as Row[];
+  } finally {
+    reportRecordPerformance("facet-provider-discovery-query", started, "query");
+  }
 }
 
 export async function discoverClientFacetProviders(

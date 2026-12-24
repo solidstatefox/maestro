@@ -87,11 +87,11 @@
 
  <!-- Stage 2: generic compileQuery() supplies the FCT focus WHERE and SHACL
       closure. This provider stylesheet adds only its numeric projection. -->
- <xsl:template match="/mctx:context[mctx:compiled]">
+ <xsl:template match="/mctx:context[mctx:compiled]" priority="3">
   <xsl:variable name="query" select="mctx:query/fct:query"/>
   <xsl:variable name="node-id" select="string(($query/@mui:facet-node-id, mctx:population-evidence/@node-id)[1])"/>
   <xsl:variable name="node" select="$query//*[(@id = $node-id) and (self::fct:property or self::fct:property-of)][1]"/>
-  <xsl:variable name="value" select="concat('?', $node-id)"/>
+  <xsl:variable name="value" select="string(mctx:compiled/@target)"/>
   <xsl:variable name="where" select="string(mctx:compiled/mctx:where)"/>
   <xsl:variable name="binding">
    <xsl:text>BIND (IF(isLiteral(</xsl:text><xsl:value-of select="$value"/>
@@ -182,6 +182,8 @@
     <button type="button" data-numeric-constant-reset="true" class="rounded px-1 underline hover:text-foreground">Reset</button>
    </div>
    </div>
+   <button type="button" hidden="hidden" data-add-action="true"
+     mui:action="fctQueryTreeApi.addProperty(undefined, event.currentTarget.dataset.property)"/>
    <button type="button" hidden="hidden" data-range-action="true"
      mui:action="fctQueryTreeApi.setPropertyRange(undefined, event.currentTarget.dataset.nodeId, event.currentTarget.dataset.start, event.currentTarget.dataset.end, &quot;decimal&quot;, &quot;&quot;, &quot;&quot;, &quot;numeric&quot;)"/>
    <textarea hidden="hidden" data-provider-field="queryXml"><xsl:value-of select="mctx:query-text"/></textarea>
@@ -210,8 +212,6 @@
   const nodeId = root.dataset.nodeId;
   const shapeUri = root.dataset.shapeUri;
   const track = root.querySelector("[data-slot=slider-track]");
-  const host = api.getComponent(urn);
-  const stylesheet = host?.dataset.maestroStylesheet || '';
   const parse = source => {
     const doc = new DOMParser().parseFromString(source, 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('Invalid numeric provider XML.');
@@ -249,7 +249,15 @@
     renderReady();
   };
   const commit = (start, end) => {
-    action.dataset.nodeId = nodeId;
+    let target = nodeId;
+    if (!target) {
+      if (start == null && end == null) return;
+      const add = root.querySelector('[data-add-action]');
+      add.dataset.property = root.dataset.property;
+      add.click();
+      target = 'property-filter-' + encodeURIComponent(root.dataset.property);
+    }
+    action.dataset.nodeId = target;
     action.dataset.start = start == null ? '' : format(start);
     action.dataset.end = end == null ? '' : format(end);
     action.click();
@@ -264,10 +272,20 @@
   let requestDiagnostic = "";
   try {
     signal.throwIfAborted();
+    const stylesheet = api.getStylesheet(signal);
     const source = parse(queryXml);
     const envelope = parse('<numeric-domain-query/>');
-    envelope.documentElement.setAttribute('node-id', nodeId);
-    envelope.documentElement.appendChild(envelope.importNode(source.documentElement, true));
+    envelope.documentElement.setAttribute('node-id', nodeId || 'numericProbe');
+    const population = envelope.importNode(source.documentElement, true);
+    envelope.documentElement.appendChild(population);
+    if (!nodeId) {
+      const view = population.getElementsByTagNameNS('*', 'view')[0];
+      if (!view) throw new Error('The current FCT query has no view.');
+      const probe = envelope.createElementNS(view.namespaceURI, 'property');
+      probe.setAttribute('iri', root.dataset.property);
+      probe.setAttribute('id', 'numericProbe');
+      view.parentNode.appendChild(probe);
+    }
     const domainQueryXml = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(envelope), signal);
     signal.throwIfAborted();
     const compiled = await api.compileQuery(domainQueryXml, shapeUri, stylesheet, signal);
@@ -287,8 +305,6 @@
     }));
     const min = number(value(response, '__maestro_min'));
     const max = number(value(response, '__maestro_max'));
-    const total = number(value(response, '__maestro_total'));
-    const eligible = number(value(response, '__maestro_eligible'));
     if (evidence.partial && (min === null || max === null)) {
       root.querySelector('[data-numeric-loading]').hidden = true;
       root.dataset.providerPhase = 'incomplete';
@@ -296,8 +312,6 @@
       renderReady();
       return;
     }
-    if (!evidence.partial && (total === null || eligible === null || total <= 0 || eligible !== total))
-      throw new Error('Every value in this facet population must be a finite native number or a valid finite numeric lexical value.');
     if (min === null || max === null || min > max) throw new Error('The current facet population has no complete finite numeric domain.');
     if (min === max) {
       root.querySelector('[data-numeric-range-ui]').hidden = true;

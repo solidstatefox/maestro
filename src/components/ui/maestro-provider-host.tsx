@@ -177,7 +177,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       };
       signal.addEventListener("abort", cleanup, {once:true});
       try {
-        registerMaestroProviderMount(componentUrn, signal, scope, queryXml);
+        registerMaestroProviderMount(componentUrn, signal, scope, queryXml, stylesheet);
         if(shareNavigation.current)registerProviderShareNavigation(signal,{queryXml,openShareUrl:url=>shareNavigation.current?.(url)??false});
         mountedLease.current=signal;
         updateProviderFacetValues(signal,facetSnapshot.current);
@@ -274,6 +274,6 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} data-maestro-stylesheet={stylesheet} />
+    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} />
   </div>;
 }

@@ -68,21 +68,13 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
     if (options.allowScripts === true) {
       const executable = document.createElement("script");
       for (const attr of Array.from(script.attributes)) executable.setAttribute(attr.name, attr.value);
-      // The provider stylesheet serializes XML. In an HTML <script> raw-text
-      // element, character references such as &lt; and &amp; are not decoded by
-      // the HTML parser, so decode the XML text node before compiling it.
+      // HTML script elements are raw-text: character references in provider
+      // JavaScript are source characters, not markup entities. Decoding them
+      // through a textarea corrupts strings such as "&quot;" and "&amp;".
+      // Only remove an XML CDATA wrapper when the serializer retained it.
       const source = script.textContent ?? "";
-      // The XSLT result is XML-serialized, but DOMParser(text/html) leaves
-      // character references untouched inside script raw text. Decode those
-      // references as HTML text, without parsing provider text as markup.
-      const decoder = document.createElement("textarea");
-      decoder.innerHTML = source;
-      let decodedSource = decoder.value;
-      // Some XML serializers retain CDATA delimiters and surrounding whitespace
-      // in script text. Remove the wrapper as a whole, not only when the closing
-      // delimiter is the final character.
-      const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(decodedSource);
-      if (cdata) decodedSource = cdata[1];
+      const cdata = /^\\s*<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>\\s*$/.exec(source);
+      const decodedSource = cdata ? cdata[1] : source;
       executable.textContent = decodedSource;
       const parent = marker.parentNode;
       if (parent) {

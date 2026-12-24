@@ -399,6 +399,8 @@ export type RecordPaneWorkspace = Pick<WorkspaceController,
   | "selectedGroupRecord"
   | "selectedRecordAuthor"
   | "selectedRecordCategory"
+  | "recordFacetsOnly"
+  | "setRecordFacetsOnly"
   | "includeLinkedData"
   | "setIncludeLinkedData"
   | "linkedDataImportGraph"

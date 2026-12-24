@@ -73,7 +73,7 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
       // through a textarea corrupts strings such as "&quot;" and "&amp;".
       // Only remove an XML CDATA wrapper when the serializer retained it.
       const source = script.textContent ?? "";
-      const cdata = /^\\s*<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>\\s*$/.exec(source);
+      const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(source);
       const decodedSource = cdata ? cdata[1] : source;
       executable.textContent = decodedSource;
       const parent = marker.parentNode;

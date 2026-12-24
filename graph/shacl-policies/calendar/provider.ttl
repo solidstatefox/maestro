@@ -534,8 +534,7 @@
   } catch (error) {
     if (signal.aborted) return;
     const message = error instanceof Error ? error.message : 'Calendar query failed.';
-    fail(message, 'FCT query:
-' + queryXml);
+    fail(message, 'FCT query:\\n' + queryXml);
   }
 })();
 ]]></script>

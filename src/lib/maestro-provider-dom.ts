@@ -72,12 +72,16 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
       // element, character references such as &lt; and &amp; are not decoded by
       // the HTML parser, so decode the XML text node before compiling it.
       const source = script.textContent ?? "";
-      const decoded = new DOMParser().parseFromString(
-        `<maestro-script>${source}</maestro-script>`,
-        "application/xml",
-      );
-      const parserError = decoded.querySelector("parsererror");
-      executable.textContent = parserError ? source : decoded.documentElement.textContent ?? "";
+      // The XSLT result is XML-serialized, but DOMParser(text/html) leaves
+      // character references untouched inside script raw text. Decode those
+      // references as HTML text, without parsing provider text as markup.
+      const decoder = document.createElement("textarea");
+      decoder.innerHTML = source;
+      let decodedSource = decoder.value;
+      if (decodedSource.startsWith("<![CDATA[") && decodedSource.endsWith("]]>")) {
+        decodedSource = decodedSource.slice(9, -3);
+      }
+      executable.textContent = decodedSource;
       const parent = marker.parentNode;
       if (parent) parent.replaceChild(executable, marker);
     } else {

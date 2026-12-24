@@ -8,7 +8,7 @@ import { ProviderFurnitureChannel, type ProviderResults, type ProviderResultsPag
 import { ProviderFacetPresentation, type ProviderFacetValues } from "./provider-facet-presentation";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { fctProjectPage } from "@/lib/fct-client";
-import { snapshotFctQueryXml } from "./fct-query-api";
+import { createCooccurringPropertyWidgetQuery, parseFctAuthoringTree, serializeFctQuery, snapshotFctQueryXml } from "./fct-query-api";
 import { mergeValuesQueryClone } from "@/canvas/utils/fct-response";
 import { publishXsltFacetDecorations, resetFacetDecorations, type DecorationFacet } from "@/lib/facet-decoration-contract";
 import { dispatchMaestroQueryAction } from "@/lib/maestro-query-action";
@@ -198,6 +198,8 @@ export type MaestroProviderBrowserApi = {
   executeQuery: (query: ProviderQueryRequest, signal?: AbortSignal) => Promise<string>;
   /** Detached, validated FCT clone for provider-owned derived-query construction. */
   cloneQuery: (queryXml: string, signal: AbortSignal, plane?: "exact" | "data") => string;
+  /** Build an isolated Tag Cloud co-occurrence query through the shared FCT query API. */
+  createCooccurringQuery: (queryXml: string, propertyUri: string, selectedNodeId: string, signal: AbortSignal) => string;
   compileQuery: typeof compileProviderXsltQuery;
   transformXml: (stylesheet: string, xml: string, signal?: AbortSignal) => Promise<string>;
   projectPage: typeof fctProjectPage;
@@ -232,6 +234,15 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
     subscribeFacetValues: (listener,signal) => requireFacetPresentation(signal).subscribe(listener),
     executeQuery: (query, signal) => executeProviderDerivedQuery(query, signal, requireMountScope(signal)),
     cloneQuery: (queryXml, signal, plane = "data") => { requireMountScope(signal); return snapshotFctQueryXml(queryXml, plane); },
+    createCooccurringQuery: (queryXml, propertyUri, selectedNodeId, signal) => {
+      requireMountScope(signal);
+      signal.throwIfAborted();
+      if (!propertyUri.trim() || !selectedNodeId.trim()) throw new Error("Tag Cloud requires a predicate IRI and selected FCT node ID.");
+      const sourceTree = parseFctAuthoringTree(queryXml);
+      const derivedTree = createCooccurringPropertyWidgetQuery(sourceTree, propertyUri, selectedNodeId);
+      signal.throwIfAborted();
+      return serializeFctQuery(derivedTree);
+    },
     compileQuery: compileProviderXsltQuery,
     transformXml: (stylesheet, xml, signal) => transformWithMaestroSaxon(stylesheet, xml, { signal, providerExecutableMarkup: true }),
     projectPage: (xml, resources, columns, signal, bookmarked, fresh) =>

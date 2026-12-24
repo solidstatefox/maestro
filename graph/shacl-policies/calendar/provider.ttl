@@ -28,8 +28,8 @@
  exclude-result-prefixes="mctx">
  <xsl:output method="xml" omit-xml-declaration="yes" cdata-section-elements="script"/>
 
- <!-- Stage 3: render a host-mounted shadcn-style calendar picker. The
-      provider script obtains the actual domain before enabling date input. -->
+ <!-- Render only. TypeScript builds and executes the date-domain query
+      independently through the active provider mount. -->
  <xsl:template match="/mctx:context">
   <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'])"/>
   <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>

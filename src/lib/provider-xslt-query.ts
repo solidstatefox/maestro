@@ -10,7 +10,10 @@ export async function compileProviderXsltQuery(queryXml: string, shapeUri: strin
   if (!shapeUri || !stylesheet) throw new Error("The provider has no SHACL shape or query stylesheet.");
   const shapeXml = await readProviderShapeXml(shapeUri, signal);
   const compiled = providerFctContextXml(queryXml, shapeXml, shapeUri, expectedEvidence);
-  // Provider query compilation consumes the same approved template used for rendering.\n  // Its literal <script> result is carried through this pass but is not mounted or\n  // executed here; activation remains gated by the independent mui:allowScript grant.\n  const output = await transformWithMaestroSaxon(stylesheet, compiled.xml, { signal, providerExecutableMarkup: true });
+  // Provider query compilation consumes the same approved template used for rendering.
+  // Its literal <script> result is carried through this pass but is not mounted or
+  // executed here; activation remains gated by the independent mui:allowScript grant.
+  const output = await transformWithMaestroSaxon(stylesheet, compiled.xml, { signal, providerExecutableMarkup: true });
   const doc = new DOMParser().parseFromString(output, "application/xml");
   if (doc.querySelector("parsererror") || doc.documentElement.localName !== "query-request") throw new Error("Provider returned an invalid query request.");
   if (doc.documentElement.getAttribute("valid") === "false") throw new Error("Provider input shape has no usable query alternatives.");

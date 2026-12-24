@@ -4,7 +4,7 @@
 export const ICON_STROKE_WIDTH = 1.0;
 export const MONOSPACE_FONT_FAMILY = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace";
 export const SPARQL_UPDATE_MAX_BYTES = 2_000_000;
-/** Python build step writes seven deterministic graph archives and graph/digests.json. */
+/** Python build step writes one deterministic archive per seeded graph and graph/digests.json. */
 
 export const GRAPH = {
   STATE_MACHINES: "state-machines", STATUS: "status", SHACL_POLICIES: "shacl-policies",
@@ -47,15 +47,15 @@ export function resolveGraph(key: GraphKey, base: string): string {
   return template.replace("{base}", base.replace(/\/+$/, ""));
 }
 
-/** Seven independently provisioned RDF Sink destinations and their deterministic archive names. */
+/** RDF Sink destinations. Archive filenames are derived uniformly from each graph key. */
 export const GRAPH_SEED_SINKS = [
-  { graph: GRAPH.BUILDER, folder: "maestro-builder-rdf-sink", archive: "builder.tar.gz" },
-  { graph: GRAPH.GRAPHS, folder: "maestro-graphs-rdf-sink", archive: "graphs.tar.gz" },
-  { graph: GRAPH.ONTOLOGY_CACHE, folder: "maestro-ontology-cache-rdf-sink", archive: "ontology/cache.tar.gz" },
-  { graph: GRAPH.OTC_TRANSCODERS, folder: "maestro-otc-transcoders-rdf-sink", archive: "otc/transcoders.tar.gz" },
-  { graph: GRAPH.SHACL_POLICIES, folder: "maestro-shacl-policies-rdf-sink", archive: "shacl-policies.tar.gz" },
-  { graph: GRAPH.STATE_MACHINES, folder: "maestro-state-machines-rdf-sink", archive: "state-machines.tar.gz" },
-  { graph: GRAPH.TENSOR, folder: "maestro-tensor-rdf-sink", archive: "tensor.tar.gz" },
+  { graph: GRAPH.BUILDER, folder: "maestro-builder-rdf-sink" },
+  { graph: GRAPH.GRAPHS, folder: "maestro-graphs-rdf-sink" },
+  { graph: GRAPH.ONTOLOGY_CACHE, folder: "maestro-ontology-cache-rdf-sink" },
+  { graph: GRAPH.OTC_TRANSCODERS, folder: "maestro-otc-transcoders-rdf-sink" },
+  { graph: GRAPH.SHACL_POLICIES, folder: "maestro-shacl-policies-rdf-sink" },
+  { graph: GRAPH.STATE_MACHINES, folder: "maestro-state-machines-rdf-sink" },
+  { graph: GRAPH.TENSOR, folder: "maestro-tensor-rdf-sink" },
 ] as const;
 export type GraphSeedGraphKey = typeof GRAPH_SEED_SINKS[number]["graph"];
 
@@ -77,3 +77,8 @@ export const MAESTRO_DATATYPE_ICONS = {
   text: "letters", numeric: "numbers", datetime: "calendar-clock",
   date: "calendar", time: "clock", uri: "link", image: "image", bnode: "hat-glasses",
 } as const;
+
+/** Every seeded graph uses the same flat archive filename convention. */
+export function graphSeedArchiveName(graph: GraphSeedGraphKey): string {
+  return `${graph}.tar.gz`;
+}

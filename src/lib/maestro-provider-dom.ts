@@ -68,8 +68,18 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
     if (options.allowScripts === true) {
       const executable = document.createElement("script");
       for (const attr of Array.from(script.attributes)) executable.setAttribute(attr.name, attr.value);
-      executable.textContent = script.textContent;
-      marker.replaceWith(executable);
+      // The provider stylesheet serializes XML. In an HTML <script> raw-text
+      // element, character references such as &lt; and &amp; are not decoded by
+      // the HTML parser, so decode the XML text node before compiling it.
+      const source = script.textContent ?? "";
+      const decoded = new DOMParser().parseFromString(
+        `<maestro-script>${source}</maestro-script>`,
+        "application/xml",
+      );
+      const parserError = decoded.querySelector("parsererror");
+      executable.textContent = parserError ? source : decoded.documentElement.textContent ?? "";
+      const parent = marker.parentNode;
+      if (parent) parent.replaceChild(executable, marker);
     } else {
       script.setAttribute("type", "application/x-maestro-inert");
       marker.replaceWith(script);

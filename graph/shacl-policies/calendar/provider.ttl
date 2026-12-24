@@ -151,7 +151,7 @@
     const compiled = await api.compileQuery(domainQueryXml, shapeUri, stylesheet, signal);
     const addr = source.documentElement.getAttribute('addr') || '';
     if (!addr) throw new Error('The current FCT query has no graph address.');
-    diagnostic = 'Address: ' + addr + '\n\nCalendar domain SPARQL:\n' + compiled.sparql;
+    diagnostic = 'Address: ' + addr + '\\n\\nCalendar domain SPARQL:\\n' + compiled.sparql;
     const evidence = await api.executeEvidenceQuery({
       addr, sparql: compiled.sparql, timeoutMs: compiled.timeoutMs,
       maxResponseBytes: 4000000, allowPartial: false
@@ -180,7 +180,7 @@
     picker.dataset.domainReady = 'true';
     picker.dispatchEvent(new CustomEvent('maestro:calendar-domain-ready'));
     root.dispatchEvent(new CustomEvent('maestro:provider-error', {
-      bubbles: true, detail: { message: message + (diagnostic ? '\n\n' + diagnostic : '') }
+      bubbles: true, detail: { message: message + (diagnostic ? '\\n\\n' + diagnostic : '') }
     }));
     finish();
   }

@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { GRAPH_SEED_SINKS, GRAPH_SEED_ETAG_PREFIX } from "@/constants";
+import { GRAPH_SEED_SINKS, GRAPH_SEED_ETAG_PREFIX, graphSeedArchiveName } from "@/constants";
 
 type ArchiveRecord = {
   graph: string;
@@ -66,16 +66,17 @@ export async function GET(
       });
     }
 
-    const sink = GRAPH_SEED_SINKS.find(item => item.archive === requestedPath);
+    const sink = GRAPH_SEED_SINKS.find(item => graphSeedArchiveName(item.graph) === requestedPath);
     if (!sink)
       return NextResponse.json({ error: "Unknown graph archive path." }, { status: 404, headers: { "Cache-Control": "no-store" } });
 
-    const archive = manifest.archives?.[sink.archive];
-    if (manifest.version !== 1 || !archive || archive.graph !== sink.graph || archive.file !== sink.archive ||
+    const archiveName = graphSeedArchiveName(sink.graph);
+    const archive = manifest.archives?.[archiveName];
+    if (manifest.version !== 1 || !archive || archive.graph !== sink.graph || archive.file !== archiveName ||
         !/^sha256:[a-f0-9]{64}$/.test(archive.digest))
       throw new Error("The build-generated graph digest entry is missing or invalid for " + sink.graph + ".");
 
-    const archivePath = resolve(graphDirectory, sink.archive);
+    const archivePath = resolve(graphDirectory, archiveName);
     const [bytes, archiveInfo] = await Promise.all([readFile(archivePath), stat(archivePath)]);
     const archiveLastModified = archiveInfo.mtime.toUTCString();
     const actualDigest = "sha256:" + createHash("sha256").update(bytes).digest("hex");
@@ -98,7 +99,7 @@ export async function GET(
       "Last-Modified": archiveLastModified,
       "Cache-Control": cacheControl,
       "Content-Type": "application/gzip",
-      "Content-Disposition": 'attachment; filename="' + sink.archive.split("/").pop() + '"',
+      "Content-Disposition": 'attachment; filename="' + archiveName.split("/").pop() + '"',
       "Content-Length": String(bytes.byteLength),
     } });
   } catch (error) {

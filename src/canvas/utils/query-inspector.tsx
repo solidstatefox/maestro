@@ -30,7 +30,7 @@ type InspectorExtraQuery = {
   addr?: string;
   executable?: boolean;
   personalRead?: boolean;
-  source?: "xslt";
+  source?: "provider" | "xslt";
   content?: ReactNode;
 };
 const querySourceKey = (source: CodeQuerySource | null | undefined) =>
@@ -118,7 +118,7 @@ export function QueryInspectorButton({
       setProviderQueries(queries.map(item => ({
         id:item.id, label:item.label, query:item.query, filename:"xslt-" + item.id + ".sparql",
         language:"sparql" as const, ...(item.addr ? {addr:item.addr} : {}),
-        personalRead:true as const, source:"xslt" as const,
+        personalRead:true as const, source:"provider" as const,
       })));
     });
   }, [providerComponentUrn]);
@@ -248,7 +248,7 @@ export function QueryInspectorButton({
               <div role="tablist" aria-label="Widget queries" className="mb-3 flex flex-wrap gap-1 border-b">
                 <button type="button" role="tab" aria-selected={activeTab === "widget"} onClick={() => setActiveTab("widget")} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === "widget" ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>{primaryTabLabel ?? (countQuery && (typeof countQuery !== "string" || countQuery.trim()) ? "Results SPARQL" : "FCT query")}</button>
                 {countQuery && (typeof countQuery !== "string" || countQuery.trim()) && <button type="button" role="tab" aria-selected={activeTab === "count"} onClick={() => setActiveTab("count")} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === "count" ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>Count SPARQL query</button>}
-                {allExtraQueries.map((item) => <button key={item.id} type="button" role="tab" aria-selected={activeTab === item.id} onClick={() => setActiveTab(item.id)} className={`rounded-t-md px-3 py-2 text-sm ${item.source === "xslt" ? (activeTab === item.id ? "border border-b-0 border-violet-400 bg-violet-100 text-violet-950 font-medium dark:border-violet-600 dark:bg-violet-950/70 dark:text-violet-100" : "border border-violet-300/70 bg-violet-50 text-violet-800 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200 dark:hover:bg-violet-900/60") : (activeTab === item.id ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50")}`}>{item.label}</button>)}
+                {allExtraQueries.map((item) => { const providerTab = item.source === "provider" || item.source === "xslt"; return <button key={item.id} type="button" role="tab" aria-selected={activeTab === item.id} data-active={activeTab === item.id} onClick={() => setActiveTab(item.id)} className={`rounded-t-md px-3 py-2 text-sm ${providerTab ? "maestro-provider-query-tab" : activeTab === item.id ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>{item.label}</button>; })}
               </div>
             )}
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">

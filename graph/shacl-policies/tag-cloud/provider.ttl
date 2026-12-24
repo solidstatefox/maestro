@@ -236,7 +236,9 @@
          encoded predicate IRIs. ctr is the next document-local allocation. -->
     <xsl:variable name="projection-id" select="string($query/@ctr)"/>
     <xsl:variable name="next-counter" select="concat($projection-id, '0')"/>
-    <xsl:if test="not(matches($projection-id, '^[a-z][a-z0-9]*
+    <xsl:if test="not(matches($projection-id, '^[a-z][a-z0-9]*$')) or $query/@id = $projection-id or exists($query/descendant::*[@id=$projection-id])">
+      <xsl:message terminate="yes">Tag Cloud cannot allocate a unique canonical FCT projection ID.</xsl:message>
+    </xsl:if>
       <xsl:apply-templates select="$query" mode="query-copy">
         <xsl:with-param name="view" select="$view" tunnel="yes"/>
         <xsl:with-param name="focus-id" select="$focus-id" tunnel="yes"/>

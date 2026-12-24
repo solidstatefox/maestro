@@ -331,7 +331,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
       for (const node of nodes) {
         if ((node.name === "property" || node.name === "property-of") &&
             node.attributes.iri && !containsView(node.children)) {
-          active.set(`${node.name}\u0000${node.attributes.iri}`, node.children.filter(child => child.name === "value"));
+          active.set(`${node.name}\u0000${node.attributes.iri}`, node.children.filter(child => child.name === "value" && child.text !== undefined && !child.attributes.rangeStart && !child.attributes.rangeEnd && (!child.attributes.op || child.attributes.op === "=" || child.attributes.op === "eq")));
         }
         visit(node.children);
       }

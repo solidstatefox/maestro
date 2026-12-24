@@ -20,14 +20,23 @@ test("Calendar provider script is valid JavaScript in its RDF source", () => {
   assert.match(script, /const renderedDocument = parseXml\(rendered\)/);
 });
 
-test("provider script activation decodes serialized text and replaces comment markers through their parent", () => {
+test("provider script activation preserves raw JavaScript entities and replaces comment markers through their parent", () => {
   const source = fs.readFileSync("src/lib/maestro-provider-dom.ts", "utf8");
-  assert.match(source, /const decoder = document\.createElement\("textarea"\)/);
-  assert.match(source, /decoder\.innerHTML = source/);
-  assert.match(source, /executable\.textContent = decodedSource/);
+  assert.match(source, /const source = script\\.textContent \\?\\? ""/);
+  assert.match(source, /const cdata = \/\\^\\s\\*<!\\\\\\[CDATA\\\\\\[\\(\\[\\\\s\\\\S\\]\\*\\?\\)\\\\]\\\\]>\\s\\*\\$\\//);
+  assert.doesNotMatch(source, /createElement\\("textarea"\\)/);
+  assert.doesNotMatch(source, /decoder\\.innerHTML = source/);
+  assert.match(source, /executable\\.textContent = decodedSource/);
   assert.match(source, /maestro:provider-script-error/);
-  assert.match(source, /const parent = marker\.parentNode;[\s\S]*?parent\.replaceChild\(executable, marker\)/);
-  assert.doesNotMatch(source, /marker\.replaceWith\(/);
+  assert.match(source, /const parent = marker\\.parentNode;[\\s\\S]*?parent\\.replaceChild\\(executable, marker\\)/);
+  assert.doesNotMatch(source, /marker\\.replaceWith\\(/);
+});
+
+test("Calendar and Tag Cloud query templates win over their generic context render templates", () => {
+  const calendar = fs.readFileSync("graph/shacl-policies/calendar/provider.ttl", "utf8");
+  const tagCloud = fs.readFileSync("graph/shacl-policies/tag-cloud/provider.ttl", "utf8");
+  assert.match(calendar, /template match="\\/mctx:context\\[mctx:compiled\\]" priority="2"/);
+  assert.match(tagCloud, /template match="\\/mctx:context\\[mctx:compiled\\]" priority="2"/);
 });
 
 test("Calendar query compilation permits inert provider script markup without executing it", () => {

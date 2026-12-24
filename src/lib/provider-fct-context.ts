@@ -28,7 +28,7 @@ export function providerFctContextXml(queryXml: string, shapeXml: string, shapeU
   const compiled = compileFctScopeToSparql(queryXml);
   if (!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target)) throw new Error("Provider requires a bound resource focus.");
   const evidenceQuery = compiled.datatypeEvidenceQuery;
-  if (!evidenceQuery || !compiled.datatypeEvidenceNodeId) throw new Error("Provider applicability requires a complete, occurrence-scoped facet population.");
+  if (!evidenceQuery || !compiled.datatypeEvidenceNodeId) throw new Error("Provider applicability could not be established.");
   if (expectedEvidence && (compiled.datatypeEvidenceNodeId !== expectedEvidence.nodeId ||
       compiled.datatypeEvidencePredicate !== expectedEvidence.property)) {
     throw new Error("Provider applicability query does not match the exact facet occurrence and predicate supplied by its population evidence.");

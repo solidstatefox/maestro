@@ -24,86 +24,17 @@
   mui:templateContent """<?xml version="1.0" encoding="UTF-8"?>
 <xsl:stylesheet version="3.0"
  xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
- xmlns:xs="http://www.w3.org/2001/XMLSchema"
  xmlns:mctx="gttp://ggg.maestro.ui/context"
- xmlns:fct="http://openlinksw.com/services/facets/1.0"
- xmlns:mui="gttp://ggg.maestro.ecosys/ns/ui#"
- exclude-result-prefixes="xs mctx fct mui">
+ exclude-result-prefixes="mctx">
  <xsl:output method="xml" omit-xml-declaration="yes" cdata-section-elements="script"/>
- <xsl:mode name="domain-copy" on-no-match="shallow-copy"/>
-
- <!-- Stage 1: clone the live FCT query, remove only this occurrence's
-      selected range, and retain the rest of its population constraints. -->
- <xsl:template match="/calendar-domain-query">
-  <xsl:apply-templates select="fct:query" mode="domain-copy">
-   <xsl:with-param name="node-id" select="string(@node-id)" tunnel="yes"/>
-  </xsl:apply-templates>
- </xsl:template>
- <xsl:template match="fct:query" mode="domain-copy">
-  <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
-  <xsl:variable name="view" select="(.//fct:view)[1]"/>
-  <xsl:copy>
-   <xsl:copy-of select="@*"/>
-   <xsl:attribute name="mui:facet-node-id" namespace="gttp://ggg.maestro.ecosys/ns/ui#" select="$node-id"/>
-   <xsl:apply-templates select="node()[not(self::fct:view)]" mode="domain-copy">
-    <xsl:with-param name="view" select="$view" tunnel="yes"/>
-   </xsl:apply-templates>
-  </xsl:copy>
- </xsl:template>
- <xsl:template match="fct:property | fct:property-of" mode="domain-copy">
-  <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
-  <xsl:param name="view" tunnel="yes"/>
-  <xsl:copy>
-   <xsl:copy-of select="@*[not(local-name() = 'exclude' and ../@id = $node-id)]"/>
-   <xsl:apply-templates select="node()" mode="domain-copy"/>
-   <xsl:if test="@id = $node-id and exists($view)">
-    <fct:view>
-     <xsl:copy-of select="$view/@*[not(local-name() = ('type','offset'))]"/>
-     <xsl:attribute name="type">list</xsl:attribute>
-     <xsl:attribute name="offset">0</xsl:attribute>
-     <xsl:copy-of select="$view/node()"/>
-    </fct:view>
-   </xsl:if>
-  </xsl:copy>
- </xsl:template>
- <xsl:template match="fct:view" mode="domain-copy"/>
- <xsl:template match="fct:value[@rangeStart or @rangeEnd]" mode="domain-copy">
-  <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
-  <xsl:if test="not(parent::*[@id = $node-id])"><xsl:next-match/></xsl:if>
- </xsl:template>
-
- <!-- Stage 2: compile the cloned FCT query through Maestro's normal compiler.
-      Add a normalized date projection over the compiled complete population. -->
- <xsl:template match="/mctx:context[mctx:compiled]" priority="2">
-  <xsl:variable name="query" select="mctx:query/fct:query"/>
-  <xsl:variable name="node-id" select="string(($query/@mui:facet-node-id, mctx:population-evidence/@node-id)[1])"/>
-  <xsl:variable name="node" select="$query//*[(@id = $node-id) and (self::fct:property or self::fct:property-of)][1]"/>
-  <xsl:variable name="value" select="concat('?', $node-id)"/>
-  <xsl:variable name="where" select="string(mctx:compiled/mctx:where)"/>
-  <query-request timeout="{mctx:compiled/@timeout}" valid="{exists($node) and $where != ''}">
-   <sparql>
-    <xsl:value-of select="mctx:compiled/mctx:prefix"/>
-    <xsl:text>SELECT (MIN(?calendarDate) AS ?__maestro_min) (MAX(?calendarDate) AS ?__maestro_max) (COUNT(*) AS ?__maestro_total) (COUNT(?calendarDate) AS ?__maestro_dates) WHERE {&#10;</xsl:text>
-    <xsl:value-of select="$where"/>
-    <xsl:text>&#10;BIND (STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>) AS ?calendarRaw)&#10;</xsl:text>
-    <xsl:text>BIND (IF(REGEX(?calendarRaw, "^[0-9]{4}-[0-9]{2}-[0-9]{2}T") || DATATYPE(</xsl:text><xsl:value-of select="$value"/><xsl:text>) = &lt;http://www.w3.org/2001/XMLSchema#dateTime&gt; || DATATYPE(</xsl:text><xsl:value-of select="$value"/><xsl:text>) = &lt;http://www.w3.org/2001/XMLSchema#dateTimeStamp&gt;, SUBSTR(?calendarRaw, 1, 10), IF(DATATYPE(</xsl:text><xsl:value-of select="$value"/><xsl:text>) = &lt;http://www.w3.org/2001/XMLSchema#gYear&gt;, CONCAT(?calendarRaw, "-01-01"), IF(DATATYPE(</xsl:text><xsl:value-of select="$value"/><xsl:text>) = &lt;http://www.w3.org/2001/XMLSchema#gYearMonth&gt;, CONCAT(?calendarRaw, "-01"), IF(REGEX(?calendarRaw, "^[0-9]{8}$"), CONCAT(SUBSTR(?calendarRaw, 1, 4), "-", SUBSTR(?calendarRaw, 5, 2), "-", SUBSTR(?calendarRaw, 7, 2)), ?calendarRaw)))) AS ?calendarIso)&#10;</xsl:text>
-    <xsl:text>BIND (STRBEFORE(?calendarRaw, "-") AS ?calendarUsMonth)&#10;BIND (STRAFTER(?calendarRaw, "-") AS ?calendarUsDayYear)&#10;BIND (STRBEFORE(?calendarUsDayYear, "-") AS ?calendarUsDay)&#10;BIND (STRAFTER(?calendarUsDayYear, "-") AS ?calendarUsYear)&#10;</xsl:text>
-    <xsl:text>BIND (CONCAT(?calendarUsYear, "-", IF(STRLEN(?calendarUsMonth) = 1, CONCAT("0", ?calendarUsMonth), ?calendarUsMonth), "-", IF(STRLEN(?calendarUsDay) = 1, CONCAT("0", ?calendarUsDay), ?calendarUsDay)) AS ?calendarUsIso)&#10;</xsl:text>
-    <xsl:text>BIND (IF(REGEX(?calendarRaw, "^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}$"), ?calendarUsIso, ?calendarIso) AS ?calendarNormalized)&#10;</xsl:text>
-    <xsl:text>BIND (&lt;http://www.w3.org/2001/XMLSchema#date&gt;(?calendarNormalized) AS ?calendarDate)&#10;</xsl:text>
-    <xsl:text>}</xsl:text>
-   </sparql>
-  </query-request>
- </xsl:template>
 
  <!-- Stage 3: render a host-mounted shadcn-style calendar picker. The
       provider script obtains the actual domain before enabling date input. -->
  <xsl:template match="/mctx:context">
   <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'])"/>
-  <xsl:variable name="shape-uri" select="string(mctx:metadata/mctx:entry[@name='shapeUri'])"/>
   <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
   <section class="min-w-0" data-maestro-calendar="true" data-component-urn="{mctx:component/@uri}"
-    data-node-id="{$node-id}" data-shape-uri="{$shape-uri}" data-provider-phase="loading" aria-busy="true">
+    data-node-id="{$node-id}" data-provider-phase="loading" aria-busy="true">
    <div data-maestro-calendar-picker="true" data-domain-ready="false"
      data-node-id="{$node-id}" data-start="{$selected/@rangeStart}" data-end="{$selected/@rangeEnd}"/>
    <script type="text/javascript"><![CDATA[
@@ -118,8 +49,6 @@
   const picker = root.querySelector('[data-maestro-calendar-picker]');
   const queryXml = api.getQueryXml(signal);
   const nodeId = root.dataset.nodeId || '';
-  const shapeUri = root.dataset.shapeUri || '';
-  const stylesheet = api.getStylesheet(signal);
   const parse = source => {
     const doc = new DOMParser().parseFromString(source, 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('Invalid calendar provider XML.');
@@ -140,15 +69,8 @@
   let diagnostic = '';
   try {
     signal.throwIfAborted();
-    const source = parse(queryXml);
-    const envelope = parse('<calendar-domain-query/>');
-    envelope.documentElement.setAttribute('node-id', nodeId);
-    envelope.documentElement.appendChild(envelope.importNode(source.documentElement, true));
-    const domainQueryXml = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(envelope), signal);
-    signal.throwIfAborted();
-    const compiled = await api.compileQuery(domainQueryXml, shapeUri, stylesheet, signal);
-    const addr = source.documentElement.getAttribute('addr') || '';
-    if (!addr) throw new Error('The current FCT query has no graph address.');
+    const compiled = api.compileTemporalDomainQuery(queryXml, nodeId, signal);
+    const addr = compiled.addr;
     diagnostic = 'Address: ' + addr + '\\n\\nCalendar domain SPARQL:\\n' + compiled.sparql;
     const evidence = await api.executeEvidenceQuery({
       addr, sparql: compiled.sparql, timeoutMs: compiled.timeoutMs,

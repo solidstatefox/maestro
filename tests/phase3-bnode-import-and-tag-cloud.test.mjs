@@ -54,5 +54,5 @@ test('Calendar date validation and normalization emit balanced SPARQL grouping',
   const usExpression = calendar.match(/<xsl:variable name="us-expression">([\\s\\S]*?)<\\/xsl:variable>/)?.[1] ?? '';
   assert.match(usExpression, /"\\$3-\\$1-\\$2"\\)\\)\\)<\\/xsl:text>/);
   assert.doesNotMatch(usExpression, /"\\$3-\\$1-\\$2"\\)\\)\\)\\)<\\/xsl:text>/);
-  assert.match(calendar, /SUBSTR\(<\\/xsl:text>[\\s\\S]*?1, 10\)\)\)\)\)<\\/xsl:text>/);
+  assert.match(calendar, /SUBSTR\(<\\/xsl:text>[\\s\\S]*?1, 10\)\)\)\)\<\\/xsl:text>/);
 });

@@ -106,7 +106,6 @@
     data-node-id="{$node-id}" data-shape-uri="{$shape-uri}" data-provider-phase="loading" aria-busy="true">
    <div data-maestro-calendar-picker="true" data-domain-ready="false"
      data-node-id="{$node-id}" data-start="{$selected/@rangeStart}" data-end="{$selected/@rangeEnd}"/>
-   <div style="display:none" data-provider-field="queryXml"><xsl:value-of select="mctx:query-text"/></div>
    <script type="text/javascript"><![CDATA[
 (async function () {
   const script = document.currentScript;
@@ -117,7 +116,7 @@
   const signal = api.getMountSignal(urn);
   if (!signal || signal.aborted) return;
   const picker = root.querySelector('[data-maestro-calendar-picker]');
-  const queryXml = root.querySelector('[data-provider-field="queryXml"]')?.textContent || '';
+  const queryXml = api.getQueryXml(signal);
   const nodeId = root.dataset.nodeId || '';
   const shapeUri = root.dataset.shapeUri || '';
   const host = api.getComponent(urn);

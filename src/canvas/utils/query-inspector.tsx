@@ -64,7 +64,7 @@ export function QueryInspectorButton({
   countQuery?: CodeQuerySource | null;
   countFilename?: string;
   countAddr?: string;
-  extraQueries?: { id: string; label: string; query: CodeQuerySource; filename: string; language?: "xml" | "sparql" | "json"; addr?: string; executable?: boolean; personalRead?: boolean; content?: ReactNode }[];
+  extraQueries?: { id: string; label: string; query: CodeQuerySource; filename: string; language?: "xml" | "sparql" | "json"; addr?: string; executable?: boolean; personalRead?: boolean; source?: "xslt"; content?: ReactNode }[];
   headerTone?: boolean;
   toolbarButton?: boolean;
   inputGroupTrigger?: boolean;

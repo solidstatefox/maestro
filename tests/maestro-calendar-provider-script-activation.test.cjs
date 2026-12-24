@@ -28,3 +28,16 @@ test("provider script activation decodes serialized text and replaces comment ma
   assert.match(source, /const parent = marker\.parentNode;[\s\S]*?parent\.replaceChild\(executable, marker\)/);
   assert.doesNotMatch(source, /marker\.replaceWith\(/);
 });
+
+test("Calendar query compilation permits inert provider script markup without executing it", () => {
+  const source = fs.readFileSync("src/lib/provider-xslt-query.ts", "utf8");
+  assert.match(source, /transformWithMaestroSaxon\(stylesheet, compiled\.xml, \{ signal, providerExecutableMarkup: true \}\)/);
+  assert.match(source, /activation remains gated by the independent mui:allowScript grant/);
+});
+
+test("XSLT sandbox comment removal preserves source offsets for diagnostics", () => {
+  const source = fs.readFileSync("src/lib/maestro-browser-xslt.ts", "utf8");
+  assert.match(source, /function preserveLineColumnsAsSpaces/);
+  assert.match(source, /preserveLineColumnsAsSpaces\(match\)/);
+  assert.match(source, /preserveLineColumnsAsSpaces\(comment\)/);
+});

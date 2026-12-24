@@ -78,14 +78,19 @@ const FORBIDDEN_EXTENSIONS = /(?:http:\/\/saxon\.sf\.net\/|http:\/\/saxonica\.co
 /** Strip XML comments and JavaScript comments inside stylesheet CDATA before
  * applying sandbox token checks. Comment text is not executable code.
  */
+function preserveLineColumnsAsSpaces(value: string): string {
+  return value.replace(/[^\r\n]/g, " ");
+}
 function stylesheetWithoutComments(source: string): string {
-  // Process CDATA before XML comments so comment-like text in JavaScript
+  // Preserve source offsets so sandbox diagnostics report the actual location.
+  // Process CDATA before XML comments so comment-like text in JavaScript stays
+  // scoped to its CDATA block.
   return source.replace(/<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->/g,
     (match, body: string | undefined) => {
-      if (body === undefined) return "";
+      if (body === undefined) return preserveLineColumnsAsSpaces(match);
       return "<![CDATA[" + body
-        .replace(/^[\t ]*\/\/[^\r\n]*/gm, "")
-        .replace(/\/\*[\s\S]*?\*\//g, "") + "]]>";
+        .replace(/^[\t ]*\/\/[^\r\n]*/gm, line => preserveLineColumnsAsSpaces(line))
+        .replace(/\/\*[\s\S]*?\*\//g, comment => preserveLineColumnsAsSpaces(comment)) + "]]>";
     });
 }
 

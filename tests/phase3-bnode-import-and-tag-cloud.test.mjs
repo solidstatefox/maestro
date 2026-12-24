@@ -50,9 +50,9 @@ test('Tag Cloud delegates co-occurrence query construction to the shared FCT que
 
 test('Calendar date validation and normalization emit balanced SPARQL grouping', () => {
   const calendar = source('graph/shacl-policies/calendar/provider.ttl');
-  assert.match(calendar, /BIND \(isLiteral\(<\\/xsl:text>/);
-  const usExpression = calendar.match(/<xsl:variable name="us-expression">([\\s\\S]*?)<\\/xsl:variable>/)?.[1] ?? '';
-  assert.match(usExpression, /"\\$3-\\$1-\\$2"\\)\\)\\)<\\/xsl:text>/);
-  assert.doesNotMatch(usExpression, /"\\$3-\\$1-\\$2"\\)\\)\\)\\)<\\/xsl:text>/);
-  assert.match(calendar, /SUBSTR\(<\\/xsl:text>[\\s\\S]*?1, 10\)\)\)\)\<\\/xsl:text>/);
+  assert.match(calendar, /BIND \(isLiteral\(<\/xsl:text>/);
+  const usExpression = calendar.match(/<xsl:variable name="us-expression">([\s\S]*?)<\/xsl:variable>/)?.[1] ?? '';
+  assert.match(usExpression, /"\$3-\$1-\$2"\)\)\)<\/xsl:text>/);
+  assert.doesNotMatch(usExpression, /"\$3-\$1-\$2"\)\)\)\)<\/xsl:text>/);
+  assert.match(calendar, /SUBSTR\(<\/xsl:text>[\s\S]*?1, 10\)\)\)\)\<\/xsl:text>/);
 });

@@ -177,7 +177,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       };
       signal.addEventListener("abort", cleanup, {once:true});
       try {
-        registerMaestroProviderMount(componentUrn, signal, scope);
+        registerMaestroProviderMount(componentUrn, signal, scope, queryXml);
         if(shareNavigation.current)registerProviderShareNavigation(signal,{queryXml,openShareUrl:url=>shareNavigation.current?.(url)??false});
         mountedLease.current=signal;
         updateProviderFacetValues(signal,facetSnapshot.current);

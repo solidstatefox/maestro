@@ -282,19 +282,24 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
     compileQuery: compileProviderXsltQuery,
     transformXml: (stylesheet, xml, signal) => transformWithMaestroSaxon(stylesheet, xml, { signal, providerExecutableMarkup: true }),
     projectPage: (xml, resources, columns, signal, bookmarked, fresh) =>
-      fctProjectPage(xml, resources, columns, signal, bookmarked, fresh, requireMountScope(signal)),
+      fctProjectPage(xml, resources, columns, signal, bookmarked, fresh, requireMountScope(signal), undefined, undefined, {
+        onRequest: queryXml => publishProviderInspectorQuery(signal!, "fct", queryXml, "Provider FCT"),
+        onResponse: (_queryXml, responseXml) => publishCompiledProviderSparql(signal!, responseXml),
+      }),
     projectValues: async (queryXml, resources, projections, mountSignal, requestSignal) => {
       const scope = requireMountScope(mountSignal);
       const signal = requestSignal ? AbortSignal.any([mountSignal, requestSignal]) : mountSignal;
       const xml = mergeValuesQueryClone(queryXml,
         projections.map(({property,direction,hops}) => ({property, direction: direction === "reverse" ? "reverse" as const : "forward" as const, ...(hops?.length ? { hops } : {})})),
         resources.map(({type,value}) => ({type: type === "literal" ? "literal" as const : "uri" as const, value})));
+      publishProviderInspectorQuery(mountSignal, "fct", xml, "Provider FCT");
       const response = await cachedFetchFct("/proxy/api/fct", {
         method: "POST", cache: "no-store", signal,
         headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon, "Content-Type": "text/xml; charset=utf-8" },
         body: xml,
       });
       const result = await response.text();
+      publishCompiledProviderSparql(mountSignal, result);
       if (!response.ok) throw new Error(`Provider FCT projection failed (HTTP ${response.status}): ${result.slice(0, 250)}`);
       return result;
     },

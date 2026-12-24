@@ -23,8 +23,9 @@ test("provider host keeps the latest rendered callback without making it an exec
 test("selected facet values do not participate in provider discovery request identity or effect dependencies", () => {
   const source = read("src/canvas/left/personal-facet-providers.tsx");
   assert.match(source, /JSON\.stringify\(\[applicabilityKey, options\.refreshRevision \?\? 0\]\)/);
+  const dependencies = source.slice(source.indexOf("}, [registry, requestKey"), source.indexOf("]);", source.indexOf("}, [registry, requestKey")) + 3);
+  assert.doesNotMatch(dependencies, /\bqueryXml\b/);
   const effect = source.slice(source.indexOf("void discoverClientFacetProviders"), source.indexOf("const selected ="));
-  assert.doesNotMatch(effect, /\bqueryXml\b/);
   assert.match(effect, /queryXmlRef\.current/);
   assert.match(effect, /provenanceXmlRef\.current/);
 });

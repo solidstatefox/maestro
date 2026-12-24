@@ -10,8 +10,8 @@ import { fctQueryTreeApi } from "@/lib/fct-query-api";
  * Exposes the same local datetime string used by Maestro's UTC conversion.
  * All changes are delivered immediately; callers decide when a range is complete.
  */
-export function DateTimePicker({ label, value, onChange, minDate, maxDate, disabled = false }: {
-  label: string; value: string; onChange: (next: string) => void; minDate?: string; maxDate?: string; disabled?: boolean;
+export function DateTimePicker({ label, value, onChange, minDate, maxDate, disabled = false, showTime = true }: {
+  label: string; value: string; onChange: (next: string) => void; minDate?: string; maxDate?: string; disabled?: boolean; showTime?: boolean;
 }) {
   const today = new Date();
   const selected = /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : "";
@@ -32,7 +32,7 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
   const pad = (n: number) => String(n).padStart(2, "0");
   const isAllowed = (date: string) => !disabled && (!minDate || date >= minDate) && (!maxDate || date <= maxDate);
   const emit = (date: string, hour = hours, minute = minutes) => {
-    if (isAllowed(date)) onChange(`${date}T${hour}:${minute}`);
+    if (isAllowed(date)) onChange(showTime ? `${date}T${hour}:${minute}` : date);
   };
   const firstMonth = minDate?.slice(0, 7);
   const lastMonth = maxDate?.slice(0, 7);
@@ -43,8 +43,8 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
   return <div className="flex min-w-0 flex-col gap-1">
     <span className="text-xs text-muted-foreground">{label}</span>
     <Popover.Root>
-      <Popover.Trigger disabled={disabled} aria-label={`Choose ${label.toLowerCase()} date and time`} className="flex h-9 min-w-0 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40">
-        <CalendarDays className="size-4 shrink-0"/><span className="truncate">{value ? value.replace("T", " · ") : "Select date and time"}</span>
+      <Popover.Trigger disabled={disabled} aria-label={`Choose ${label.toLowerCase()} date${showTime ? " and time" : ""}`} className="flex h-9 min-w-0 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40">
+        <CalendarDays className="size-4 shrink-0"/><span className="truncate">{value ? (showTime ? value.replace("T", " · ") : selected) : (showTime ? "Select date and time" : "Select date")}</span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={6} className="z-50">
@@ -62,7 +62,7 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
                 return <button key={day} type="button" aria-label={day} aria-pressed={selected===day} disabled={!isAllowed(day)} onClick={()=>emit(day)} className="size-8 rounded-md hover:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:bg-transparent">{i+1}</button>;
               })}
             </div>
-            <div className="mt-3 flex items-center gap-2 border-t pt-3 text-xs">
+            {showTime && <div className="mt-3 flex items-center gap-2 border-t pt-3 text-xs">
               <span className="text-muted-foreground">Time</span>
               <MaestroSelect aria-label={`${label} hour`} className="rounded-md border bg-background px-2 py-1" value={hours} onChange={event=>{setHours(event.target.value);if(selected)emit(selected,event.target.value,minutes);}}>
                 {Array.from({length:24},(_,i)=><option key={i} value={pad(i)}>{pad(i)}</option>)}
@@ -71,7 +71,7 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
               <MaestroSelect aria-label={`${label} minute`} className="rounded-md border bg-background px-2 py-1" value={minutes} onChange={event=>{setMinutes(event.target.value);if(selected)emit(selected,hours,event.target.value);}}>
                 {Array.from({length:60},(_,i)=><option key={i} value={pad(i)}>{pad(i)}</option>)}
               </MaestroSelect>
-            </div>
+            </div>}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -98,6 +98,7 @@ export function CalendarDateRangePicker({ nodeId, minDate, maxDate, start, end }
     <DateTimePicker
       label="From"
       value={start ? `${start}T00:00` : ""}
+      showTime={false}
       minDate={minDate}
       maxDate={end || maxDate}
       onChange={value => commit(value.slice(0, 10), end)}
@@ -105,6 +106,7 @@ export function CalendarDateRangePicker({ nodeId, minDate, maxDate, start, end }
     <DateTimePicker
       label="To"
       value={end ? `${end}T00:00` : ""}
+      showTime={false}
       minDate={start || minDate}
       maxDate={maxDate}
       onChange={value => commit(start, value.slice(0, 10))}

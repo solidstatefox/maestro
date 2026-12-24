@@ -1,6 +1,6 @@
 "use client";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { executeProviderDerivedQuery, executeProviderEvidenceQuery, sparqlBindingsToXml, type ProviderQueryRequest } from "@/lib/maestro-provider-query-executor";
+import { executeProviderDerivedQuery, executeProviderEvidenceQuery, ProviderFctExecutionError, sparqlBindingsToXml, type ProviderQueryRequest } from "@/lib/maestro-provider-query-executor";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import { compileProviderXsltQuery } from "@/lib/provider-xslt-query";
 import { cachedFetchFct } from "@/lib/client-query-cache";
@@ -12,7 +12,7 @@ import { createCooccurringPropertyWidgetQuery, parseFctAuthoringTree, serializeF
 import { mergeValuesQueryClone } from "@/canvas/utils/fct-response";
 import { publishXsltFacetDecorations, resetFacetDecorations, type DecorationFacet } from "@/lib/facet-decoration-contract";
 import { dispatchMaestroQueryAction } from "@/lib/maestro-query-action";
-import { registerProviderXsltSparqlQuery, clearProviderXsltSparqlQueries } from "@/lib/provider-xslt-sparql-registry";
+import { registerProviderInspectorQuery, clearProviderInspectorQueries } from "@/lib/provider-xslt-sparql-registry";
 
 /** The generic provider host resolves URI-addressed furniture; XSLT owns its UI. */
 export function resolveMaestroComponent(urn: string): HTMLElement | null {
@@ -130,16 +130,24 @@ export async function loadMaestroUiLibrary(name: "maplibre-gl") {
 const mountedSignals = new Map<string, AbortSignal>();
 const mountScopes = new WeakMap<AbortSignal, MaestroQueryScope>();
 const providerQuerySequences = new WeakMap<AbortSignal, number>();
-function publishProviderSparqlQuery(signal: AbortSignal, sparql: string, requestedLabel?: string, addr?: string) {
+function publishProviderInspectorQuery(signal: AbortSignal, kind: "fct" | "sparql", source: string, requestedLabel?: string, addr?: string) {
   requireMountScope(signal);
   const componentUrn = [...mountedSignals].find(([, mounted]) => mounted === signal)?.[0];
-  if (!componentUrn || !sparql.trim()) return;
+  if (!componentUrn || !source.trim()) return;
   const sequence = (providerQuerySequences.get(signal) ?? 0) + 1;
   providerQuerySequences.set(signal, sequence);
-  const label = (requestedLabel?.trim() || `XSLT Query ${sequence}`).split(/\s+/).slice(0, 3).join(" ");
-  registerProviderXsltSparqlQuery(componentUrn, {
-    id: "xslt-" + sequence, label, query: sparql, addr, sequence,
+  const fallback = kind === "fct" ? `Provider FCT ${sequence}` : `Provider SPARQL ${sequence}`;
+  const label = (requestedLabel?.trim() || fallback).split(/\\s+/).slice(0, 3).join(" ");
+  registerProviderInspectorQuery(componentUrn, {
+    id: "provider-" + sequence, kind, label, query: source, addr, sequence,
   });
+}
+function publishCompiledProviderSparql(signal: AbortSignal, responseXml: string) {
+  if (!responseXml.trim()) return;
+  const response = new DOMParser().parseFromString(responseXml, "application/xml");
+  if (response.querySelector("parsererror")) return;
+  const sparql = Array.from(response.getElementsByTagName("*")).find(node => node.localName === "sparql")?.textContent?.trim() ?? "";
+  if (sparql) publishProviderInspectorQuery(signal, "sparql", sparql, "FCT SPARQL");
 }
 type ProviderShareNavigation = {queryXml:string;openShareUrl:(url:string)=>boolean};
 const shareNavigationMounts = new WeakMap<AbortSignal,ProviderShareNavigation>();
@@ -191,7 +199,7 @@ function requireMountScope(signal?: AbortSignal): MaestroQueryScope {
 }
 export function unregisterMaestroProviderMount(urn: string, signal: AbortSignal): void {
   const current = mountedSignals.get(urn) === signal;
-  if (current) { mountedSignals.delete(urn); clearProviderXsltSparqlQueries(urn); }
+  if (current) { mountedSignals.delete(urn); clearProviderInspectorQueries(urn); }
   mountScopes.delete(signal);
   shareNavigationMounts.delete(signal);
   facetPresentation.delete(signal);
@@ -245,9 +253,21 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
     getMountSignal: urn => mountedSignals.get(urn),
     getFacetValues: signal => requireFacetPresentation(signal).read(),
     subscribeFacetValues: (listener,signal) => requireFacetPresentation(signal).subscribe(listener),
-    executeQuery: (query, signal) => {
-      if (query.kind === "sparql" && signal) publishProviderSparqlQuery(signal, query.sparql, query.label, query.addr);
-      return executeProviderDerivedQuery(query, signal, requireMountScope(signal));
+    executeQuery: async (query, signal) => {
+      const scope = requireMountScope(signal);
+      if (query.kind === "sparql") {
+        publishProviderInspectorQuery(signal!, "sparql", query.sparql, query.label, query.addr);
+        return executeProviderDerivedQuery(query, signal, scope);
+      }
+      publishProviderInspectorQuery(signal!, "fct", query.queryXml, "Provider FCT");
+      try {
+        const responseXml = await executeProviderDerivedQuery(query, signal, scope);
+        publishCompiledProviderSparql(signal!, responseXml);
+        return responseXml;
+      } catch (error) {
+        if (error instanceof ProviderFctExecutionError) publishCompiledProviderSparql(signal!, error.responseXml);
+        throw error;
+      }
     },
     cloneQuery: (queryXml, signal, plane = "data") => { requireMountScope(signal); return snapshotFctQueryXml(queryXml, plane); },
     createCooccurringQuery: (queryXml, propertyUri, selectedNodeId, signal) => {
@@ -298,7 +318,7 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
       return {queryXml:furniture.queryXml,scope};
     },
     executeEvidenceQuery: (query,signal) => {
-      publishProviderSparqlQuery(signal, query.sparql, query.label, query.addr);
+      publishProviderInspectorQuery(signal, "sparql", query.sparql, query.label, query.addr);
       return executeProviderEvidenceQuery(query,signal,requireMountScope(signal));
     },
     bindingsToXml: sparqlBindingsToXml,

@@ -77,3 +77,38 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
     </Popover.Root>
   </div>;
 }
+
+
+import { fctQueryTreeApi } from "@/lib/fct-query-api";
+
+const XSD_DATE = "http://www.w3.org/2001/XMLSchema#date";
+
+/** Calendar provider's bounded date-range control. Both pickers share the
+ * population domain; each also respects the other selected endpoint. */
+export function CalendarDateRangePicker({ nodeId, minDate, maxDate, start, end }: {
+  nodeId: string;
+  minDate: string;
+  maxDate: string;
+  start: string;
+  end: string;
+}) {
+  const commit = (nextStart: string, nextEnd: string) => {
+    fctQueryTreeApi.setPropertyRange(undefined, nodeId, nextStart, nextEnd, XSD_DATE);
+  };
+  return <div className="flex min-w-0 flex-col gap-2 px-2 py-2">
+    <DateTimePicker
+      label="From"
+      value={start ? `${start}T00:00` : ""}
+      minDate={minDate}
+      maxDate={end || maxDate}
+      onChange={value => commit(value.slice(0, 10), end)}
+    />
+    <DateTimePicker
+      label="To"
+      value={end ? `${end}T00:00` : ""}
+      minDate={start || minDate}
+      maxDate={maxDate}
+      onChange={value => commit(start, value.slice(0, 10))}
+    />
+  </div>;
+}

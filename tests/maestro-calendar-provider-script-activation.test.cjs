@@ -6,7 +6,7 @@ const { Parser } = require("n3");
 
 test("Calendar provider script is valid JavaScript in its RDF source", () => {
   const quads = new Parser().parse(fs.readFileSync("graph/shacl-policies/calendar/provider.ttl", "utf8"));
-  const widget = "gttp://ggg.maestro.ecosys/ns/ui#TemporalFacet";
+  const widget = "gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet";
   const template = quads.find(q =>
     q.subject.value === widget &&
     q.predicate.value === "gttp://ggg.maestro.ecosys/ns/ui#templateContent"

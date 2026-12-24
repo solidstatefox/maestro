@@ -297,7 +297,7 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
       return {queryXml:furniture.queryXml,scope};
     },
     executeEvidenceQuery: (query,signal) => {
-      publishProviderSparqlQuery(signal, query.sparql, query.label);
+      publishProviderSparqlQuery(signal, query.sparql, query.label, query.addr);
       return executeProviderEvidenceQuery(query,signal,requireMountScope(signal));
     },
     bindingsToXml: sparqlBindingsToXml,

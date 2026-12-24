@@ -230,7 +230,7 @@
  const savedStart=root.dataset.initialStart||'',savedEnd=root.dataset.initialEnd||'';
  let resolution=['years','months','weeks','days'].includes(root.dataset.initialResolution)?root.dataset.initialResolution:'years';
  let selectedCell=root.dataset.initialCell||'',currentYear=null,currentMonth=null,weekStart='';
- let counts=[],loadedView='',loading=false,renderRevision=0;
+ let counts=[],loadedView='',loading=false,renderRevision=0,bucketController=null,bucketRevision=0;
  const bucketView=value=>value==='years'?'months':'days';
  const setAction=(start,end,level,cell)=>{action.dataset.nodeId=nodeId;action.dataset.start=start||'';action.dataset.end=end||'';action.dataset.resolution=level||'';action.dataset.cell=cell||'';action.click();};
  const fail=error=>{const message=error instanceof Error?error.message:'Calendar query failed.';errorNode.hidden=false;errorNode.textContent=message;root.dispatchEvent(new CustomEvent('maestro:provider-error',{bubbles:true,detail:{message,terminal:false}}));};
@@ -251,14 +251,19 @@
   root.querySelectorAll('[data-resolution]').forEach(b=>{const active=b.dataset.resolution===resolution;b.setAttribute('aria-pressed',String(active));b.dataset.state=active?'on':'off';});
  };
  const loadBuckets=async()=>{
-  const viewType=bucketView(resolution);if(loading||loadedView===viewType){await render();return;}
+  const viewType=bucketView(resolution);
+  if(loadedView===viewType){bucketController?.abort();bucketController=null;loading=false;await render();return;}
+  bucketController?.abort();
+  const controller=new AbortController(),revision=++bucketRevision;
+  bucketController=controller;
+  const requestSignal=AbortSignal.any([signal,controller.signal]);
   loading=true;if(loadingNode)loadingNode.hidden=false;await render();
   try{
    const source=parseXml(queryXml),envelope=document.implementation.createDocument('','temporal-query',null);
    envelope.documentElement.setAttribute('node-id',nodeId);envelope.documentElement.setAttribute('view-type',viewType);
    envelope.documentElement.appendChild(envelope.importNode(source.documentElement,true));
-   const derived=await api.transformXml(stylesheet,new XMLSerializer().serializeToString(envelope),signal);signal.throwIfAborted();
-   const responseXml=await api.executeQuery({kind:'fct',queryXml:derived},signal);signal.throwIfAborted();
+   const derived=await api.transformXml(stylesheet,new XMLSerializer().serializeToString(envelope),requestSignal);requestSignal.throwIfAborted();
+   const responseXml=await api.executeQuery({kind:'fct',queryXml:derived},requestSignal);requestSignal.throwIfAborted();
    const response=parseXml(responseXml),result=Array.from(response.getElementsByTagName('*')).find(n=>n.localName==='result');
    if(!result){const error=Array.from(response.getElementsByTagName('*')).find(n=>n.localName==='error');throw new Error(error?.textContent||'Calendar FCT response did not contain a result.');}
    const totals=new Map(),rows=Array.from(result.getElementsByTagName('*')).filter(n=>n.localName==='row');
@@ -267,9 +272,10 @@
     const key=lexical?(viewType==='months'?lexical+'-01':lexical):'',value=Number(cols[1]?.textContent??0);
     if(key&&Number.isFinite(value)&&value>=0)totals.set(key,(totals.get(key)||0)+value);
    }
+   if(revision!==bucketRevision)return;
    counts=Array.from(totals,([day,value])=>({day,value}));loadedView=viewType;
-  }catch(error){if(!signal.aborted)fail(error);counts=[];loadedView=viewType;}
-  finally{loading=false;if(loadingNode)loadingNode.hidden=true;if(!signal.aborted)await render();}
+  }catch(error){if(!requestSignal.aborted&&revision===bucketRevision){fail(error);counts=[];loadedView=viewType;}}
+  finally{if(revision===bucketRevision){loading=false;bucketController=null;if(loadingNode)loadingNode.hidden=true;if(!signal.aborted){if(bucketView(resolution)!==loadedView){void loadBuckets();}else await render();}}}
  };
  const chooseResolution=value=>{
   if(!['years','months','weeks','days'].includes(value)||value===resolution)return;

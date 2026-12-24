@@ -44,7 +44,8 @@ test("provider discovery and XSLT phases expose opt-in timings", () => {
 
 test("provider script activation uses exact serialized source before HTML parsing", () => {
   const source = read("src/lib/maestro-provider-dom.ts");
-  assert.match(source, /serializedScriptSources = Array\.from\(html\.matchAll/);
-  assert.match(source, /serializedScriptSources\[index\] \?\? script\.textContent/);
+  assert.match(source, /const raw = script\.textContent \?\? ""/);
+  assert.match(source, /const cdata = \/\^\\\\s\*<!\\\\\[CDATA\\\\\[\(\[\\\\s\\\\S\]\*\)\]\\\\\]\\\\>\\\\s\*\$\/\.exec\(raw\)/);
+  assert.doesNotMatch(source, /serializedScriptSources/);
   assert.match(source, /executable\.textContent = source/);
 });

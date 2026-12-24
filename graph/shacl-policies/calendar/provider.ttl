@@ -39,7 +39,6 @@
   <xsl:apply-templates select="fct:query" mode="domain-copy">
    <xsl:with-param name="node-id" select="string(@node-id)" tunnel="yes"/>
    <xsl:with-param name="view-type" select="string(@view-type)" tunnel="yes"/>
-   <xsl:with-param name="formats" select="string(@date-formats)" tunnel="yes"/>
   </xsl:apply-templates>
  </xsl:template>
  <xsl:template match="fct:query" mode="domain-copy">
@@ -48,17 +47,16 @@
   <xsl:variable name="view" select="(.//fct:view)[1]"/>
   <xsl:copy>
    <xsl:copy-of select="@*"/>
-   <xsl:attribute name="mui:facet-node-id" namespace="gttp://ggg.maestro.ecosys/ns/ui#" select="$node-id"/>
-   <xsl:attribute name="mui:temporal-query-kind" namespace="gttp://ggg.maestro.ecosys/ns/ui#" select="$kind"/>
-   <xsl:attribute name="mui:date-formats" namespace="gttp://ggg.maestro.ecosys/ns/ui#" select="$formats"/>
    <xsl:apply-templates select="node()[not(self::fct:view)]" mode="domain-copy">
     <xsl:with-param name="view" select="$view" tunnel="yes"/>
+     <xsl:with-param name="view-type" select="$view-type" tunnel="yes"/>
    </xsl:apply-templates>
   </xsl:copy>
  </xsl:template>
  <xsl:template match="fct:property | fct:property-of" mode="domain-copy">
   <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
   <xsl:param name="view" tunnel="yes"/>
+   <xsl:param name="view-type" as="xs:string" tunnel="yes"/>
   <xsl:copy>
    <xsl:copy-of select="@*[not(local-name() = 'project' and ../@id = $node-id)]"/>
    <xsl:apply-templates select="node()" mode="domain-copy"/>

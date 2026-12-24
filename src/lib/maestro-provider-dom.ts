@@ -81,7 +81,7 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
       // Some XML serializers retain CDATA delimiters and surrounding whitespace
       // in script text. Remove the wrapper as a whole, not only when the closing
       // delimiter is the final character.
-      const cdata = /^\\s*<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>\\s*$/.exec(decodedSource);
+      const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(decodedSource);
       if (cdata) decodedSource = cdata[1];
       executable.textContent = decodedSource;
       const parent = marker.parentNode;

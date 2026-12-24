@@ -26,6 +26,7 @@
  xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
  xmlns:mctx="gttp://ggg.maestro.ui/context"
  xmlns:fct="http://openlinksw.com/services/facets/1.0"
+ xmlns:mui="gttp://ggg.maestro.ecosys/ns/ui#"
  exclude-result-prefixes="mctx fct">
  <xsl:output method="html" html-version="5" omit-xml-declaration="yes"/>
  <xsl:template match="/mctx:context">

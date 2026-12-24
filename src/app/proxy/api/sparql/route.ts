@@ -732,7 +732,7 @@ async function handlePost(request: Request) {
     // Record triples. Filter inside WHERE, BEFORE LIMIT, so the limit counts
     // eligible triples rather than multilingual values that will be discarded.
     if (body?.recordSelect && typeof body.recordSelect === "object") {
-      const { iri, termType = "uri", datatype, lang, limit, graphs, focusPredicate, typeFilter, includeLinkedData, preferredLanguage, queryXml } = body.recordSelect as RecordSelectTerm & { limit?: unknown; graphs?: unknown; focusPredicate?: unknown; typeFilter?: unknown; includeLinkedData?: unknown; preferredLanguage?: unknown; queryXml?: unknown };
+      const { iri, termType = "uri", datatype, lang, limit, graphs, focusPredicate, facetProjection: rawFacetProjection, typeFilter, includeLinkedData, preferredLanguage, queryXml } = body.recordSelect as RecordSelectTerm & { limit?: unknown; graphs?: unknown; focusPredicate?: unknown; facetProjection?: unknown; typeFilter?: unknown; includeLinkedData?: unknown; preferredLanguage?: unknown; queryXml?: unknown };
       // The Record uses the graph server in the originating FCT query.
       let recordEndpoint = fctEndpoint;
       if (typeof queryXml === "string" && queryXml.trim()) {
@@ -748,7 +748,21 @@ async function handlePost(request: Request) {
       diagnosticEndpoint = recordEndpoint;
       const namedGraphs = graphs === undefined ? [] : uniqueIris(graphs, 500);
       const record = safeRecordSelectTerm({ iri, termType, datatype, lang });
-      if (!record || !Number.isInteger(limit) || typeof limit !== "number" || limit < 1 || limit > 10000 || !namedGraphs ||
+      const validFacetProjection = rawFacetProjection === undefined || (
+        Array.isArray(rawFacetProjection) && rawFacetProjection.length <= 100 &&
+        rawFacetProjection.every((entry: unknown) => {
+          if (!entry || typeof entry !== "object" || !Array.isArray((entry as {path?:unknown}).path)) return false;
+          const path = (entry as {path:unknown[]}).path;
+          return path.length >= 1 && path.length <= 12 && path.every((step: unknown) => {
+            if (!step || typeof step !== "object") return false;
+            const item = step as {iri?:unknown;direction?:unknown};
+            return typeof item.iri === "string" && isSafeIri(item.iri) &&
+              (item.direction === "forward" || item.direction === "reverse");
+          });
+        })
+      );
+      const facetProjection = rawFacetProjection as Array<{path:Array<{iri:string;direction:"forward"|"reverse"}>}> | undefined;
+      if (!record || !validFacetProjection || !Number.isInteger(limit) || typeof limit !== "number" || limit < 1 || limit > 10000 || !namedGraphs ||
           (focusPredicate !== undefined && !isSafeIri(focusPredicate)) ||
           (typeFilter !== undefined && (termType !== "uri" || !isSafeIri(typeFilter))) ||
           (includeLinkedData !== undefined && typeof includeLinkedData !== "boolean") ||
@@ -773,6 +787,24 @@ async function handlePost(request: Request) {
       const allowedLiteral = `FILTER(${preferredLanguage === "all" ? "true" : `!isLiteral(?object) || DATATYPE(?object) != <http://www.w3.org/1999/02/22-rdf-syntax-ns#langString> || LANGMATCHES(LANG(?object), ${JSON.stringify(preferredLanguage)})`})`;
       // Literal focus nodes have only incoming roles. The object is the focus
       // literal itself, so no language filtering is applied to the focus term.
+      const projectionPatterns = facetProjection?.map((entry, pathIndex) => {
+        let current = record;
+        let subject = record;
+        let object = record;
+        const patterns: string[] = [];
+        entry.path.forEach((step, stepIndex) => {
+          const next = `?recordFacetPath${pathIndex}_${stepIndex}`;
+          patterns.push(step.direction === "forward"
+            ? `${current} <${step.iri}> ${next}`
+            : `${next} <${step.iri}> ${current}`);
+          subject = step.direction === "forward" ? current : next;
+          object = step.direction === "forward" ? next : current;
+          current = next;
+        });
+        const last = entry.path[entry.path.length - 1];
+        patterns.push(`BIND(${subject} AS ?subject) BIND(<${last.iri}> AS ?predicate) BIND(${object} AS ?object)`);
+        return `{ ${patterns.join(" . ")} }`;
+      });
       let query = termType === "literal"
         ? `SELECT ?subject ?predicate ?object WHERE {
              { SELECT ?subject ?predicate WHERE {
@@ -780,17 +812,24 @@ async function handlePost(request: Request) {
                } LIMIT ${limit} }
              BIND(${record} AS ?object)
            }`
-        : `SELECT ?subject ?predicate ?object WHERE {
-             ${graphPrefix}
-               {
-                 { ${record} ?predicate ?object . BIND(${record} AS ?subject) ${outgoingSchemaFilter} }
-                 UNION
-                 { ?subject ?predicate ${record} . BIND(${record} AS ?object) ${incomingSchemaFilter} }
-               }
-             ${graphSuffix}
-             ${allowedLiteral}
-           } LIMIT ${limit}`;
-      diagnosticOperation = termType === "literal" ? "Literal Record incoming Roles" : "Language-filtered Record SELECT";
+        : facetProjection !== undefined
+          ? `SELECT ?subject ?predicate ?object WHERE {
+               ${graphPrefix}
+               ${projectionPatterns?.length ? `{ ${projectionPatterns.join(" UNION ")} }` : "FILTER(false)"}
+               ${graphSuffix}
+               ${allowedLiteral}
+             } LIMIT ${limit}`
+          : `SELECT ?subject ?predicate ?object WHERE {
+               ${graphPrefix}
+                 {
+                   { ${record} ?predicate ?object . BIND(${record} AS ?subject) ${outgoingSchemaFilter} }
+                   UNION
+                   { ?subject ?predicate ${record} . BIND(${record} AS ?object) ${incomingSchemaFilter} }
+                 }
+               ${graphSuffix}
+               ${allowedLiteral}
+             } LIMIT ${limit}`;
+      diagnosticOperation = termType === "literal" ? "Literal Record incoming Roles" : facetProjection !== undefined ? "FCT-projected Record SELECT" : "Language-filtered Record SELECT";
       diagnosticQuery = query;
       let result: SparqlQueryResult | undefined;
       let focusedFallback = false;

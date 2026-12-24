@@ -8,6 +8,7 @@ import { validateOpenAiChatPayload } from "@/lib/openai-chat-completions";
 import { getCourtesyGraphServerDigest, getCourtesyGraphServerSnapshot } from "@/lib/personal-sparql";
 import { openProxyQueryTelemetry } from "@/lib/proxy-query-telemetry";
 import { proxyLog } from "@/lib/maestro-logger";
+import { logProxyCaller } from "@/lib/proxy-debug-server";
 
 // OTC survey streams use the same approved service transport.
 type OdsAuthenticatedSession = {sid:string;realm:string};
@@ -49,7 +50,7 @@ function odsSessionCookie(username:string,origin:string,session:OdsAuthenticated
 /** OpenAPI-only allowlist router. The SPA selects a registered description
  * and operationId; this route dispatches reviewed operations only. Local
  * protocol metadata is served from build-published files, never graph stores. */
-export async function POST(request: Request): Promise<Response> {
+async function handleServicePost(request: Request): Promise<Response> {
   if (new URL(request.url).searchParams.get("service") === "maestro")
     return NextResponse.json({error:"Maestro application operations now execute in the browser."},{status:410});
   try {
@@ -337,3 +338,25 @@ export async function POST(request: Request): Promise<Response> {
   }
 }
 
+
+
+/** Enriched companion to Next.js' built-in request-duration line. */
+export async function POST(request: Request): Promise<Response> {
+  const started = performance.now();
+  await logProxyCaller(request, "service.POST");
+  let response: Response | undefined;
+  try {
+    response = await handleServicePost(request);
+    return response;
+  } finally {
+    proxyLog("info", "proxy.request.completed", {
+      route: "service.POST",
+      method: request.method,
+      status: response?.status ?? 500,
+      elapsedMs: Math.round(performance.now() - started),
+      source: request.headers.get("x-maestro-debug-source"),
+      component: request.headers.get("x-maestro-debug-component"),
+      requestId: request.headers.get("x-maestro-debug-request"),
+    });
+  }
+}

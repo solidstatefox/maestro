@@ -22,7 +22,7 @@ const providerActionRoots = new WeakSet<HTMLElement>();
 
 /** Mount provider-authored HTML. Inline scripts must be replaced by executable
  * nodes because browser HTML parsing deliberately leaves them inert. */
-export function mountMaestroProviderHtml(componentUrn: string, html: string, outputFormat: "html" | "xhtml" = "html", options: { allowScripts?: boolean } = {}): HTMLElement {
+export function mountMaestroProviderHtml(componentUrn: string, html: string, outputFormat: "html" | "xhtml" = "html"): HTMLElement {
   const target = resolveMaestroComponent(componentUrn);
   if (!target) throw new Error(`Maestro component ${componentUrn} is not mounted.`);
   if (!providerActionRoots.has(target)) {
@@ -59,9 +59,9 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
   } else {
     while (parsed.body.firstChild) fragment.appendChild(parsed.body.firstChild);
   }
-  // Provider scripts remain inert unless the user has explicitly granted
-  // this provider script permission. Re-rendering with allowScripts activates
-  // the exact same stylesheet output only after the persisted boolean grant.
+  // The provider has already passed the independent provider-approval gate.
+  // Activate its stylesheet output directly; do not perform a second script
+  // permission lookup or approval round trip.
   const pending = Array.from(fragment.querySelectorAll("script")).map(script => {
     const marker = document.createComment("provider-script");
     const raw = script.textContent ?? "";
@@ -72,7 +72,7 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
   });
   target.replaceChildren(fragment);
   for (const { script, marker, source } of pending) {
-    if (options.allowScripts === true) {
+    {
       const executable = document.createElement("script");
       for (const attr of Array.from(script.attributes)) executable.setAttribute(attr.name, attr.value);
       executable.textContent = source;
@@ -100,10 +100,6 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
           throw new Error(`Provider script syntax error at ${detail.line}:${detail.column}: ${detail.message}`);
         }
       }
-    } else {
-      script.setAttribute("type", "application/x-maestro-inert");
-      const parent = marker.parentNode;
-      if (parent) parent.replaceChild(script, marker);
     }
   }
   return target;

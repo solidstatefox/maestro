@@ -25,6 +25,8 @@ test("provider script activation decodes serialized text and replaces comment ma
   assert.match(source, /const decoder = document\.createElement\("textarea"\)/);
   assert.match(source, /decoder\.innerHTML = source/);
   assert.match(source, /executable\.textContent = decodedSource/);
+  assert.ok(source.includes("const cdata = /^\\\\s*<!\\\\[CDATA\\\\[([\\\\s\\\\S]*?)\\\\]\\\\]>\\\\s*$/.exec(decodedSource);"));
+  assert.match(source, /maestro:provider-script-error/);
   assert.match(source, /const parent = marker\.parentNode;[\s\S]*?parent\.replaceChild\(executable, marker\)/);
   assert.doesNotMatch(source, /marker\.replaceWith\(/);
 });

@@ -89,6 +89,35 @@ export function useBrowserLifecycleDetailsSettings() {
   return { lifecycleDetailsEnabled, setLifecycleDetailsEnabled };
 }
 
+/** Script execution consent is an independent browser preference. It is OFF unless explicitly enabled. */
+const ASK_BEFORE_RUNNING_SCRIPTS_KEY = "maestro-ask-before-running-scripts";
+const ASK_BEFORE_RUNNING_SCRIPTS_EVENT = "maestro:ask-before-running-scripts-changed";
+export function useAskBeforeRunningScriptsSettings() {
+  const [askBeforeRunningScripts, setAskBeforeRunningScriptsState] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const sync = () => setAskBeforeRunningScriptsState(maestroStorageGet(ASK_BEFORE_RUNNING_SCRIPTS_KEY) === "yes");
+    const receive = () => sync();
+    window.addEventListener(ASK_BEFORE_RUNNING_SCRIPTS_EVENT, receive);
+    void initializeMaestroStorage().then(() => {
+      if (!live) return;
+      sync();
+      setLoaded(true);
+    });
+    return () => {
+      live = false;
+      window.removeEventListener(ASK_BEFORE_RUNNING_SCRIPTS_EVENT, receive);
+    };
+  }, []);
+  const setAskBeforeRunningScripts = (enabled: boolean) => {
+    setAskBeforeRunningScriptsState(enabled);
+    maestroStorageSet(ASK_BEFORE_RUNNING_SCRIPTS_KEY, enabled ? "yes" : "no");
+    window.dispatchEvent(new Event(ASK_BEFORE_RUNNING_SCRIPTS_EVENT));
+  };
+  return { askBeforeRunningScripts, setAskBeforeRunningScripts, loaded };
+}
+
 /** Only observe storage usage while the Settings sheet is open. */
 export function useLocalStorageUsage(controlsSheetOpen: boolean) {
   const [localStorageUsageBytes, setLocalStorageUsageBytes] = useState<number | null>(null);

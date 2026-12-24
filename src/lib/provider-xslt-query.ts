@@ -12,7 +12,7 @@ export async function compileProviderXsltQuery(queryXml: string, shapeUri: strin
   const compiled = providerFctContextXml(queryXml, shapeXml, shapeUri, expectedEvidence);
   // Provider query compilation consumes the same approved template used for rendering.
   // Its literal <script> result is carried through this pass but is not mounted or
-  // executed here; activation remains gated by the independent mui:allowScript grant.
+  // executed here; executable markup is activated only by the approved provider host.
   const output = await transformWithMaestroSaxon(stylesheet, compiled.xml, { signal, providerExecutableMarkup: true });
   const doc = new DOMParser().parseFromString(output, "application/xml");
   const parserError = doc.getElementsByTagName("parsererror")[0];

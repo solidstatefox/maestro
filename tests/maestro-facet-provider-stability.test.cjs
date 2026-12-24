@@ -17,8 +17,8 @@ test("provider host keeps the latest rendered callback without making it an exec
   assert.match(source, /renderedCallback\.current=onRendered/);
   const dependencyStart = source.indexOf("}, [providerUri");
   const dependencies = source.slice(dependencyStart, source.indexOf("]);", dependencyStart) + 3);
-  assert.doesNotMatch(dependencies, /\\bonRendered\\b/);
-  assert.match(source, /renderedCallback\\.current\\?\\.\\(\\)/);
+  assert.doesNotMatch(dependencies, /\bonRendered\b/);
+  assert.match(source, /renderedCallback\.current\?\.\(\)/);
 });
 
 test("selected facet values do not participate in provider discovery request identity or effect dependencies", () => {

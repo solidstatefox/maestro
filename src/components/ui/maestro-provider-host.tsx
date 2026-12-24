@@ -1,6 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { CalendarDateRangePicker } from "@/components/ui/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { changeProviderScriptPermission } from "@/lib/approval-update";
@@ -13,6 +15,57 @@ import type { ProviderFurnitureChannel, ProviderWorkspaceMemo } from "@/lib/prov
 import { transformProviderXslt } from "@/lib/maestro-provider-xslt";
 import type { MaestroQueryScope, MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
 import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
+
+type ProviderCalendarMount = { element: HTMLElement; root: Root; listener: EventListener };
+const providerCalendarMounts = new WeakMap<HTMLElement, ProviderCalendarMount[]>();
+
+function unmountProviderCalendarPickers(target: HTMLElement | null) {
+  if (!target) return;
+  for (const mount of providerCalendarMounts.get(target) ?? []) {
+    mount.element.removeEventListener("maestro:calendar-domain-ready", mount.listener);
+    mount.root.unmount();
+  }
+  providerCalendarMounts.delete(target);
+}
+
+function mountProviderCalendarPickers(componentUrn: string) {
+  const target = document.getElementById(componentUrn);
+  if (!target) return;
+  const mounts: ProviderCalendarMount[] = [];
+  for (const element of Array.from(target.querySelectorAll<HTMLElement>("[data-maestro-calendar-picker]"))) {
+    const root = createRoot(element);
+    const render = () => {
+      const ready = element.dataset.domainReady === "true";
+      const error = element.dataset.domainError ?? "";
+      if (error) {
+        root.render(<div role="alert" className="px-2 py-2 text-xs text-destructive">{error}</div>);
+      } else if (!ready) {
+        root.render(<div className="px-2 py-3 text-xs text-muted-foreground" aria-live="polite">Finding date range…</div>);
+      } else {
+        root.render(<CalendarDateRangePicker
+          nodeId={element.dataset.nodeId ?? ""}
+          minDate={element.dataset.minDate ?? ""}
+          maxDate={element.dataset.maxDate ?? ""}
+          start={element.dataset.start ?? ""}
+          end={element.dataset.end ?? ""}
+        />);
+      }
+    };
+    const listener: EventListener = () => render();
+    element.addEventListener("maestro:calendar-domain-ready", listener);
+    mounts.push({ element, root, listener });
+    render();
+  }
+  providerCalendarMounts.set(target, mounts);
+}
+
+function mountProviderMarkup(componentUrn: string, markup: string) {
+  const target = document.getElementById(componentUrn);
+  unmountProviderCalendarPickers(target);
+  mountMaestroProviderHtml(componentUrn, markup);
+  mountProviderCalendarPickers(componentUrn);
+}
+
 
 /** React proposes a mount; the foreground XState invocation owns its entire
  * lifetime, including XSLT, scripts, subscriptions and local worker processing. */
@@ -115,6 +168,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       const lifetime = new Promise<void>(resolve => { finish = resolve; });
       const cleanup = () => {
         try {
+          unmountProviderCalendarPickers(target);
           const wasCurrent = window.MaestroProvider?.getMountSignal(componentUrn) === signal;
           if(mountedLease.current===signal)mountedLease.current=null;
           unregisterMaestroProviderMount(componentUrn, signal);
@@ -134,12 +188,12 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
           // Status graph, or display a permission prompt. The transformed
           // provider output is mounted and its scripts run normally.
           if (!askBeforeRunningScripts || !providerMarkupContainsScripts(markup)) {
-            mountMaestroProviderHtml(componentUrn, markup);
+            mountProviderMarkup(componentUrn, markup);
           } else {
             const permissions = await readClientProviderScriptPermissions([providerUri], signal, scope);
             signal.throwIfAborted();
             if (current() && permissions.get(providerUri) === true) {
-              mountMaestroProviderHtml(componentUrn, markup);
+              mountProviderMarkup(componentUrn, markup);
             } else if (current()) {
               permissionSignal.current=signal;
               pendingScriptMarkup.current=markup;
@@ -154,6 +208,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
         if (current()) {
           const message = error instanceof Error ? error.message : "Provider rendering failed.";
           setProviderError(message);
+          unmountProviderCalendarPickers(target);
           target.replaceChildren();
           target.removeAttribute("role");
           furniture?.fail(signal, message);

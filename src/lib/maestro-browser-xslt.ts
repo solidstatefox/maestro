@@ -181,6 +181,9 @@ export async function transformWithMaestroSaxon(
     'stylesheet-params': map { QName('', 'recordUri'): $recordUri ${options.sandboxPhase ? ", QName('', 'maestroPhase'): $maestroPhase" : ""} },
     'delivery-format': 'serialized'
   })?output`, null, { params: { stylesheet: stylesheetText, source: sourceXml, recordUri: options.recordUri ?? "", maestroPhase: options.sandboxPhase ?? "" } });
+  } finally {
+    reportRecordPerformance("xslt-dynamic-transform-including-compile", dynamicStarted, options.sandboxPhase ?? "render");
+  }
   if (options.signal?.aborted) throw new DOMException("Transformation canceled", "AbortError");
   // SaxonJS may return a singleton sequence, depending on the XPath runtime.
   const value = Array.isArray(result) && result.length === 1 ? result[0] : result;

@@ -92,7 +92,6 @@
    <span><xsl:value-of select="$label"/></span><span class="text-muted-foreground"><xsl:value-of select="format-number($count,'0')"/></span>
   </button>
  </xsl:template>
->
  <xsl:template match="/mctx:context">
   <xsl:variable name="property" select="string(mctx:metadata/mctx:entry[@name='property'])"/>
   <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'])"/>

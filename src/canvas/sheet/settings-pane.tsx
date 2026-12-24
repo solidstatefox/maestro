@@ -6,7 +6,7 @@ import { MaestroDebugSettings } from "@/canvas/sheet/debug-settings";
 import { ProviderProperties } from "@/canvas/sheet/provider-properties";
 import { RESULTS_BATCH_SIZE_OPTIONS, LEFT_WIDGET_LIMIT_KEYS, LEFT_WIDGET_LIMIT_OPTIONS, LEFT_WIDGET_LIMIT_LABELS, CENTER_PANEL_LIMIT_STORAGE_KEY, CENTER_GROUP_LIMIT_STORAGE_KEY, RIGHT_PANEL_DESCRIBE_LIMIT_STORAGE_KEY, RIGHT_PANEL_PAGE_LIMIT_STORAGE_KEY, RIGHT_PANEL_DESCRIBE_LIMIT_OPTIONS, RIGHT_PANEL_PAGE_LIMIT_OPTIONS } from "@/canvas/sheet/settings";
 
-import { getLocalStorageUsageBytes, formatStorageBytes, useBrowserLifecycleDetailsSettings, useBrowserTimerSettings } from "@/canvas/sheet/settings";
+import { getLocalStorageUsageBytes, formatStorageBytes, useBrowserLifecycleDetailsSettings, useBrowserTimerSettings, useAskBeforeRunningScriptsSettings } from "@/canvas/sheet/settings";
 import { DEFAULT_TENSOR_EVIDENCE_LIMIT, TENSOR_EVIDENCE_LIMIT_OPTIONS, TENSOR_EVIDENCE_LIMIT_STORAGE_KEY, readTensorEvidenceLimit } from "@/lib/tensor/evidence-limits";
 
 import { FACET_ADD_COUNTS_STORAGE_KEY, FACET_AUTOFILL_STORAGE_KEY, AUTO_CONFIGURED_FACETS_STORAGE_KEY, FACET_EXCLUDE_STORAGE_KEY } from "@/canvas/left/configure";
@@ -144,6 +144,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const graphMetadataEndpoint = liveGraphServerUrl || selectedGraphServer?.url?.trim() || "";
   const { timersEnabled, setTimersEnabled } = useBrowserTimerSettings();
   const { lifecycleDetailsEnabled, setLifecycleDetailsEnabled } = useBrowserLifecycleDetailsSettings();
+  const { askBeforeRunningScripts, setAskBeforeRunningScripts } = useAskBeforeRunningScriptsSettings();
   const [discoveredGraphMetadata, setDiscoveredGraphMetadata] = useState<GraphServerMetadata | null>(null);
   const [graphMetadataStatus, setGraphMetadataStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
   const [graphMetadataPhase, setGraphMetadataPhase] = useState("Preparing metadata discovery");
@@ -424,6 +425,18 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
               <BrowsePaneOrderControl />
               <MaestroDebugSettings active={controlsSheetOpen} />
               <ProviderProperties active={controlsSheetOpen} />
+              <div className="flex items-center justify-between gap-3 rounded-md border p-3">
+                <div className="min-w-0">
+                  <Label htmlFor="maestro-ask-before-running-scripts">Ask before running scripts</Label>
+                  <p className="mt-1 text-xs text-muted-foreground">When enabled, Maestro checks the provider's current implementation permission before running its scripts. When disabled, the script-permission lookup and prompt are bypassed.</p>
+                </div>
+                <Switch
+                  id="maestro-ask-before-running-scripts"
+                  checked={askBeforeRunningScripts}
+                  onCheckedChange={setAskBeforeRunningScripts}
+                  aria-label="Ask before running scripts"
+                />
+              </div>
 
               {workspace.accessCapabilities.canUsePersonalStore && authSession && (
               <div className="flex flex-col gap-3 rounded-md border p-3">

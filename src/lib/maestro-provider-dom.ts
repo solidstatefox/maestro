@@ -12,6 +12,7 @@ import { createCooccurringPropertyWidgetQuery, parseFctAuthoringTree, serializeF
 import { mergeValuesQueryClone } from "@/canvas/utils/fct-response";
 import { publishXsltFacetDecorations, resetFacetDecorations, type DecorationFacet } from "@/lib/facet-decoration-contract";
 import { dispatchMaestroQueryAction } from "@/lib/maestro-query-action";
+import { registerProviderXsltSparqlQuery, clearProviderXsltSparqlQueries } from "@/lib/provider-xslt-sparql-registry";
 
 /** The generic provider host resolves URI-addressed furniture; XSLT owns its UI. */
 export function resolveMaestroComponent(urn: string): HTMLElement | null {
@@ -136,9 +137,9 @@ function publishProviderSparqlQuery(signal: AbortSignal, sparql: string, request
   const sequence = (providerQuerySequences.get(signal) ?? 0) + 1;
   providerQuerySequences.set(signal, sequence);
   const label = (requestedLabel?.trim() || `XSLT Query ${sequence}`).split(/\\s+/).slice(0, 3).join(" ");
-  window.dispatchEvent(new CustomEvent("maestro:provider-sparql-query", {
-    detail: { componentUrn, label, query: sparql, addr, sequence },
-  }));
+  registerProviderXsltSparqlQuery(componentUrn, {
+    id: "xslt-" + sequence, label, query: sparql, addr, sequence,
+  });
 }
 type ProviderShareNavigation = {queryXml:string;openShareUrl:(url:string)=>boolean};
 const shareNavigationMounts = new WeakMap<AbortSignal,ProviderShareNavigation>();
@@ -190,7 +191,7 @@ function requireMountScope(signal?: AbortSignal): MaestroQueryScope {
 }
 export function unregisterMaestroProviderMount(urn: string, signal: AbortSignal): void {
   const current = mountedSignals.get(urn) === signal;
-  if (current) mountedSignals.delete(urn);
+  if (current) { mountedSignals.delete(urn); clearProviderXsltSparqlQueries(urn); }
   mountScopes.delete(signal);
   shareNavigationMounts.delete(signal);
   facetPresentation.delete(signal);

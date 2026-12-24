@@ -997,7 +997,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                             <button type="button" className={DEFAULT_RECORD_PROPERTY_BUTTON}
                               data-maestro-property-label="true" data-maestro-predicate={item.property} data-maestro-direction={item.direction}
                               title={`Add ${item.property} as a facet`}
-                              onClick={() => { if (!fullscreenPane) addRecordPropertyFacet(item.property); }}>{toLabel(item.property)} of<span className="ml-1 inline-flex size-3.5 shrink-0 items-center justify-center">{activeRecordFacetUris.has(item.property) && <Funnel className="size-3.5 text-muted-foreground" aria-label="Active query facet" />}</span></button>
+                              onClick={() => { if (!fullscreenPane) addRecordPropertyFacet(item.property); }}>{toLabel(item.property)} of<span className="ml-1 inline-flex size-3.5 shrink-0 items-center justify-center">{activeRecordFacetUris.has(`${item.direction}\u0000${item.property}`) && <Funnel className="size-3.5 text-muted-foreground" aria-label="Active query facet" />}</span></button>
                           </td>
                           <td className={DEFAULT_RECORD_VALUE_CELL}>
                             <RecordValuePages pageSize={5} id={`${item.property}-of-values`}>

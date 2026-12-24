@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import { WidgetButtonFactory } from "@/components/ui/widget-button-factory";
 import { fctQueryExecutionAddress, withFctQueryExecutionAddress } from "@/lib/fct-query-clone";
+import { subscribeProviderXsltSparqlQueries } from "@/lib/provider-xslt-sparql-registry";
 
 export type LazyCodeQuery = { key: string; resolve: () => string };
 export type CodeQuerySource = string | LazyCodeQuery;
@@ -101,18 +102,13 @@ export function QueryInspectorButton({
   useEffect(() => {
     setProviderQueries([]);
     if (!providerComponentUrn) return;
-    const receive = (event: Event) => {
-      const detail = (event as CustomEvent<{componentUrn?:string;label?:string;query?:string;addr?:string;sequence?:number}>).detail;
-      if (detail?.componentUrn !== providerComponentUrn || typeof detail.query !== "string" || !detail.query.trim()) return;
-      const label = (detail.label || "XSLT Query").trim().split(/\s+/).slice(0,3).join(" ");
-      const id = "xslt-" + (detail.sequence ?? Date.now());
-      setProviderQueries(current => current.some(item => item.id === id) ? current : [...current, {
-        id, label, query:detail.query!, filename:"xslt-" + id + ".sparql", language:"sparql",
-        ...(detail.addr ? {addr:detail.addr} : {}), personalRead:true, source:"xslt",
-      }]);
-    };
-    window.addEventListener("maestro:provider-sparql-query", receive);
-    return () => window.removeEventListener("maestro:provider-sparql-query", receive);
+    return subscribeProviderXsltSparqlQueries(providerComponentUrn, queries => {
+      setProviderQueries(queries.map(item => ({
+        id:item.id, label:item.label, query:item.query, filename:"xslt-" + item.id + ".sparql",
+        language:"sparql" as const, ...(item.addr ? {addr:item.addr} : {}),
+        personalRead:true as const, source:"xslt" as const,
+      })));
+    });
   }, [providerComponentUrn]);
   const allExtraQueries = useMemo(() => [...extraQueries, ...providerQueries], [extraQueries, providerQueries]);
   const [execution, setExecution] = useState<{ code: string; error: string; loading: boolean }>({ code: "", error: "", loading: false });

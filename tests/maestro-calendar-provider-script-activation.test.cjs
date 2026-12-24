@@ -15,12 +15,16 @@ test("Calendar provider script is valid JavaScript in its RDF source", () => {
   const script = template.match(/<script\b[^>]*><!\[CDATA\[([\s\S]*?)\]\]><\/script>/i)?.[1];
   assert.ok(script, "Calendar script must be embedded as a CDATA source block");
   assert.doesNotThrow(() => new vm.Script(script), "Calendar script must parse before browser activation");
+  assert.doesNotMatch(script, /const document = parseXml\(rendered\)/,
+    "Date-picker render must not shadow the browser document while creating XML state");
+  assert.match(script, /const renderedDocument = parseXml\(rendered\)/);
 });
 
-test("provider script activation decodes XML text and replaces the comment through its parent", () => {
+test("provider script activation decodes serialized text and replaces comment markers through their parent", () => {
   const source = fs.readFileSync("src/lib/maestro-provider-dom.ts", "utf8");
-  assert.match(source, /parseFromString\([\s\S]*?application\/xml/);
-  assert.match(source, /executable\.textContent = parserError \? source : decoded\.documentElement\.textContent/);
+  assert.match(source, /const decoder = document\.createElement\("textarea"\)/);
+  assert.match(source, /decoder\.innerHTML = source/);
+  assert.match(source, /executable\.textContent = decodedSource/);
   assert.match(source, /const parent = marker\.parentNode;[\s\S]*?parent\.replaceChild\(executable, marker\)/);
-  assert.doesNotMatch(source, /marker\.replaceWith\(executable\)/);
+  assert.doesNotMatch(source, /marker\.replaceWith\(/);
 });

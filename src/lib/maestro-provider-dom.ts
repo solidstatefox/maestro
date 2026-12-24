@@ -44,14 +44,10 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
     });
     providerActionRoots.add(target);
   }
-  // Capture provider JavaScript from the serialized XSLT output before the
-  // HTML parser handles script raw-text content. Keep character references
-  // literal; only unwrap an XML CDATA boundary when one is present.
-  const serializedScriptSources = Array.from(html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi), match => {
-    const raw = match[1] ?? "";
-    const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(raw);
-    return cdata ? cdata[1] : raw;
-  });
+  // Read each source from the exact parsed script node. Script raw-text is
+  // not HTML entity-decoded by the HTML parser, and XML CDATA is exposed via
+  // textContent, so this preserves JavaScript without a fragile second regex
+  // pass whose script indices can drift from the parsed DOM.
   const parsed = new DOMParser().parseFromString(html, outputFormat === "xhtml" ? "application/xhtml+xml" : "text/html");
   const fragment = document.createDocumentFragment();
   if (outputFormat === "xhtml") {
@@ -66,9 +62,11 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
   // Provider scripts remain inert unless the user has explicitly granted
   // this provider script permission. Re-rendering with allowScripts activates
   // the exact same stylesheet output only after the persisted boolean grant.
-  const pending = Array.from(fragment.querySelectorAll("script")).map((script, index) => {
+  const pending = Array.from(fragment.querySelectorAll("script")).map(script => {
     const marker = document.createComment("provider-script");
-    const source = serializedScriptSources[index] ?? script.textContent ?? "";
+    const raw = script.textContent ?? "";
+    const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(raw);
+    const source = cdata ? cdata[1] : raw;
     script.replaceWith(marker);
     return { script, marker, source };
   });

@@ -1,7 +1,7 @@
 "use client";
 /** Build-time archives remain available to browser-local RDF consumers.
  * Authenticated graph ingestion is handled by ODS Briefcase RDF Sinks. */
-import { GRAPH, GRAPH_SEED_SINKS, GRAPH_SEED_ETAG_PREFIX } from "../constants";
+import { GRAPH, GRAPH_SEED_SINKS, GRAPH_SEED_ETAG_PREFIX, graphSeedArchiveName } from "../constants";
 import type { GraphKey } from "@/constants";
 import { extractGraphTarGzip } from "@/lib/graph-seed-tar";
 import { parseClientRdf } from "@/lib/client-rdf-ingest";
@@ -35,10 +35,11 @@ function browserGraphAssets(sink:typeof GRAPH_SEED_SINKS[number]):Promise<Array<
   if(cached)return cached;
   const pending=(async()=>{
     const manifest=await graphSeedManifest();
-    const archive=manifest.archives[sink.archive];
-    if(!archive||archive.graph!==sink.graph||archive.file!==sink.archive||!/^sha256:[a-f0-9]{64}$/.test(archive.digest))
+    const archiveName=graphSeedArchiveName(sink.graph);
+    const archive=manifest.archives[archiveName];
+    if(!archive||archive.graph!==sink.graph||archive.file!==archiveName||!/^sha256:[a-f0-9]{64}$/.test(archive.digest))
       throw new Error(`Graph seed manifest entry is missing or invalid for ${sink.graph}.`);
-    const url=`/graph/${sink.archive.split("/").map(encodeURIComponent).join("/")}`;
+    const url=`/graph/${archiveName}`;
     const signal=AbortSignal.timeout(30_000);
     let response:Response;
     try { response=await fetch(url,{cache:"default",credentials:"same-origin",signal}); }

@@ -127,6 +127,7 @@ import { downloadRecordDescribeSnapshot, recordDownloadTitle, useRecordCoreState
 import { blankNodeRecordListValuesQuery, unanchoredBlankNodeRecordQuery } from "@/lib/bnode-dom";
 import { boundBlankNodeAnchorFromFct, blankNodeParentFromResultColumns, initialBlankNodeFamily, materializeBlankNodeRecord, type BNodeRecordAnchor, type RecordValueTerm } from "@/lib/bnode";
 import { loadBlankNodeRecord } from "@/lib/bnode/client-record";
+import { recordFacetProjectionFromQuery } from "@/lib/record-query-projection";
 import { readBlankNodeRecordLimits } from "@/lib/bnode/limits";
 import { parsePolicyQueryAction, resolveRecordFormatCategory, useRecordFormatSelection, type RecordPolicyOption } from "@/canvas/right/format";
 import { useRecordValidationState, validateRecordSnapshot } from "@/canvas/right/validator";
@@ -4042,7 +4043,7 @@ useEffect(() => {
   const effectiveResultsTotalCount = resultsTotalCount === null
     ? (resultsPageComplete ? results.length : null)
     : Math.max(resultsTotalCount, results.length);
-  const { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, selectedRecordCategory, setSelectedRecordCategory, includeLinkedData, setIncludeLinkedData, linkedDataImportGraph, setLinkedDataImportGraph, linkedDataImportError, setLinkedDataImportError, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily } = useRecordCoreState();
+  const { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, selectedRecordCategory, setSelectedRecordCategory, recordFacetsOnly, setRecordFacetsOnly, includeLinkedData, setIncludeLinkedData, linkedDataImportGraph, setLinkedDataImportGraph, linkedDataImportError, setLinkedDataImportError, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily } = useRecordCoreState();
   const { recordPolicies, setRecordPolicies, recordPolicy, setRecordPolicy, selectedRecordTemplateUri, setSelectedRecordTemplateUri, manualRecordFormatSelectionRef } = useRecordFormatSelection();
   // Format choices belong to the selected Category (rdf:type), never to an individual record.
   // Explicitly checked Categories take precedence when a resource has several types.
@@ -4193,7 +4194,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     ? blankNodeAnchor?.parent : undefined;
   const recordSelectionScope = [selectedUri, blankNodeTerm ? "bnode" : currentRecordIdentity?.termType ?? "uri", blankNodeAnchor?.parent ?? "", blankNodeAnchor?.predicate ?? "", blankNodeAnchor?.direction ?? "", blankNodeAnchor?.depth ?? "", currentRecordIdentity?.datatype ?? "", currentRecordIdentity?.lang ?? "", queryGraphServer, queryTree.attributes.addr ?? "",
     queryTree.attributes.graph ?? "", queryTree.attributes.inference ?? "", queryTree.attributes["same-as"] ?? "",
-    selectedRecordGraph, selectedRecordAuthor, selectedRecordCategory, includeLinkedData, recordDescriptionQueryLimit, preferredAlphabetLanguage, blankNodeTerm ? JSON.stringify([queryXml, resultsUiPage, resultsPageSize, queryRefreshRevision]) : ""].join("\u0000");
+    selectedRecordGraph, selectedRecordAuthor, selectedRecordCategory, recordFacetsOnly, includeLinkedData, recordDescriptionQueryLimit, preferredAlphabetLanguage, blankNodeTerm ? JSON.stringify([queryXml, resultsUiPage, resultsPageSize, queryRefreshRevision]) : ""].join("\u0000");
   const currentRecordDescriptionKey = [recordSelectionScope, retryRecord].join("\u0000");
   const recordScopeKey = JSON.stringify([sharedScopeKey,currentRecordDescriptionKey]);
   const recordExecutionReady = useSyncExternalStore(queryViewController.subscribe,
@@ -5853,6 +5854,7 @@ setGraphFacets(graphs);
           datatype: selectedRecordDatatype, lang: selectedRecordLanguage,
           focusPredicate: recordFocusPredicate,
           typeFilter: selectedRecordCategory || undefined,
+          facetProjection: recordFacetsOnly && selectedRecordTermType === "uri" ? recordFacetProjectionFromQuery(serializeFctQuery(queryTree)) : undefined,
           includeLinkedData, graphs: selectedGraphs, limit: recordDescriptionQueryLimit,
           preferredLanguage: preferredAlphabetLanguage, signal: controller.signal,
           retryRevision: retryRecord,
@@ -5879,6 +5881,7 @@ setGraphFacets(graphs);
                   termType: selectedRecordTermType as "uri" | "literal",
                   datatype: selectedRecordDatatype, lang: selectedRecordLanguage,
                   focusPredicate: recordFocusPredicate, typeFilter: selectedRecordCategory || undefined,
+                  facetProjection: recordFacetsOnly && selectedRecordTermType === "uri" ? recordFacetProjectionFromQuery(serializeFctQuery(queryTree)) : undefined,
                   includeLinkedData: false, linkedDataGraph: graphIri,
                   graphs: selectedGraphs, limit: recordDescriptionQueryLimit,
                   preferredLanguage: preferredAlphabetLanguage, signal: controller.signal,
@@ -11541,6 +11544,7 @@ useEffect(() => {
     selectedProperties,
     selectedRecordAuthor,
     selectedRecordCategory,
+    recordFacetsOnly,
     includeLinkedData, linkedDataImportGraph, linkedDataImportError,
     selectedRecordGraph,
     selectedRecordTemplateUri,
@@ -11667,6 +11671,7 @@ useEffect(() => {
     setSelectedFacet,
     setSelectedRecordAuthor,
     setSelectedRecordCategory,
+    setRecordFacetsOnly,
     setIncludeLinkedData, setLinkedDataImportGraph, setLinkedDataImportError,
     setSelectedRecordGraph,
     setSelectedRecordTemplateUri,

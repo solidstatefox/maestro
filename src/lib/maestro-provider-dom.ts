@@ -47,9 +47,9 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
   // Capture provider JavaScript from the serialized XSLT output before the
   // HTML parser handles script raw-text content. Keep character references
   // literal; only unwrap an XML CDATA boundary when one is present.
-  const serializedScriptSources = Array.from(html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script\\s*>/gi), match => {
+  const serializedScriptSources = Array.from(html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi), match => {
     const raw = match[1] ?? "";
-    const cdata = /^\\s*<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>\\s*$/.exec(raw);
+    const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(raw);
     return cdata ? cdata[1] : raw;
   });
   const parsed = new DOMParser().parseFromString(html, outputFormat === "xhtml" ? "application/xhtml+xml" : "text/html");

@@ -127,7 +127,7 @@
   <xsl:variable name="prev-end" as="xs:date" select="if ($resolution='years') then $year-start else if ($resolution='weeks') then $shifted else $month-start"/>
   <xsl:variable name="next-start" as="xs:date" select="if ($resolution='years') then $next-year else if ($resolution='weeks') then $shifted + xs:dayTimeDuration('P7D') else $next-month"/>
   <xsl:variable name="next-end" as="xs:date" select="if ($resolution='years') then $next-year + xs:yearMonthDuration('P1Y') else if ($resolution='weeks') then $shifted + xs:dayTimeDuration('P14D') else $next-month + xs:yearMonthDuration('P1M')"/>
-  <div xmlns="http://www.w3.org/1999/xhtml" data-bucket-render="true" data-year="{$year}" data-month="{$month}" data-week-start="{format-date($week-start,'[Y0001]-[M01]-[D01]')}"
+  <div xmlns="http://www.w3.org/1999/xhtml" data-bucket-render="true" data-year="{$year}" data-month="{if ($resolution='years') then $month-state else $month}" data-week-start="{format-date($week-start,'[Y0001]-[M01]-[D01]')}"
    data-heading="{if ($resolution='years') then string($year) else if ($resolution='weeks') then concat('Week of ',format-date($week-start,'[Y0001]-[M01]-[D01]')) else format-date($month-start,'[MNn] [Y0001]','en','AD','US')}"
     data-grid-class="{if ($resolution='years' or $resolution='months') then 'grid gap-1 grid-cols-3' else 'grid gap-1 grid-cols-7'}"
     data-domain-min="{$effective-min}" data-domain-max="{$effective-max}"
@@ -229,7 +229,7 @@
  const utcDate=value=>{if(!value)return '';const d=new Date(value);return Number.isFinite(d.getTime())?d.toISOString().replace(/\\.[0-9]{3}Z$/,'Z'):'';};
  const savedStart=root.dataset.initialStart||'',savedEnd=root.dataset.initialEnd||'';
  let resolution=['years','months','weeks','days'].includes(root.dataset.initialResolution)?root.dataset.initialResolution:'years';
- let selectedCell=root.dataset.initialCell||'',currentYear=null,currentMonth=null,weekStart='';
+ let selectedCell=root.dataset.initialCell||'',currentYear=new Date().getUTCFullYear(),currentMonth=new Date().getUTCMonth(),weekStart=new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),1)).toISOString().slice(0,10);
  let counts=[],loadedView='',loading=false,renderRevision=0,bucketController=null,bucketRevision=0;
  const bucketView=value=>value==='years'?'months':'days';
  const setAction=(start,end,level,cell)=>{action.dataset.nodeId=nodeId;action.dataset.start=start||'';action.dataset.end=end||'';action.dataset.resolution=level||'';action.dataset.cell=cell||'';action.click();};

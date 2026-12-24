@@ -30,3 +30,18 @@ test('Blank-node XState gate permits same-key reload after failure or a prior ca
   assert.doesNotMatch(lifecycle, /ambiguous:\s*\{/);
   assert.match(lifecycle, /termType === "bnode"/);
 });
+
+test('Tag Cloud projection uses a unique canonical base36 FCT ID, not an encoded predicate IRI', () => {
+  const provider = source('graph/shacl-policies/tag-cloud/provider.ttl');
+  const derived = source('src/lib/fct-query-derived.ts');
+  assert.match(provider, /projection-id" select="string\(\$query\/@ctr\)"/);
+  assert.match(provider, /next-counter" select="concat\(\$projection-id, '0'\)"/);
+  assert.match(provider, /matches\(\$projection-id, '\^\[a-z\]\[a-z0-9\]\*\$'\)/);
+  assert.match(provider, /<xsl:attribute name="id" select="\$projection-id"\/>/);
+  assert.match(provider, /<xsl:attribute name="ctr" select="\$next-counter"\/>/);
+  assert.doesNotMatch(provider, /name="id" select="concat\('tag-cloud-projection-', encode-for-uri\(\$property\)\)"/);
+  assert.match(derived, /import \{ nextFctQueryId \} from "\.\/fct-node-identity"/);
+  assert.match(derived, /const projectionIdentity = nextFctQueryId\(data\)/);
+  assert.match(derived, /id: projectionIdentity\.id/);
+  assert.match(derived, /ctr: projectionIdentity\.ctr/);
+});

@@ -147,7 +147,7 @@
 
  <!-- Stage 2: compile both temporal domain and day-bucket aggregates from the
       generic FCT scope and exact selected relationship variable. -->
- <xsl:template match="/mctx:context[mctx:compiled]">
+ <xsl:template match="/mctx:context[mctx:compiled]" priority="2">
   <xsl:variable name="query" select="mctx:query/fct:query"/>
   <xsl:variable name="node-id" select="string(($query/@mui:facet-node-id, mctx:population-evidence/@node-id)[1])"/>
   <xsl:variable name="kind" select="string(($query/@mui:temporal-query-kind, 'domain')[1])"/>

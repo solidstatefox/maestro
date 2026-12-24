@@ -6,7 +6,7 @@ import { observeProxyFetch, observedUpstreamStatus } from "./proxy-transport-obs
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { personalAuthenticatedFetch } from "@/lib/client-personal-request";
 import { GRAPH, resolveGraph } from "@/constants";
-import { inspectPersonalUpdateGraphs, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
+import { personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { getActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import { maestroQueryFetch } from "@/lib/client-query-cache";

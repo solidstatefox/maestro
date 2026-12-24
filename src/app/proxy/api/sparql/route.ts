@@ -371,8 +371,8 @@ async function handlePost(request: Request) {
       } else if (operation.type === "setRecordStatus" || operation.type === "setHidden") {
         const resource = typeof operation.uri === "string" ? operation.uri : "";
         if (!validIri(resource)) return reject("Invalid status resource IRI.");
-        if (typeof body.bookmarkQueryXml !== "string" || !body.bookmarkQueryXml)
-          return reject("Bookmark the live FCT query before modifying Status.", 409);
+        // Status observations are scoped by their query hash, not by a
+        // required bookmark record. The live FCT query may be unbookmarked.
         let target: string;
         if (operation.type === "setRecordStatus") {
           const hash = typeof operation.hash === "string" ? operation.hash : "";
@@ -509,8 +509,8 @@ async function handlePost(request: Request) {
         if(graphs.includes(resolveGraph(GRAPH.INDEX,base)) && (safeDrop || /^CLEAR\b/i.test(update)))
           return NextResponse.json({error:"The personal graph index is protected."},{status:409,headers:{"Cache-Control":"no-store"}});
         if(safeLoad && load)await checkGraphServerDestination(load[1]);
-        if(graphs.includes(resolveGraph(GRAPH.STATUS,base)) && (typeof body.bookmarkQueryXml!=="string" || !body.bookmarkQueryXml))
-          return NextResponse.json({error:"Bookmark the live FCT query before modifying Status."},{status:409,headers:{"Cache-Control":"no-store"}});
+        // Graph membership alone does not make an update a Status transition.
+        // Provider permission predicates may legitimately share this graph.
       }
       const authorization=restoredDigestAuthorization(request,endpoint);
       if(!authorization)return NextResponse.json({error:"No valid restored personal user session."},{status:401,headers:{"Cache-Control":"no-store"}});

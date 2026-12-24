@@ -176,12 +176,8 @@ export async function writePersonalObservationOperation(
 ): Promise<void> {
   const ctx = await personalContext();
   if (expectedSession && ctx.session !== expectedSession) throw new Error("Personal user session changed.");
-  if (operation.type === "setRecordStatus" || operation.type === "setHidden") {
-    if (!bookmarkQueryXml) throw new Error("Bookmark the live FCT query before modifying Status.");
-    const { isClientQueryBookmarked } = await import("@/lib/client-provider-provenance");
-    if (!await isClientQueryBookmarked(bookmarkQueryXml, signal))
-      throw new Error("Bookmark the live FCT query before modifying Status.");
-  }
+  // Status observations are independent of the FCT Bookmarks graph. The
+  // live query may be unbookmarked; its hash scopes the observation graph.
   await perform({
     addr: ctx.addr,
     personalWrite: true,
@@ -197,11 +193,8 @@ export async function updatePersonal(update:string,signal:AbortSignal|undefined,
   const updateBytes=new TextEncoder().encode(update).byteLength;
   if(!update||updateBytes>max)throw new Error(`Invalid personal SPARQL update length (${updateBytes} UTF-8 bytes; maximum ${max}).`);
   if(expectedSession && ctx.session!==expectedSession)throw new Error("Personal user session changed.");
-  const graphs=inspectPersonalUpdateGraphs(update).graphs;
-  if(graphs.includes(resolveGraph(GRAPH.STATUS,ctx.base))){
-    const {isClientQueryBookmarked}=await import("@/lib/client-provider-provenance");
-    if(!bookmarkQueryXml || !await isClientQueryBookmarked(bookmarkQueryXml,signal))throw new Error("Bookmark the live FCT query before modifying Status.");
-  }
+  // Do not infer a Status transition from graph membership. Other
+  // predicates (including provider script permissions) may share this graph.
   signal?.throwIfAborted();
   if((await personalContext()).session!==ctx.session)throw new Error("Personal user session changed.");
   await perform({addr:ctx.addr,update,personalWrite:true,...(bookmarkQueryXml?{bookmarkQueryXml}:{})},signal,requestSource,ctx.session,authority,scope,diagnostics,undefined,undefined,operationClockId);

@@ -31,15 +31,36 @@
  <xsl:template match="/mctx:context">
   <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'])"/>
   <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
-  <div class="flex min-w-0 flex-col gap-2 px-2 py-2" data-maestro-calendar="true" data-node-id="{$node-id}">
+  <xsl:variable name="start" select="string($selected/@rangeStart)"/>
+  <xsl:variable name="end" select="string($selected/@rangeEnd)"/>
+  <div class="flex min-w-0 flex-col gap-2 px-2 py-2" data-maestro-calendar="true">
    <label class="flex flex-col gap-1 text-xs">
     <span>From</span>
-    <input type="date" data-calendar-from="true" value="{substring(string($selected/@rangeStart),1,10)}" class="rounded-md border border-input bg-background px-2 py-1 text-xs"/>
+    <input type="date" data-calendar-from="true" data-node-id="{$node-id}" data-range-start="{$start}" data-range-end="{$end}" value="{substring($start,1,10)}" mui:action="fctQueryTreeApi.setPropertyRange(undefined,event.currentTarget.dataset.nodeId,event.currentTarget.dataset.rangeStart,event.currentTarget.dataset.rangeEnd,'http://www.w3.org/2001/XMLSchema#date')" class="rounded-md border border-input bg-background px-2 py-1 text-xs"/>
    </label>
    <label class="flex flex-col gap-1 text-xs">
     <span>To</span>
-    <input type="date" data-calendar-to="true" value="{substring(string($selected/@rangeEnd),1,10)}" class="rounded-md border border-input bg-background px-2 py-1 text-xs"/>
+    <input type="date" data-calendar-to="true" data-node-id="{$node-id}" data-range-start="{$start}" data-range-end="{$end}" value="{substring($end,1,10)}" mui:action="fctQueryTreeApi.setPropertyRange(undefined,event.currentTarget.dataset.nodeId,event.currentTarget.dataset.rangeStart,event.currentTarget.dataset.rangeEnd,'http://www.w3.org/2001/XMLSchema#date')" class="rounded-md border border-input bg-background px-2 py-1 text-xs"/>
    </label>
+   <script>
+    (function () {
+      var root = document.currentScript && document.currentScript.parentElement;
+      if (!root) return;
+      var from = root.querySelector('[data-calendar-from]');
+      var to = root.querySelector('[data-calendar-to]');
+      if (!from || !to) return;
+      function syncRange() {
+        var start = from.value || '';
+        var end = to.value || '';
+        [from, to].forEach(function (input) {
+          input.dataset.rangeStart = start;
+          input.dataset.rangeEnd = end;
+        });
+      }
+      from.addEventListener('change', syncRange);
+      to.addEventListener('change', syncRange);
+    })();
+   </script>
   </div>
  </xsl:template>
 </xsl:stylesheet>

@@ -131,6 +131,7 @@ export async function loadMaestroUiLibrary(name: "maplibre-gl") {
 
 const mountedSignals = new Map<string, AbortSignal>();
 const mountScopes = new WeakMap<AbortSignal, MaestroQueryScope>();
+const providerQueryContexts = new WeakMap<AbortSignal, string>();
 const providerQuerySequences = new WeakMap<AbortSignal, number>();
 function publishProviderInspectorQuery(signal: AbortSignal, kind: "fct" | "sparql", source: string, requestedLabel?: string, addr?: string) {
   requireMountScope(signal);
@@ -187,11 +188,12 @@ function requireFurniture(signal: AbortSignal) {
   furniture.channel.assertOwner(signal);
   return furniture;
 }
-export function registerMaestroProviderMount(urn: string, signal: AbortSignal, scope: MaestroQueryScope): void {
+export function registerMaestroProviderMount(urn: string, signal: AbortSignal, scope: MaestroQueryScope, queryXml: string): void {
   const previous = mountedSignals.get(urn);
   if (previous && previous !== signal) unregisterMaestroProviderMount(urn, previous);
   mountedSignals.set(urn, signal);
   mountScopes.set(signal, scope);
+  providerQueryContexts.set(signal, queryXml);
   facetPresentation.set(signal,new ProviderFacetPresentation(signal));
 }
 function requireMountScope(signal?: AbortSignal): MaestroQueryScope {
@@ -203,6 +205,7 @@ export function unregisterMaestroProviderMount(urn: string, signal: AbortSignal)
   const current = mountedSignals.get(urn) === signal;
   if (current) { mountedSignals.delete(urn); clearProviderInspectorQueries(urn); }
   mountScopes.delete(signal);
+  providerQueryContexts.delete(signal);
   shareNavigationMounts.delete(signal);
   facetPresentation.delete(signal);
   const furniture=furnitureMounts.get(signal);
@@ -216,6 +219,8 @@ export function unregisterMaestroProviderMount(urn: string, signal: AbortSignal)
 export type MaestroProviderBrowserApi = {
   getComponent: typeof resolveMaestroComponent;
   getMountSignal: (urn: string) => AbortSignal | undefined;
+  /** Current FCT input supplied to this provider mount, equivalent to a component prop. */
+  getQueryXml: (signal: AbortSignal) => string;
   getFacetValues: (signal:AbortSignal)=>ProviderFacetValues;
   subscribeFacetValues: (listener:(values:ProviderFacetValues)=>void,signal:AbortSignal)=>()=>void;
   executeQuery: (query: ProviderQueryRequest, mountSignal?: AbortSignal, requestSignal?: AbortSignal) => Promise<string>;
@@ -253,6 +258,12 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
   if (!window.MaestroProvider) window.MaestroProvider = {
     getComponent: resolveMaestroComponent,
     getMountSignal: urn => mountedSignals.get(urn),
+    getQueryXml: signal => {
+      requireMountScope(signal);
+      const queryXml = providerQueryContexts.get(signal);
+      if (!queryXml) throw new Error("The current FCT query is unavailable to this provider mount.");
+      return queryXml;
+    },
     getFacetValues: signal => requireFacetPresentation(signal).read(),
     subscribeFacetValues: (listener,signal) => requireFacetPresentation(signal).subscribe(listener),
     executeQuery: async (query, mountSignal, requestSignal) => {

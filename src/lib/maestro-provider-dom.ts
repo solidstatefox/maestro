@@ -129,7 +129,7 @@ export async function loadMaestroUiLibrary(name: "maplibre-gl") {
 const mountedSignals = new Map<string, AbortSignal>();
 const mountScopes = new WeakMap<AbortSignal, MaestroQueryScope>();
 const providerQuerySequences = new WeakMap<AbortSignal, number>();
-function publishProviderSparqlQuery(signal: AbortSignal, sparql: string, requestedLabel?: string) {
+function publishProviderSparqlQuery(signal: AbortSignal, sparql: string, requestedLabel?: string, addr?: string) {
   requireMountScope(signal);
   const componentUrn = [...mountedSignals].find(([, mounted]) => mounted === signal)?.[0];
   if (!componentUrn || !sparql.trim()) return;
@@ -137,7 +137,7 @@ function publishProviderSparqlQuery(signal: AbortSignal, sparql: string, request
   providerQuerySequences.set(signal, sequence);
   const label = (requestedLabel?.trim() || `XSLT Query ${sequence}`).split(/\\s+/).slice(0, 3).join(" ");
   window.dispatchEvent(new CustomEvent("maestro:provider-sparql-query", {
-    detail: { componentUrn, label, query: sparql, sequence },
+    detail: { componentUrn, label, query: sparql, addr, sequence },
   }));
 }
 type ProviderShareNavigation = {queryXml:string;openShareUrl:(url:string)=>boolean};
@@ -245,7 +245,7 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
     getFacetValues: signal => requireFacetPresentation(signal).read(),
     subscribeFacetValues: (listener,signal) => requireFacetPresentation(signal).subscribe(listener),
     executeQuery: (query, signal) => {
-      if (query.kind === "sparql" && signal) publishProviderSparqlQuery(signal, query.sparql, query.label);
+      if (query.kind === "sparql" && signal) publishProviderSparqlQuery(signal, query.sparql, query.label, query.addr);
       return executeProviderDerivedQuery(query, signal, requireMountScope(signal));
     },
     cloneQuery: (queryXml, signal, plane = "data") => { requireMountScope(signal); return snapshotFctQueryXml(queryXml, plane); },

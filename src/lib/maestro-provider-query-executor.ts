@@ -25,7 +25,7 @@ export class ProviderFctExecutionError extends Error {
 
 export type ProviderQueryRequest =
   | { kind: "fct"; queryXml: string; requireComplete?: boolean }
-  | { kind: "sparql"; addr: string; sparql: string };
+  | { kind: "sparql"; addr: string; sparql: string; label?: string };
 
 export { sparqlBindingsToXml } from "@/lib/sparql-results-xml";
 export async function executeProviderDerivedQuery(query: ProviderQueryRequest, signal?: AbortSignal, scope?: MaestroQueryScope): Promise<string> {

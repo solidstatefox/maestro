@@ -20,6 +20,16 @@ export function resolveMaestroComponent(urn: string): HTMLElement | null {
 
 const providerActionRoots = new WeakSet<HTMLElement>();
 
+/** Detect executable script elements in the transformed provider markup without activating them. */
+export function providerMarkupContainsScripts(html: string, outputFormat: "html" | "xhtml" = "html"): boolean {
+  const parsed = new DOMParser().parseFromString(html, outputFormat === "xhtml" ? "application/xhtml+xml" : "text/html");
+  if (outputFormat === "xhtml") {
+    const root = parsed.documentElement;
+    if (!root || root.localName === "parsererror") throw new Error("Provider returned invalid XHTML.");
+  }
+  return parsed.querySelector("script") !== null;
+}
+
 /** Mount provider-authored HTML. Inline scripts must be replaced by executable
  * nodes because browser HTML parsing deliberately leaves them inert. */
 export function mountMaestroProviderHtml(componentUrn: string, html: string, outputFormat: "html" | "xhtml" = "html"): HTMLElement {

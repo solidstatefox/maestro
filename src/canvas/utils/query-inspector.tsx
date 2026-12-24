@@ -5,7 +5,7 @@ import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 
 import { ErrorDetails } from "@/components/ui/error-details";
 
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Code2, X, Copy, Check } from "lucide-react";
 import { createCopyButton } from "@/components/ui/copy-button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -55,6 +55,7 @@ export function QueryInspectorButton({
   executionScope,
   controlledOpen,
   onControlledOpenChange,
+  providerComponentUrn,
 }: {
   query: CodeQuerySource;
   language?: "xml" | "sparql" | "json";
@@ -90,18 +91,37 @@ export function QueryInspectorButton({
   executionScope?: {tab: "record"; ribbon: "session"} | {tab: "shared"; ribbon: "query"};
   controlledOpen?: boolean;
   onControlledOpenChange?: (open:boolean)=>void;
+  providerComponentUrn?: string;
 }) {
   const [localOpen, setLocalOpen] = useState(false);
   const open=controlledOpen??localOpen;
   const setOpen=onControlledOpenChange??setLocalOpen;
   const [activeTab, setActiveTab] = useState<string>("widget");
+  const [providerQueries, setProviderQueries] = useState<Array<{id:string;label:string;query:string;filename:string;language:"sparql";addr?:string;personalRead:true;source:"xslt"}>>([]);
+  useEffect(() => {
+    setProviderQueries([]);
+    if (!providerComponentUrn) return;
+    const receive = (event: Event) => {
+      const detail = (event as CustomEvent<{componentUrn?:string;label?:string;query?:string;addr?:string;sequence?:number}>).detail;
+      if (detail?.componentUrn !== providerComponentUrn || typeof detail.query !== "string" || !detail.query.trim()) return;
+      const label = (detail.label || "XSLT Query").trim().split(/\\s+/).slice(0,3).join(" ");
+      const id = "xslt-" + (detail.sequence ?? Date.now());
+      setProviderQueries(current => current.some(item => item.id === id) ? current : [...current, {
+        id, label, query:detail.query!, filename:"xslt-" + id + ".sparql", language:"sparql",
+        ...(detail.addr ? {addr:detail.addr} : {}), personalRead:true, source:"xslt",
+      }]);
+    };
+    window.addEventListener("maestro:provider-sparql-query", receive);
+    return () => window.removeEventListener("maestro:provider-sparql-query", receive);
+  }, [providerComponentUrn]);
+  const allExtraQueries = useMemo(() => [...extraQueries, ...providerQueries], [extraQueries, providerQueries]);
   const [execution, setExecution] = useState<{ code: string; error: string; loading: boolean }>({ code: "", error: "", loading: false });
-  const queryIdentity = displayedQueryIdentity(query, extraQueries, addr, countAddr, countQuery);
+  const queryIdentity = displayedQueryIdentity(query, allExtraQueries, addr, countAddr, countQuery);
   const [resolvedQuery, setResolvedQuery] = useState<{ key: string; code: string }>({ key: "", code: "" });
   useEffect(() => { setExecution({ code: "", error: "", loading: false }); }, [activeTab, queryIdentity]);
   const sourceAddr = language === "xml" && typeof query === "string" ? fctQueryExecutionAddress(query) : undefined;
   // Each tab may have its own execution target. Never borrow the Browse query's.
-  const selectedExtraQuery = extraQueries.find((item) => item.id === activeTab);
+  const selectedExtraQuery = allExtraQueries.find((item) => item.id === activeTab);
   const showingCount = Boolean(countQuery && (typeof countQuery !== "string" || countQuery.trim())) && activeTab === "count";
   // Discovery/execution tabs can disappear on scope changes. Return selection
   // to the primary tab rather than leaving a stale query active.
@@ -216,11 +236,11 @@ export function QueryInspectorButton({
               </div>
               <button type="button" onClick={() => setOpen(false)} className="inline-flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-accent" aria-label="Close query viewer"><X className="size-4" /></button>
             </header>
-            {(Boolean(countQuery && (typeof countQuery !== "string" || countQuery.trim())) || extraQueries.length > 0) && (
+            {(Boolean(countQuery && (typeof countQuery !== "string" || countQuery.trim())) || allExtraQueries.length > 0) && (
               <div role="tablist" aria-label="Widget queries" className="mb-3 flex flex-wrap gap-1 border-b">
                 <button type="button" role="tab" aria-selected={activeTab === "widget"} onClick={() => setActiveTab("widget")} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === "widget" ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>{primaryTabLabel ?? (countQuery && (typeof countQuery !== "string" || countQuery.trim()) ? "Results SPARQL" : "FCT query")}</button>
                 {countQuery && (typeof countQuery !== "string" || countQuery.trim()) && <button type="button" role="tab" aria-selected={activeTab === "count"} onClick={() => setActiveTab("count")} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === "count" ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>Count SPARQL query</button>}
-                {extraQueries.map((item) => <button key={item.id} type="button" role="tab" aria-selected={activeTab === item.id} onClick={() => setActiveTab(item.id)} className={`rounded-t-md px-3 py-2 text-sm ${activeTab === item.id ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50"}`}>{item.label}</button>)}
+                {allExtraQueries.map((item) => <button key={item.id} type="button" role="tab" aria-selected={activeTab === item.id} onClick={() => setActiveTab(item.id)} className={`rounded-t-md px-3 py-2 text-sm ${item.source === "xslt" ? (activeTab === item.id ? "border border-b-0 border-violet-400 bg-violet-100 text-violet-950 font-medium dark:border-violet-600 dark:bg-violet-950/70 dark:text-violet-100" : "border border-violet-300/70 bg-violet-50 text-violet-800 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-200 dark:hover:bg-violet-900/60") : (activeTab === item.id ? "border border-b-0 bg-background font-medium" : "text-muted-foreground hover:bg-accent/50")}`}>{item.label}</button>)}
               </div>
             )}
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">

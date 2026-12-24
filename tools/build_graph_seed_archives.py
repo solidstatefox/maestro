@@ -36,7 +36,7 @@ def source_groups() -> dict[str, list[tuple[str, Path]]]:
                 or not all(part and all(ch.isalnum() or ch in "._-" for ch in part) for part in rel.parts)
                 or rel.name == "manifest.json" or rel.suffix.lower() not in RDF_SUFFIXES):
             raise ValueError("Unsafe or non-RDF source path in graph/manifest.json: " + name)
-                if len(name.encode("utf-8")) > 100:
+        if len(name.encode("utf-8")) > 100:
             raise ValueError("Source path exceeds the USTAR filename field: " + name)
         source = (GRAPH_ROOT / Path(*rel.parts)).resolve()
         if not source.is_relative_to(root) or not source.is_file():

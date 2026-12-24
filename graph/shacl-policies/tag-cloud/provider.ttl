@@ -193,8 +193,10 @@
     // clones/rewrites the query and combines both result documents.
     const property = escapeAttribute(root.dataset.property || "");
     const nodeId = escapeAttribute(root.dataset.nodeId || "");
-    const queryEnvelope = "<tag-cloud-query property=\"" + property + "\" node-id=\"" + nodeId + "\">" +
-      queryText + "</tag-cloud-query>";
+    const queryEnvelope = [
+      '<tag-cloud-query property="', property, '" node-id="', nodeId, '">',
+      queryText, '</tag-cloud-query>'
+    ].join("");
     const projectedMarkup = await api.transformXml(stylesheet, queryEnvelope, signal);
     const projectedDoc = new DOMParser().parseFromString(projectedMarkup, "text/html");
     const projectedXml = projectedDoc.body.textContent || "";

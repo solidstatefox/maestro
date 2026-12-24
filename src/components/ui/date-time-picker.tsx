@@ -92,6 +92,7 @@ export function CalendarDateRangePicker({ nodeId, minDate, maxDate, start, end }
   end: string;
 }) {
   const commit = (nextStart: string, nextEnd: string) => {
+    if (!nextStart || !nextEnd) return;
     fctQueryTreeApi.setPropertyRange(undefined, nodeId, nextStart, nextEnd, XSD_DATE);
   };
   return <div className="flex min-w-0 flex-col gap-2 px-2 py-2">

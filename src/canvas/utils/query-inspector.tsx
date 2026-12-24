@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import { WidgetButtonFactory } from "@/components/ui/widget-button-factory";
 import { fctQueryExecutionAddress, withFctQueryExecutionAddress } from "@/lib/fct-query-clone";
-import { subscribeProviderXsltSparqlQueries } from "@/lib/provider-xslt-sparql-registry";
+import { subscribeProviderInspectorQueries } from "@/lib/provider-xslt-sparql-registry";
 
 export type LazyCodeQuery = { key: string; resolve: () => string };
 export type CodeQuerySource = string | LazyCodeQuery;
@@ -114,11 +114,14 @@ export function QueryInspectorButton({
   useEffect(() => {
     setProviderQueries([]);
     if (!providerComponentUrn) return;
-    return subscribeProviderXsltSparqlQueries(providerComponentUrn, queries => {
+    return subscribeProviderInspectorQueries(providerComponentUrn, queries => {
       setProviderQueries(queries.map(item => ({
-        id:item.id, label:item.label, query:item.query, filename:"xslt-" + item.id + ".sparql",
-        language:"sparql" as const, ...(item.addr ? {addr:item.addr} : {}),
-        personalRead:true as const, source:"provider" as const,
+        id:item.id, label:item.label, query:item.query,
+        filename:item.kind === "fct" ? "provider-" + item.id + ".xml" : "provider-" + item.id + ".sparql",
+        language:item.kind === "fct" ? "xml" as const : "sparql" as const,
+        ...(item.addr ? {addr:item.addr} : {}),
+        ...(item.kind === "fct" ? {executable:false as const} : {personalRead:true as const}),
+        source:"provider" as const,
       })));
     });
   }, [providerComponentUrn]);

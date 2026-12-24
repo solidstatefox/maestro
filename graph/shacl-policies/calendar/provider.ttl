@@ -83,11 +83,14 @@
   <query-request timeout="{mctx:compiled/@timeout}" valid="{exists($node) and $where != ''}">
    <sparql>
     <xsl:value-of select="mctx:compiled/mctx:prefix"/>
-    <xsl:text>SELECT (MIN(?calendarDate) AS ?__maestro_min) (MAX(?calendarDate) AS ?__maestro_max) (COUNT(?calendarDate) AS ?__maestro_dates) WHERE {&#10;</xsl:text>
+    <xsl:text>SELECT (MIN(?calendarDate) AS ?__maestro_min) (MAX(?calendarDate) AS ?__maestro_max) (COUNT(*) AS ?__maestro_total) (COUNT(?calendarDate) AS ?__maestro_dates) WHERE {&#10;</xsl:text>
     <xsl:value-of select="$where"/>
     <xsl:text>&#10;BIND (STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>) AS ?calendarRaw)&#10;</xsl:text>
     <xsl:text>BIND (IF(REGEX(?calendarRaw, "^[0-9]{4}-[0-9]{2}-[0-9]{2}T") || DATATYPE(</xsl:text><xsl:value-of select="$value"/><xsl:text>) = &lt;http://www.w3.org/2001/XMLSchema#dateTime&gt; || DATATYPE(</xsl:text><xsl:value-of select="$value"/><xsl:text>) = &lt;http://www.w3.org/2001/XMLSchema#dateTimeStamp&gt;, SUBSTR(?calendarRaw, 1, 10), IF(DATATYPE(</xsl:text><xsl:value-of select="$value"/><xsl:text>) = &lt;http://www.w3.org/2001/XMLSchema#gYear&gt;, CONCAT(?calendarRaw, "-01-01"), IF(DATATYPE(</xsl:text><xsl:value-of select="$value"/><xsl:text>) = &lt;http://www.w3.org/2001/XMLSchema#gYearMonth&gt;, CONCAT(?calendarRaw, "-01"), IF(REGEX(?calendarRaw, "^[0-9]{8}$"), CONCAT(SUBSTR(?calendarRaw, 1, 4), "-", SUBSTR(?calendarRaw, 5, 2), "-", SUBSTR(?calendarRaw, 7, 2)), ?calendarRaw)))) AS ?calendarIso)&#10;</xsl:text>
-    <xsl:text>BIND (&lt;http://www.w3.org/2001/XMLSchema#date&gt;(?calendarIso) AS ?calendarDate)&#10;</xsl:text>
+    <xsl:text>BIND (STRBEFORE(?calendarRaw, "-") AS ?calendarUsMonth)&#10;BIND (STRAFTER(?calendarRaw, "-") AS ?calendarUsDayYear)&#10;BIND (STRBEFORE(?calendarUsDayYear, "-") AS ?calendarUsDay)&#10;BIND (STRAFTER(?calendarUsDayYear, "-") AS ?calendarUsYear)&#10;</xsl:text>
+    <xsl:text>BIND (CONCAT(?calendarUsYear, "-", IF(STRLEN(?calendarUsMonth) = 1, CONCAT("0", ?calendarUsMonth), ?calendarUsMonth), "-", IF(STRLEN(?calendarUsDay) = 1, CONCAT("0", ?calendarUsDay), ?calendarUsDay)) AS ?calendarUsIso)&#10;</xsl:text>
+    <xsl:text>BIND (IF(REGEX(?calendarRaw, "^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}$"), ?calendarUsIso, ?calendarIso) AS ?calendarNormalized)&#10;</xsl:text>
+    <xsl:text>BIND (&lt;http://www.w3.org/2001/XMLSchema#date&gt;(?calendarNormalized) AS ?calendarDate)&#10;</xsl:text>
     <xsl:text>}</xsl:text>
    </sparql>
   </query-request>
@@ -151,21 +154,20 @@
     diagnostic = 'Address: ' + addr + '\n\nCalendar domain SPARQL:\n' + compiled.sparql;
     const evidence = await api.executeEvidenceQuery({
       addr, sparql: compiled.sparql, timeoutMs: compiled.timeoutMs,
-      maxResponseBytes: 4000000, allowPartial: true
+      maxResponseBytes: 4000000, allowPartial: false
     }, signal);
     signal.throwIfAborted();
     if (evidence.status < 200 || evidence.status >= 300) throw new Error('Calendar domain HTTP ' + evidence.status + '.');
+    if (evidence.partial) throw new Error('The calendar date domain query returned incomplete population evidence.');
     const payload = JSON.parse(new TextDecoder().decode(evidence.bytes));
     const response = parse(api.bindingsToXml(payload));
     const min = bindingValue(response, '__maestro_min').slice(0, 10);
     const max = bindingValue(response, '__maestro_max').slice(0, 10);
+    const total = Number(bindingValue(response, '__maestro_total'));
     const count = Number(bindingValue(response, '__maestro_dates'));
-    if (!min || !max || !Number.isFinite(count) || count <= 0 || min > max)
-      throw new Error('The current facet population has no usable date range.');
-    if (evidence.partial) root.dispatchEvent(new CustomEvent('maestro:provider-incomplete', {
-      bubbles: true, detail: { componentUrn: urn, incomplete: true,
-        message: evidence.message || 'Virtuoso returned incomplete calendar domain evidence.' }
-    }));
+    if (!min || !max || !Number.isFinite(total) || !Number.isFinite(count) ||
+        total <= 0 || count !== total || min > max)
+      throw new Error('Every value in this facet population must be a valid supported calendar date.');
     picker.dataset.minDate = min;
     picker.dataset.maxDate = max;
     picker.dataset.domainReady = 'true';

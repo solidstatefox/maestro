@@ -54,7 +54,7 @@ export async function fctRead(xml: string, signal?: AbortSignal, scope: MaestroQ
 }
 
 /** Read the selected page with a self-contained FCT XML merge-values query. */
-export async function fctProjectPage(liveXml: string, resources: string[], columns: Projection[], signal?: AbortSignal, _isBookmarked = false, fresh = false, scope: MaestroQueryScope = { tab:"shared", ribbon:"query" }, onIncomplete?: (message:string)=>void, operationClockId?: string): Promise<ProjectedRecord[]> {
+export async function fctProjectPage(liveXml: string, resources: string[], columns: Projection[], signal?: AbortSignal, _isBookmarked = false, fresh = false, scope: MaestroQueryScope = { tab:"shared", ribbon:"query" }, onIncomplete?: (message:string)=>void, operationClockId?: string, onProviderQuery?: { onRequest:(queryXml:string)=>void; onResponse:(queryXml:string,responseXml:string)=>void }): Promise<ProjectedRecord[]> {
   const unique = [...new Set(resources.filter(validIri))];
   if (!unique.length) return [];
   const records = new Map<string, ProjectedRecord>();
@@ -62,9 +62,11 @@ export async function fctProjectPage(liveXml: string, resources: string[], colum
     const batch = unique.slice(index, index + 100);
     const projectionIds: string[] = [];
     const queryXml = mergeValuesQueryClone(liveXml, columns, batch.map(value => ({ type: "uri", value })), projectionIds);
+    onProviderQuery?.onRequest(queryXml);
     const response = await cachedFetchFct("/proxy/api/fct", { method: "POST", cache: "no-store", signal,
       headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon, "Content-Type": "text/xml; charset=utf-8", ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}), ...(fresh ? {"X-Maestro-Component-Retry":"1"} : {}) }, body: queryXml });
     const xml = await response.text();
+    onProviderQuery?.onResponse(queryXml, xml);
     if (!response.ok) {
       const parsed = parseFctResponse(xml);
       throw new Error(parsed.error || `FCT merge-values returned HTTP ${response.status}`);

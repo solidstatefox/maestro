@@ -7,6 +7,7 @@ import { writeClientProviderDiscovery } from "@/lib/client-provider-provenance";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { type ProviderMatches, type FacetProviderMatch, type FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
 import { fctQueryIriContext } from "@/lib/fct-iri";
+import { reportRecordPerformance } from "@/lib/record-performance";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SH = "http://www.w3.org/ns/shacl#";
@@ -74,8 +75,11 @@ async function runFacetProviderQuery(query: string, property: string, addr: stri
   ctx: Awaited<ReturnType<typeof personalContext>>, signal?: AbortSignal,
   onQuery?: (query: FacetDiscoveryQuery) => void): Promise<Row[]> {
   onQuery?.({ type: "facet-provider-discovery", property, label: "Provider discovery", query, addr });
-  return selectPersonal(query, ctx, signal, "client-facet-providers:discoverClientFacetProviders",
-    "view", { tab: "shared", ribbon: "query" }) as Promise<Row[]>;
+  const started = performance.now();
+  const rows = await selectPersonal(query, ctx, signal, "client-facet-providers:discoverClientFacetProviders",
+    "view", { tab: "shared", ribbon: "query" }) as Row[];
+  reportRecordPerformance("facet-provider-discovery-query", started, "query");
+  return rows;
 }
 
 export async function discoverClientFacetProviders(
@@ -121,8 +125,10 @@ export async function discoverClientFacetProviders(
     item.uri+"|"+item.property+"|"+item.shapeUri, item,
   ] as const)).values()];
   const uris = unique(uniqueMatches.map(item => item.uri));
+  const approvalStarted = performance.now();
   const decisions = uris.length ? await readClientPolicyApprovals(uris, signal,
     "client-facet-providers:policy-approval", { tab: "shared", ribbon: "query" }) : [];
+  if (uris.length) reportRecordPerformance("facet-provider-policy-approval", approvalStarted, "query");
   const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
   const approvedMatches = uniqueMatches.filter(item => approved.has(item.uri));
 

@@ -173,7 +173,9 @@ export async function transformWithMaestroSaxon(
     }
   }
   const dynamicStarted = performance.now();
-  const result = saxon.XPath.evaluate(`transform(map {
+  let result: unknown;
+  try {
+    result = saxon.XPath.evaluate(`transform(map {
     'stylesheet-text': $stylesheet,
     'source-node': parse-xml($source),
     'stylesheet-params': map { QName('', 'recordUri'): $recordUri ${options.sandboxPhase ? ", QName('', 'maestroPhase'): $maestroPhase" : ""} },
@@ -185,7 +187,6 @@ export async function transformWithMaestroSaxon(
   if (typeof value !== "string") {
     throw new Error(`Maestro SaxonJS returned ${value === null ? "null" : typeof value} instead of serialized text.`);
   }
-  reportRecordPerformance("xslt-dynamic-transform-including-compile", dynamicStarted, options.sandboxPhase ?? "render");
   const limit = options.outputLimit ?? 24_000_000;
   if (value.length > limit) {
     throw new Error(`Maestro SaxonJS output exceeds ${Math.round(limit / 1_000_000)} MB (${Math.round(value.length / 1_000_000)} MB generated).`);

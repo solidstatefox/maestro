@@ -172,7 +172,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     setRecordKindFilterState(kind);
     if(typeof window!=="undefined")try{window.localStorage.setItem("maestro:kind:record",kind);}catch{}
   };
-  const [recordFacetsOnly, setRecordFacetsOnly] = useState(false);
+  const { recordFacetsOnly, setRecordFacetsOnly } = workspace;
   const [xsltPortals, setXsltPortals] = useState<ReturnType<typeof getMaestroComponentPortals>>([]);
   const [recordExportOpen, setRecordExportOpen] = useState(false);
   const [recordExportFormat, setRecordExportFormat] = useState<RecordExportFormat>("turtle");
@@ -325,12 +325,10 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     visit(queryTree.children);
     return active;
   }, [queryTree]);
-  const facetVisibleProperties = visibleProperties.filter(item =>
-    activeRecordFacetUris.has(`${item.direction}\u0000${item.property}`));
-  const facetVisibleRoles = visibleRoles.filter(item =>
-    activeRecordFacetUris.has(`${item.direction}\u0000${item.property}`));
-  const displayedProperties = recordFacetsOnly ? facetVisibleProperties : visibleProperties;
-  const displayedRoles = recordFacetsOnly ? facetVisibleRoles : visibleRoles;
+  // The funnel is applied by the Record SELECT projection. Do not filter
+  // the returned Record rows again in the browser.
+  const displayedProperties = visibleProperties;
+  const displayedRoles = visibleRoles;
   const [inlineWands, setInlineWands] = useState<InlineWandItem[]>([]);
   const wandPortalsRef = useRef<InlineWandItem[]>([]);
   const formattedRef = fullscreenPane ? fullscreenFormattedRef : formattedRecordContainerRef;

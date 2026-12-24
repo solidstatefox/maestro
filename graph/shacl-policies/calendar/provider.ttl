@@ -21,4 +21,72 @@
   ] .
 <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;
   rdfs:label "Date/time"@en ;
+  mui:templateContent """<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="3.0"
+  xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+  xmlns:mctx="gttp://ggg.maestro.ui/context"
+  xmlns:fct="http://openlinksw.com/services/facets/1.0"
+  exclude-result-prefixes="mctx fct">
+  <xsl:output method="html" omit-xml-declaration="yes" cdata-section-elements="script"/>
 
+  <xsl:template match="/mctx:context">
+    <xsl:variable name="query" select="mctx:query/fct:query"/>
+    <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'][1])"/>
+    <xsl:variable name="selected" select="($query//*[(@id=$node-id) and (self::fct:property or self::fct:property-of)]/fct:value[@rangeStart or @rangeEnd])[1]"/>
+    <section class="min-w-0" data-maestro-calendar="true"
+      data-component-urn="{mctx:component/@uri}" data-node-id="{$node-id}">
+      <div data-maestro-calendar-picker="true" data-node-id="{$node-id}"
+        data-start="{string($selected/@rangeStart)}"
+        data-end="{string($selected/@rangeEnd)}"
+        data-domain-ready="false"/>
+      <script><![CDATA[
+(async function () {
+  const script = document.currentScript;
+  const root = script && script.closest('[data-maestro-calendar]');
+  const api = window.MaestroProvider;
+  if (!root || !api) return;
+  const urn = root.dataset.componentUrn;
+  const picker = root.querySelector('[data-maestro-calendar-picker]');
+  const signal = api.getMountSignal(urn);
+  if (!picker || !signal || signal.aborted) return;
+  const publish = () => picker.dispatchEvent(new CustomEvent('maestro:calendar-domain-ready'));
+  try {
+    signal.throwIfAborted();
+    const queryXml = api.getQueryXml(signal);
+    const compiled = api.compileTemporalDomainQuery(queryXml, picker.dataset.nodeId || '', signal);
+    const evidence = await api.executeEvidenceQuery({
+      addr: compiled.addr,
+      sparql: compiled.sparql,
+      timeoutMs: compiled.timeoutMs,
+      maxResponseBytes: 4000000,
+      allowPartial: true
+    }, signal);
+    signal.throwIfAborted();
+    if (evidence.status < 200 || evidence.status >= 300)
+      throw new Error('Calendar date-domain request returned HTTP ' + evidence.status + '.');
+    const payload = JSON.parse(new TextDecoder().decode(evidence.bytes));
+    const row = payload && payload.results && payload.results.bindings && payload.results.bindings[0];
+    if (!row) throw new Error('The Calendar date domain returned no values.');
+    const entries = Object.entries(row);
+    const minEntry = entries.find(([name]) => /_min$/i.test(name));
+    const maxEntry = entries.find(([name]) => /_max$/i.test(name));
+    const minDate = minEntry && minEntry[1] && minEntry[1].value;
+    const maxDate = maxEntry && maxEntry[1] && maxEntry[1].value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(minDate || '') ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(maxDate || '') || minDate > maxDate)
+      throw new Error('The current facet population has no valid date range.');
+    picker.dataset.minDate = minDate;
+    picker.dataset.maxDate = maxDate;
+    picker.dataset.domainReady = 'true';
+    publish();
+  } catch (error) {
+    if (signal.aborted) return;
+    picker.dataset.domainError = error instanceof Error ? error.message : 'Calendar date-domain lookup failed.';
+    publish();
+  }
+})();
+      ]]></script>
+    </section>
+  </xsl:template>
+</xsl:stylesheet>
+""" .

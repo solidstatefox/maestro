@@ -240,7 +240,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
     try {
       await changeProviderScriptPermission(providerUri,true,queryXml,signal);
       if (signal.aborted || window.MaestroProvider?.getMountSignal(componentUrn)!==signal) return;
-      mountMaestroProviderHtml(componentUrn,markup);
+      mountProviderMarkup(componentUrn,markup);
       pendingScriptMarkup.current=null;
       permissionSignal.current=null;
       setPermissionRequired(false);

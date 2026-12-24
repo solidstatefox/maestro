@@ -33,6 +33,8 @@ test("Calendar query compilation permits inert provider script markup without ex
   const source = fs.readFileSync("src/lib/provider-xslt-query.ts", "utf8");
   assert.match(source, /transformWithMaestroSaxon\(stylesheet, compiled\.xml, \{ signal, providerExecutableMarkup: true \}\)/);
   assert.match(source, /activation remains gated by the independent mui:allowScript grant/);
+  assert.match(source, /Provider query XSLT returned malformed XML/);
+  assert.match(source, /instead of <query-request>/);
 });
 
 test("XSLT sandbox comment removal preserves source offsets for diagnostics", () => {

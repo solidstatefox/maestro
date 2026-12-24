@@ -136,7 +136,7 @@ function publishProviderSparqlQuery(signal: AbortSignal, sparql: string, request
   if (!componentUrn || !sparql.trim()) return;
   const sequence = (providerQuerySequences.get(signal) ?? 0) + 1;
   providerQuerySequences.set(signal, sequence);
-  const label = (requestedLabel?.trim() || `XSLT Query ${sequence}`).split(/\\s+/).slice(0, 3).join(" ");
+  const label = (requestedLabel?.trim() || `XSLT Query ${sequence}`).split(/\s+/).slice(0, 3).join(" ");
   registerProviderXsltSparqlQuery(componentUrn, {
     id: "xslt-" + sequence, label, query: sparql, addr, sequence,
   });

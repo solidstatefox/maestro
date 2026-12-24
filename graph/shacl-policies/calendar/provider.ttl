@@ -100,7 +100,7 @@
         <xsl:text>) &amp;&amp; REGEX(STR(</xsl:text><xsl:value-of select="$value"/>
         <xsl:text>), "^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?([T Z+].*)?$"))&#10;BIND(SUBSTR(STR(</xsl:text>
         <xsl:value-of select="$value"/>
-        <xsl:text>), 1, 10) AS ?maestro_day)&#10;} GROUP BY ?maestro_day ORDER BY ?maestro_day LIMIT 20000</xsl:text>
+        <xsl:text>), 1, 10) AS ?maestro_day)&#10;} GROUP BY ?maestro_day LIMIT 10000</xsl:text>
       </sparql>
     </query-request>
   </xsl:template>
@@ -344,7 +344,7 @@
     part('from-label').textContent = 'From (min: ' + min + ')';
     part('to-label').textContent = 'To (max: ' + max + ')';
     for (const name of ['from', 'to']) { part(name).min = min + 'T00:00'; part(name).max = max + 'T23:59'; }
-    part('status').textContent = evidence.partial ? 'Counts are incomplete (query limit reached).' : '';
+    part('status').textContent = evidence.partial || payload.results.bindings.length >= 10000 ? 'Counts are incomplete (query limit reached).' : '';
     focus();
     render();
   } catch (error) {

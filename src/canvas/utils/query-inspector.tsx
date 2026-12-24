@@ -104,7 +104,7 @@ export function QueryInspectorButton({
     const receive = (event: Event) => {
       const detail = (event as CustomEvent<{componentUrn?:string;label?:string;query?:string;addr?:string;sequence?:number}>).detail;
       if (detail?.componentUrn !== providerComponentUrn || typeof detail.query !== "string" || !detail.query.trim()) return;
-      const label = (detail.label || "XSLT Query").trim().split(/\\s+/).slice(0,3).join(" ");
+      const label = (detail.label || "XSLT Query").trim().split(/\s+/).slice(0,3).join(" ");
       const id = "xslt-" + (detail.sequence ?? Date.now());
       setProviderQueries(current => current.some(item => item.id === id) ? current : [...current, {
         id, label, query:detail.query!, filename:"xslt-" + id + ".sparql", language:"sparql",

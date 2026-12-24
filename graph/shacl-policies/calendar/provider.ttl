@@ -254,7 +254,7 @@
   const viewType=bucketView(resolution);if(loading||loadedView===viewType){await render();return;}
   loading=true;if(loadingNode)loadingNode.hidden=false;await render();
   try{
-   const source=parseXml(api.cloneQuery(queryXml,signal,'exact')),envelope=document.implementation.createDocument('','temporal-query',null);
+   const source=parseXml(queryXml),envelope=document.implementation.createDocument('','temporal-query',null);
    envelope.documentElement.setAttribute('node-id',nodeId);envelope.documentElement.setAttribute('view-type',viewType);
    envelope.documentElement.appendChild(envelope.importNode(source.documentElement,true));
    const derived=await api.transformXml(stylesheet,new XMLSerializer().serializeToString(envelope),signal);signal.throwIfAborted();

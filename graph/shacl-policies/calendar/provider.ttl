@@ -72,8 +72,8 @@
     const maxEntry = entries.find(([name]) => /_max$/i.test(name));
     const minDate = minEntry && minEntry[1] && minEntry[1].value;
     const maxDate = maxEntry && maxEntry[1] && maxEntry[1].value;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(minDate || '') ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(maxDate || '') || minDate > maxDate)
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(minDate || '') ||
+        !/^\\d{4}-\\d{2}-\\d{2}$/.test(maxDate || '') || minDate > maxDate)
       throw new Error('The current facet population has no valid date range.');
     picker.dataset.minDate = minDate;
     picker.dataset.maxDate = maxDate;

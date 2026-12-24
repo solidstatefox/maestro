@@ -119,8 +119,7 @@
   const queryXml = api.getQueryXml(signal);
   const nodeId = root.dataset.nodeId || '';
   const shapeUri = root.dataset.shapeUri || '';
-  const host = api.getComponent(urn);
-  const stylesheet = host?.dataset.maestroStylesheet || '';
+  const stylesheet = api.getStylesheet(signal);
   const parse = source => {
     const doc = new DOMParser().parseFromString(source, 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('Invalid calendar provider XML.');

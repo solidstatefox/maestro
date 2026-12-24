@@ -70,7 +70,7 @@ export async function executeProviderDerivedQuery(query: ProviderQueryRequest, s
 /** Complete response evidence for approved consumers, using the existing
  * generic request-scoped SELECT path. No Results c1 alias, lossy XML adapter,
  * or implicit retry. Preserve upstream status and Anytime evidence. */
-export async function executeProviderEvidenceQuery(query: {addr:string; sparql:string; timeoutMs:number; maxResponseBytes?:number; deliveryTimeoutMs?:number; allowPartial?:boolean}, signal:AbortSignal, scope:MaestroQueryScope, operationClockId?:string) {
+export async function executeProviderEvidenceQuery(query: {addr:string; sparql:string; timeoutMs:number; label?:string; maxResponseBytes?:number; deliveryTimeoutMs?:number; allowPartial?:boolean}, signal:AbortSignal, scope:MaestroQueryScope, operationClockId?:string) {
   signal.throwIfAborted();
   if (!scope || !query.addr || !query.sparql || query.sparql.length > 100000 || (query.maxResponseBytes !== undefined && (!Number.isSafeInteger(query.maxResponseBytes) || query.maxResponseBytes < 1))) throw new Error("Invalid provider evidence query.");
   const session=providerEvidenceSession(query.addr,await loadPersonalAuthSession());

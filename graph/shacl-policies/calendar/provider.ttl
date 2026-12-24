@@ -252,7 +252,7 @@
  };
  const loadBuckets=async()=>{
   const viewType=bucketView(resolution);
-  if(loadedView===viewType){bucketController?.abort();bucketController=null;loading=false;await render();return;}
+  if(loadedView===viewType){++bucketRevision;bucketController?.abort();bucketController=null;loading=false;if(loadingNode)loadingNode.hidden=true;await render();return;}
   bucketController?.abort();
   const controller=new AbortController(),revision=++bucketRevision;
   bucketController=controller;
@@ -263,7 +263,7 @@
    envelope.documentElement.setAttribute('node-id',nodeId);envelope.documentElement.setAttribute('view-type',viewType);
    envelope.documentElement.appendChild(envelope.importNode(source.documentElement,true));
    const derived=await api.transformXml(stylesheet,new XMLSerializer().serializeToString(envelope),requestSignal);requestSignal.throwIfAborted();
-   const responseXml=await api.executeQuery({kind:'fct',queryXml:derived},requestSignal);requestSignal.throwIfAborted();
+   const responseXml=await api.executeQuery({kind:'fct',queryXml:derived},signal);requestSignal.throwIfAborted();
    const response=parseXml(responseXml),result=Array.from(response.getElementsByTagName('*')).find(n=>n.localName==='result');
    if(!result){const error=Array.from(response.getElementsByTagName('*')).find(n=>n.localName==='error');throw new Error(error?.textContent||'Calendar FCT response did not contain a result.');}
    const totals=new Map(),rows=Array.from(result.getElementsByTagName('*')).filter(n=>n.localName==='row');

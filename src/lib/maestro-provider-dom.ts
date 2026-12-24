@@ -216,7 +216,7 @@ export type MaestroProviderBrowserApi = {
   getMountSignal: (urn: string) => AbortSignal | undefined;
   getFacetValues: (signal:AbortSignal)=>ProviderFacetValues;
   subscribeFacetValues: (listener:(values:ProviderFacetValues)=>void,signal:AbortSignal)=>()=>void;
-  executeQuery: (query: ProviderQueryRequest, signal?: AbortSignal) => Promise<string>;
+  executeQuery: (query: ProviderQueryRequest, mountSignal?: AbortSignal, requestSignal?: AbortSignal) => Promise<string>;
   /** Detached, validated FCT clone for provider-owned derived-query construction. */
   cloneQuery: (queryXml: string, signal: AbortSignal, plane?: "exact" | "data") => string;
   /** Build an isolated Tag Cloud co-occurrence query through the shared FCT query API. */
@@ -253,19 +253,22 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
     getMountSignal: urn => mountedSignals.get(urn),
     getFacetValues: signal => requireFacetPresentation(signal).read(),
     subscribeFacetValues: (listener,signal) => requireFacetPresentation(signal).subscribe(listener),
-    executeQuery: async (query, signal) => {
-      const scope = requireMountScope(signal);
+    executeQuery: async (query, mountSignal, requestSignal) => {
+      // Mount identity authorizes the provider; a derived request signal only
+      // controls cancellation and must never be used as the mount identity.
+      const scope = requireMountScope(mountSignal);
+      const signal = requestSignal ? AbortSignal.any([mountSignal!, requestSignal]) : mountSignal;
       if (query.kind === "sparql") {
-        publishProviderInspectorQuery(signal!, "sparql", query.sparql, query.label, query.addr);
+        publishProviderInspectorQuery(mountSignal!, "sparql", query.sparql, query.label, query.addr);
         return executeProviderDerivedQuery(query, signal, scope);
       }
-      publishProviderInspectorQuery(signal!, "fct", query.queryXml);
+      publishProviderInspectorQuery(mountSignal!, "fct", query.queryXml);
       try {
         const responseXml = await executeProviderDerivedQuery(query, signal, scope);
-        publishCompiledProviderSparql(signal!, responseXml);
+        publishCompiledProviderSparql(mountSignal!, responseXml);
         return responseXml;
       } catch (error) {
-        if (error instanceof ProviderFctExecutionError) publishCompiledProviderSparql(signal!, error.responseXml);
+        if (error instanceof ProviderFctExecutionError) publishCompiledProviderSparql(mountSignal!, error.responseXml);
         throw error;
       }
     },

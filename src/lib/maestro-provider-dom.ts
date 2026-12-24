@@ -282,7 +282,17 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
       signal.throwIfAborted();
       return serializeFctQuery(derivedTree);
     },
-    compileQuery: compileProviderXsltQuery,
+    compileQuery: async (queryXml, shapeUri, stylesheet, signal, expectedEvidence) => {
+      const compiled = await compileProviderXsltQuery(queryXml, shapeUri, stylesheet, signal, expectedEvidence);
+      if (signal) {
+        const doc = new DOMParser().parseFromString(queryXml, "application/xml");
+        if (!doc.querySelector("parsererror")) {
+          const label = doc.documentElement.getAttributeNS("gttp://ggg.maestro.ecosys/ns/ui#", "provider-query-label") || undefined;
+          publishProviderInspectorQuery(signal, "fct", queryXml, label);
+        }
+      }
+      return compiled;
+    },
     transformXml: (stylesheet, xml, signal) => transformWithMaestroSaxon(stylesheet, xml, { signal, providerExecutableMarkup: true }),
     projectPage: (xml, resources, columns, signal, bookmarked, fresh) =>
       fctProjectPage(xml, resources, columns, signal, bookmarked, fresh, requireMountScope(signal), undefined, undefined, {

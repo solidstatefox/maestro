@@ -67,10 +67,10 @@ test("Tag Cloud provider script remains parseable and uses the shared raw-script
   assert.doesNotThrow(() => new vm.Script(script), "Tag Cloud script must parse before browser activation");
 });
 
-test("Calendar query compilation permits inert provider script markup without executing it", () => {
+test("Calendar query compilation carries script markup without activating it during query compilation", () => {
   const source = fs.readFileSync("src/lib/provider-xslt-query.ts", "utf8");
   assert.match(source, /transformWithMaestroSaxon\(stylesheet, compiled\.xml, \{ signal, providerExecutableMarkup: true \}\)/);
-  assert.match(source, /activation remains gated by the independent mui:allowScript grant/);
+  assert.match(source, /executable markup is activated only by the approved provider host/);
   assert.match(source, /Provider query XSLT returned malformed XML/);
   assert.match(source, /instead of <query-request>/);
 });
@@ -80,4 +80,16 @@ test("XSLT sandbox comment removal preserves source offsets for diagnostics", ()
   assert.match(source, /function preserveLineColumnsAsSpaces/);
   assert.match(source, /preserveLineColumnsAsSpaces\(match\)/);
   assert.match(source, /preserveLineColumnsAsSpaces\(comment\)/);
+});
+
+
+test("approved provider host activates scripts without a script-permission lookup", () => {
+  const host = fs.readFileSync("src/components/ui/maestro-provider-host.tsx", "utf8");
+  const dom = fs.readFileSync("src/lib/maestro-provider-dom.ts", "utf8");
+  assert.doesNotMatch(host, /readClientProviderScriptPermissions|changeProviderScriptPermission|provider-script-permission-changed|Review script permission/);
+  assert.match(host, /mountMaestroProviderHtml\(componentUrn, markup\)/);
+  assert.doesNotMatch(dom, /allowScripts|application\/x-maestro-inert/);
+  assert.match(dom, /parent\.replaceChild\(executable, marker\)/);
+  assert.match(host, /if \(!approved \|\| !foregroundReady \|\| !foregroundCoordinator\) return;/,
+    "independent provider approval and foreground ownership remain required");
 });

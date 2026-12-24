@@ -128,6 +128,18 @@ export async function loadMaestroUiLibrary(name: "maplibre-gl") {
 
 const mountedSignals = new Map<string, AbortSignal>();
 const mountScopes = new WeakMap<AbortSignal, MaestroQueryScope>();
+const providerQuerySequences = new WeakMap<AbortSignal, number>();
+function publishProviderSparqlQuery(signal: AbortSignal, sparql: string, requestedLabel?: string) {
+  requireMountScope(signal);
+  const componentUrn = [...mountedSignals].find(([, mounted]) => mounted === signal)?.[0];
+  if (!componentUrn || !sparql.trim()) return;
+  const sequence = (providerQuerySequences.get(signal) ?? 0) + 1;
+  providerQuerySequences.set(signal, sequence);
+  const label = (requestedLabel?.trim() || `XSLT Query ${sequence}`).split(/\\s+/).slice(0, 3).join(" ");
+  window.dispatchEvent(new CustomEvent("maestro:provider-sparql-query", {
+    detail: { componentUrn, label, query: sparql, sequence },
+  }));
+}
 type ProviderShareNavigation = {queryXml:string;openShareUrl:(url:string)=>boolean};
 const shareNavigationMounts = new WeakMap<AbortSignal,ProviderShareNavigation>();
 export function registerProviderShareNavigation(signal:AbortSignal,navigation:ProviderShareNavigation){
@@ -232,7 +244,10 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
     getMountSignal: urn => mountedSignals.get(urn),
     getFacetValues: signal => requireFacetPresentation(signal).read(),
     subscribeFacetValues: (listener,signal) => requireFacetPresentation(signal).subscribe(listener),
-    executeQuery: (query, signal) => executeProviderDerivedQuery(query, signal, requireMountScope(signal)),
+    executeQuery: (query, signal) => {
+      if (query.kind === "sparql" && signal) publishProviderSparqlQuery(signal, query.sparql, query.label);
+      return executeProviderDerivedQuery(query, signal, requireMountScope(signal));
+    },
     cloneQuery: (queryXml, signal, plane = "data") => { requireMountScope(signal); return snapshotFctQueryXml(queryXml, plane); },
     createCooccurringQuery: (queryXml, propertyUri, selectedNodeId, signal) => {
       requireMountScope(signal);
@@ -281,7 +296,10 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
       if (!furniture.queryXml) throw new Error("No workspace authoring snapshot.");
       return {queryXml:furniture.queryXml,scope};
     },
-    executeEvidenceQuery: (query,signal) => executeProviderEvidenceQuery(query,signal,requireMountScope(signal)),
+    executeEvidenceQuery: (query,signal) => {
+      publishProviderSparqlQuery(signal, query.sparql, query.label);
+      return executeProviderEvidenceQuery(query,signal,requireMountScope(signal));
+    },
     bindingsToXml: sparqlBindingsToXml,
     mountWorkspaceLibrary: async (name,signal) => {
       if(name==="graph-manager"){

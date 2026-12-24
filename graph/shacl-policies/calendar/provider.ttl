@@ -599,6 +599,7 @@
     if (!addr) throw new Error('The current FCT query has no graph address.');
     const result = await api.executeEvidenceQuery({
       addr, sparql: compiled.sparql, timeoutMs: compiled.timeoutMs,
+      label: kind === "domain" ? "Date Domain" : "Date Buckets",
       maxResponseBytes: 8000000, allowPartial: true
     }, signal);
     signal.throwIfAborted();

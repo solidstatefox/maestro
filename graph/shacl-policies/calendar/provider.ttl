@@ -154,7 +154,7 @@
  const clearButton=root.querySelector('[data-calendar-clear]');
  const parseXml=value=>{const doc=new DOMParser().parseFromString(value,'application/xml');if(doc.querySelector('parsererror'))throw new Error('Invalid Calendar XML.');return doc;};
  const localDate=value=>{if(!value)return '';const d=new Date(value);return Number.isFinite(d.getTime())?new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16):'';};
- const utcDate=value=>{if(!value)return '';const d=new Date(value);return Number.isFinite(d.getTime())?d.toISOString().replace(/\\.[0-9]{3}Z$/,'Z'):'';};
+ const utcDate=value=>{if(!value)return '';const d=new Date(value);return Number.isFinite(d.getTime())?d.toISOString().replace(/\.[0-9]{3}Z$/,'Z'):'';};
  const savedStart=root.dataset.initialStart||'',savedEnd=root.dataset.initialEnd||'';
  let resolution=['years','months','weeks','days'].includes(root.dataset.initialResolution)?root.dataset.initialResolution:'years';
  let selectedCell=root.dataset.initialCell||'',currentYear=new Date().getUTCFullYear(),currentMonth=new Date().getUTCMonth(),weekStart=new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),1)).toISOString().slice(0,10);
@@ -165,15 +165,15 @@
  const DAY_MS=86400000;
  const dateAt=(y,m,d=1)=>new Date(Date.UTC(y,m,d));
  const iso=date=>date.toISOString().slice(0,10);
- const normalizedBucket=(value,view)=>view==='months'?(/^\\d{4}-\\d{2}/.exec(value)?.[0]||''):(/^\\d{4}-\\d{2}-\\d{2}/.exec(value)?.[0]||'');
+ const normalizedBucket=(value,view)=>view==='months'?(/^\d{4}-\d{2}/.exec(value)?.[0]||''):(/^\d{4}-\d{2}-\d{2}/.exec(value)?.[0]||'');
  const countFor=date=>counts.get(normalizedBucket(iso(date),bucketView(resolution)))||0;
  const weekCount=start=>Array.from({length:7},(_,i)=>new Date(start.getTime()+i*DAY_MS))
   .filter(day=>day.getUTCFullYear()===currentYear&&day.getUTCMonth()===currentMonth)
   .reduce((sum,day)=>sum+countFor(day),0);
  const makeBucket=(label,count,start,end,cell)=>{
   const button=document.createElement('button');button.type='button';button.dataset.calendarBucket='true';
-  button.dataset.start=start.toISOString().replace(/\\.000Z$/,'Z');
-  button.dataset.end=new Date(end.getTime()-1000).toISOString().replace(/\\.000Z$/,'Z');
+  button.dataset.start=start.toISOString().replace(/\.000Z$/,'Z');
+  button.dataset.end=new Date(end.getTime()-1000).toISOString().replace(/\.000Z$/,'Z');
   button.dataset.cell=cell;button.className='flex flex-col items-center rounded border px-1 '+(cell.startsWith('day:')?'py-1':'py-2')+' text-xs hover:bg-accent';
   if(selectedCell===cell)button.className+=' border-border bg-muted/70 text-foreground ring-1 ring-border/60 dark:border-border dark:bg-muted/50 dark:text-foreground';
   const title=document.createElement('span');title.textContent=label;
@@ -230,12 +230,12 @@
    envelope.documentElement.setAttribute('node-id',nodeId);envelope.documentElement.setAttribute('view-type',viewType);
    envelope.documentElement.appendChild(envelope.importNode(source.documentElement,true));
    const derived=await api.transformXml(stylesheet,new XMLSerializer().serializeToString(envelope),requestSignal);requestSignal.throwIfAborted();
-   const responseXml=await api.executeQuery({kind:'fct',queryXml:derived},signal);requestSignal.throwIfAborted();
+   const responseXml=await api.executeQuery({kind:'fct',queryXml:derived},requestSignal);requestSignal.throwIfAborted();
    const response=parseXml(responseXml),result=Array.from(response.getElementsByTagName('*')).find(n=>n.localName==='result');
    if(!result){const error=Array.from(response.getElementsByTagName('*')).find(n=>n.localName==='error');throw new Error(error?.textContent||'Calendar FCT response did not contain a result.');}
    const totals=new Map(),rows=Array.from(result.getElementsByTagName('*')).filter(n=>n.localName==='row');
    for(const row of rows){const cols=Array.from(row.children).filter(n=>n.localName==='column'),raw=cols[0]?.textContent?.trim()||'';
-    const lexical=viewType==='months'?(/^\\d{4}-\\d{2}/.exec(raw)?.[0]||''):(/^\\d{4}-\\d{2}-\\d{2}/.exec(raw)?.[0]||'');
+    const lexical=viewType==='months'?(/^\d{4}-\d{2}/.exec(raw)?.[0]||''):(/^\d{4}-\d{2}-\d{2}/.exec(raw)?.[0]||'');
     const key=lexical,value=Number(cols[1]?.textContent??0);
     if(key&&Number.isFinite(value)&&value>=0)totals.set(key,(totals.get(key)||0)+value);
    }
@@ -255,7 +255,7 @@
   const start=button.dataset.start||'',end=button.dataset.end||'',cell=button.dataset.cell||'';if(!start||!end)return;
   selectedCell=cell;fromInput.value=localDate(start);toInput.value=localDate(end);
   const nextResolution=cell.startsWith('month:')?'months':cell.startsWith('week:')?'weeks':cell.startsWith('day:')?'days':resolution;
-  if(cell.startsWith('month:')){const m=/^month:(\\d{4})-(\\d{1,2})$/.exec(cell);if(m){currentYear=Number(m[1]);currentMonth=Number(m[2]);}}
+  if(cell.startsWith('month:')){const m=/^month:(\d{4})-(\d{1,2})$/.exec(cell);if(m){currentYear=Number(m[1]);currentMonth=Number(m[2]);}}
   if(cell.startsWith('week:'))weekStart=start.slice(0,10);
   const before=bucketView(resolution);resolution=nextResolution;setAction(start,end,nextResolution,cell);
   if(before!==bucketView(resolution)){loadedView='';void loadBuckets();}else void render();

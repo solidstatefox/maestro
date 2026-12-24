@@ -18,7 +18,7 @@ SINKS = {
     "graphs": "graphs.tar.gz",
     "ontology-cache": "ontology/cache.tar.gz",
     "otc-transcoders": "otc/transcoders.tar.gz",
-    "shacl-policies": "shacl/policies.tar.gz",
+    "shacl-policies": "shacl-policies.tar.gz",
     "state-machines": "state-machines.tar.gz",
     "tensor": "tensor.tar.gz",
 }

@@ -21,6 +21,18 @@ import { subscribeProviderXsltSparqlQueries } from "@/lib/provider-xslt-sparql-r
 
 export type LazyCodeQuery = { key: string; resolve: () => string };
 export type CodeQuerySource = string | LazyCodeQuery;
+type InspectorExtraQuery = {
+  id: string;
+  label: string;
+  query: CodeQuerySource;
+  filename: string;
+  language?: "xml" | "sparql" | "json";
+  addr?: string;
+  executable?: boolean;
+  personalRead?: boolean;
+  source?: "xslt";
+  content?: ReactNode;
+};
 const querySourceKey = (source: CodeQuerySource | null | undefined) =>
   source == null ? "" : typeof source === "string" ? source : `lazy:${source.key}`;
 const resolveQuerySource = (source: CodeQuerySource) => typeof source === "string" ? source : source.resolve();
@@ -65,7 +77,7 @@ export function QueryInspectorButton({
   countQuery?: CodeQuerySource | null;
   countFilename?: string;
   countAddr?: string;
-  extraQueries?: { id: string; label: string; query: CodeQuerySource; filename: string; language?: "xml" | "sparql" | "json"; addr?: string; executable?: boolean; personalRead?: boolean; source?: "xslt"; content?: ReactNode }[];
+  extraQueries?: InspectorExtraQuery[];
   headerTone?: boolean;
   toolbarButton?: boolean;
   inputGroupTrigger?: boolean;
@@ -98,7 +110,7 @@ export function QueryInspectorButton({
   const open=controlledOpen??localOpen;
   const setOpen=onControlledOpenChange??setLocalOpen;
   const [activeTab, setActiveTab] = useState<string>("widget");
-  const [providerQueries, setProviderQueries] = useState<Array<{id:string;label:string;query:string;filename:string;language:"sparql";addr?:string;personalRead:true;source:"xslt"}>>([]);
+  const [providerQueries, setProviderQueries] = useState<InspectorExtraQuery[]>([]);
   useEffect(() => {
     setProviderQueries([]);
     if (!providerComponentUrn) return;
@@ -110,7 +122,7 @@ export function QueryInspectorButton({
       })));
     });
   }, [providerComponentUrn]);
-  const allExtraQueries = useMemo(() => [...extraQueries, ...providerQueries], [extraQueries, providerQueries]);
+  const allExtraQueries = useMemo<InspectorExtraQuery[]>(() => [...extraQueries, ...providerQueries], [extraQueries, providerQueries]);
   const [execution, setExecution] = useState<{ code: string; error: string; loading: boolean }>({ code: "", error: "", loading: false });
   const queryIdentity = displayedQueryIdentity(query, allExtraQueries, addr, countAddr, countQuery);
   const [resolvedQuery, setResolvedQuery] = useState<{ key: string; code: string }>({ key: "", code: "" });

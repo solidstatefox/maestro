@@ -89,20 +89,20 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
         // Inline-script syntax errors are reported as window ErrorEvents rather
         // than thrown by replaceChild. Capture the synchronous activation error
         // so the provider host can report its real source location.
-        let activationError: ErrorEvent | null = null;
-        const captureActivationError = (event: ErrorEvent) => { activationError = event; };
+        const activation = { error: null as ErrorEvent | null };
+        const captureActivationError = (event: ErrorEvent) => { activation.error = event; };
         window.addEventListener("error", captureActivationError, true);
         try {
           parent.replaceChild(executable, marker);
         } finally {
           window.removeEventListener("error", captureActivationError, true);
         }
-        if (activationError) {
+        if (activation.error) {
           const detail = {
-            message: activationError.message || "Provider script could not be parsed.",
-            line: activationError.lineno || 0,
-            column: activationError.colno || 0,
-            filename: activationError.filename || "",
+            message: activation.error.message || "Provider script could not be parsed.",
+            line: activation.error.lineno || 0,
+            column: activation.error.colno || 0,
+            filename: activation.error.filename || "",
           };
           target.dispatchEvent(new CustomEvent("maestro:provider-script-error", { detail }));
           throw new Error(`Provider script syntax error at ${detail.line}:${detail.column}: ${detail.message}`);

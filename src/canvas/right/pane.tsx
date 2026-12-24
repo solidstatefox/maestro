@@ -316,15 +316,17 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     const visit = (nodes: typeof queryTree.children) => {
       for (const node of nodes) {
         if ((node.name === "property" || node.name === "property-of") &&
-            node.attributes.iri && !containsView(node.children)) active.add(node.attributes.iri);
+            node.attributes.iri && !containsView(node.children)) {
+          active.add(`${node.name}\u0000${node.attributes.iri}`);
+        }
         visit(node.children);
       }
     };
     visit(queryTree.children);
     return active;
   }, [queryTree]);
-  const facetVisibleProperties = visibleProperties.filter(item => activeRecordFacetUris.has(item.property));
-  const facetVisibleRoles = visibleRoles.filter(item => activeRecordFacetUris.has(item.property));
+  const facetVisibleProperties = visibleProperties.filter(item => activeRecordFacetUris.has(`${item.direction}\u0000${item.property}`));
+  const facetVisibleRoles = visibleRoles.filter(item => activeRecordFacetUris.has(`${item.direction}\u0000${item.property}`));
   const displayedProperties = recordFacetsOnly ? facetVisibleProperties : visibleProperties;
   const displayedRoles = recordFacetsOnly ? facetVisibleRoles : visibleRoles;
   const [inlineWands, setInlineWands] = useState<InlineWandItem[]>([]);
@@ -910,7 +912,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                             <button type="button" className={DEFAULT_RECORD_PROPERTY_BUTTON}
                               data-maestro-property-label="true" data-maestro-predicate={item.property} data-maestro-direction={item.direction}
                               title={`Add ${item.property} as a facet`}
-                              onClick={() => { if (!fullscreenPane) addRecordPropertyFacet(item.property); }}>{toLabel(item.property)}<span className="ml-1 inline-flex size-3.5 shrink-0 items-center justify-center">{activeRecordFacetUris.has(item.property) && <Funnel className="size-3.5 text-muted-foreground" aria-label="Active query facet" />}</span></button>
+                              onClick={() => { if (!fullscreenPane) addRecordPropertyFacet(item.property); }}>{toLabel(item.property)}<span className="ml-1 inline-flex size-3.5 shrink-0 items-center justify-center">{activeRecordFacetUris.has(`${item.direction}\u0000${item.property}`) && <Funnel className="size-3.5 text-muted-foreground" aria-label="Active query facet" />}</span></button>
                           </td>
                           <td className={DEFAULT_RECORD_VALUE_CELL}>
                             <RecordValuePages pageSize={5} id={`${item.property}-values`}>

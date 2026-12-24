@@ -159,7 +159,7 @@
  const savedStart=root.dataset.initialStart||'',savedEnd=root.dataset.initialEnd||'';
  let resolution=['years','months','weeks','days'].includes(root.dataset.initialResolution)?root.dataset.initialResolution:'years';
  let selectedCell=root.dataset.initialCell||'',currentYear=new Date().getUTCFullYear(),currentMonth=new Date().getUTCMonth(),weekStart=new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),1)).toISOString().slice(0,10);
- let counts=new Map(),loadedView='',loading=false,renderRevision=0,bucketController=null,bucketRevision=0;
+ let counts=new Map(),loadedView='',bucketController=null,bucketRevision=0;
  const bucketView=value=>value==='years'?'months':'days';
  const setAction=(start,end,level,cell)=>{action.dataset.nodeId=nodeId;action.dataset.start=start||'';action.dataset.end=end||'';action.dataset.resolution=level||'';action.dataset.cell=cell||'';action.click();};
  const fail=error=>{const message=error instanceof Error?error.message:'Calendar query failed.';errorNode.hidden=false;errorNode.textContent=message;root.dispatchEvent(new CustomEvent('maestro:provider-error',{bubbles:true,detail:{message,terminal:false}}));};
@@ -210,7 +210,6 @@
   }else{
    const first=resolution==='weeks'?new Date(weekStart+'T00:00:00Z'):monthStart;
    const length=resolution==='weeks'?7:new Date(Date.UTC(currentYear,currentMonth+1,0)).getUTCDate();
-   if(resolution==='days')for(const day of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']){const header=document.createElement('span');header.className='text-center text-[10px] text-muted-foreground';header.textContent=day;buttons.push(header);}
    for(let i=0;i<length;i++){const start=new Date(first.getTime()+i*DAY_MS),end=new Date(start.getTime()+DAY_MS),key=iso(start);
     const label=resolution==='weeks'?new Intl.DateTimeFormat(undefined,{weekday:'short',timeZone:'UTC'}).format(start):String(start.getUTCDate());
     buttons.push(makeBucket(label,countFor(start),start,end,'day:'+key));
@@ -221,12 +220,12 @@
  };
  const loadBuckets=async()=>{
   const viewType=bucketView(resolution);
-  if(loadedView===viewType){++bucketRevision;bucketController?.abort();bucketController=null;loading=false;if(loadingNode)loadingNode.hidden=true;await render();return;}
+  if(loadedView===viewType){++bucketRevision;bucketController?.abort();bucketController=null;if(loadingNode)loadingNode.hidden=true;render();return;}
   bucketController?.abort();
   const controller=new AbortController(),revision=++bucketRevision;
   bucketController=controller;
   const requestSignal=AbortSignal.any([signal,controller.signal]);
-  loading=true;if(loadingNode)loadingNode.hidden=false;await render();
+  if(loadingNode)loadingNode.hidden=false;render();
   try{
    const source=parseXml(queryXml),envelope=document.implementation.createDocument('','temporal-query',null);
    envelope.documentElement.setAttribute('node-id',nodeId);envelope.documentElement.setAttribute('view-type',viewType);
@@ -244,7 +243,7 @@
    if(revision!==bucketRevision)return;
    counts=totals;loadedView=viewType;
   }catch(error){if(!requestSignal.aborted&&revision===bucketRevision){fail(error);counts=new Map();loadedView=viewType;}}
-  finally{if(revision===bucketRevision){loading=false;bucketController=null;if(loadingNode)loadingNode.hidden=true;if(!signal.aborted){if(bucketView(resolution)!==loadedView){void loadBuckets();}else await render();}}}
+  finally{if(revision===bucketRevision){bucketController=null;if(loadingNode)loadingNode.hidden=true;if(!signal.aborted){if(bucketView(resolution)!==loadedView){void loadBuckets();}else render();}}}
  };
  const chooseResolution=value=>{
   if(!['years','months','weeks','days'].includes(value)||value===resolution)return;

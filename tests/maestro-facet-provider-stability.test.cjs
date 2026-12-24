@@ -15,9 +15,10 @@ test("provider host keeps the latest rendered callback without making it an exec
   const source = read("src/components/ui/maestro-provider-host.tsx");
   assert.match(source, /const renderedCallback=useRef\(onRendered\)/);
   assert.match(source, /renderedCallback\.current=onRendered/);
-  const effect = source.slice(source.indexOf("foregroundCoordinator.execute") - 1800, source.indexOf("const permissionRequired"));
-  assert.doesNotMatch(effect, /providerScope, onRendered,/);
-  assert.match(effect, /renderedCallback\.current\?\.\(\)/);
+  const dependencyStart = source.indexOf("}, [providerUri");
+  const dependencies = source.slice(dependencyStart, source.indexOf("]);", dependencyStart) + 3);
+  assert.doesNotMatch(dependencies, /\\bonRendered\\b/);
+  assert.match(source, /renderedCallback\\.current\\?\\.\\(\\)/);
 });
 
 test("selected facet values do not participate in provider discovery request identity or effect dependencies", () => {

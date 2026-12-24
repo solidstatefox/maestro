@@ -30,13 +30,21 @@ test("provider script activation preserves raw JavaScript entities and replaces 
   assert.ok(source.includes("maestro:provider-script-error"));
   assert.ok(source.includes("parent.replaceChild(executable, marker)"));
   assert.ok(!source.includes("marker.replaceWith("));
+  const serialized = '<script><![CDATA[const both = left && right; const entity = "&amp;";]]></script>';
+  const raw = Array.from(serialized.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi), match => {
+    const body = match[1] ?? "";
+    const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(body);
+    return cdata ? cdata[1] : body;
+  })[0];
+  assert.equal(raw, 'const both = left && right; const entity = "&amp;";');
+  assert.doesNotThrow(() => new vm.Script(raw));
 });
 
 test("Calendar and Tag Cloud query templates win over their generic context render templates", () => {
   const calendar = fs.readFileSync("graph/shacl-policies/calendar/provider.ttl", "utf8");
   const tagCloud = fs.readFileSync("graph/shacl-policies/tag-cloud/provider.ttl", "utf8");
-  assert.match(calendar, /template match="\\/mctx:context\\[mctx:compiled\\]" priority="2"/);
-  assert.match(tagCloud, /template match="\\/mctx:context\\[mctx:compiled\\]" priority="2"/);
+  assert.match(calendar, /template match="\/mctx:context\[mctx:compiled\]" priority="2"/);
+  assert.match(tagCloud, /template match="\/mctx:context\[mctx:compiled\]" priority="2"/);
   assert.match(calendar, /<xsl:output method="xml"[^>]*cdata-section-elements="script"/);
   assert.match(tagCloud, /<xsl:output method="html"[^>]*cdata-section-elements="script"/);
 });

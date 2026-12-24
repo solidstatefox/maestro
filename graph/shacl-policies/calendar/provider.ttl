@@ -817,6 +817,9 @@
   let bucketRenderRevision = 0;
   const render = async (direction = 0) => {
     const revision = ++bucketRenderRevision;
+    let requestXml = "";
+    let responseXml = "";
+    let stage = "build-state";
     try {
       const stateDoc = document.implementation.createDocument("", "calendar-buckets-state", null);
       const state = stateDoc.documentElement;
@@ -835,11 +838,15 @@
       set("counts-loaded", countsLoaded);
       set("fetching", fetching);
       set("bucket-error", bucketError);
-       if (bucketResults?.documentElement) stateDoc.documentElement.appendChild(stateDoc.importNode(bucketResults.documentElement, true));
-      const rendered = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(stateDoc), signal);
+      if (bucketResults?.documentElement) stateDoc.documentElement.appendChild(stateDoc.importNode(bucketResults.documentElement, true));
+      requestXml = new XMLSerializer().serializeToString(stateDoc);
+      stage = "bucket-xslt-transform";
+      const rendered = await api.transformXml(stylesheet, requestXml, signal);
+      responseXml = typeof rendered === "string" ? rendered : String(rendered ?? "");
       signal.throwIfAborted();
       if (revision !== bucketRenderRevision) return;
-      const outputDoc = parseXml(rendered);
+      stage = "validate-xslt-output";
+      const outputDoc = parseXml(responseXml);
       const output = outputDoc.documentElement;
       if (output.localName !== "div" || output.getAttribute("data-bucket-render") !== "true")
         throw new Error("Calendar bucket XSLT returned an invalid rendering.");
@@ -866,7 +873,25 @@
     } catch (error) {
       if (signal.aborted) return;
       const message = error instanceof Error ? error.message : "Calendar bucket rendering failed.";
-      root.dispatchEvent(new CustomEvent("maestro:provider-error",{bubbles:true,detail:{message,terminal:false}}));
+      const diagnostic = {
+        componentUrn: urn,
+        stage,
+        message,
+        resolution,
+        countsLoaded,
+        fetching,
+        bucketResultsReceived: Boolean(bucketResults?.documentElement),
+        bucketError: bucketError || "",
+        stylesheetAvailable: Boolean(stylesheet),
+        request: requestXml,
+        response: responseXml
+      };
+      errorNode.hidden = false;
+      errorNode.textContent = "Calendar rendering failed (" + stage + "): " + message;
+      grid.replaceChildren();
+      root.dataset.providerPhase = "error";
+      root.dataset.calendarRenderError = stage;
+      root.dispatchEvent(new CustomEvent("maestro:provider-error",{bubbles:true,detail:{...diagnostic,terminal:false}}));
     }
   };
   const navigate = direction => { void render(direction); };

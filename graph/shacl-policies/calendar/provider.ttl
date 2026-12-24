@@ -20,4 +20,27 @@
       [ sh:datatype <urn:maestro:date-format:iso-date> ] [ sh:datatype <urn:maestro:date-format:xsd-dateTime> ] [ sh:datatype <urn:maestro:date-format:rfc3339> ] [ sh:datatype <urn:maestro:date-format:sql-dateTime> ] [ sh:datatype <urn:maestro:date-format:compact-yyyyMMdd> ] [ sh:datatype <urn:maestro:date-format:us-M-d-yyyy> ] )
   ] .
 <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;
-  rdfs:label "Date/time"@en .
+  rdfs:label "Date/time"@en ;
+  mui:templateContent """<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="3.0"
+ xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+ xmlns:mctx="gttp://ggg.maestro.ui/context"
+ xmlns:fct="http://openlinksw.com/services/facets/1.0"
+ exclude-result-prefixes="mctx fct">
+ <xsl:output method="html" html-version="5" omit-xml-declaration="yes"/>
+ <xsl:template match="/mctx:context">
+  <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'])"/>
+  <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
+  <div class="flex min-w-0 flex-col gap-2 px-2 py-2" data-maestro-calendar="true" data-node-id="{$node-id}">
+   <label class="flex flex-col gap-1 text-xs">
+    <span>From</span>
+    <input type="date" data-calendar-from="true" value="{substring(string($selected/@rangeStart),1,10)}" class="rounded-md border border-input bg-background px-2 py-1 text-xs"/>
+   </label>
+   <label class="flex flex-col gap-1 text-xs">
+    <span>To</span>
+    <input type="date" data-calendar-to="true" value="{substring(string($selected/@rangeEnd),1,10)}" class="rounded-md border border-input bg-background px-2 py-1 text-xs"/>
+   </label>
+  </div>
+ </xsl:template>
+</xsl:stylesheet>
+""" .

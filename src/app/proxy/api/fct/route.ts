@@ -1411,7 +1411,15 @@ async function handlePost(request: Request) {
     // S1TAT identifies a partial result set; its HTTP status alone must not
     // cause Maestro to discard the valid rows in the response body.
     if (!response.ok && !anytime) {
-      proxyLog("error", "fct.upstream", { status: response.status, sqlState, sqlMessage, responseBody: text.slice(0, 16000) });
+      proxyLog("error", "fct.upstream", {
+        status: response.status, sqlState, sqlMessage,
+        requestPayload: {
+          endpoint: sanitizeUpstreamDiagnostic(executionEndpoint, 2000),
+          query: sanitizeUpstreamDiagnostic(activeQuery, 16000),
+          queryTruncated: activeQuery.length > 16000,
+        },
+        responseBody: text.slice(0, 16000),
+      });
       return fctUpstreamFailure("fct", response, text, activeQuery, executionEndpoint,
         undefined, undefined, request.headers.get("x-maestro-urlbuilder-trace") === "1" ? queryResult.url : undefined,
         updateFctExecutionAddress(address, { endpoint: executionEndpoint }));

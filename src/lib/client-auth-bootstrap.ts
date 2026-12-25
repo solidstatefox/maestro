@@ -1,5 +1,4 @@
 "use client";
-import { inheritActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
 /** One authenticated SELECT hydrates appbar and the existing RDF->XState adapter.
  * Graphs remain independent; the browser owns all XState readiness guards. */
 import { GRAPH, resolveGraph } from "@/constants";
@@ -171,21 +170,18 @@ export function hydrateAuthBootstrap(session:PersonalAuthSession, bindings:Boots
 
 export async function refreshAuthBootstrap(session:PersonalAuthSession, signal?:AbortSignal, options:{apply?:boolean}={}):Promise<BootstrapBinding[]> {
   const expected=revision;
-  // Bootstrap can be expensive on first login and must never consume the
-  // 15-second Digest authentication deadline. Failure preserves credentials.
-  const deadline=AbortSignal.timeout(60_000);
-  const requestSignal=signal?AbortSignal.any([signal,deadline]):deadline;
-  inheritActorQueryAuthority(signal,requestSignal);
+  // Bound only the upstream dispatch/response wait. Digest lock acquisition,
+  // credential preparation, and response parsing are not charged to this limit.
   const response=await personalAuthenticatedFetch(session,"/proxy/api/sparql",{
-    method:"POST",cache:"no-store",signal:requestSignal,headers:{"x-maestro-debug-source":"urn:maestro:component:AuthBootstrap","x-maestro-debug-component":"AuthBootstrap","Content-Type":"application/json"},
+    method:"POST",cache:"no-store",signal,headers:{"x-maestro-debug-source":"urn:maestro:component:AuthBootstrap","x-maestro-debug-component":"AuthBootstrap","Content-Type":"application/json"},
     body:JSON.stringify({personalRead:true,
       addr:`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,
       query:authBootstrapSelect(session)}),
-  });
+  },undefined,{dispatchTimeoutMs:60_000});
   if (!response.ok || response.status===206 || response.headers.get("X-Maestro-Incomplete")==="true") throw new Error(`Personal authentication bootstrap failed or was incomplete (HTTP ${response.status}).`);
   const parsed=await response.json() as {incomplete?:boolean;results?:{bindings?:BootstrapBinding[]}};
   if (parsed.incomplete || !Array.isArray(parsed.results?.bindings) || parsed.results.bindings.length >= 3000 || !parsed.results.bindings.some(row=>row.section?.value==="probe") || !hasPerspectiveBootstrap(parsed.results.bindings)) throw new Error("Authentication bootstrap returned invalid SPARQL Results JSON.");
-  requestSignal.throwIfAborted();
+  signal?.throwIfAborted();
   if (revision!==expected) throw new Error("Personal bootstrap was superseded.");
   if(options.apply!==false)hydrateAuthBootstrap(session,parsed.results.bindings);
   return parsed.results.bindings;

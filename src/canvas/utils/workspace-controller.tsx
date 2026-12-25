@@ -2149,6 +2149,24 @@ useEffect(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endpointReloadRevision]);
 
+  /** Include the exact SPARQL request for every failed health-check attempt in the UI diagnostic. */
+  function formatGraphHealthToastMessage(prefix: string, health: EndpointStatus): string {
+    const attempts = (health.attempts ?? []).map((attempt, index) => {
+      const sparql = attempt.query === "ASK"
+        ? "ASK WHERE { }"
+        : "SELECT * WHERE { } LIMIT 1";
+      return [
+        `Attempt ${index + 1} — ${attempt.method} — ${attempt.query}`,
+        sparql,
+        [attempt.state, attempt.errorName, attempt.error,
+          attempt.status === null ? "" : `HTTP ${attempt.status}`,
+          attempt.durationMs === undefined ? "" : `${attempt.durationMs} ms`]
+          .filter(Boolean).join(" · "),
+      ].join("\n");
+    });
+    return [prefix, health.diagnostic, ...attempts].filter(Boolean).join("\n\n");
+  }
+
   /** Health-check precisely one registered server, using the authoritative
    * live-query addr when it is a permitted alias of a host-only registry URL. */
   async function checkSelectedGraphServer(endpoint: EndpointOption, manageProgress = true, targetUrl?: string, sharedClock?: MaestroOperationClock): Promise<EndpointStatus> {
@@ -3713,9 +3731,12 @@ useEffect(() => {
         }
         if (preflightInFlightRef.current !== probeKey) return;
         if (health?.state !== "ok" || health.status !== 200) {
-          setEndpointHealthToast({ endpointId: selected.id, message: [health?.state === "probe-error"
-            ? `The SPARQL health probe could not verify ${selected.label}'s response.`
-            : `Could not confirm that graph server ${selected.label} is available (${health?.state ?? "unknown"}).`, health?.diagnostic].filter(Boolean).join("\n") });
+          setEndpointHealthToast({ endpointId: selected.id, message: formatGraphHealthToastMessage(
+            health?.state === "probe-error"
+              ? `The SPARQL health probe could not verify ${selected.label}'s response.`
+              : `Could not confirm that graph server ${selected.label} is available (${health?.state ?? "unknown"}).`,
+            health ?? { id: selected.id, status: null, state: "unreachable", testedUrl },
+          ) });
         } else {
           setEndpointHealthToast(null);
         }
@@ -4031,7 +4052,9 @@ useEffect(() => {
     if (!selectedServerProvenHealthy) {
       const health = await checkSelectedGraphServer(selected);
       if (health.state !== "ok" || health.status !== 200) {
-        setEndpointHealthToast({ endpointId: selected.id, message: [`Could not verify graph server ${selected.label}.`, health.diagnostic].filter(Boolean).join("\n") });
+        setEndpointHealthToast({ endpointId: selected.id, message: formatGraphHealthToastMessage(
+          `Could not verify graph server ${selected.label}.`, health,
+        ) });
         return;
       }
       setEndpointHealthToast(null);

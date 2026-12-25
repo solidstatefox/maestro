@@ -36,6 +36,8 @@ type SparqlResults = {
   __responseDigest?: string;
 };
 
+export type GraphServerIdentityResponse = { probe: string; endpoint: string; request: string; response: string };
+
 export type GraphServerSoftware = {
   product: string;
   version: string | null;
@@ -151,6 +153,7 @@ const select = async (
   signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   requestTimeoutMs = 0,
+  onIdentityResponse?: (entry: GraphServerIdentityResponse) => void,
 ): Promise<SparqlResults> => {
   // Every capability probe logs the exact query and complete upstream response under this ID.
   const requestId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `metadata-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;
@@ -199,6 +202,8 @@ const select = async (
     .map(([name, value]) => `${name}: ${value}`)
     .join("\n");
   const raw = await response.text();
+  onIdentityResponse?.({ probe: "Virtuoso identity/version", endpoint, request: requestDiagnostic,
+    response: [`HTTP ${response.status} ${response.statusText}`.trim(), responseHeaders ? `Response headers:\n${responseHeaders}` : "", raw ? `Response body:\n${raw}` : "Response body: <empty>"].filter(Boolean).join("\n\n") });
   if (!response.ok) {
     const diagnostic = [
       `SPARQL HTTP ${response.status} ${response.statusText}`.trim(),
@@ -231,6 +236,7 @@ export async function graphServerSoftware(
   signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   requestTimeoutMs = 0,
+  onIdentityResponse?: (entry: GraphServerIdentityResponse) => void,
 ): Promise<GraphServerSoftware> {
   // Virtuoso reserves bif: as a built-in prefix. Use its built-in prefix
   // binding rather than an RDF namespace IRI.
@@ -242,7 +248,7 @@ SELECT
 WHERE {}
 LIMIT 1`;
 
-  const row = (await select(endpoint, query, signal, transport, requestTimeoutMs))
+  const row = (await select(endpoint, query, signal, transport, requestTimeoutMs, onIdentityResponse))
     .results?.bindings?.[0];
   const product = row?.product?.value?.trim() ?? "";
   if (!/^(?:OpenLink )?Virtuoso(?:\s|$)/i.test(product)) {
@@ -260,8 +266,9 @@ LIMIT 1`;
 async function tryVirtuosoSoftware(
   endpoint: string, signal?: AbortSignal, transport: SparqlTransport = attributedSparqlFetch,
   requestTimeoutMs = 0,
+  onIdentityResponse?: (entry: GraphServerIdentityResponse) => void,
 ): Promise<GraphServerSoftware | null> {
-  try { return await graphServerSoftware(endpoint, signal, transport, requestTimeoutMs); }
+  try { return await graphServerSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse); }
   catch (error) {
     if (isVirtuosoSysStatSecurityError(error)) {
       // Vendor is known, but sys_stat metadata is inaccessible to this identity.
@@ -280,6 +287,7 @@ export async function graphDbSoftware(
   signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   requestTimeoutMs = 0,
+  onIdentityResponse?: (entry: GraphServerIdentityResponse) => void,
 ): Promise<GraphDbSoftwareEvidence | null> {
   const query = "DESCRIBE <http://www.ontotext.com/SYSINFO> FROM <http://www.ontotext.com/SYSINFO>";
   const requestBody = JSON.stringify({ addr: `@${endpoint}`, query, graphDbSysInfo: true });
@@ -295,6 +303,7 @@ export async function graphDbSoftware(
     signal: timeout ? (signal ? AbortSignal.any([signal, timeout]) : timeout) : signal,
   });
   const raw = await response.text();
+  onIdentityResponse?.({ probe: "GraphDB identity/version", endpoint, request: `POST /proxy/api/sparql\nEndpoint: ${endpoint}\nRequest body: ${requestBody}`, response: [`HTTP ${response.status} ${response.statusText}`.trim(), [...response.headers.entries()].map(([k,v])=>`${k}: ${v}`).join("\n") ? `Response headers:\n${[...response.headers.entries()].map(([k,v])=>`${k}: ${v}`).join("\n")}` : "", raw ? `Response body:\n${raw}` : "Response body: <empty>"].filter(Boolean).join("\n\n") });
   if (!response.ok) throw new Error(`GraphDB SYSINFO HTTP ${response.status}: ${raw.slice(0, 4000)}`);
   let payload: { graphResult?: unknown; contentType?: unknown };
   try { payload = JSON.parse(raw) as typeof payload; }
@@ -307,14 +316,18 @@ export async function graphDbSoftware(
 }
 
 /** Identify QLever from its documented QLever-specific JSON result format. */
-export async function qleverSoftware(endpoint: string, signal?: AbortSignal, transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<{ software: GraphServerSoftware; responseDigest: string } | null> {
+export async function qleverSoftware(endpoint: string, signal?: AbortSignal, transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0, onIdentityResponse?: (entry: GraphServerIdentityResponse) => void): Promise<{ software: GraphServerSoftware; responseDigest: string } | null> {
   const timeout = requestTimeoutMs > 0 ? AbortSignal.timeout(requestTimeoutMs) : undefined;
+  const query = "SELECT * WHERE { ?s ?p ?o } LIMIT 1";
+  const requestBody = JSON.stringify({ addr: `@${endpoint}`, query, qleverProbe: true });
   const response = await transport("/proxy/api/sparql", { method: "POST",
     headers: { "x-maestro-debug-source": "urn:maestro:component:GraphServerMetadata", "x-maestro-debug-component": "GraphServerMetadata", "Content-Type": "application/json" },
-    body: JSON.stringify({ addr: `@${endpoint}`, query: "SELECT * WHERE { ?s ?p ?o } LIMIT 1", qleverProbe: true }),
+    body: requestBody,
     signal: timeout ? (signal ? AbortSignal.any([signal, timeout]) : timeout) : signal,
   });
-  const raw = await response.text(); if (!response.ok) return null;
+  const raw = await response.text();
+  onIdentityResponse?.({ probe: "QLever identity/version", endpoint, request: `POST /proxy/api/sparql\nEndpoint: ${endpoint}\nRequest body: ${requestBody}`, response: [`HTTP ${response.status} ${response.statusText}`.trim(), [...response.headers.entries()].map(([k,v])=>`${k}: ${v}`).join("\n") ? `Response headers:\n${[...response.headers.entries()].map(([k,v])=>`${k}: ${v}`).join("\n")}` : "", raw ? `Response body:\n${raw}` : "Response body: <empty>"].filter(Boolean).join("\n\n") });
+  if (!response.ok) return null;
   let payload: { qleverResult?: unknown; contentType?: unknown }; try { payload = JSON.parse(raw) as typeof payload; } catch { return null; }
   if (typeof payload.qleverResult !== "string" || typeof payload.contentType !== "string" ||
       !/^application\/qlever-results\+json(?:\s*;|$)/i.test(payload.contentType.trim())) return null;
@@ -533,7 +546,8 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   onPhase?: (phase: string) => void,
   onCheckpoint?: (metadata: GraphServerMetadata) => Promise<void>,
   includeBifCatalog = false,
-  baseMetadata?: GraphServerMetadata): Promise<GraphServerMetadata> {
+  baseMetadata?: GraphServerMetadata,
+  onIdentityResponse?: (entry: GraphServerIdentityResponse) => void): Promise<GraphServerMetadata> {
   const discoveredAt = new Date().toISOString();
   const metadataDigest = await digestText(endpoint + "\n" + discoveredAt);
   let software: GraphServerSoftware = baseMetadata?.software ??
@@ -546,14 +560,14 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     // Implemented recognizers follow the supplied priority: Virtuoso (#1), QLever (#9), GraphDB (#12).
     // Products without probes remain gaps; Blazegraph (#11) lacks a qualifying unauthenticated version response.
     onPhase?.("Identifying graph-server software and version");
-    const virtuoso = await tryVirtuosoSoftware(endpoint, signal, transport, requestTimeoutMs);
+    const virtuoso = await tryVirtuosoSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse);
     if (virtuoso) software = virtuoso;
     if (!/virtuoso/i.test(software.product)) {
-      const qlever = await qleverSoftware(endpoint, signal, transport, requestTimeoutMs).catch(() => null);
+      const qlever = await qleverSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse).catch(() => null);
       if (qlever) { software = qlever.software; identityResponseDigest = qlever.responseDigest; }
     }
     if (!/^(?:virtuoso|qlever)$/i.test(software.product)) {
-      const graphDb = await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs).catch(() => null);
+      const graphDb = await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse).catch(() => null);
       if (graphDb) { software = graphDb.software; identityResponseDigest = graphDb.responseDigest; }
     }
     onSoftware?.(software);
@@ -889,7 +903,8 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   onBifBatchError?: (failure: BifCatalogBatchError) => void,
   requestTimeoutMs = 0,
   scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"},
-  onPhase?: (phase: string) => void): Promise<GraphServerMetadata> {
+  onPhase?: (phase: string) => void,
+  onIdentityResponse?: (entry: GraphServerIdentityResponse) => void): Promise<GraphServerMetadata> {
   const key = endpoint.trim();
   const current = graphServerMetadataLoads.get(key);
   if (current) return current;
@@ -971,7 +986,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
     try {
       discovered = await introspectGraphServerMetadata(key, requestSignal, transport,
         onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs, onPhase,
-        checkpoint => storeGraphServerMetadata(checkpoint, requestSignal, scope, true), false);
+        checkpoint => storeGraphServerMetadata(checkpoint, requestSignal, scope, true), false, undefined, onIdentityResponse);
     } catch (error) {
       browserLog.error("graph.metadata.discovery-failed", {
         aborted: requestSignal.aborted, error,

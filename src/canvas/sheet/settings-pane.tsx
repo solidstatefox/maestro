@@ -41,7 +41,7 @@ import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
-import { loadGraphServerMetadata, type GraphServerMetadata } from "@/lib/server-metadata";
+import { loadGraphServerMetadata, type GraphServerMetadata, type GraphServerIdentityResponse } from "@/lib/server-metadata";
 import { getCachedGraphServerCompilerProfile, getGraphServerCompilerProfileRevision, subscribeGraphServerCompilerProfileCache } from "@/lib/graph-server-compiler-profile-cache";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { Switch } from "@/components/ui/switch";
@@ -151,11 +151,13 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [graphMetadataError, setGraphMetadataError] = useState("");
   const [graphMetadataClock, setGraphMetadataClock] = useState<MaestroOperationClock | null>(null);
   const [graphMetadataRetry, setGraphMetadataRetry] = useState(0);
+  const [identityResponseLog, setIdentityResponseLog] = useState<GraphServerIdentityResponse[]>([]);
   const [graphMetadataActor] = useState(() => createMaestroViewDiscoveryController<GraphServerMetadata>("maestro-graph-server-metadata", "graph-server-metadata"));
   const graphMetadataSnapshot = useSyncExternalStore(graphMetadataActor.subscribe, graphMetadataActor.getSnapshot, graphMetadataActor.getSnapshot);
   useEffect(() => { graphMetadataActor.start(); return () => graphMetadataActor.stop(); }, [graphMetadataActor]);
   useEffect(() => {
     const endpoint = graphMetadataEndpoint;
+    setIdentityResponseLog([]);
     if (!endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(null); setGraphMetadataStatus("idle"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
     if (selectedGraphServer?.metadata?.schemaVersion === 5 && selectedGraphServer?.metadata?.endpoint === endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(selectedGraphServer.metadata); setGraphMetadataStatus("ready"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
     const discoveryKey = endpoint + "#retry:" + graphMetadataRetry;
@@ -173,7 +175,8 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
         progress => setGraphMetadataPhase(`Reading BIF catalog: ${progress.completedCount} of ${progress.functionCount} functions`),
         failure => setGraphMetadataPhase(`BIF catalog ${failure.phase} batch ${failure.start}–${failure.end} reported an error`),
         0, { tab: "view", ribbon: "perspectives" },
-        phase => { setGraphMetadataPhase(phase); graphMetadataActor.stage(discoveryKey, phase, signal); });
+        phase => { setGraphMetadataPhase(phase); graphMetadataActor.stage(discoveryKey, phase, signal); },
+        entry => setIdentityResponseLog(previous => [...previous, entry]));
       signal.throwIfAborted(); setDiscoveredGraphMetadata(metadata); setGraphMetadataStatus("ready"); setGraphMetadataPhase("Metadata discovery complete");
       return [metadata];
     });
@@ -931,6 +934,20 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   <div className="flex items-center"><ErrorDetails prefix="Graph-server capability discovery" error={graphMetadataError} /></div>
                   <div className="flex items-center gap-2 text-xs"><span className="text-muted-foreground">Capability discovery could not be completed.</span><Button type="button" size="sm" variant="outline" onClick={() => setGraphMetadataRetry(value => value + 1)}>Retry</Button></div>
                 </div>}
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">{identityResponseLog.length} server identity/version response{identityResponseLog.length === 1 ? "" : "s"} captured.</p>
+                  <Button type="button" size="sm" variant="outline" disabled={identityResponseLog.length === 0}
+                    onClick={() => {
+                      const content = identityResponseLog.map((entry, index) =>
+                        [`=== Response ${index + 1}: ${entry.probe} ===`, `Endpoint: ${entry.endpoint}`,
+                          entry.request, entry.response].join("\n\n")).join("\n\n");
+                      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+                      const url = URL.createObjectURL(blob);
+                      const anchor = document.createElement("a");
+                      anchor.href = url; anchor.download = "graph-server-identity-responses.txt";
+                      anchor.click(); URL.revokeObjectURL(url);
+                    }}>Download profiling responses (.txt)</Button>
+                </div>
                 {effectiveGraphMetadata?.software && <p className="text-xs text-muted-foreground">
                   Identified graph server: <strong>{effectiveGraphMetadata.software.product}</strong>
                   {effectiveGraphMetadata.software.version ? ` · version ${effectiveGraphMetadata.software.version}` : " · version not reported"}

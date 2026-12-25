@@ -295,6 +295,24 @@ const PROPERTY_ROLE_ITEM_GAP_CLASS = "space-y-0";
 const RDFS_LABEL_URI = "http://www.w3.org/2000/01/rdf-schema#label";
 
 
+/** Common RDF vocabulary properties used as human-readable names or labels. */
+const TEXT_SEARCH_NAME_PROPERTIES = [
+  { label: "rdfs:label", description: "RDF Schema label", uri: RDFS_LABEL_URI },
+  { label: "skos:prefLabel", description: "Preferred label", uri: "http://www.w3.org/2004/02/skos/core#prefLabel" },
+  { label: "foaf:name", description: "FOAF name", uri: "http://xmlns.com/foaf/0.1/name" },
+  { label: "schema:name", description: "Schema.org name", uri: "https://schema.org/name" },
+  { label: "dcterms:title", description: "Dublin Core title", uri: "http://purl.org/dc/terms/title" },
+  { label: "dc:title", description: "Dublin Core title (legacy)", uri: "http://purl.org/dc/elements/1.1/title" },
+  { label: "vcard:fn", description: "Formatted name", uri: "http://www.w3.org/2006/vcard/ns#fn" },
+  { label: "foaf:nick", description: "Nickname", uri: "http://xmlns.com/foaf/0.1/nick" },
+  { label: "schema:alternateName", description: "Alternative name", uri: "https://schema.org/alternateName" },
+  { label: "skos:altLabel", description: "Alternative label", uri: "http://www.w3.org/2004/02/skos/core#altLabel" },
+  { label: "skos:hiddenLabel", description: "Hidden label", uri: "http://www.w3.org/2004/02/skos/core#hiddenLabel" },
+  { label: "schema:name (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/name" },
+  { label: "schema:alternateName (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/alternateName" },
+] as const;
+
+
 
 
 
@@ -1294,6 +1312,11 @@ useEffect(() => {
   const [savedUriDraft, setSavedUriDraft] = useState(uriNode?.text ?? "");
   const labelPredicates = (() => {
     const byUri = new Map<string, { uri: string; label: string; description: string; isLabel: boolean }>();
+    // Keep the built-in vocabulary available even when the current FCT tree
+    // has no predicates explicitly marked as resource labels.
+    for (const property of TEXT_SEARCH_NAME_PROPERTIES) {
+      byUri.set(property.uri, { ...property, isLabel: true });
+    }
     const visit = (nodes: FctQueryNode[]) => nodes.forEach(node => {
       const iri = node.attributes.iri?.trim();
       if ((node.name === "property" || node.name === "property-of") && iri && node.attributes.isLabel === "true" && !byUri.has(iri)) {

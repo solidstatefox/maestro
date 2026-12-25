@@ -1,16 +1,15 @@
 "use client";
-import { isNativeNumericDatatype } from "@/lib/virtuoso-numeric-coercion";
 import { browserLog } from "@/lib/maestro-client-logging";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { FacetItemDecoration } from "@/lib/facet-decoration-contract";
 import { readAutoConfiguredFacetKeys, type FacetAutofillCandidates, type AutoConfiguredFacetKey } from "@/canvas/left/configure";
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import { findGroupCarrier } from "@/lib/fct-groups-carrier";
-import { toLabel, rememberShortforms } from "@/lib/uri-labels";
+import { getUriLabelRevision, loadSharedUriLabels, rememberShortforms, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
 import { proxyDebugHeaders, proxyDebugFingerprint } from "@/lib/proxy-debug";
 import { UI_COMPONENT, dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 import { buildFctCountSparql } from "@/lib/fct-count-sparql";
@@ -110,6 +109,7 @@ const FACET_ITEM_GAP_CLASS = "space-y-0.5";
 
 import type { TransportedFacet } from "@/lib/fct-facet-alias";
 import { activeTransportedFacets } from "@/lib/fct-facet-alias";
+import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
 
 export type PersonalWidget = {
   /** Unique occurrence key, distinct from a repeated RDF predicate URI. */
@@ -124,13 +124,8 @@ export type PersonalWidget = {
   excluded: boolean;
   values: FctResult[];
   datatypeEvidence?: string[];
-  /** Whole-population lexical Calendar format counts, independent of RDF datatype. */
-  dateFormatEvidence?: Array<{ format: string; count: number }>;
-  nativeFiniteEvidence?: boolean;
-  numericFiniteEvidence?: boolean;
-  numericLexicalEvidence?: boolean;
-  /** Exact live FCT query whose complete facet population produced the evidence. */
-  datatypeEvidenceScope?: string;
+  /** Unmerged evidence from this facet request; never predicate-global. */
+  populationEvidence?: ProviderPopulationEvidence;
   selectedValues: string[];
   page: number;
   loading: boolean;
@@ -166,10 +161,14 @@ export function distinctCountQueryFor(
 }
 
 /** The primary XML tab and this SPARQL tab inspect one counted LIST request. */
-export function personalFacetInspectorQueries(valuesXml: string, executedSparql?: string): { id: string; label: string; query: string; filename: string; language: "sparql" }[] {
-  let query: string;
-  try { query = executedSparql || compileFctXmlToSparql(valuesXml).query; }
-  catch (error) { query = `# Unable to compile the facet query: ${error instanceof Error ? error.message : String(error)}`; }
+export function personalFacetInspectorQueries(valuesXml: string, executedSparql?: string): { id: string; label: string; query: string | { key: string; resolve: () => string }; filename: string; language: "sparql" }[] {
+  const query = executedSparql || {
+    key: `personal-facet:${valuesXml}`,
+    resolve: () => {
+      try { return compileFctXmlToSparql(valuesXml).query; }
+      catch (error) { return `# Unable to compile the facet query: ${error instanceof Error ? error.message : String(error)}`; }
+    },
+  };
   return [{ id: "personal-list-sparql", label: "SPARQL", query, filename: "personal-values.sparql", language: "sparql" }];
 }
 
@@ -468,8 +467,14 @@ export function PersonalWidgetQueryListener({
   const identity = widgetKey ?? propertyUri;
   const alias = anchorId ? activeTransportedFacets(tree).find(item => item.id === anchorId) : undefined;
   const retryRevision = useMaestroComponentRetry(`personal:${identity}`);
+  // Carry the exact relationship occurrence into the derived list query.
+  // Predicate-only lookup is ambiguous when the same property occurs more
+  // than once in the active FCT scope; provider evidence must remain occurrence-scoped.
+  const sourceNode = alias?.target ??
+    getActiveViewPropertyFilters(tree).find(node => node.id === widgetKey) ??
+    getActiveViewPropertyFilters(tree).find(node => node.attributes.iri === propertyUri);
   const widgetTree = createPersonalFacetValuesQuery(executionTree, propertyUri,
-    alias?.target.name === "property-of" ? "reverse" : "forward", { limit, offset: 0 }, undefined,
+    alias?.target.name === "property-of" ? "reverse" : "forward", { limit, offset: 0 }, sourceNode?.id,
     alias?.href === href ? href : undefined);
   const queryTimeoutMs = configuredTimeoutMs("personal") || Number(widgetTree.attributes.timeout) || 60_000;
   const widgetQueryXml = serializeFctQuery({ ...widgetTree, attributes: { ...widgetTree.attributes, timeout: String(queryTimeoutMs) } });
@@ -499,17 +504,33 @@ export function PersonalWidgetQueryListener({
     );
 
     async function refreshWidget() {
-      const sourceNode = alias?.target ?? getActiveViewPropertyFilters(tree).find(node => node.attributes.iri === propertyUri);
       const sourceUrn = sourceNode?.id ? dynamicUiComponentUrn("property", sourceNode.id) : UI_COMPONENT.personalPane;
       const attribution = proxyDebugHeaders(sourceUrn, `PersonalWidgetQueryListener:${propertyUri}`);
       let httpInfo = "No HTTP response received";
       try {
+        // The FCT proxy only runs the unpaginated datatype-evidence query
+        // when explicitly requested for this <view> ID. XML-only requests omit
+        // that JSON control and therefore return evidenceStatus="not-requested".
+        const evidenceViewId = (() => {
+          const visit = (nodes: FctQueryNode[]): string | undefined => {
+            for (const node of nodes) {
+              if (node.name === "view" && node.id) return node.id;
+              const nested = visit(node.children);
+              if (nested) return nested;
+            }
+            return undefined;
+          };
+          return visit(widgetTree.children);
+        })();
         const response = await cachedFetchFct("/proxy/api/fct", {
           method: "POST",
           cache: "no-store",
-          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": request.clock.id, ...attribution,
+          headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query",  "Content-Type": "application/json", "X-Maestro-Operation-Clock": request.clock.id, ...attribution,
             ...componentRetryHeaders(retryRevision) },
-          body: widgetQueryXml,
+          body: JSON.stringify({
+            queryXml: widgetQueryXml,
+            ...(evidenceViewId ? { datatypeEvidence: { [evidenceViewId]: false } } : {}),
+          }),
           signal: controller.signal,
         });
         httpInfo = `HTTP ${response.status} ${response.statusText}; content-type: ${response.headers.get("content-type") || "not reported"}`;
@@ -540,15 +561,16 @@ export function PersonalWidgetQueryListener({
                   values,
                   valuesQuerySparql: data.sparql,
                   datatypeEvidence: [...new Set((data.datatypeEvidence ?? []).filter(item=>item.termKind==="literal").flatMap(item=>[item.datatype,item.originalDatatype]).filter((item):item is string=>Boolean(item)))],
-                  dateFormatEvidence: (() => {
-                    const counts = new Map<string, number>();
-                    for (const item of data.datatypeEvidence ?? []) if (item.dateFormat) counts.set(item.dateFormat, (counts.get(item.dateFormat) ?? 0) + item.count);
-                    return [...counts].map(([format, count]) => ({ format, count }));
-                  })(),
-                  nativeFiniteEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.length) && Boolean(data.datatypeEvidence?.every(item=>item.nativeFinite===true && isNativeNumericDatatype(item.originalDatatype) && Number.isSafeInteger(item.count) && item.count>0)),
-                  numericFiniteEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.length) && Boolean(data.datatypeEvidence?.every(item=>Number.isSafeInteger(item.count) && item.count>0 && ((item.nativeFinite===true && isNativeNumericDatatype(item.originalDatatype)) || item.numericLexical===true))),
-                  numericLexicalEvidence: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") && Boolean(data.datatypeEvidence?.some(item=>item.numericLexical===true && Number.isSafeInteger(item.count) && item.count>0)),
-                  datatypeEvidenceScope: data.evidenceStatus==="complete" && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable") ? liveQueryScopeXml : undefined,
+                  populationEvidence: data.evidenceStatus==="complete" && Boolean(data.evidenceNodeId) && !data.incomplete && !response.headers.has("x-maestro-enrichment-unavailable")
+                    ? { scope: liveQueryScopeXml, nodeId: data.evidenceNodeId, addr: data.executionAddr, queryXml: widgetQueryXml, complete: true, items: (data.datatypeEvidence ?? []).map(item => ({
+                        predicate: item.predicate, datatype: item.datatype, originalDatatype: item.originalDatatype, format: item.format,
+                        termKind: item.termKind, count: item.count,
+                        annotations: {
+                          nativeFinite: item.nativeFinite ? "true" : "false",
+                          numericLexical: item.numericLexical ? "true" : "false",
+                        },
+                      })) }
+                    : undefined,
                   loading: false,
                   error: "",
                   page: Math.min(
@@ -616,6 +638,7 @@ export function PersonalRoleWidget({
   setRoleWidgetStatuses,
   endpointReady,
   refreshRevision,
+  preferredLanguage,
 }: {
   tree: FctQueryTree;
   roleNode: FctQueryNode;
@@ -626,8 +649,10 @@ export function PersonalRoleWidget({
   setRoleWidgetStatuses: Dispatch<SetStateAction<Record<string, RoleWidgetStatus>>>;
   endpointReady: boolean;
   refreshRevision: number;
+  preferredLanguage: string;
 }) {
   const { setRoleValue } = useFctQuery();
+  useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
   const uri = roleNode.attributes.iri ?? "";
   const retryRevision = useMaestroComponentRetry(`personal-role:${uri}`);
   const [values, setValues] = useState<FctResult[]>([]);
@@ -658,6 +683,22 @@ export function PersonalRoleWidget({
   });
 
   // Publish this widget's own result count and request status to its header.
+  const roleLabelUrisKey = [...new Set([...values, ...selectedValuesFromQuery]
+    .filter(value => value.termType === "uri")
+    .map(value => value.uri))].sort().join("\n");
+  useEffect(() => {
+    const addr = tree.attributes.addr ?? "";
+    if (!addr.trim() || !roleLabelUrisKey) return;
+    const controller = new AbortController();
+    void loadSharedUriLabels({
+      addr,
+      uris: roleLabelUrisKey.split("\n").filter(Boolean),
+      preferredLanguage,
+      signal: controller.signal,
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [tree.attributes.addr, roleLabelUrisKey, preferredLanguage]);
+
   // The global Roles facet list is a different query and can have a different count.
   useEffect(() => {
     const nextStatus: RoleWidgetStatus = { count: values.length, loading, error, sampleValue: values[0], valuesQueryXml: widgetQueryXml, valuesQuerySparql: executed?.xml === widgetQueryXml ? executed.sparql : undefined, operationClock: operationClock ?? undefined };
@@ -746,7 +787,7 @@ export function PersonalRoleWidget({
                 <input type="checkbox" checked onChange={() => setRoleValue(uri, { text: binding.text, datatype: binding.datatype, ...(binding.lang ? { lang: binding.lang } : {}) }, false)}
                   className="size-4 shrink-0 accent-current" aria-label={`Remove selected role value ${value.title || value.uri}`} />
                 <FacetItemDecoration direction="reverse" iri={uri} value={facetValueKey(value)}/>
-                <span className="min-w-0 flex-1 break-words">{value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}</span>
+                <span about={value.termType === "uri" ? value.uri : undefined} className="min-w-0 flex-1 break-words">{value.termType === "uri" ? toLabel(value.uri, "OBJECT", true) : value.title || value.uri}</span>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{facetMembershipCount(value) === undefined ? "—" : shortenCount(facetMembershipCount(value)!)}</span>
               </label>;
             })}
@@ -761,13 +802,13 @@ export function PersonalRoleWidget({
           const isZeroCount = groupedCount === 0;
           return (
             <div key={facetValueKey(value)} className={`flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm hover:bg-accent/50 ${isGroupByRole ? "" : "cursor-pointer"}`}>
-              <input id={`personal-role-value-${roleNode.id}-${valueIndex}`} type="checkbox" disabled={loading} checked={selectedKeys.includes(valueKey)} onChange={(event) => setRoleValue(uri, { text: binding.text, datatype: binding.datatype, ...(binding.lang ? { lang: binding.lang } : {}) }, event.currentTarget.checked)} className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40" aria-invalid={isZeroCount ? true : undefined} aria-label={`Filter ${label} by ${value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}`} />
+              <input id={`personal-role-value-${roleNode.id}-${valueIndex}`} type="checkbox" disabled={loading} checked={selectedKeys.includes(valueKey)} onChange={(event) => setRoleValue(uri, { text: binding.text, datatype: binding.datatype, ...(binding.lang ? { lang: binding.lang } : {}) }, event.currentTarget.checked)} className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40" aria-invalid={isZeroCount ? true : undefined} aria-label={`Filter ${label} by ${value.termType === "uri" ? toLabel(value.uri, "OBJECT", true) : value.title || value.uri}`} />
               <FacetItemDecoration direction="reverse" iri={uri} value={facetValueKey(value)}/>
               {isGroupByRole ? (
-                <Tooltip><TooltipTrigger render={<button type="button" onClick={() => onGroupValueClick(value)} className={`min-w-0 flex-1 cursor-pointer break-words text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isZeroCount ? "text-destructive" : ""}`}>{value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}</button>} /><TooltipContent>{`Scroll to group ${value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}`}</TooltipContent></Tooltip>
+                <Tooltip><TooltipTrigger render={<button type="button" about={value.termType === "uri" ? value.uri : undefined} onClick={() => onGroupValueClick(value)} className={`min-w-0 flex-1 cursor-pointer break-words text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isZeroCount ? "text-destructive" : ""}`}>{value.termType === "uri" ? toLabel(value.uri, "OBJECT", true) : value.title || value.uri}</button>} /><TooltipContent>{`Scroll to group ${value.termType === "uri" ? toLabel(value.uri, "OBJECT", true) : value.title || value.uri}`}</TooltipContent></Tooltip>
               ) : (
-                <label htmlFor={`personal-role-value-${roleNode.id}-${valueIndex}`} className={`min-w-0 flex-1 break-words cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}>
-                  {value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}
+                <label about={value.termType === "uri" ? value.uri : undefined} htmlFor={`personal-role-value-${roleNode.id}-${valueIndex}`} className={`min-w-0 flex-1 break-words cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}>
+                  {value.termType === "uri" ? toLabel(value.uri, "OBJECT", true) : value.title || value.uri}
                 </label>
               )}
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums" aria-label="Matching resources">

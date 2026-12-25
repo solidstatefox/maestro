@@ -2,7 +2,6 @@
 import { isRecordFocus } from "@/lib/record-focus";
 import { currentBootstrapPerspectiveSnapshot, emptyBootstrapPerspectiveSnapshot, selectBootstrapPerspectives, subscribeBootstrapButtons } from "@/lib/client-auth-bootstrap";
 import {PopulationSourceToggles} from "@/components/ui/population-source-toggle";
-import { createCopyButton } from "@/components/ui/copy-button";
 import {populationSourceToggles,type PopulationSourceOffer} from "@/lib/population-source";
 import {createPopulationSourceController} from "@/lib/app-lifecycle/population-source";
 import { ordinaryFctExecutionTree } from "@/lib/fct-execution-tree";
@@ -11,6 +10,7 @@ import { observeProxyFetch } from "@/lib/proxy-transport-observation";
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
 
 import { MaestroSelect } from "@/components/ui/maestro-select";
+import { Switch } from "@/components/ui/base-switch";
 import { GRAPH, resolveGraph } from "@/lib/constants/graphs";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
@@ -103,6 +103,7 @@ import { DEFAULT_RESULTS_PAGE_SIZE, RESULTS_PAGE_SIZE_STORAGE_KEY, RESULTS_BATCH
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { componentRetryHeaders, retryMaestroComponent, useMaestroComponentRetry } from "@/lib/maestro-component-retry";
 import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
+import { clearUrlBuilderRequest, publishUrlBuilderRequest } from "@/lib/client-urlbuilder-trace";
 import { mergeValuesQueryClone, parseListValuesXml, escapeXmlText, parseFctResponse, readFctResponse, presentServerError, facetLoadErrorMessage, groupValueKey, fctTermKey, facetValueKey, groupValueBinding, type EnrichedTerm, type ScopeValue, type FctResponseColumn, type FctMatch, type FctResult, type ParsedFctResponse, type ListValueProjection, type ListValueResource, type RelationshipDirection } from "@/canvas/utils/fct-response";
 import { DistinctCount, distinctCountQueryFor, personalFacetInspectorQueries, PersonalWidgetQueryListener, PersonalRoleWidget, getActiveViewPropertyFilters, getActiveViewRoleFilters, getPersonalRoleFacetNodes, treeHasPropertyFilter, compareGroupValues, type PersonalWidget, type ScopeRelationship, type GroupByOption, type GroupMembersState, type RoleWidgetStatus } from "@/canvas/left/filter";
 import { findQueryNode, queryTreeHasStatuses, querySourceAttribute, ellipsize, RDF_TYPE_URI, GROUP_BY_FACET_HIGHLIGHT_CLASSES, readGraphServerFromQueryXml, readShareableUiState, parseFctQueryXml, workbenchQueryTreeApi, type ShareableUiState, APPBAR_TAB_NUMBER, VIEW_RIBBON_TAB_NUMBER, copyRibbonUrlParams, setMainBrowseViewType } from "@/canvas/utils/query-controller";
@@ -126,6 +127,7 @@ import { downloadRecordDescribeSnapshot, recordDownloadTitle, useRecordCoreState
 import { blankNodeRecordListValuesQuery, unanchoredBlankNodeRecordQuery } from "@/lib/bnode-dom";
 import { boundBlankNodeAnchorFromFct, blankNodeParentFromResultColumns, initialBlankNodeFamily, materializeBlankNodeRecord, type BNodeRecordAnchor, type RecordValueTerm } from "@/lib/bnode";
 import { loadBlankNodeRecord } from "@/lib/bnode/client-record";
+import { recordFacetProjectionFromQuery } from "@/lib/record-query-projection";
 import { readBlankNodeRecordLimits } from "@/lib/bnode/limits";
 import { parsePolicyQueryAction, resolveRecordFormatCategory, useRecordFormatSelection, type RecordPolicyOption } from "@/canvas/right/format";
 import { useRecordValidationState, validateRecordSnapshot } from "@/canvas/right/validator";
@@ -202,7 +204,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Toaster, toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
-import { Ban, Bot, Check, Copy, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink, ChartRadar } from "lucide-react";
+import { Ban, Bot, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink, ChartRadar, SquareDashedMousePointer } from "lucide-react";
 import { shortenCount } from "@/lib/utils";
 import { PersonalAuthSession, AuthType, loadPersonalAuthSession, savePersonalAuthSession, clearPersonalAuthSession, buildAuthHeader, graphForPrefix } from "@/lib/personal-auth";
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
@@ -231,8 +233,6 @@ import { reportRecordPerformance } from "@/lib/record-performance";
 import { transformMaestroRecordXslt, transformMaestroQueryXslt } from "@/lib/maestro-xslt";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import { Slider } from "@/components/ui/slider";
-import { Switch as PrototypeSwitch } from "@/components/ui/base-switch";
-import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { inspectFctValueReferences, FctNodeInUseError, deletionReferenceId, describeDeletionReference, type NodeDeletionReference } from "@/lib/fct-value-references";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -244,7 +244,6 @@ import { serializeFctQuery, createPropertyWidgetQuery, createPersonalRoleValuesQ
 import { normalizeMaestroKind, maestroKindFilter, getMaestroKindsRevision, subscribeMaestroKinds } from "@/lib/maestro-kinds";
 import type { FctQueryNode, FctQueryTree, FctUiResultSummary, DistinctCountKind } from "@/lib/fct-query-api";
 
-const CopyQueryNodeButton = createCopyButton(<Copy className="size-3.5" aria-hidden="true" />, <Check className="size-3.5" aria-hidden="true" />);
 
 hljs.registerLanguage("xml", xmlLanguage);
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
@@ -296,6 +295,24 @@ const PROPERTY_ROLE_ITEM_GAP_CLASS = "space-y-0";
 const RDFS_LABEL_URI = "http://www.w3.org/2000/01/rdf-schema#label";
 
 
+/** Common RDF vocabulary properties used as human-readable names or labels. */
+const TEXT_SEARCH_NAME_PROPERTIES = [
+  { label: "rdfs:label", description: "RDF Schema label", uri: RDFS_LABEL_URI },
+  { label: "skos:prefLabel", description: "Preferred label", uri: "http://www.w3.org/2004/02/skos/core#prefLabel" },
+  { label: "foaf:name", description: "FOAF name", uri: "http://xmlns.com/foaf/0.1/name" },
+  { label: "schema:name", description: "Schema.org name", uri: "https://schema.org/name" },
+  { label: "dcterms:title", description: "Dublin Core title", uri: "http://purl.org/dc/terms/title" },
+  { label: "dc:title", description: "Dublin Core title (legacy)", uri: "http://purl.org/dc/elements/1.1/title" },
+  { label: "vcard:fn", description: "Formatted name", uri: "http://www.w3.org/2006/vcard/ns#fn" },
+  { label: "foaf:nick", description: "Nickname", uri: "http://xmlns.com/foaf/0.1/nick" },
+  { label: "schema:alternateName", description: "Alternative name", uri: "https://schema.org/alternateName" },
+  { label: "skos:altLabel", description: "Alternative label", uri: "http://www.w3.org/2004/02/skos/core#altLabel" },
+  { label: "skos:hiddenLabel", description: "Hidden label", uri: "http://www.w3.org/2004/02/skos/core#hiddenLabel" },
+  { label: "schema:name (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/name" },
+  { label: "schema:alternateName (HTTP)", description: "Schema.org HTTP namespace", uri: "http://schema.org/alternateName" },
+] as const;
+
+
 
 
 
@@ -305,7 +322,7 @@ export function useWorkspaceController() {
   const uriLabelRevision = useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
   // Browser-local RDF hydration is first and never waits for login. Remote
   // personal-graph seeding remains an independent, authenticated operation.
-  useEffect(() => { void initializeBrowserGraphAssets().catch(error =>
+  useEffect(() => { void initializeBrowserGraphAssets().catch((error: unknown) =>
     browserLog.warn("graph.local-assets.unavailable", error)); }, []);
 
   // Each component retries its own existing cloned FCT query. The Browse URL,
@@ -323,7 +340,7 @@ export function useWorkspaceController() {
   const [isSpongingUri, setIsSpongingUri] = useState(false);
   useEffect(() => listenForMaestroCopies(), []);
   const {
-    authSession, setAuthSession, personalPoliciesReady, setPersonalPoliciesReady,
+    authSession, setAuthSession, personalPoliciesReady, setPersonalPoliciesReady, personalPoliciesCached, setPersonalPoliciesCached,
     personalPoliciesSeedError, setPersonalPoliciesSeedError, loginDialogOpen, setLoginDialogOpen,
     authRestoreIssue, setAuthRestoreIssue, authRestoreComplete, setAuthRestoreComplete,
     loginTab, setLoginTab, loginGraphStore, setLoginGraphStore,
@@ -1059,7 +1076,7 @@ useEffect(() => {
   }, [queryTreeHeightPercent, queryTreeHeightLoaded]);
 
   // Restore personal authentication session on load.
-  const authenticationLifecycle = { setManagedEndpoints, authSession, setAuthSession, setAuthRestoreIssue, setLoginGraphStore, setPersonalSparqlEndpoint, setLoginGraphPrefix, setLoginTab, setLoginUsername, setLoginPassword, setLoginOauthToken, setLoginOauthProfileUrl, setLoginOauthUserName, setLoginWebIdUri, setFetchedAvatarUrl, setAuthRestoreComplete, setPersonalPoliciesReady, setPersonalPoliciesSeedError, setLoginDialogOpen, setLoginError };
+  const authenticationLifecycle = { setManagedEndpoints, authSession, setAuthSession, setAuthRestoreIssue, setLoginGraphStore, setPersonalSparqlEndpoint, setLoginGraphPrefix, setLoginTab, setLoginUsername, setLoginPassword, setLoginOauthToken, setLoginOauthProfileUrl, setLoginOauthUserName, setLoginWebIdUri, setFetchedAvatarUrl, setAuthRestoreComplete, setPersonalPoliciesReady, setPersonalPoliciesCached, setPersonalPoliciesSeedError, setLoginDialogOpen, setLoginError };
   useAuthenticationSessionLifecycle(authenticationLifecycle,personalInitialization);
 
   
@@ -1295,6 +1312,11 @@ useEffect(() => {
   const [savedUriDraft, setSavedUriDraft] = useState(uriNode?.text ?? "");
   const labelPredicates = (() => {
     const byUri = new Map<string, { uri: string; label: string; description: string; isLabel: boolean }>();
+    // Keep the built-in vocabulary available even when the current FCT tree
+    // has no predicates explicitly marked as resource labels.
+    for (const property of TEXT_SEARCH_NAME_PROPERTIES) {
+      byUri.set(property.uri, { ...property, isLabel: true });
+    }
     const visit = (nodes: FctQueryNode[]) => nodes.forEach(node => {
       const iri = node.attributes.iri?.trim();
       if ((node.name === "property" || node.name === "property-of") && iri && node.attributes.isLabel === "true" && !byUri.has(iri)) {
@@ -1389,7 +1411,7 @@ useEffect(() => {
   useEffect(() => {
     if (rootSearchExpanded) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || typeof event.key !== "string" || event.key.length !== 1) return;
       const target = event.target;
       if (target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
       event.preventDefault();
@@ -1446,9 +1468,31 @@ useEffect(() => {
   }, [rootSearchExpanded, rootAutocompleteInspectorOpen, namePropertyMenuOpen, rootBreadcrumb]);
 
   
-  // The Categories tree/list toggle belongs to the authoritative FCT query,
-  // so History, share links, and restored queries reproduce the same mode.
-  const categoriesTreeMode = queryTree.attributes.classTree === "true";
+  // Categories hierarchy is presentation/navigation state, not an FCT query
+  // constraint. Keep it in the page URL so query XML and History stay semantic.
+  const [categoriesTreeMode, setCategoriesTreeModeState] = useState(false);
+  const setCategoriesTreeMode = useCallback((enabled: boolean) => {
+    setCategoriesTreeModeState(enabled);
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (enabled) url.searchParams.set("classTree", "true");
+    else url.searchParams.delete("classTree");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+  useEffect(() => {
+    const restore = () => setCategoriesTreeModeState(new URLSearchParams(window.location.search).get("classTree") === "true");
+    restore();
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+  // One-time migration for bookmarks/history created before classTree became URL state.
+  useEffect(() => {
+    const legacy = queryTree.attributes.classTree;
+    if (legacy !== "true" && legacy !== "false") return;
+    const urlMode = new URLSearchParams(window.location.search).get("classTree");
+    setCategoriesTreeMode(urlMode === null ? legacy === "true" : urlMode === "true");
+    setQueryAttribute("classTree", null);
+  }, [queryTree.attributes.classTree, setCategoriesTreeMode, setQueryAttribute]);
   // Path keys of explicitly expanded tree nodes. New trees and new branches start closed.
   
   
@@ -2105,6 +2149,24 @@ useEffect(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endpointReloadRevision]);
 
+  /** Include the exact SPARQL request for every failed health-check attempt in the UI diagnostic. */
+  function formatGraphHealthToastMessage(prefix: string, health: EndpointStatus): string {
+    const attempts = (health.attempts ?? []).map((attempt, index) => {
+      const sparql = attempt.query === "ASK"
+        ? "ASK WHERE { }"
+        : "SELECT * WHERE { } LIMIT 1";
+      return [
+        `Attempt ${index + 1} — ${attempt.method} — ${attempt.query}`,
+        sparql,
+        [attempt.state, attempt.errorName, attempt.error,
+          attempt.status === null ? "" : `HTTP ${attempt.status}`,
+          attempt.durationMs === undefined ? "" : `${attempt.durationMs} ms`]
+          .filter(Boolean).join(" · "),
+      ].join("\n");
+    });
+    return [prefix, health.diagnostic, ...attempts].filter(Boolean).join("\n\n");
+  }
+
   /** Health-check precisely one registered server, using the authoritative
    * live-query addr when it is a permitted alias of a host-only registry URL. */
   async function checkSelectedGraphServer(endpoint: EndpointOption, manageProgress = true, targetUrl?: string, sharedClock?: MaestroOperationClock): Promise<EndpointStatus> {
@@ -2128,10 +2190,14 @@ useEffect(() => {
     operationClock?.start();
     let status: EndpointStatus;
     try {
-      const response = await observeProxyFetch(
-        `/proxy/api/fct?health=1&endpointId=${encodeURIComponent(endpoint.id)}${endpoint.schemeInferred && endpoint.url.startsWith("https://") && testedUrl === endpoint.url ? "" : `&graphServerUrl=${encodeURIComponent(testedUrl)}`}`,
-        { cache: "no-store", headers: { ...(operationClock ? {"X-Maestro-Operation-Clock":operationClock.id} : {}), ...proxyDebugHeaders("endpoint-health", `EndpointHealth:${endpoint.id}`) } },
-      );
+      const response = await observeProxyFetch("/proxy/api/service", {
+        method:"POST", cache:"no-store",
+        headers:{"Content-Type":"application/json", ...(operationClock ? {"X-Maestro-Operation-Clock":operationClock.id} : {}),
+          ...proxyDebugHeaders("endpoint-health", `EndpointHealth:${endpoint.id}`)},
+        body:JSON.stringify({service:"maestroTransport",operationId:"health",
+          payload:{endpointId:endpoint.id,
+            ...(endpoint.schemeInferred && endpoint.url.startsWith("https://") && testedUrl===endpoint.url ? {} : {graphServerUrl:testedUrl})}}),
+      });
       const body = await response.text();
       let data: { check?: EndpointStatus; error?: string; details?: string } | null = null;
       try { data = JSON.parse(body) as { check?: EndpointStatus; error?: string; details?: string }; }
@@ -2465,9 +2531,9 @@ useEffect(() => {
     if (key === "roles") setRolesPage(0);
   }, []);
 
-  // classTree is authoritative UI state (shareable in q) but is NOT an FCT
-  // population constraint. Strip it only from derived execution clones, so
-  // toggling a Categories hierarchy does not restart Results/Configure/Groups.
+  // Categories hierarchy is URL-level presentation state, never a query-tree
+  // population constraint. ordinaryFctExecutionTree also strips the legacy
+  // root attribute while old bookmarks/history entries are being migrated.
   const queryPopulationTree = useMemo(() => ordinaryFctExecutionTree(queryTree), [queryTree]);
   const populationExecutionXml = serializeFctQuery(queryPopulationTree);
   const queryXml = serializeFctQuery(queryTree);
@@ -3448,11 +3514,7 @@ useEffect(() => {
   const alphabetQueryXml = serializeFctQuery(setQueryViewAttributes(queryPopulationTree, {
     type: FCT_VIEW_TYPES.ALPHABET, index: "", indexLabels: alphabetLabelUris, limit: "26", offset: "0",
   }));
-  // Inspector shows the same single grouped alphabet request that executes.
-  const alphabetSparql = (() => {
-    try { return compileFctXmlToSparql(alphabetQueryXml).query; }
-    catch (error) { return `# Alphabet compilation failed: ${error instanceof Error ? error.message : String(error)}`; }
-  })();
+  // Alphabet SPARQL is compiled only when its Code Block source is selected in the center pane.
   const currentView = (() => {
     const seek = (nodes: FctQueryNode[]): FctQueryNode | undefined => {
       for (const node of nodes) {
@@ -3669,9 +3731,12 @@ useEffect(() => {
         }
         if (preflightInFlightRef.current !== probeKey) return;
         if (health?.state !== "ok" || health.status !== 200) {
-          setEndpointHealthToast({ endpointId: selected.id, message: [health?.state === "probe-error"
-            ? `The SPARQL health probe could not verify ${selected.label}'s response.`
-            : `Could not confirm that graph server ${selected.label} is available (${health?.state ?? "unknown"}).`, health?.diagnostic].filter(Boolean).join("\n") });
+          setEndpointHealthToast({ endpointId: selected.id, message: formatGraphHealthToastMessage(
+            health?.state === "probe-error"
+              ? `The SPARQL health probe could not verify ${selected.label}'s response.`
+              : `Could not confirm that graph server ${selected.label} is available (${health?.state ?? "unknown"}).`,
+            health ?? { id: selected.id, status: null, state: "unreachable", testedUrl },
+          ) });
         } else {
           setEndpointHealthToast(null);
         }
@@ -3987,7 +4052,9 @@ useEffect(() => {
     if (!selectedServerProvenHealthy) {
       const health = await checkSelectedGraphServer(selected);
       if (health.state !== "ok" || health.status !== 200) {
-        setEndpointHealthToast({ endpointId: selected.id, message: [`Could not verify graph server ${selected.label}.`, health.diagnostic].filter(Boolean).join("\n") });
+        setEndpointHealthToast({ endpointId: selected.id, message: formatGraphHealthToastMessage(
+          `Could not verify graph server ${selected.label}.`, health,
+        ) });
         return;
       }
       setEndpointHealthToast(null);
@@ -4026,7 +4093,7 @@ useEffect(() => {
   const effectiveResultsTotalCount = resultsTotalCount === null
     ? (resultsPageComplete ? results.length : null)
     : Math.max(resultsTotalCount, results.length);
-  const { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, selectedRecordCategory, setSelectedRecordCategory, includeLinkedData, setIncludeLinkedData, linkedDataImportGraph, setLinkedDataImportGraph, linkedDataImportError, setLinkedDataImportError, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily } = useRecordCoreState();
+  const { blankNodeContext, chooseBlankNodeSibling, explicitBlankNodeAnchor, setExplicitBlankNodeAnchor, blankNodeResponse, setBlankNodeResponse, activeBlankNodeTab, setActiveBlankNodeTab, describedRecord, setDescribedRecord, describedRecordUri, setDescribedRecordUri, recordDescriptionSnapshot, setRecordDescriptionSnapshot, selectedRecordCategory, setSelectedRecordCategory, recordFacetsOnly, setRecordFacetsOnly, includeLinkedData, setIncludeLinkedData, linkedDataImportGraph, setLinkedDataImportGraph, linkedDataImportError, setLinkedDataImportError, recordGraphs, setRecordGraphs, selectedRecordGraph, setSelectedRecordGraph, selectedRecordAuthor, setSelectedRecordAuthor, recordGraphError, setRecordGraphError, loadingRecordGraphs, setLoadingRecordGraphs, loadingRecordAuthors, setLoadingRecordAuthors, recordAuthorError, setRecordAuthorError, recordGraphAuthors, setRecordGraphAuthors, recordGraphOptions, graphsInSelectedFamily, recordAuthors, recordGraphFamily } = useRecordCoreState();
   const { recordPolicies, setRecordPolicies, recordPolicy, setRecordPolicy, selectedRecordTemplateUri, setSelectedRecordTemplateUri, manualRecordFormatSelectionRef } = useRecordFormatSelection();
   // Format choices belong to the selected Category (rdf:type), never to an individual record.
   // Explicitly checked Categories take precedence when a resource has several types.
@@ -4177,7 +4244,7 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     ? blankNodeAnchor?.parent : undefined;
   const recordSelectionScope = [selectedUri, blankNodeTerm ? "bnode" : currentRecordIdentity?.termType ?? "uri", blankNodeAnchor?.parent ?? "", blankNodeAnchor?.predicate ?? "", blankNodeAnchor?.direction ?? "", blankNodeAnchor?.depth ?? "", currentRecordIdentity?.datatype ?? "", currentRecordIdentity?.lang ?? "", queryGraphServer, queryTree.attributes.addr ?? "",
     queryTree.attributes.graph ?? "", queryTree.attributes.inference ?? "", queryTree.attributes["same-as"] ?? "",
-    selectedRecordGraph, selectedRecordAuthor, selectedRecordCategory, includeLinkedData, recordDescriptionQueryLimit, preferredAlphabetLanguage, blankNodeTerm ? JSON.stringify([queryXml, resultsUiPage, resultsPageSize, queryRefreshRevision]) : ""].join("\u0000");
+    selectedRecordGraph, selectedRecordAuthor, selectedRecordCategory, recordFacetsOnly, includeLinkedData, recordDescriptionQueryLimit, preferredAlphabetLanguage, blankNodeTerm ? JSON.stringify([queryXml, resultsUiPage, resultsPageSize, queryRefreshRevision]) : ""].join("\u0000");
   const currentRecordDescriptionKey = [recordSelectionScope, retryRecord].join("\u0000");
   const recordScopeKey = JSON.stringify([sharedScopeKey,currentRecordDescriptionKey]);
   const recordExecutionReady = useSyncExternalStore(queryViewController.subscribe,
@@ -4532,22 +4599,45 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
           queryFingerprint: proxyDebugFingerprint(resultsRequestXml),
           queryLength: resultsRequestXml.length,
         });
+        clearUrlBuilderRequest();
         const response = await (resultsQueryHasStatuses
           ? cachedFetchFct("/proxy/api/fct", {
               method: "POST", cache: "no-store", signal: controller.signal,
-              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id, ...componentRetryHeaders(retryResults) }, body: resultsRequestXml,
+              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id, "X-Maestro-URLBuilder-Trace": "1", ...componentRetryHeaders(retryResults) }, body: resultsRequestXml,
             })
           : cachedFetchFct("/proxy/api/fct", {
               method: "POST", cache: "no-store",
-              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id,
+              headers: {"x-maestro-view-tab": "shared", "x-maestro-view-ribbon": "query", "x-maestro-order-results": orderResults ? "true" : "false", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Operation-Clock": operationClock.id, "X-Maestro-URLBuilder-Trace": "1",
                 ...proxyDebugHeaders("results-search", `ResultsSearch:${proxyDebugFingerprint(resultsRequestXml)}`), ...componentRetryHeaders(retryResults) },
               body: resultsRequestXml, signal: controller.signal,
             }));
+        // The main Results request asks the proxy to report the exact URL that
+        // URL Builder dispatched to the selected Graph Server.
+        if (!cancelled) {
+          const source = response.headers.get("X-Maestro-URLBuilder-Source");
+          if (source === "network" || source === "cache") {
+            publishUrlBuilderRequest({
+              source,
+              ...(response.headers.get("X-Maestro-URLBuilder-Request-URL")
+                ? { url: response.headers.get("X-Maestro-URLBuilder-Request-URL")! } : {}),
+            });
+          }
+        }
         // Preserve the actual FCT transport response for diagnosing discrepancies
         // between standalone SPARQL execution and Maestro's displayed records.
         const rawResponse = await response.clone().text();
         if (!cancelled) setResultsRawResponse(response.ok ? rawResponse.slice(0, 200_000) : rawResponse);
-        if (!response.ok) throw new Error(parseFctResponse(rawResponse).error || rawResponse || `Results request failed (${response.status}).`);
+        if (!response.ok) {
+          const failed = parseFctResponse(rawResponse);
+          // Compilation is independent of Graph Server execution. Keep the
+          // server-compiled query and its execution target visible in Code Block
+          // even when the upstream endpoint returns HTTP 4xx/5xx.
+          if (!cancelled && requestQueryIdentity === activeQueryIdentityRef.current) {
+            setSparqlQuery(failed.sparql || "");
+            setSparqlExecutionAddr(failed.executionAddr || "");
+          }
+          throw new Error(failed.error || rawResponse || `Results request failed (${response.status}).`);
+        }
         const data = await readFctResponse(response);
         if (cancelled) return;
         rememberShortforms(data?.shortforms);
@@ -5814,6 +5904,7 @@ setGraphFacets(graphs);
           datatype: selectedRecordDatatype, lang: selectedRecordLanguage,
           focusPredicate: recordFocusPredicate,
           typeFilter: selectedRecordCategory || undefined,
+          facetProjection: recordFacetsOnly && selectedRecordTermType === "uri" ? recordFacetProjectionFromQuery(serializeFctQuery(queryTree)) : undefined,
           includeLinkedData, graphs: selectedGraphs, limit: recordDescriptionQueryLimit,
           preferredLanguage: preferredAlphabetLanguage, signal: controller.signal,
           retryRevision: retryRecord,
@@ -5840,6 +5931,7 @@ setGraphFacets(graphs);
                   termType: selectedRecordTermType as "uri" | "literal",
                   datatype: selectedRecordDatatype, lang: selectedRecordLanguage,
                   focusPredicate: recordFocusPredicate, typeFilter: selectedRecordCategory || undefined,
+                  facetProjection: recordFacetsOnly && selectedRecordTermType === "uri" ? recordFacetProjectionFromQuery(serializeFctQuery(queryTree)) : undefined,
                   includeLinkedData: false, linkedDataGraph: graphIri,
                   graphs: selectedGraphs, limit: recordDescriptionQueryLimit,
                   preferredLanguage: preferredAlphabetLanguage, signal: controller.signal,
@@ -5911,6 +6003,27 @@ setGraphFacets(graphs);
     return () => controller.abort();
   }, [selectedUri, describedRecordUri, describedRecord, isDescribing, queryGraphServer,
       endpointReadyForQuery, queryTree.attributes.addr, preferredAlphabetLanguage, recordExecutionReady]);
+
+  // Result cards share the same opportunistic URI-label service as Record.
+  // Resolve only the visible page; label lookup never delays or changes FCT Results.
+  useEffect(() => {
+    if (!urlStateInitialized || isSearching || !endpointReadyForQuery || !queryGraphServer ||
+        resultsLoadedQueryIdentityRef.current !== activeQueryIdentityRef.current || !visibleResultsPage.length) return;
+    const uris = visibleResultsPage.filter(item => item.termType === "uri").map(item => item.uri);
+    if (!uris.length) return;
+    const controller = new AbortController();
+    void loadSharedUriLabels({
+      addr: queryTree.attributes.addr ?? "",
+      uris,
+      preferredLanguage: preferredAlphabetLanguage,
+      signal: controller.signal,
+    }).catch(error => {
+      if (!controller.signal.aborted) browserLog.debug("results.labels.unavailable", { optional: true, error });
+    });
+    return () => controller.abort();
+  }, [urlStateInitialized, isSearching, endpointReadyForQuery, queryGraphServer,
+      resultsLoadedQueryIdentityRef.current, activeQueryIdentityRef.current, visibleResultsPage,
+      queryTree.attributes.addr, preferredAlphabetLanguage]);
 
   // Update generic URI text in prepared XSLT output when the shared cache changes.
   useEffect(() => {
@@ -6457,6 +6570,30 @@ setGraphFacets(graphs);
       if (!templateRoot || templateRoot.tagName.toLowerCase() !== "section" || templateRoot.id !== "maestro-record-viewer") {
         throw new Error('The XSLT result must have a root <section id="maestro-record-viewer"> so it can replace the default Record viewer content.');
       }
+      const validateTemplateElementIds = (phase: string) => {
+        const sourceIds = new Set<string>();
+        for (const element of Array.from(templateRoot.querySelectorAll("*"))) {
+          const id = element.getAttribute("id");
+          if (!id) {
+            const ancestry: string[] = [];
+            let current: Element | null = element;
+            while (current && ancestry.length < 8) {
+              const currentId = current.getAttribute("id");
+              const classes = (current.getAttribute("class") ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 2).join(".");
+              const description = current.tagName.toLowerCase() + (currentId ? "#" + currentId : "") + (classes ? "." + classes : "");
+              ancestry.unshift(description);
+              if (current === templateRoot) break;
+              current = current.parentElement;
+            }
+            throw new Error("Template element <" + element.tagName.toLowerCase() + "> is missing its required id during " + phase + " for " + templateUri + "; DOM ancestry: " + ancestry.join(" > ") + ".");
+          }
+          if (sourceIds.has(id)) throw new Error("Template contains duplicate id \"" + id + "\" during " + phase + " for " + templateUri + ".");
+          sourceIds.add(id);
+        }
+      };
+      // Identify whether the missing element originates in XSLT output or
+      // is introduced by Maestro while normalizing the rendered DOM.
+      validateTemplateElementIds("XSLT output");
       // Use the same npm package/version notation used by registry dependency metadata.
       const frameworkRequirement = (templateRoot.getAttribute("mui:framework") ?? "").trim();
       const frameworkMatch = /^([a-z0-9@/._-]+)@\^(\d+)\.(\d+)\.(\d+)$/.exec(frameworkRequirement);
@@ -6545,15 +6682,9 @@ setGraphFacets(graphs);
         section.append(heading, first);
         templateRoot.appendChild(section);
       }
-      const sourceIds = new Set<string>();
-      for (const element of Array.from(document.body.querySelectorAll("*"))) {
-        const id = element.getAttribute("id");
-        if (!id) throw new Error(`Template element <${element.tagName.toLowerCase()}> is missing its required id.`);
-        if (sourceIds.has(id)) throw new Error(`Template contains duplicate id \"${id}\".`);
-        sourceIds.add(id);
-      }
+      validateTemplateElementIds("Maestro DOM normalization");
       const queryDefinitions = new Map<string, Element>();
-      document.querySelectorAll("query[id]").forEach((element) => {
+      templateRoot.querySelectorAll("query[id]").forEach((element) => {
         const id = element.getAttribute("id");
         if (id) queryDefinitions.set(id, element);
       });
@@ -7876,6 +8007,35 @@ useEffect(() => {
     classFacets.find((item) => item.uri === uri) ?? { uri, label: uri, count: 0 }), [selectedClasses,classFacets]);
   const unselectedClassDisplayFacets = useMemo(() => classDisplayFacets.filter((item) => !selectedClasses.has(item.uri)), [classDisplayFacets,selectedClasses]);
   const categoryMetadataUrisKey = [...new Set([...classDisplayFacets.map((item) => item.uri), ...selectedClasses])].sort().join("\n");
+  // Keep the shared RDF label cache populated for every URI-backed facet surface.
+  // This is display-only: query identities and FCT result titles remain unchanged.
+  const facetLabelUrisKey = [...new Set([
+    ...propertyFacets.map(item => item.uri),
+    ...roleFacets.map(item => item.uri),
+    ...classDisplayFacets.map(item => item.uri),
+    ...selectedClasses,
+    ...personalWidgets.flatMap(widget => [widget.uri, ...widget.values.filter(value => value.termType === "uri").map(value => value.uri)]),
+  ].filter(Boolean))].sort().join("\n");
+  useEffect(() => {
+    const addr = queryTree.attributes.addr ?? "";
+    if (!endpointReadyForQuery || !addr.trim() || !facetLabelUrisKey) return;
+    const controller = new AbortController();
+    const uris = facetLabelUrisKey.split("\n").filter(Boolean);
+    void (async () => {
+      for (let offset = 0; offset < uris.length; offset += 128) {
+        if (controller.signal.aborted) return;
+        await loadSharedUriLabels({
+          addr,
+          uris: uris.slice(offset, offset + 128),
+          preferredLanguage: preferredAlphabetLanguage,
+          signal: controller.signal,
+        });
+      }
+    })().catch(error => {
+      if (!controller.signal.aborted) browserLog.debug("facets.labels.unavailable", { optional: true, error });
+    });
+    return () => controller.abort();
+  }, [facetLabelUrisKey, endpointReadyForQuery, queryTree.attributes.addr, preferredAlphabetLanguage]);
   useEffect(() => {
     if (!personalStoreReady || !viewActorSnapshot.matches("foreground") || !categoryMetadataUrisKey || workspaceTab === "analyze" || (workspaceTab === "view" && viewPanel === "providers")) return;
     const controller = new AbortController();
@@ -7929,7 +8089,7 @@ useEffect(() => {
     }
     const childrenOf = new Map<string, string[]>();
     for (const [uri, parents] of parentsOf) for (const parent of parents) (childrenOf.get(parent) ?? childrenOf.set(parent, []).get(parent)!).push(uri);
-    const byLabel = (a: CategoryTreeNode, b: CategoryTreeNode) => toLabel(a.item.uri).localeCompare(toLabel(b.item.uri));
+    const byLabel = (a: CategoryTreeNode, b: CategoryTreeNode) => toLabel(a.item.uri, "Class", true).localeCompare(toLabel(b.item.uri, "Class", true));
     // Repeating a multi-parent subtree can grow quickly; bound the total rendered nodes.
     // Reserve a slot for every distinct class before repeating any subtree.
     // The display budget may exceed 2000 only when the actual distinct classes do.
@@ -9488,6 +9648,20 @@ useEffect(() => {
   }
   function renderValueReferenceDialog():ReactNode {
     const editor=valueReferenceEditor;
+    const editedProperty = editor?.propertyEditor ? findQueryNode(queryTree.children,editor.parentId) : null;
+    const propertyFlag = (name:string) => ["true","yes","1"].includes((editedProperty?.attributes[name]??"").trim().toLowerCase());
+    const propertyVisible = !["false","no","0"].includes((editedProperty?.attributes.isVisible??"true").trim().toLowerCase());
+    const setPropertyFlag = (attribute:string,enabled:boolean) => {
+      if (!editor?.propertyEditor) return;
+      setNodeAttribute(editor.parentId,attribute,
+        attribute === "isVisible" ? (enabled ? null : "false")
+          : attribute === "exclude" ? (enabled ? "yes" : null)
+          : (enabled ? "true" : null));
+      // These switches update the live XML immediately. Advance the editor's
+      // optimistic source snapshot too, so Apply still validates unrelated
+      // value edits against the query version containing those flag changes.
+      referencePicker.change({sourceXml:serializeFctQuery(workbenchQueryTreeApi.getTree())});
+    };
     const axisAvailable = foregroundCapabilities.axisAuthoring;
     const axisConfigured = Boolean(editor && ((editor.tuples??[editor]).some(row=>row.valueId||row.prototypical||row.text.trim()||row.targetId) || hasScoredDescendants(findQueryNode(queryTree.children,editor.parentId)??{children:[]})));
     return <>
@@ -9496,11 +9670,31 @@ useEffect(() => {
           <DialogHeader className="sr-only"><DialogTitle>{editor?queryNodeLabel(findQueryNode(queryTree.children,editor.parentId)??{id:"",name:"property",attributes:{},children:[]}):"Edit property"}</DialogTitle>
             <DialogDescription>Compare this value to another query node in the same solution, to a relocated-view population, or to a constant. Node IDs remain stable in History.</DialogDescription>
           </DialogHeader>
-          {editor && <Tabs key={`${editor.parentId}:${editor.valueId??"new"}`} defaultValue="general">
-            {axisAvailable&&<div className="flex justify-center pb-4"><TabsList><TabsTrigger value="general">General</TabsTrigger>{axisConfigured&&<TabsTrigger value="axis">Axis</TabsTrigger>}</TabsList></div>}
-            <TabsContent value="general"><div className="space-y-3">
+          {editor && <div className="space-y-3">
+            {editor.propertyEditor && editedProperty && <section aria-label="Property settings" className="space-y-3 rounded-md border p-3">
+              {([
+                ["isLabel","Use as resource label","Use this property to provide human-readable labels for IRIs."],
+                ["isVisible","Visible","Include this property in generated projection columns."],
+                ["isOptional","Optional","Keep the resource when this relationship has no matching value."],
+                ["exclude","Exclude","Exclude resources matching this relationship."],
+              ] as const).map(([attribute,label,description]) => {
+                const checked = attribute === "isVisible" ? propertyVisible : propertyFlag(attribute);
+                return <label key={attribute} className="flex items-center justify-between gap-4">
+                  <span className="min-w-0 space-y-0.5">
+                    <span className="block text-sm font-medium">{label}</span>
+                    <span className="block text-xs text-muted-foreground">{description}</span>
+                  </span>
+                  <Switch
+                    checked={checked}
+                    onCheckedChange={next => setPropertyFlag(attribute,next)}
+                    disabled={attribute === "isLabel" && editedProperty.name === "property-of"}
+                    aria-label={label}
+                  />
+                </label>;
+              })}
+            </section>}
             {(editor.tuples??[editor]).map((row,index)=><div key={row.valueId??`new-${index}`} className={`space-y-2 ${index ? "border-t pt-3" : ""}`}>
-            {axisAvailable&&(row.prototypical||row.mode==="constant"&&row.op==="=")&&<div className="space-y-1"><label className="flex items-center gap-2 text-sm"><PrototypeSwitch checked={Boolean(row.prototypical)} onCheckedChange={checked=>{if(checked)changeReferenceTuple(index,{prototypical:true});else setPrototypeRemoval({index,sourceXml:queryXml});}}/>Prototypical</label></div>}
+            {axisAvailable&&(row.prototypical||row.mode==="constant"&&row.op==="=")&&<div className="space-y-1"><label className="flex items-center gap-2 text-sm"><Switch checked={Boolean(row.prototypical)} onCheckedChange={checked=>{if(checked)changeReferenceTuple(index,{prototypical:true});else setPrototypeRemoval({index,sourceXml:queryXml});}}/>Prototypical</label></div>}
             <InputGroup className="flex-nowrap overflow-hidden">
               <MaestroSelect aria-label="Value source" className="h-9 min-w-0 flex-[2] border-0 bg-transparent px-2 text-sm font-medium" value={row.mode}
                 onChange={event=>changeReferenceTuple(index,{mode:event.target.value as "from"|"fromView"|"constant",targetId:""})}>
@@ -9540,9 +9734,8 @@ useEffect(() => {
             {valueReferenceError && <p role="alert" className="text-sm text-destructive">{valueReferenceError}</p>}
             <DialogFooter><Button variant="outline" onClick={()=>referencePicker.close()}>Cancel</Button>
               <Button onClick={commitValueReferenceEditor}>Apply</Button></DialogFooter>
-          </div></TabsContent>
-          {axisAvailable&&axisConfigured&&<TabsContent value="axis">{!providerAxisEditorEnabled?<p role="status" className="text-sm text-muted-foreground">Apply General changes first. Axis parameters become available when the approved Perspective is ready.</p>:(()=>{try{const staged=buildValueReferenceDraft();return <TensorAxisEditor tree={staged} sourceXml={editor.sourceXml??queryXml} nodeId={editor.parentId} onApply={next=>applyProviderAxis(next,editor.sourceXml??queryXml)} onCancel={()=>referencePicker.close()}/>;}catch(e){return <p role="alert" className="text-sm text-destructive">{e instanceof Error?e.message:String(e)}</p>;}})()}</TabsContent>}
-          </Tabs>}
+          {axisAvailable&&axisConfigured&&<section aria-label="Axis settings" className="space-y-2 border-t pt-3"><h3 className="text-sm font-medium">Axis</h3>{!providerAxisEditorEnabled?<p role="status" className="text-sm text-muted-foreground">Apply property changes first. Axis parameters become available when the approved Perspective is ready.</p>:(()=>{try{const staged=buildValueReferenceDraft();return <TensorAxisEditor tree={staged} sourceXml={editor.sourceXml??queryXml} nodeId={editor.parentId} onApply={next=>applyProviderAxis(next,editor.sourceXml??queryXml)} onCancel={()=>referencePicker.close()}/>;}catch(e){return <p role="alert" className="text-sm text-destructive">{e instanceof Error?e.message:String(e)}</p>;}})()}</section>}
+          </div>}
         </DialogContent>
       </Dialog>
       <Dialog open={Boolean(providerAxisNodeId)&&providerAxisEditorEnabled} onOpenChange={open=>{if(!open)setProviderAxisNodeId(null);}}>
@@ -9747,6 +9940,8 @@ useEffect(() => {
           ))}
           <OrUidIcon uid={node.attributes.uid} bare inheritColor/>{inlineValues[0]?.attributes.uid && inlineValues[0].attributes.uid !== node.attributes.uid && <OrUidIcon uid={inlineValues[0].attributes.uid} bare inheritColor/>}
           {(node.children.some(child => child.name === "axis") || (isRootCarrierRow && queryTree.children.some(child => child.name === "axis"))) && <ChartRadar className="mt-0.5 size-4 shrink-0" aria-label="Configured Axis"/>}
+          {(node.name === "property" || node.name === "property-of") && ["true","yes","1"].includes((node.attributes.isOptional ?? "").trim().toLowerCase()) && <SquareDashedMousePointer className="mt-0.5 size-4 shrink-0" aria-label="Optional relationship"/>}
+          {(node.name === "property" || node.name === "property-of") && ["true","yes","1"].includes((node.attributes.exclude ?? "").trim().toLowerCase()) && <CircleSlash className="mt-0.5 size-4 shrink-0" aria-label="Excluded relationship"/>}
           </span>
           <span className="min-w-0 flex-1 break-words text-sm">
             {node.name === "property" || node.name === "property-of" ? (
@@ -9793,12 +9988,12 @@ useEffect(() => {
             ))}
           </span>
           {/* Canonical binding column: not part of the action tray or UID display. */}
-          <div className="mt-0.5 flex w-14 shrink-0 items-center justify-end gap-1 rounded px-1 font-mono text-[10px] text-muted-foreground">
-            <span>{node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}</span>
-            <span className="[&>button]:inline-flex [&>button]:size-6 [&>button]:min-w-6 [&>button]:items-center [&>button]:justify-center [&>button]:rounded [&>button]:border-0 [&>button]:p-0 [&>button]:hover:bg-accent">
-              <CopyQueryNodeButton text={node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id} />
-            </span>
-          </div>
+          <button type="button" title={`Copy ${node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}`}
+            aria-label={`Copy Query Tree node ${node.id}`}
+            className="mt-0.5 w-14 shrink-0 cursor-copy rounded px-1 text-right font-mono text-[10px] text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={()=>void navigator.clipboard?.writeText(node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id)}>
+            {node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}
+          </button>
           <ButtonGroup className="ml-auto shrink-0 self-start" aria-label={`Query node controls for ${queryNodeLabel(node)}`}>
             {(node.name === "property" || node.name === "property-of") && !node.children.some(child=>child.name==="value") && (
               <Tooltip><TooltipTrigger render={<Button variant="outline" size="icon-sm" type="button" onClick={()=>openValueReferenceEditor(node.id)}
@@ -10347,18 +10542,23 @@ useEffect(() => {
   const viewRenderPhase = viewRenderResult.phase;
   const viewSoftwareIds = Array.from(new Set(viewRenderResult.graphRows.filter(row=>row.applicability==="applicable").map(row=>row.endpointId).filter(Boolean)));
   const viewSoftwareKey = JSON.stringify(viewSoftwareIds);
+  const viewSoftwareDataKey = JSON.stringify(viewSoftwareIds.flatMap(id=>{
+    const software=fctEndpoints.find(item=>item.id===id)?.metadata?.software;
+    return software?[{id,product:software.product||"Unknown",version:software.version||""}]:[];
+  }));
   useEffect(() => {
-    const ids = JSON.parse(viewSoftwareKey) as string[];
+    const entries = JSON.parse(viewSoftwareDataKey) as Array<{id:string;product:string;version:string}>;
     setViewServerSoftware(current => {
-      const next = { ...current };
-      for (const id of ids) {
-        const endpoint = fctEndpoints.find(item => item.id === id);
-        const software = endpoint?.metadata?.software;
-        if (software) next[id] = { product: software.product || "Unknown", version: software.version || "" };
+      let next: typeof current | null = null;
+      for (const entry of entries) {
+        const existing = current[entry.id];
+        if (existing?.product === entry.product && existing.version === entry.version) continue;
+        next ??= { ...current };
+        next[entry.id] = {product:entry.product,version:entry.version};
       }
-      return next;
+      return next ?? current;
     });
-  }, [viewSoftwareKey, fctEndpoints, setViewServerSoftware]);
+  }, [viewSoftwareDataKey, setViewServerSoftware]);
 
   useEffect(() => {
     if (!foregroundCapabilities.perspective) return;
@@ -10422,7 +10622,7 @@ useEffect(() => {
       const page = (JSON.parse(viewPageKey) as [string,string][]).map(([uri,title])=>({uri,title}));
       if(graphServerPerspective)setMaestroIncompleteResults("GraphServerSummary",{incomplete:false,requestId:"",message:""});
       let graphCardError="";const graphCardWarnings:string[]=[];const reportGraphCardIncomplete=(message:string)=>{if(signal.aborted)return;graphCardWarnings.push(message);setMaestroIncompleteResults("GraphServerSummary",{incomplete:true,requestId:"",message:graphCardWarnings.join("\n")});};
-      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.map(row=>({uri:row.uri,title:row.title,termType:row.termType})), fctEndpoints, dcatGraphServerPopulation, renderSignal, (uris,signal)=>readGraphCardSummaries(queryTree.attributes.addr??"",uris,signal,diagnostic=>{if(diagnostic.incomplete)reportGraphCardIncomplete(diagnostic.message);if(diagnostic.error)graphCardError=diagnostic.message;},operationClockId),error=>{graphCardError=error instanceof Error?error.message:String(error);},reportGraphCardIncomplete,view.acceptedClasses??[]) : [];
+      const populationGraphRows = graphServerPerspective ? await projectGraphServerPage(queryXml, visibleResultsPage.map(row=>({uri:row.uri,title:row.title??row.uri,termType:row.termType})), fctEndpoints, dcatGraphServerPopulation, renderSignal, (uris,signal)=>readGraphCardSummaries(queryTree.attributes.addr??"",uris,signal,diagnostic=>{if(diagnostic.incomplete)reportGraphCardIncomplete(diagnostic.message);if(diagnostic.error)graphCardError=diagnostic.message;},operationClockId),error=>{graphCardError=error instanceof Error?error.message:String(error);},reportGraphCardIncomplete,view.acceptedClasses??[]) : [];
       const graphRows = graphServerPerspective ? selectPageGraphServer(populationGraphRows.map(row=>({...row,metadataError:graphCardError})), fctEndpoints.find(item=>item.id===selectedEndpointId)) : [];
       const rows = graphServerPerspective ? graphRows.map((row,index)=>{
         const endpoint = fctEndpoints.find(item=>item.id === row.endpointId);
@@ -10437,10 +10637,10 @@ useEffect(() => {
           pinging:Boolean(endpoint && checkingEndpointIds[endpoint.id]),product:software?.product??"Unknown",version:software?.version??"",
           description:row.description || (endpoint ? viewServerDescriptions[endpoint.id] ?? "" : ""),
           sourceResources:dcatGraphServerPopulation ? row.uri : "", protocols:row.summary?.languages.length?"":row.standards.join(", "), languages:row.summary?.languages.join(" · "), capabilities:row.summary?.capabilities.join(" · "), inputFormats:row.summary?.inputFormats.join(" · "), resultFormats:row.summary?.resultFormats.join(" · "), inheritedEndpoint:row.inheritedEndpoint?"true":"" };
-      }) : page.map(row=>({uri:row.uri,label:row.title,group:""}));
+      }) : page.map(row=>({uri:row.uri,label:row.title??row.uri,group:""}));
       const pageRows = rows; // Already the authoritative, paged Results set.
       const isKanban = view.uri === "gttp://ggg.maestro.ui/provider/kanban";
-      const kanbanPageRows = visibleResultsPage.map(row => ({ uri: row.uri, label: row.title, group: "" }));
+      const kanbanPageRows = visibleResultsPage.map(row => ({ uri: row.uri, label: row.title ?? row.uri, group: "" }));
       const statusByUri = new Map<string, string[]>();
       const memberships = new Map<string, string[]>();
       if (isKanban && kanbanPageRows.length) {
@@ -10652,7 +10852,20 @@ useEffect(() => {
     }
     // The existing Connect dialog owns the authentication interaction. Keep
     // the intent and do not reopen a competing modal until it closes.
-    if (loginDialogOpen || !urlStateInitialized) return;
+    // A countdown tick enters "checking" before this effect runs. If URL
+    // hydration or the Connect dialog temporarily prevents a readiness sample,
+    // explicitly re-arm the wait state; otherwise the actor remains stranded
+    // in "checking" at (typically) 9 seconds forever.
+    if (loginDialogOpen || !urlStateInitialized) {
+      if (pending.matches("checking") && pending.context.mode === "wait") {
+        restoredViewWaitController.send({
+          type: "CHECKED",
+          target,
+          decision: { status: "browse", mode: "wait", reason: pending.context.reason },
+        });
+      }
+      return;
+    }
     const access = accessController.getSnapshot();
     const current = queryViewController.getSnapshot();
     const analysisUri = typeof target.selectedAnalysisUri === "string" ? target.selectedAnalysisUri : "";
@@ -11015,7 +11228,6 @@ useEffect(() => {
     alphabetLabelUris,
     alphabetPreflight,
     alphabetQueryXml,
-    alphabetSparql,
     analysisColumnWidths,
     analysisDefinitions,
     analysisDiscoveryPhase, analysisDiscoveryError, analysisDiscoveryWaiting, retryAnalysisDiscovery,
@@ -11037,6 +11249,7 @@ useEffect(() => {
     assistantPromptIdRef,
     authRestoreIssue,
     authSession,
+    personalPoliciesCached,
     personalStoreReady,
     recordStatus,
     autoConfigureFacetCount,
@@ -11062,6 +11275,7 @@ useEffect(() => {
     browserLogging,
     categoriesIncomplete,
     categoriesTreeMode,
+    setCategoriesTreeMode,
     categoriesWidgetRef,
     categoryPageCount,
     categoryTreeAllCollapsed,
@@ -11293,6 +11507,7 @@ useEffect(() => {
     queryXml,
     applyLiveQueryXml,
     populationExecutionXml,
+    classFacetQueryXml,
     rdfSourceUrl,
     rdfTargetGraph,
     readyAnalysisValues,
@@ -11379,6 +11594,7 @@ useEffect(() => {
     selectedProperties,
     selectedRecordAuthor,
     selectedRecordCategory,
+    recordFacetsOnly,
     includeLinkedData, linkedDataImportGraph, linkedDataImportError,
     selectedRecordGraph,
     selectedRecordTemplateUri,
@@ -11505,6 +11721,7 @@ useEffect(() => {
     setSelectedFacet,
     setSelectedRecordAuthor,
     setSelectedRecordCategory,
+    setRecordFacetsOnly,
     setIncludeLinkedData, setLinkedDataImportGraph, setLinkedDataImportError,
     setSelectedRecordGraph,
     setSelectedRecordTemplateUri,

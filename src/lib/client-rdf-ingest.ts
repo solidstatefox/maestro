@@ -127,3 +127,25 @@ export function clientRdfInsert(graph:string,triples:ClientRdfTriple[]):string{
   const term=(t:Term)=>t.termType==="BlankNode"?`_:${blank(t.value)}`:t.termType==="Literal"?escapedLiteral(t):escapedIri(t.value);
   return `INSERT DATA { GRAPH ${escapedIri(graph)} { ${triples.map(t=>`${term(t.subject)} ${term(t.predicate)} ${term(t.object)} .`).join("\n")} } }`;
 }
+
+/** Build sequential INSERT DATA requests of at most 1,000 triples. Blank
+ * nodes are skolemized once across the source document so references remain
+ * connected when their triples land in different SPARQL requests. */
+export const CLIENT_RDF_INSERT_BATCH_SIZE=1000;
+export function clientRdfInsertBatches(graph:string,triples:readonly ClientRdfTriple[]):string[]{
+  const blankNodes=new Map<string,string>();
+  const skolemize=(value:Term):Term=>{
+    if(value.termType!=="BlankNode")return value;
+    let iri=blankNodes.get(value.value);
+    if(!iri){iri=`urn:maestro:rdf-batch:blank:${crypto.randomUUID()}`;blankNodes.set(value.value,iri);}
+    return {termType:"NamedNode",value:iri};
+  };
+  const updates:string[]=[];
+  for(let offset=0;offset<triples.length;offset+=CLIENT_RDF_INSERT_BATCH_SIZE){
+    const part=triples.slice(offset,offset+CLIENT_RDF_INSERT_BATCH_SIZE).map(t=>({
+      subject:skolemize(t.subject),predicate:skolemize(t.predicate),object:skolemize(t.object),
+    }));
+    updates.push(clientRdfInsert(graph,part));
+  }
+  return updates;
+}

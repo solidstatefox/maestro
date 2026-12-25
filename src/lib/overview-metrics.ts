@@ -7,7 +7,7 @@ export const OVERVIEW_PERSPECTIVE_URI = "urn:maestro:perspective:overview";
 export type OverviewFacet = { uri: string; label: string; count: number };
 export type OverviewValue = { value: string; datatype?: string; lang?: string; type?: string };
 export type OverviewRecord = {
-  uri: string; title: string; termType?: "uri" | "literal" | "bnode"; graph?: string;
+  uri: string; title?: string; termType?: "uri" | "literal" | "bnode"; graph?: string;
   scopeValues?: Array<{ property: string; label: string; direction: "forward" | "reverse"; values: OverviewValue[] }>;
 };
 export type OverviewDistribution = { name: string; value: number; uri?: string };

@@ -51,6 +51,7 @@ export const maestroPersonalInitializationMachine = setup({
 export function createPersonalInitializationController() {
   const newActor = () => createActor(maestroPersonalInitializationMachine);
   let actor: ReturnType<typeof newActor> | null = null;
+  let deferredStop: ReturnType<typeof setTimeout> | null = null;
   let activeId = 0;
   let resolvePending: ((value: boolean) => void) | null = null;
   const listeners = new Set<() => void>();
@@ -58,6 +59,9 @@ export function createPersonalInitializationController() {
   const publish = () => { for (const listener of listeners) listener(); };
   const settle = (value: boolean) => { const resolve = resolvePending; resolvePending = null; resolve?.(value); };
   const start = () => {
+    // React Strict Mode immediately replays effect setup after cleanup. Keep
+    // the actor/task alive across that development-only teardown/remount.
+    if (deferredStop) { clearTimeout(deferredStop); deferredStop = null; }
     if (actor) return;
     actor = newActor();
     actor.subscribe(next => {
@@ -70,10 +74,23 @@ export function createPersonalInitializationController() {
     actor.start();
   };
   const cancel = () => { ++activeId; settle(false); actor?.send({ type: "CANCEL" }); };
+  const stop = () => {
+    if (deferredStop) { clearTimeout(deferredStop); deferredStop = null; }
+    cancel(); actor?.stop(); actor = null; snapshot = newActor().getSnapshot(); publish();
+  };
   return {
     start,
     cancel,
-    stop() { cancel(); actor?.stop(); actor = null; snapshot = newActor().getSnapshot(); publish(); },
+    // Effect cleanup is deferred one task turn: Strict Mode's replacement
+    // setup can reclaim the controller before an in-flight restore is aborted.
+    deferStop() {
+      if (deferredStop) clearTimeout(deferredStop);
+      deferredStop = setTimeout(() => {
+        deferredStop = null;
+        stop();
+      }, 0);
+    },
+    stop,
     run(sessionKey: string, execute: PersonalInitializationTask, purpose: PersonalInitializationPurpose = "restore"): Promise<boolean> {
       start();
       const attemptId = ++activeId;

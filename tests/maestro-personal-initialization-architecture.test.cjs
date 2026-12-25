@@ -10,16 +10,26 @@ test('retry keeps the existing Digest carrier; only explicit session change can 
   assert.match(retry,/personalInitialization\.run\(`retry/);
   assert.doesNotMatch(retry,/disconnectDigestSession\(|setAuthSession\(null\)|resetMaestroKinds\(/);
   const lifecycle=src.slice(src.indexOf('export function useAuthenticationSessionLifecycle'));
-  assert.match(lifecycle,/controller\.stop\(\)/);
+  assert.match(lifecycle,/controller\.deferStop\(\)/);
+  assert.match(lifecycle,/active\.matches\("running"\).*active\.context\.request\?\.purpose==="restore"/);
   assert.doesNotMatch(lifecycle,/unsubscribe\(\);controller\.stop\(\);disconnectDigestSession\(\)/);
 });
 
-test('the invoking XState actor completes seed, bootstrap and four policy targets before readiness',()=>{
+test('the invoking XState actor restores local cache before RDF Sink provisioning and policy reconciliation',()=>{
   const src=read('src/canvas/controllers/authentication.ts');
-  assert.ok(src.indexOf('await seedPersonalGraphs(')<src.indexOf('await refreshAuthBootstrap('));
+  assert.ok(src.indexOf('provisionGraphSeedSinks(session,attempt.signal)')<src.indexOf('const refreshedKinds=await loadMaestroKinds('));
+  assert.ok(src.indexOf('seedState.failedSinks.find(sink=>sink.archive==="shacl/policies.tar.gz")')<src.indexOf('const refreshedKinds=await loadMaestroKinds('));
   assert.doesNotMatch(src,/invalidateClientStatusMachines\(|loadClientStatusMachines\(/);
   assert.ok(src.indexOf('hydrateAuthBootstrap(session,saved.snapshot.bindings')<src.indexOf('deps.setPersonalPoliciesReady(true)'));
-  assert.ok(src.indexOf('await refreshAuthBootstrap(')<src.indexOf('deps.setPersonalPoliciesReady(true)'));
+  assert.ok(src.indexOf('deps.setPersonalPoliciesReady(true)')>src.indexOf('const refreshedKinds=await loadMaestroKinds('));
+  assert.ok(src.indexOf('await commitSessionSnapshot')<src.indexOf('markAuthBootstrapVerified(session)'));
+  assert.ok(src.indexOf('markAuthBootstrapVerified(session)')<src.indexOf('deps.setPersonalPoliciesReady(true)'));
+  assert.match(src,/if\(closeLoginDialog\)deps\.setLoginDialogOpen\(false\)/);
+  assert.match(src,/digestRows\(completeBindings\)/);
+  assert.match(src,/saved\.snapshot\?\.listDigests/);
+  assert.match(src,/provisionGraphSeedSinks\(session,attempt.signal\)/);
+  assert.match(src,/SHACL policies seed provisioning failed/);
+  assert.doesNotMatch(src,/preparePersonalSeed|seedPersonalGraphs|checkOpenApiSeedManifest/);
   const bootstrap=read('src/lib/client-auth-bootstrap.ts');
   for(const target of ['Resource','Provider','ClassPolicy','CurationProvider']) assert.match(bootstrap,new RegExp(target));
   assert.match(bootstrap,/machineForTarget\(machines,target\)/);

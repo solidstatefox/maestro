@@ -13,12 +13,16 @@ export function providerTensorRegistry(api:MaestroProviderBrowserApi,signal:Abor
   let pending=catalogs.get(signal);
   if(!pending&&retained){pending=Promise.resolve(retained);catalogs.set(signal,pending);}
   if(!pending){
-    pending=loadTensorRegistry(signal,{predicateEntryPoints:REMOTE_TENSOR_ENTRY_POINTS},true,scope).then(({registry,personalError})=>{
+    pending=(async()=>{
+      // The authenticated initialization path provisions the Tensor RDF Sink
+      // together with the other managed graphs. Provider mounting only reads it.
+      signal.throwIfAborted();api.getWorkspaceContext(signal);
+      const {registry,personalError}=await loadTensorRegistry(signal,{predicateEntryPoints:REMOTE_TENSOR_ENTRY_POINTS},true,scope);
       signal.throwIfAborted();api.getWorkspaceContext(signal);
       if(personalError)throw new Error(`Personal Tensor registry: ${personalError}`);
       resolvedCatalogs.set(signal,registry);
       return registry;
-    });
+    })();
     catalogs.set(signal,pending);
     pending.catch(()=>catalogs.delete(signal));
   }

@@ -36,6 +36,17 @@ test('node IDs n, p, o and c1 remain RDF bindings without shadowing FCT output c
   }
 });
 
+test('namespace-prefixed FCT view nodes compile like default-namespace views', () => {
+  const prefixed = `<query xmlns="${BASE}" id="a" addr="@https://example.org/sparql">
+    <property iri="urn:governor" id="p"><value datatype="uri" id="f">urn:record</value></property>
+    <property iri="urn:label" id="l"><value id="g">Example</value></property>
+    <property id="projection" iri="urn:label"><fct:view xmlns:fct="${BASE}" id="v" type="list-count" limit="300" offset="0"/></property>
+  </query>`;
+  const compiled = compileFctXmlToSparql(prefixed);
+  assert.match(compiled.query, /COUNT\(\*\) AS \?a_ct/);
+  assert.match(compiled.query, /<urn:label>/);
+});
+
 test('root IDs that look like old protocol columns remain canonical', () => {
   for(const rootId of ['n','p','o','c1']) {
     const compiled=compileFctXmlToSparql(xml('list-count',rootId,'f'));
@@ -52,22 +63,16 @@ test('protocol normalization rejects two internal aliases mapping to one externa
     {a_ct:'n'}),/Duplicate external/i);
 });
 
-test('scalar numeric domain uses root-owned output aliases, not ?ct, ?min, or ?max',()=>{
+test('generic scalar count keeps its root-owned count alias and has no provider domain projection',()=>{
  const tree: FctQueryTree = {name:'query',attributes:{id:'a',addr:'urn:g@https://example.org/sparql'},children:[
    {name:'class' as const,id:'n',attributes:{iri:'urn:Record'},children:[]},
    {name:'view' as const,id:'v',uiKey:'query-view',attributes:{type:'list'},children:[]},
  ]};
- const query=buildFctCountSparql(tree,{predicate:'urn:population',projections:[
-   {aggregate:'MIN',expression:'xsd:decimal(?facetValue)',alias:'min'},
-   {aggregate:'MAX',expression:'xsd:decimal(?facetValue)',alias:'max'}
- ]});
+ const query=buildFctCountSparql(tree);
  assert.ok(query);
- assert.match(query,/COUNT\(DISTINCT \?a\) AS \?a_out_ct/);
- assert.match(query,/AS \?a_out_min/);
- assert.match(query,/AS \?a_out_max/);
- assert.doesNotMatch(query,/AS \?(?:ct|min|max)\b/);
+ assert.match(query,/COUNT\(DISTINCT \?a\) AS \?a_ct/);
+ assert.doesNotMatch(query,/\b(?:MIN|MAX)\s*\(|facetNumber|facetLex/);
 });
-
 test('synset scoring also restores private c1, including when the population root itself is c1',async()=>{
   const xml=`<query xmlns="${BASE}" id="c1" addr="$ALL$@https://example.org/sparql">`+
    `<class id="b" iri="urn:Record"/><property id="n" iri="urn:carrier">`+
@@ -229,7 +234,7 @@ test("Categories Group By producer supplies its distinct-focus count expression"
   assert.match(compiled.query, /ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
 });
 
-test("Personal Properties and Roles producers publish explicit focus-count expressions", () => {
+test("Personal Properties and Roles rely on compiler-owned focus counts", () => {
   const makeTree = (name: "property" | "property-of", id: string): FctQueryTree => ({
     name: "query", attributes: { id: "a", addr: "$ALL$@https://example.org/sparql" },
     children: [
@@ -242,13 +247,11 @@ test("Personal Properties and Roles producers publish explicit focus-count expre
     const personal = createPersonalFacetValuesQuery(tree, "urn:facet",
       name === "property" ? "forward" : "reverse", { limit: 20, offset: 0 }, name === "property-of" ? id : undefined);
     const xml = serializeFctQuery(personal);
-    assert.match(xml, /count-expr="COUNT\(DISTINCT \?a\)"/);
-    assert.match(xml, /sort-desc="COUNT\(DISTINCT \?a\)"/);
-    assert.doesNotMatch(xml, /sort="count"|countAncestor=/);
+    assert.doesNotMatch(xml, /sort="count"|countAncestor=|sort-desc=/);
     const compiled = compileFctXmlToSparql(xml);
-    assert.match(compiled.query, /COUNT\(DISTINCT \?a\) AS \?a_out_ct/);
-    assert.match(compiled.query, /ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
-    assert.match(compiled.query, /GROUP BY \?[pr]/);
+    assert.match(compiled.query, /COUNT\(\*\) AS \?a_out_ct/);
+    assert.match(compiled.query, /SELECT DISTINCT \(\?[pr] AS \?a_out_c1\)\s+\?a/);
+    assert.match(compiled.query, /GROUP BY/);
   }
 });
 
@@ -295,7 +298,8 @@ test("FCT QName values remain prefixed names and carry only used XML namespaces 
     assert.match(compiled.query, /PREFIX skos: <http:\/\/www\.w3\.org\/2004\/02\/skos\/core#>/);
     assert.match(compiled.query, /skos:broader/);
     assert.doesNotMatch(compiled.query, /<http:\/\/www\.w3\.org\/2004\/02\/skos\/core#broader>/);
-    assert.doesNotMatch(compiled.query, /PREFIX rdf:/);
+    if (type === "classes") assert.match(compiled.query, /PREFIX rdf: <http:\/\/www\.w3\.org\/1999\/02\/22-rdf-syntax-ns#>/);
+    else assert.doesNotMatch(compiled.query, /PREFIX rdf:/);
   }
 });
 

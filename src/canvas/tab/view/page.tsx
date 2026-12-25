@@ -11,7 +11,7 @@ import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 
 import { ViewPage } from "@/canvas/tab/view/view-components";
 import { canRefreshApprovedProvider } from "@/lib/app-lifecycle/context-guards";
-import { changeApprovals } from "@/lib/approval-update";
+import { changeApprovals, changeProviderScriptPermission } from "@/lib/approval-update";
 import { usesPerspectiveProviderHost } from "@/lib/provider-workspace-furniture";
 import { PerspectiveProviderRuntime, usePerspectiveFacetTerms } from "@/canvas/tab/view/perspective-provider-runtime";
 import { PersonalPerspectives } from "@/canvas/tab/view/personal-perspectives";
@@ -40,7 +40,7 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
  useEffect(() => { setSelectedGraphCardUri(""); }, [workspace.queryXml]);
  const isGraphServerPerspective = workspace.viewPanel !== "providers" &&
    selectedViewUri === "gttp://ggg.maestro.ecosys/shacl/provider/entrypoint";
- const pageUriRows = workspace.visibleResultsPage.filter(row => !row.termType || row.termType === "uri");
+ const pageUriRows = workspace.visibleResultsPage.filter(row => !row.termType || row.termType === "uri").map(row => ({ ...row, title: row.title ?? row.uri }));
  const pageKey = JSON.stringify([workspace.queryXml,workspace.queryRefreshRevision,resultsUiPage,resultsPageSize,pageUriRows.map(row=>[row.uri,row.title])]);
  const [registerCandidate, setRegisterCandidate] = useState<EndpointCandidate | null>(null);
  useEffect(() => { setRegisterCandidate(null); }, [pageKey, selectedViewUri]);
@@ -50,7 +50,7 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
    let domain = "";
    try { domain = new URL(row.endpoint).hostname.replace(/^www\./i, "").toLowerCase(); } catch {}
    const software = endpoint ? workspace.viewServerSoftware[endpoint.id] : undefined;
-   return { ...row, label: row.title,
+   return { ...row, label: row.title, urlParameters: endpoint?.urlParameters,
      description: row.description || (endpoint ? workspace.viewServerDescriptions[endpoint.id] : undefined),
      software: software && software.product !== "Unknown" ? [software.product,software.version].filter(Boolean).join(" · ") : undefined,
      rank: workspace.viewDomainRanks[domain],
@@ -230,9 +230,17 @@ export function ViewTabCanvas({ workspace }: { workspace: WorkspaceController })
                       window.dispatchEvent(new Event("maestro:bookmark-query-request"));
                       return;
                     }
-                    const statusAction = action === "forget" ? "forget" : checked ? "approve" : "pending";
                     const originQuery = workspace.queryXml;
                     const originProvider = workspace.viewProvider;
+                    if (action === "script") {
+                      void changeProviderScriptPermission(uri, checked, originQuery).then(() => {
+                        workspace.setPolicyApprovalRevision(current => current + 1);
+                         window.dispatchEvent(new CustomEvent("maestro:provider-script-permission-changed",{detail:{providerUri:uri}}));
+                        if (approvalCurrent(originQuery, originProvider)) workspace.refreshQuery();
+                      }).catch(error => toast.add({ title: "Script permission update failed", description: error instanceof Error ? error.message : "The permission could not be saved.", type: "error" }));
+                      return;
+                    }
+                    const statusAction = action === "forget" ? "forget" : checked ? "approve" : "pending";
                     void changeApprovals([uri], statusAction === "forget" ? null : statusAction === "approve" ? "Approved" : "Pending",
                       workspace.authSession?.graphPrefix ?? "", originQuery).then(() => {
                       workspace.setPolicyApprovalRevision(current => current + 1);

@@ -18,6 +18,7 @@ export type RecordDescriptionRequest = {
   datatype?: string;
   lang?: string;
   focusPredicate?: string;
+  facetProjection?: Array<{path:Array<{iri:string;direction:"forward"|"reverse"}>}>;
   typeFilter?: string;
   includeLinkedData?: boolean;
   linkedDataGraph?: string;
@@ -130,6 +131,7 @@ export async function loadRecordDescription(request: RecordDescriptionRequest): 
   const select = {
     queryXml, iri: value, termType,
     ...(focusPredicate ? { focusPredicate } : {}),
+    ...(request.facetProjection !== undefined ? { facetProjection: request.facetProjection } : {}),
     ...(typeFilter ? { typeFilter } : {}),
     includeLinkedData: request.includeLinkedData === true,
     ...(datatype && datatype !== "string" && termType === "literal" ? { datatype } : {}),

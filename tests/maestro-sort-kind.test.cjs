@@ -32,10 +32,11 @@ test('sort expressions preserve native typed ordering and use STR for text',()=>
 });
 test('shared sort control exposes the required datatype-specific direction icons and uses hover/focus expansion',()=>{
  const control=fs.readFileSync(path.join(root,'src/components/ui/fct-sort-control.tsx'),'utf8');
- for(const icon of ['ArrowDownAZ','ArrowDownZA','ArrowDown01','ArrowDown10','ClockArrowUp','ClockArrowDown','CalendarArrowUp','CalendarArrowDown']) assert.match(control,new RegExp(icon));
+ for(const icon of ['arrow-down-a-z','arrow-down-z-a','arrow-down-0-1','arrow-down-1-0','clock-arrow-up','clock-arrow-down','calendar-arrow-up','calendar-arrow-down']) assert.match(control,new RegExp(icon));
  assert.match(control,/onMouseEnter={expand}/);
  assert.match(control,/onFocusCapture={expand}/);
  assert.match(control,/ActiveIcon/);
+ assert.match(control,/getActiveSparqlBuilderCatalogue/);
 });
 test('Analyze Table passes RDF-derived sort kind into the FCT writer; no client row sorting is introduced',()=>{
  const page=fs.readFileSync(path.join(root,'src/canvas/tab/analyze/page.tsx'),'utf8');

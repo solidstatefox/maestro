@@ -2,8 +2,12 @@ name: Maestro SPARQL builder verification
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
 permissions:
   contents: read
+# Includes stable resource-IRI GraphSeed migration and legacy-link regressions.
 
 jobs:
   builder-tests:
@@ -18,4 +22,6 @@ jobs:
       - name: Install exact lockfile dependencies
         run: npm ci
       - name: Run SPARQL builder and graph registry regressions
-        run: node --import tsx --test tests/maestro-sparql-builder.test.ts
+        run: node --import tsx --test tests/maestro-fct-language-anchor.test.ts tests/maestro-sparql-builder.test.ts tests/maestro-graph-server-url-parameters.test.cjs tests/maestro-server-sparql-endpoint-contract.test.cjs tests/maestro-auth-teardown.test.cjs tests/maestro-managed-graph-seed.test.cjs tests/maestro-predicate-session-feedback-recovery.test.cjs tests/maestro-personal-initialization-architecture.test.cjs tests/maestro-initialization-transport-authority.test.cjs tests/maestro-initialization-tooltip.test.cjs tests/app-lifecycle-phase-b.test.ts tests/maestro-standing-todos-20261202.test.cjs tests/maestro-view-timeout.test.ts tests/maestro-query-execution-address.test.mjs tests/maestro-graphserver-editors.test.mjs
+      - name: Enforce Pino-only application logging
+        run: node --test tests/maestro-logging-guard.test.mjs

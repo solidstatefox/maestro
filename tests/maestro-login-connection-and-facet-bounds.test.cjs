@@ -17,7 +17,7 @@ const liveSignal=()=>new AbortController().signal;
 test('a missing module with an unreachable Maestro origin reports server availability, not credentials',async()=>{
   let calls=0;
   const message=await loginConnectionMessage(chunkError,liveSignal(),async(url,init)=>{
-    calls++;assert.equal(url,'/maestro-seed/manifest.json');assert.equal(init.method,'HEAD');
+    calls++;assert.equal(url,'/');assert.equal(init.method,'HEAD');
     assert.equal(init.credentials,'omit');assert.equal(init.cache,'no-store');assert.equal(init.body,undefined);
     assert.equal(init.headers,undefined);throw new TypeError('Failed to fetch');
   });
@@ -32,7 +32,7 @@ test('a reachable origin with a missing chunk requests reload instead of relabel
 });
 test('real HTTP origin: running server is distinguished from a stopped server',async()=>{
   const {createServer}=require('node:http');
-  const server=createServer((req,res)=>{assert.equal(req.method,'HEAD');assert.equal(req.url,'/maestro-seed/manifest.json');assert.equal(req.headers.authorization,undefined);res.writeHead(200);res.end();});
+  const server=createServer((req,res)=>{assert.equal(req.method,'HEAD');assert.equal(req.url,'/');assert.equal(req.headers.authorization,undefined);res.writeHead(200);res.end();});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin=`http://127.0.0.1:${server.address().port}`;
   const transport=(url,init)=>fetch(origin+url,init);

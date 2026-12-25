@@ -17,9 +17,9 @@ type CapabilityContext = { endpoint:string; capabilities:AnalyticsCapabilities|n
 export const overviewAnalyticsCapabilityMachine = setup({
   types:{} as {context:CapabilityContext;events:CapabilityEvent;input:{execute:ForegroundTask;transport:SparqlTransport}},
   actors:{probe:fromPromise(async ({input,signal}:{input:{endpoint:string;execute:ForegroundTask;transport:SparqlTransport};signal:AbortSignal})=>input.execute(async actorSignal=>{
-    const {product,version}=await graphServerSoftware(input.endpoint,actorSignal,input.transport);
+    const identity=await graphServerSoftware(input.endpoint,actorSignal,input.transport).catch(()=>null);
     actorSignal.throwIfAborted();
-    return {endpoint:input.endpoint,capabilities:virtuosoAnalyticsCapabilities(product,version ?? "")};
+    return {endpoint:input.endpoint,capabilities:identity?virtuosoAnalyticsCapabilities(identity.product,identity.version ?? ""):null};
   },signal))},
 }).createMachine({
   id:"overview-virtuoso-analytics-capability", initial:"idle",
@@ -32,7 +32,7 @@ export const overviewAnalyticsCapabilityMachine = setup({
       // fetch actor and aborts its signal, never applying its late result.
       invoke:{src:"probe",input:({context})=>({endpoint:context.endpoint,execute:context.execute,transport:context.transport}),
         onDone:[
-          {guard:({context,event})=>event.output.endpoint===context.endpoint&&event.output.capabilities.bi,target:"available",actions:assign({capabilities:({event})=>event.output.capabilities,error:""})},
+          {guard:({context,event})=>event.output.endpoint===context.endpoint&&!!event.output.capabilities?.bi,target:"available",actions:assign({capabilities:({event})=>event.output.capabilities,error:""})},
           {guard:({context,event})=>event.output.endpoint===context.endpoint,target:"unsupported",actions:assign({capabilities:({event})=>event.output.capabilities,error:""})},
         ],
         onError:{target:"unavailable",actions:assign({capabilities:null,error:({event})=>event.error instanceof Error?event.error.message:"Server version detection failed."})},

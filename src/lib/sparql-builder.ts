@@ -1,18 +1,21 @@
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
-import { getActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderMethod } from "./sparql-builder-catalogue-store";
+import { getActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderMethod, type SparqlBuilderSortMetadata } from "./sparql-builder-catalogue-store";
+import { isKnownVirtuosoInferenceRuleSet } from "./virtuoso-inference-candidates";
 
 /** Typed, deliberately narrow fragments accepted from the SPARQL compiler.
  * These are plans for AST construction, never raw SPARQL source strings. */
-export type SparqlTextMatchPlan =
-  | { kind: "portable-substring"; tokens: readonly string[] }
-  | { kind: "virtuoso-bif-contains"; searchText: string };
 export type SparqlTextExcerptPlan =
-  | { kind: "plain-string"; value: string }
-  | { kind: "virtuoso-search-excerpt"; value: string };
+  | { kind:"plain-string"; value:string }
+  | { kind:"virtuoso-search-excerpt"; value:string; functionName:"bif:search_excerpt"; vectorFunctionName:"bif:vector" };
+export type SparqlTextSearchPlan =
+  | { kind: "portable"; tokens: readonly string[]; excerpt: SparqlTextExcerptPlan }
+  | { kind: "virtuoso"; searchText: string; tokens: readonly string[]; excerpt: SparqlTextExcerptPlan };
 export type SparqlResourceRankPlan =
   | { kind: "lexical-string"; variable: string }
   | { kind: "virtuoso-long-iri-rank"; variable: string };
 export type SparqlBuilderDirective = Readonly<{name:string;value:string;raw?:boolean}>;
+export type SparqlBuilderOrderInput = Readonly<{expression:string;direction:"ASC"|"DESC";resourceRank?:boolean}>;
+export type SparqlBuilderOrder = Readonly<{expression:string;direction:"ASC"|"DESC"}>;
 
 export interface SparqlBuilder {
   readonly brand: "virtuoso" | "graphdb" | "unknown";
@@ -21,12 +24,17 @@ export interface SparqlBuilder {
   readonly supportsDescendingOrder: boolean;
   /** True only for a version-verified Virtuoso profile with positive IRI_RANK evidence. */
   readonly supportsIriRank: boolean;
-  buildTextMatch(text: string): SparqlTextMatchPlan;
-  buildTextExcerpt(value: string): SparqlTextExcerptPlan;
+  buildTextSearch(text: string, value: string): SparqlTextSearchPlan;
+  buildTextExcerpt(value:string,tokens:readonly string[]):SparqlTextExcerptPlan;
   buildResourceRank(variable: string): SparqlResourceRankPlan;
+  buildSortMetadata(): readonly SparqlBuilderSortMetadata[];
+  buildOrderByClause(orders: readonly SparqlBuilderOrderInput[]): readonly SparqlBuilderOrder[];
   buildSortExpression(expression: string): string;
   buildTripleOptions(attributes: Readonly<Record<string,string>>): readonly SparqlBuilderDirective[];
   buildPrologue(attributes: Readonly<Record<string,string>>, includeSponger?: boolean): readonly SparqlBuilderDirective[];
+  /** Return only the WHERE-pattern fragment used to resolve URI labels. */
+  buildUriLabelPattern(input: { predicates: readonly string[]; preferredLanguage: string }): string;
+  buildLanguageFilter(language:string,options:{includeIri:boolean;includeBlankNode:boolean;includeLanguageNeutralLiteral:boolean}): {kind:"if"|"coalesce";language:string;options?:{includeIri:boolean;includeBlankNode:boolean;includeLanguageNeutralLiteral:boolean}};
   allowsExtensionFunction(qualifiedName: string): boolean;
 }
 
@@ -69,6 +77,7 @@ function capabilityAvailable(profile:GraphServerCompilerProfile|undefined|null,n
   case "IriRank":return caps.iriRank;
   case "InferenceRuleSets":return caps.customInferenceRuleSets||caps.inferenceRuleSets.length>0;
   case "SameAsValues":return caps.sameAsValues.length>0;
+  case "WikibaseLabelService":return caps.wikibaseLabelService===true;
   default:return false;
  }
 }
@@ -100,29 +109,62 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   const virtuoso=brand==="virtuoso"&&verifiedVirtuoso(profile,major);
   const caps=profile?.capabilities;
   const catalogue=getActiveSparqlBuilderCatalogue();
-  const textOperation=catalogueOperation(catalogue,profile,brand,major,"buildTextMatch");
-  const excerptOperation=catalogueOperation(catalogue,profile,brand,major,"buildTextExcerpt");
+  const textSearchOperation=catalogueOperation(catalogue,profile,brand,major,"buildTextSearch");
+  const textExcerptOperation=catalogueOperation(catalogue,profile,brand,major,"buildTextExcerpt");
   const rankOperation=catalogueOperation(catalogue,profile,brand,major,"buildResourceRank");
+  const orderByOperation=catalogueOperation(catalogue,profile,brand,major,"buildOrderByClause")??(brand==="graphdb"?"GraphDBOrderBy":"PortableOrderBy");
   const tripleOperation=catalogueOperation(catalogue,profile,brand,major,"buildTripleOptions");
   const prologueOperation=catalogueOperation(catalogue,profile,brand,major,"buildPrologue");
-  const bifContains=catalogue?textOperation==="VirtuosoBifContains":Boolean(virtuoso&&caps?.bifContains);
-  const bifExcerpt=catalogue?excerptOperation==="VirtuosoSearchExcerpt":Boolean(virtuoso&&caps?.bifVector&&caps?.bifSearchExcerpt);
+  const uriLabelOperation=catalogueOperation(catalogue,profile,brand,major,"buildUriLabelPattern");
+  const languageFilterOperation=catalogueOperation(catalogue,profile,brand,major,"buildLanguageFilter")??"LanguageFilterIf";
+  // Full-text matching and excerpt rendering are independent capabilities.
+  // bif:contains alone is sufficient to compile a Virtuoso text search;
+  // vector/excerpt support must not disable the core matcher.
+  const bifTextSearch=catalogue?textSearchOperation==="VirtuosoTextSearch":Boolean(virtuoso&&caps?.bifContains);
+  const virtuosoExcerpt=catalogue?textExcerptOperation==="VirtuosoSearchExcerpt":Boolean(virtuoso&&caps?.bifVector&&caps?.bifSearchExcerpt);
+  const buildTextExcerptPlan=(value:string):SparqlTextExcerptPlan=>virtuosoExcerpt
+    ? {kind:"virtuoso-search-excerpt",value,functionName:"bif:search_excerpt",vectorFunctionName:"bif:vector"}
+    : {kind:"plain-string",value};
   const iriRank=catalogue?rankOperation==="VirtuosoLongIriRank":Boolean(virtuoso&&caps?.iriRank);
   const allowTripleOptions=catalogue?tripleOperation==="VirtuosoInputOptions":virtuoso;
   const allowVendorDirectives=catalogue?prologueOperation==="VirtuosoDefinePragmas":virtuoso;
   return Object.freeze({
     brand,majorVersion:major,supportsDescendingOrder:brand!=="graphdb",
     supportsIriRank:Boolean(virtuoso&&iriRank),
-    buildTextMatch(text:string):SparqlTextMatchPlan {
+    buildTextSearch(text:string,value:string):SparqlTextSearchPlan {
       const tokens=text.match(/[\p{L}\p{N}_]+/gu)??[];
-      return bifContains?{kind:"virtuoso-bif-contains",searchText:text}:{kind:"portable-substring",tokens};
+      const excerpt=buildTextExcerptPlan(value);
+      return bifTextSearch
+        ? {kind:"virtuoso",searchText:text,tokens,excerpt}
+        : {kind:"portable",tokens,excerpt};
     },
-    buildTextExcerpt(value:string):SparqlTextExcerptPlan {
-      return bifExcerpt?{kind:"virtuoso-search-excerpt",value}:{kind:"plain-string",value};
+    buildTextExcerpt(value:string,tokens:readonly string[]):SparqlTextExcerptPlan {
+      void tokens;
+      return buildTextExcerptPlan(value);
     },
     buildResourceRank(variable:string):SparqlResourceRankPlan {
       const term=safeVariable(variable);
       return iriRank?{kind:"virtuoso-long-iri-rank",variable:term}:{kind:"lexical-string",variable:term};
+    },
+    buildSortMetadata():readonly SparqlBuilderSortMetadata[] {
+      return catalogue?.sortMetadata??[];
+    },
+    buildOrderByClause(orders:readonly SparqlBuilderOrderInput[]):readonly SparqlBuilderOrder[] {
+      const compiled:SparqlBuilderOrder[]=[];
+      for(const order of orders){
+        if(order.direction==="DESC"&&(orderByOperation==="GraphDBOrderBy"||brand==="graphdb"))continue;
+        let expression:string;
+        if(order.resourceRank){
+          const term=safeVariable(order.expression);
+          expression=iriRank?`<LONG::IRI_RANK>(${term})`:`STR(${term})`;
+        }else{
+          if(/<LONG::IRI_RANK>|\bIRI_RANK\s*\(/i.test(order.expression)&&!iriRank)
+            throw new Error("IRI_RANK sorting requires a verified Virtuoso capability.");
+          expression=order.expression;
+        }
+        compiled.push(Object.freeze({expression,direction:order.direction}));
+      }
+      return Object.freeze(compiled);
     },
     buildSortExpression(expression:string):string {
       if(/<LONG::IRI_RANK>|\bIRI_RANK\s*\(/i.test(expression)&&!iriRank)
@@ -133,7 +175,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
       if(!allowTripleOptions)return [];
       const directives:SparqlBuilderDirective[]=[];
       const inference=(attributes.inference??"").trim();
-      if(inference&&inference.toLowerCase()!=="none"&&(caps?.customInferenceRuleSets||caps?.inferenceRuleSets.includes(inference)))
+      if(inference&&inference.toLowerCase()!=="none"&&(caps?.inferenceRuleSets.includes(inference)||Boolean(caps?.customInferenceRuleSets&&!isKnownVirtuosoInferenceRuleSet(inference))))
         directives.push({name:"input:inference",value:inference});
       const sameAs=attributes.same_as;
       if(isVirtuosoSameAs(sameAs)&&sameAs!==VirtuosoSameAs.Off&&caps?.sameAsValues.includes(sameAs))
@@ -144,7 +186,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
       if(!allowVendorDirectives)return [];
       const directives:SparqlBuilderDirective[]=[];
       const inference=(attributes.inference??"").trim();
-      if(inference&&inference.toLowerCase()!=="none"&&(caps?.customInferenceRuleSets||caps?.inferenceRuleSets.includes(inference)))
+      if(inference&&inference.toLowerCase()!=="none"&&(caps?.inferenceRuleSets.includes(inference)||Boolean(caps?.customInferenceRuleSets&&!isKnownVirtuosoInferenceRuleSet(inference))))
         directives.push({name:"input:inference",value:inference});
       const sameAs=attributes["same-as"];
       if(isVirtuosoSameAs(sameAs)&&sameAs!==VirtuosoSameAs.Off&&caps?.sameAsValues.includes(sameAs))
@@ -166,6 +208,36 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
         }
       }
       return Object.freeze(directives);
+    },
+    buildLanguageFilter(language:string,options:{includeIri:boolean;includeBlankNode:boolean;includeLanguageNeutralLiteral:boolean}): {kind:"if"|"coalesce";language:string;options?:{includeIri:boolean;includeBlankNode:boolean;includeLanguageNeutralLiteral:boolean}} {
+      return languageFilterOperation==="LanguageFilterCoalesce"
+        ? {kind:"coalesce",language}
+        : {kind:"if",language,options:{...options}};
+    },
+    buildUriLabelPattern(input:{predicates:readonly string[];preferredLanguage:string}):string {
+      if(uriLabelOperation!=="WikibaseLabelServicePattern") {
+        return "VALUES ?p { "+input.predicates.map(uri=>"<"+uri+">").join(" ")+" } ?s ?p ?label . FILTER(isLiteral(?label))";
+      }
+      const languages=input.preferredLanguage.split(",").map(value=>value.trim().toLowerCase())
+        .filter(value=>/^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/.test(value));
+      if(!languages.length)languages.push("en");
+      if(!languages.includes("mul"))languages.push("mul");
+      if(!languages.includes("en"))languages.push("en");
+      const languageLiteral=JSON.stringify(languages.join(","));
+      return [
+        // Wikidata's human-readable property labels are attached to entity/P…,
+        // not to the prop/direct/P… predicate IRIs used in result rows. Keep
+        // ?s as the original URI (the cache key), but resolve its label through
+        // the corresponding entity URI when it is a Wikidata property IRI.
+        'BIND(IRI(REPLACE(STR(?s), "^http://www[.]wikidata[.]org/prop/(direct/|direct-normalized/)?", "http://www.wikidata.org/entity/")) AS ?labelSubject)',
+        "SERVICE <http://wikiba.se/ontology#label> {",
+        "  <http://www.bigdata.com/rdf#serviceParam> <http://wikiba.se/ontology#language> "+languageLiteral+" .",
+        "  ?labelSubject <http://www.w3.org/2000/01/rdf-schema#label> ?label .",
+        "}",
+        "BIND(<http://www.w3.org/2000/01/rdf-schema#label> AS ?p)",
+        "FILTER(isLiteral(?label))",
+        'FILTER(STR(?label) != REPLACE(STR(?labelSubject), "^.*[/#]", ""))',
+      ].join("\n");
     },
     allowsExtensionFunction(qualifiedName:string):boolean {
       const name=qualifiedName.toLowerCase();

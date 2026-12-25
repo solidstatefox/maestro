@@ -2,15 +2,14 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { useFacetProviderQueue, useFacetProviderRendered } from "@/canvas/diagnostics/facet-provider-progress";
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
-import { GRAPH, resolveGraph } from "@/constants";
+import { discoverClientFacetProviders } from "@/lib/client-facet-providers";
+import type { FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
 
 /** A neutral host for approved, SHACL-applicable facet presentation providers.
  * Provider XSLT owns shapes, ordering, palette, labels, controls and geometry.
  * The host permits one safe interaction: delegating an RDF-term checkbox toggle.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
-import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import type { FacetTrayActions } from "@/components/ui/left-widget-button-tray";
 import { providerStorage } from "@/lib/maestro-storage";
@@ -20,74 +19,134 @@ import { ErrorDetails } from "@/components/ui/error-details";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { InputGroup, InputGroupAddon, InputGroupText } from "@/components/ui/input-group";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Sparkles } from "lucide-react";
+import { Popover } from "@base-ui/react/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ProviderIcon, isProviderIconName } from "@/components/ui/provider-icon";
 
-const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
+const RDFS_CLASS = "http://www.w3.org/2000/01/rdf-schema#Class";
 const validIri = (value: string) => value.length > 0 && value.length <= 4096 && /^[a-z][a-z0-9+.-]*:[^\s<>\"{}|^`\\]+$/i.test(value);
 type Provider = { uri: string; label: string; icon: string; stylesheet: string; requestsClassTree: boolean };
 export type FacetPresentation = {
   active: boolean; provider: Provider | null; providers: Provider[];
   phase: "idle" | "loading" | "ready" | "error";
   activity: FacetProviderActivity;
-  error: string; wantsClassTree: boolean; toggle: () => void; select: (uri: string) => void;
+  error: string; wantsClassTree: boolean;
+  validationStatus: "idle" | "validating" | "passed" | "violation" | "indeterminate";
+  validationMessage: string;
+  discoveryQueries: readonly FacetDiscoveryQuery[];
+  toggle: () => void; select: (uri: string) => void;
 };
 
-export function useFacetPresentation({direction, predicate, enabled, approvalRevision, sessionKey}: {
-  direction: "class" | "forward" | "reverse"; predicate: string;
+export function useFacetPresentation({predicate, queryXml, enabled, approvalRevision, sessionKey}: {
+  predicate: string; queryXml: string;
   enabled: boolean; approvalRevision: number; sessionKey: string;
 }): FacetPresentation {
-  const [state, setState] = useState<{key: string; providers: Provider[]; phase: FacetPresentation["phase"]; error: string}>({key:"",providers:[],phase:"idle",error:""});
+  const [state, setState] = useState<{
+    key: string; providers: Provider[]; phase: FacetPresentation["phase"]; error: string;
+    validationStatus: FacetPresentation["validationStatus"]; validationMessage: string;
+    discoveryQueries: FacetDiscoveryQuery[];
+  }>({key:"",providers:[],phase:"idle",error:"",validationStatus:"idle",validationMessage:"",discoveryQueries:[]});
   const [choice, setChoice] = useState<{scope: string; uri: string; active: boolean}>({scope:"",uri:"",active:false});
-  const scope = `${sessionKey}|${direction}|${predicate}`;
-  const key = `${scope}|${approvalRevision}|${enabled}`;
+  const scope = `${sessionKey}|${predicate}`;
+  const key = `${scope}|${approvalRevision}|${enabled}|${queryXml}`;
   const { attempt, queued, watch } = useFacetProviderQueue(enabled && validIri(predicate) ? key : "");
   useEffect(() => {
     if (!enabled || !validIri(predicate)) return;
     const controller = new AbortController();
     const close = watch(controller.signal);
-    setState({key, providers:[], phase:"loading", error:""});
+    setState({key, providers:[], phase:"loading", error:"",validationStatus:"idle",validationMessage:"",discoveryQueries:[]});
+    const reportQuery = (query: FacetDiscoveryQuery) => {
+      if (!controller.signal.aborted) setState(current => current.key === key
+        ? {...current,discoveryQueries:[...current.discoveryQueries.filter(item => !(item.type===query.type && item.property===query.property && item.label===query.label)),query]}
+        : current);
+    };
     void (async () => {
       try {
-        const ctx = await personalContext();
+        const discovered = await discoverClientFacetProviders({
+          properties: [predicate], queryXml, acceptedTypes: [RDFS_CLASS],
+        }, controller.signal, undefined, message => {
+          if (!controller.signal.aborted) setState(current => current.key === key
+            ? {...current,error:message}
+            : current);
+        }, reportQuery);
         if (controller.signal.aborted) return;
-        const rows = await selectPersonal(`PREFIX mui: <${MUI}>
-          PREFIX sh: <http://www.w3.org/ns/shacl#>
-          PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-          SELECT DISTINCT ?provider ?label ?icon ?stylesheet ?requestsClassTree WHERE {
-            GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}> {
-              ?provider a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget .
-              ?shape a mui:InputShape ; sh:path <${predicate}> ; mui:facetDirection "${direction}" .
-              ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
-              OPTIONAL { ?provider rdfs:label ?label }
-              OPTIONAL { ?provider mui:icon ?icon }
-              OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }
-            }
-          } LIMIT 50`, ctx, controller.signal,"facet-presentation:useFacetPresentation","view",{tab:"shared",ribbon:"query"});
-        const candidates = rows.map(row => ({uri:row.provider?.value??"",label:row.label?.value??"Facet view",
-          icon:row.icon?.value??"",stylesheet:row.stylesheet?.value??"",
-          requestsClassTree:row.requestsClassTree?.value==="true"}))
-          .filter(row => validIri(row.uri) && isProviderIconName(row.icon) && row.stylesheet.length > 0 && row.stylesheet.length <= 250000);
-        const decisions = await readClientPolicyApprovals(candidates.map(row=>row.uri), controller.signal);
-        if (controller.signal.aborted) return;
-        const approved = new Set(decisions.filter(row=>row.status === "Approved").map(row=>row.uri));
-        setState({key, providers:candidates.filter(row=>approved.has(row.uri))
-          .sort((a,b)=>a.label.localeCompare(b.label)||a.uri.localeCompare(b.uri)), phase:"ready",error:""});
+        const candidates = discovered.providers.map(row => ({
+          uri: row.uri, label: row.label ?? "Facet view", icon: row.icon,
+          stylesheet: row.stylesheet, requestsClassTree: row.requestsClassTree === true,
+        })).filter(row => validIri(row.uri) && isProviderIconName(row.icon) &&
+          row.stylesheet.length > 0 && row.stylesheet.length <= 250000);
+        setState(current => ({...current,key, providers:candidates
+          .sort((a,b)=>a.label.localeCompare(b.label)||a.uri.localeCompare(b.uri)), phase:"ready",error:"",
+          validationStatus:"idle", validationMessage:"",
+          discoveryQueries:current.key===key?current.discoveryQueries:[]}));
       } catch (error) {
         if (controller.signal.aborted) return;
         browserLog.warn("facet-presentation.discovery.unavailable", error);
-        setState({key,providers:[],phase:"error",error:"Provider discovery unavailable"});
+        setState(current => ({...current,key,providers:[],phase:"error",error:"Provider discovery unavailable",
+          validationStatus:"idle", validationMessage:"",
+          discoveryQueries:current.key===key?current.discoveryQueries:[]}));
       }
     })();
     return () => { controller.abort(); close(); };
-  }, [key, predicate, direction, enabled, watch]);
+  }, [key, predicate, queryXml, enabled, watch]);
   const providers = enabled && state.key === key && state.phase === "ready" ? state.providers : [];
   const provider = providers.find(row=>choice.scope===scope && row.uri===choice.uri) ?? providers[0] ?? null;
   const active = !!provider && (choice.scope!==scope || choice.active);
   return {provider, providers, active, activity:{attempt,queued,discovering:state.key===key && state.phase==="loading"}, wantsClassTree:active && Boolean(provider?.requestsClassTree), phase:state.key === key ? state.phase : "idle", error:state.key === key ? state.error : "",
+    validationStatus:state.key===key?state.validationStatus:"idle",
+    validationMessage:state.key===key?state.validationMessage:"",
+    discoveryQueries:state.key===key?state.discoveryQueries:[],
     toggle:()=> { if (!provider) return; setChoice({scope, uri:provider.uri,active:!active}); },
     select:(uri:string)=> {if(providers.some(row=>row.uri===uri))setChoice({scope,uri,active:true});}};
+}
+
+export function FacetValidationIndicator({status,message}: {
+  status: "idle" | "validating" | "passed" | "violation" | "indeterminate";
+  message: string;
+}) {
+  const [open,setOpen]=useState(false);
+  if(status==="idle" || status==="validating") return null;
+  const tone=status==="passed" ? "text-emerald-600 dark:text-emerald-400"
+    : status==="violation" ? "text-red-600 dark:text-red-400"
+    : "text-amber-600 dark:text-amber-400";
+  return <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Trigger render={<button type="button" className={`inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${tone}`}
+      aria-label={`SHACL Core validation: ${status}`} title={`SHACL Core validation: ${status}`}>
+      <Sparkles className={`size-4 ${status==="passed" ? "motion-safe:animate-pulse" : ""}`} aria-hidden="true"/>
+    </button>}/>
+    <Popover.Portal>
+      <Popover.Positioner side="bottom" align="start" sideOffset={6}>
+        <Popover.Popup className="z-50 max-h-72 w-[min(30rem,calc(100vw-2rem))] overflow-auto rounded-lg border bg-popover p-3 text-popover-foreground shadow-md outline-none">
+          <div className={`mb-2 text-sm font-semibold ${tone}`}>SHACL Core · {status}</div>
+          <pre className="whitespace-pre-wrap break-words text-xs">{message || "No additional validation details were returned."}</pre>
+        </Popover.Popup>
+      </Popover.Positioner>
+    </Popover.Portal>
+  </Popover.Root>;
+}
+
+export function FacetEvidenceIndicator({status,message}: {
+  status: "idle" | "discovering" | "passed" | "indeterminate";
+  message: string;
+}) {
+  const [open,setOpen]=useState(false);
+  if(status==="idle" || status==="discovering") return null;
+  const tone=status==="passed" ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400";
+  return <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Trigger render={<button type="button" className={`inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${tone}`}
+      aria-label={`Facet evidence discovery: ${status}`} title={`Facet evidence discovery: ${status}`}>
+      <Sparkles className={`size-4 ${status==="passed" ? "motion-safe:animate-pulse" : ""}`} aria-hidden="true"/>
+    </button>}/>
+    <Popover.Portal>
+      <Popover.Positioner side="bottom" align="start" sideOffset={6}>
+        <Popover.Popup className="z-50 max-h-72 w-[min(30rem,calc(100vw-2rem))] overflow-auto rounded-lg border bg-popover p-3 text-popover-foreground shadow-md outline-none">
+          <div className={`mb-2 text-sm font-semibold ${tone}`}>Facet evidence discovery · {status}</div>
+          <pre className="whitespace-pre-wrap break-words text-xs">{message || "No additional discovery details were returned."}</pre>
+        </Popover.Popup>
+      </Popover.Positioner>
+    </Popover.Portal>
+  </Popover.Root>;
 }
 
 export function FacetPresentationButton({presentation}: {presentation:FacetPresentation}) {
@@ -411,7 +470,7 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
   useEffect(()=>{
     if (!presentation.active || !provider) return;
     const controller=new AbortController();
-    void transformWithMaestroSaxon(provider.stylesheet,source,{signal:controller.signal})
+    void transformWithMaestroSaxon(provider.stylesheet,source,{signal:controller.signal,providerExecutableMarkup:true,providerUri:provider.uri,providerLabel:provider.label})
       .then(output=>{if(!controller.signal.aborted)setResult({key,html:sanitizeMarkup(output),error:""});})
       .catch(error=>{if(!controller.signal.aborted){browserLog.warn("facet-presentation.transform.unavailable",error);
         setResult({key,html:"",error:error instanceof Error ? `${error.name}: ${error.message}` : "Facet XSLT rendering failed."});}});
@@ -427,7 +486,7 @@ export function FacetPresentationSurface({presentation,items,tree,onToggle,stora
     return true;
   };
   useFacetProviderRendered(Boolean(result.key===key && (!storage || dimensionStorageReady===storage)));
-  if(result.key!==key || (storage && dimensionStorageReady!==storage))return <p role="status" className="text-xs text-muted-foreground">Rendering facet presentation…</p>;
+  if(result.key!==key || (storage && dimensionStorageReady!==storage))return null;
   if(result.error)return <ErrorDetails prefix="Facet rendering" error={result.error} />;
   return <div className="flex w-full min-w-0 flex-none flex-col gap-1">
     <div className="flex w-full flex-wrap items-center justify-center gap-1.5 px-1 pt-0.5">

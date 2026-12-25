@@ -14,6 +14,7 @@ import { isRecordFocus } from "./record-focus";
 import type { RecordGraphDiscoveryLimits } from "@/lib/record-graph-limits";
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
 import { blankNodeGraphFctQuery } from "@/lib/bnode/record-graphs";
+import { ensureFctQueryIds } from "./fct-node-identity";
 
 const FCT_NS = "http://openlinksw.com/services/facets/1.0";
 const safeIri = (s: string): boolean => /^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^`\\\u0000-\u001f]+$/u.test(s);
@@ -36,6 +37,10 @@ export function recordGraphFctQuery(args: {
   const unscopedAddr = `${ALL_GRAPHS}@${addr.slice(at + 1).trim()}`;
   const doc = document.implementation.createDocument(FCT_NS, "query", null);
   const root = doc.documentElement;
+  // Allocate the root identity through Maestro’s document-local FCT ID
+  // allocator; do not invent an XML ID outside the normal counter policy.
+  const identity = ensureFctQueryIds({ name: "query", attributes: {}, children: [] });
+  root.setAttribute("id", identity.attributes.id);
   root.setAttribute("addr", unscopedAddr);
   const value = doc.createElementNS(FCT_NS, "value");
   value.setAttribute("datatype", "uri");

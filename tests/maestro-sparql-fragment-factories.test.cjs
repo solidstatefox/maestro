@@ -4,13 +4,25 @@ const fs=require('node:fs');
 const ts=require('typescript');
 const read=path=>fs.readFileSync(path,'utf8');
 function load(path,mocks={}){const m={exports:{}};new Function('module','exports','require',ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(m,m.exports,name=>{if(name in mocks)return mocks[name];throw Error('unexpected dependency: '+name)});return m.exports;}
+function factories(){
+ const builder=load('src/lib/sparql-builder.ts',{
+  './sparql-builder-catalogue-store':{getActiveSparqlBuilderCatalogue:()=>null},
+  './virtuoso-inference-candidates':{isKnownVirtuosoInferenceRuleSet:()=>false},
+ });
+ return load('src/lib/sparql-fragment-factories.ts',{'./sparql-builder':builder});
+}
 
 test('SPARQL fragment factories require verified capabilities for every vendor extension',()=>{
- const f=load('src/lib/sparql-fragment-factories.ts');
+ const f=factories();
  const virtuoso={endpoint:'https://v.example/sparql',software:{product:'Virtuoso',version:'07.20.3230'},capabilities:{iriRank:true,bifContains:true,bifVector:true,bifSearchExcerpt:true}};
  const virtuosoWithoutRank={...virtuoso,capabilities:{...virtuoso.capabilities,iriRank:false}};
  const graphdb={endpoint:'https://g.example/sparql',software:{product:'GraphDB Enterprise',version:'8.8.0'},capabilities:{iriRank:false,bifContains:false,bifVector:false,bifSearchExcerpt:false}};
  assert.equal(f.createTextMatchFactory(virtuoso),'virtuoso-bif');
+ const containsOnly={...virtuoso,capabilities:{...virtuoso.capabilities,bifVector:false,bifSearchExcerpt:false}};
+ assert.equal(f.createTextMatchFactory(containsOnly),'virtuoso-bif',
+   'bif:contains must not depend on vector or search_excerpt support');
+ assert.equal(f.createTextExcerptFactory(containsOnly),'plain-string',
+   'excerpt generation must independently fall back when its own capabilities are unavailable');
  assert.equal(f.createTextExcerptFactory(virtuoso),'virtuoso-excerpt');
  assert.equal(f.createIriRankFactory(virtuoso),'virtuoso-iri-rank');
  assert.equal(f.createIriRankFactory(virtuosoWithoutRank),'lexical');
@@ -36,13 +48,26 @@ test('FCT compiler consumes the selected Sheet profile and has portable text/exc
  assert.match(transport,/x-maestro-graph-server-profile/);
  const route=read('src/app/proxy/api/fct/route.ts');
  assert.match(route,/x-maestro-graph-server-profile/);
- assert.match(route,/serverProfile\);/);
+ assert.match(route,/serverProfile, classTreeOverride\);/);
+ assert.match(route,/"X-Maestro-Compiler-Profile": serverProfileStatus/);
+ assert.match(route,/serverProfileStatus = "endpoint-mismatch"/);
+ assert.match(route,/serverProfileStatus = "invalid"/);
+ assert.match(transport,/"maestro-compiler-profile-delivery"/);
+ const sheet=read('src/canvas/sheet/settings-pane.tsx');
+ assert.match(sheet,/Virtuoso SPARQL compiler readiness/);
+ assert.match(sheet,/Compiler received profile/);
+ assert.match(sheet,/bif:contains full-text matching/);
+ assert.match(sheet,/Profile endpoint mismatch/);
+ assert.match(sheet,/Compiler rejected malformed profile/);
+ assert.match(sheet,/Missing excerpt capabilities do not disable bif:contains/);
 });
 
 test('Sheet metadata probes and persists the canonical Virtuoso BIF namespace and verified rank capability',()=>{
  const metadata=read('src/lib/server-metadata.ts');
- assert.match(metadata,/PREFIX bif: <http:\/\/www\.openlinksw\.com\/schemas\/bif#>/);
+ assert.match(metadata,/PREFIX bif: <bif:>/);
  assert.match(metadata,/discoverGraphServerCompilerCapabilities/);
+ assert.match(metadata,/SELECT \\?value WHERE \\{ \\?s \\?p \\?value \\. \\?value bif:contains/);
+ assert.doesNotMatch(metadata,/EXISTS \\{ VALUES \\?value/);
  assert.match(metadata,/compilerCapabilities/);
  assert.match(metadata,/iriRank/);
  assert.doesNotMatch(metadata,/PREFIX bif: <bif:>/);
@@ -95,7 +120,7 @@ test('proxy accepts portable SPARQL 1.1 autocomplete without weakening bounded q
  const route=read('src/app/proxy/api/sparql/route.ts');
  assert.match(route,/const mergedPortableAutocomplete = mergedAutocompleteShape/);
  assert.match(route,/mergedRankedAutocomplete \|\| mergedPortableAutocomplete/);
- assert.match(route,/!\\/\\bbif:\\|LONG::IRI_RANK\\/i\.test\(query\)/);
+ assert.ok(route.includes("!/\\bbif:|LONG::IRI_RANK/i.test(query)"));
  assert.match(route,/candidateLimits\.length !== 1/);
 });
 

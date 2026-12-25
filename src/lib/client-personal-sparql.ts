@@ -6,11 +6,11 @@ import { observeProxyFetch, observedUpstreamStatus } from "./proxy-transport-obs
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { personalAuthenticatedFetch } from "@/lib/client-personal-request";
 import { GRAPH, resolveGraph } from "@/constants";
-import { inspectPersonalUpdateGraphs, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
+import { personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { getActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
-import { catalogDrop, catalogUpsert, indexMutation, graphCountSelect } from "./personal-graph-index";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
+import { browserLog } from "@/lib/maestro-client-logging";
 /** Personal-store transport observations update the existing graph-server dropdown.
  * No credentials, query text, or response body is broadcast. */
 export { PERSONAL_SPARQL_HEALTH_EVENT, signalPersonalHealth } from "./personal-sparql-health";
@@ -44,11 +44,12 @@ function personalOperationDiagnostic(message:string, source:string, address:stri
     .replace(/(["']?(?:ha1|nonce|cnonce|opaque|digestResponse)["']?\s*[:=]\s*["']?)[^"'\s,}]+/gi,"$1[REDACTED]");
   const metadata=["X-Maestro-Upstream-Status","X-Maestro-Upstream-Source","X-Maestro-Failure-Origin","X-Maestro-Incomplete","X-Maestro-Upstream-SQL-State","Content-Type"]
     .flatMap(name=>{const value=response.headers.get(name);return value===null?[]:[`${name}: ${redact(value)}`];});
-  const upstream=data.upstream as {endpoint?:string;method?:string;requestHeaders?:Record<string,string>;requestBody?:string;status?:number;statusText?:string;responseHeaders?:Record<string,string>;responseBody?:string}|undefined;
-  const lines=[redact(message),"", "REQUEST",`Operation: ${source} (${writing?"SPARQL UPDATE":"SPARQL SELECT/ASK"})`,"Browser: POST /proxy/api/sparql", "Content-Type: application/json", "Accept: application/json", `X-Maestro-Debug-Component: ${source}`, "Authorization: [OMITTED]", "",JSON.stringify({addr:redact(address),...(writing?{personalWrite:true,update:redact(statement)}:{personalRead:true,query:redact(statement)})},null,2),"", "SPARQL statement:",redact(statement)];
+  const upstream=data.upstream as {endpoint?:string;method?:string;requestHeaders?:Record<string,string>;requestBody?:string;status?:number;statusText?:string;responseHeaders?:Record<string,string>;responseBody?:string;digestAuth?:Record<string,unknown>}|undefined;
+  const lines=[redact(message),"", "REQUEST",`Operation: ${source} (${writing?"SPARQL UPDATE":"SPARQL SELECT/ASK"})`,"Browser: POST /proxy/api/sparql", "Content-Type: application/json", "Accept: application/json", `X-Maestro-Debug-Component: ${source}`, "Authorization: [REDACTED]", "",JSON.stringify({addr:redact(address),...(writing?{personalWrite:true,update:redact(statement)}:{personalRead:true,query:redact(statement)})},null,2),"", "SPARQL statement:",redact(statement)];
   if(upstream && typeof upstream.endpoint==="string" && typeof upstream.requestBody==="string"){
-    lines.push("", "UPSTREAM REQUEST (final attempt)", `POST ${redact(upstream.endpoint)}`, ...Object.entries(upstream.requestHeaders??{}).map(([key,value])=>`${key}: ${value}`),"Authorization: [OMITTED]","",upstream.requestBody,
-      "", "UPSTREAM RESPONSE",`HTTP ${upstream.status} ${upstream.statusText??""}`, ...Object.entries(upstream.responseHeaders??{}).map(([key,value])=>`${key}: ${value}`),"",upstream.responseBody??"(empty body)");
+    lines.push("", "UPSTREAM REQUEST (final attempt)", `POST ${redact(upstream.endpoint)}`, ...Object.entries(upstream.requestHeaders??{}).map(([key,value])=>`${key}: ${value}`),"Authorization: [REDACTED]","",upstream.requestBody);
+    if(upstream.digestAuth) lines.push("", "DIGEST AUTHENTICATION FLOW (safe metadata; no credentials, nonce, opaque, or digest response)", JSON.stringify(upstream.digestAuth,null,2));
+    lines.push("", "UPSTREAM RESPONSE",`HTTP ${upstream.status} ${upstream.statusText??""}`, ...Object.entries(upstream.responseHeaders??{}).map(([key,value])=>`${key}: ${value}`),"",upstream.responseBody??"(empty body)");
   }else lines.push("",`Graph-server endpoint: ${redact(at>=0?address.slice(at+1):address)}`,"No separate upstream request/response envelope was returned by the proxy.");
   lines.push("", "RESPONSE",`Maestro proxy HTTP ${response.status} ${response.statusText}`,...metadata);
   // For a structured upstream error the envelope above already includes the
@@ -69,6 +70,11 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
   const ctx=await personalContext();
   if(expectedSession && ctx.session!==expectedSession)throw new Error("Personal user session changed.");
   const address=input.addr??ctx.addr;
+  const requestBody=JSON.stringify({...input,addr:input.addr??ctx.addr});
+  // Keep GraphSeed telemetry structured and bounded. Never log the request body:
+  // it contains the complete RDF seed (including private graph data and SPARQL).
+  if(requestSource==="GraphSeed:Synchronize" && input.personalWrite===true && typeof input.update==="string")
+    browserLog.debug("graph.seed.update.request", {source:requestSource, updateBytes:new TextEncoder().encode(input.update).byteLength});
   let response:Response;
   try {
     response=await personalAuthenticatedFetch(ctx.session,"/proxy/api/sparql",{
@@ -78,7 +84,7 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
         ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}),
         ...(requestSource.startsWith("GraphManager") ? {"x-maestro-component-retry":"1"} : {}),
         ...{"x-maestro-debug-source":requestSource.startsWith("urn:") ? requestSource : `urn:maestro:component:${requestSource}`,"x-maestro-debug-component":requestSource}},
-      body:JSON.stringify({...input,addr:input.addr??ctx.addr}),
+      body:requestBody,
     },authority === "personal-initialization" || !scope && requestSource.includes("graph-server-status-history") ? observeProxyFetch : maestroQueryFetch);
   } catch(error) {
     if(!(authority==="personal-initialization" && requestSource.startsWith("GraphSeed:")) || signal?.aborted) throw error;
@@ -93,7 +99,7 @@ async function perform(input:{query?:string;update?:string;addr?:string;bookmark
       "Browser route: POST /proxy/api/sparql",
       `Graph-server endpoint: ${sanitizeUpstreamDiagnostic(at>=0?address.slice(at+1):address,Infinity)}`,
       `Graph: ${sanitizeUpstreamDiagnostic(at>=0?address.slice(0,at):"",Infinity)}`,
-      "Authorization: [OMITTED]",
+      "Authorization: [REDACTED]",
       "",
       "SPARQL statement:",
       sanitizeUpstreamDiagnostic((input.update??input.query??"").trim(),Infinity),
@@ -170,12 +176,8 @@ export async function writePersonalObservationOperation(
 ): Promise<void> {
   const ctx = await personalContext();
   if (expectedSession && ctx.session !== expectedSession) throw new Error("Personal user session changed.");
-  if (operation.type === "setRecordStatus" || operation.type === "setHidden") {
-    if (!bookmarkQueryXml) throw new Error("Bookmark the live FCT query before modifying Status.");
-    const { isClientQueryBookmarked } = await import("@/lib/client-provider-provenance");
-    if (!await isClientQueryBookmarked(bookmarkQueryXml, signal))
-      throw new Error("Bookmark the live FCT query before modifying Status.");
-  }
+  // Status observations are independent of the FCT Bookmarks graph. The
+  // live query may be unbookmarked; its hash scopes the observation graph.
   await perform({
     addr: ctx.addr,
     personalWrite: true,
@@ -191,30 +193,11 @@ export async function updatePersonal(update:string,signal:AbortSignal|undefined,
   const updateBytes=new TextEncoder().encode(update).byteLength;
   if(!update||updateBytes>max)throw new Error(`Invalid personal SPARQL update length (${updateBytes} UTF-8 bytes; maximum ${max}).`);
   if(expectedSession && ctx.session!==expectedSession)throw new Error("Personal user session changed.");
-  const graphs=inspectPersonalUpdateGraphs(update).graphs;
-  if(graphs.includes(resolveGraph(GRAPH.STATUS,ctx.base))){
-    const {isClientQueryBookmarked}=await import("@/lib/client-provider-provenance");
-    if(!bookmarkQueryXml || !await isClientQueryBookmarked(bookmarkQueryXml,signal))throw new Error("Bookmark the live FCT query before modifying Status.");
-  }
+  // Do not infer a Status transition from graph membership. Other
+  // predicates (including provider script permissions) may share this graph.
   signal?.throwIfAborted();
   if((await personalContext()).session!==ctx.session)throw new Error("Personal user session changed.");
   await perform({addr:ctx.addr,update,personalWrite:true,...(bookmarkQueryXml?{bookmarkQueryXml}:{})},signal,requestSource,ctx.session,authority,scope,diagnostics,undefined,undefined,operationClockId);
-  const mutation=indexMutation(ctx.base,update);
-  if(mutation){
-    try{
-      signal?.throwIfAborted();
-      // SILENT allows deletion/clearing of metadata-only (physically absent)
-      // graphs. Do not unlink the index entry on a silently failed operation.
-      if(/^\s*(?:CLEAR|DROP)\s+SILENT\b/i.test(update)){
-        await selectPersonal(graphCountSelect(ctx.base,mutation.targets[0]),ctx,signal,`${requestSource}:VerifyEmpty`,authority,scope,rows=>{
-          const n=rows[0]?.n;
-          if(rows.length!==1||!n||!['literal','typed-literal'].includes(n.type??'')||!/^\+?0+$/.test(n.value??'')||n['xml:lang'])throw new Error('Could not verify that the target graph is empty after the operation.');
-        });
-      }
-      const metadata=mutation.mode==='drop'?catalogDrop(ctx.base,mutation.targets[0]):await catalogUpsert(ctx.base,mutation.targets,mutation.mode);
-      if(metadata)await perform({addr:ctx.addr,update:metadata,personalWrite:true},signal,`${requestSource}:GraphIndex`,ctx.session,authority,scope,true,undefined,undefined,operationClockId);
-    }catch(error){throw new Error(`Graph update returned success, but verification or index maintenance did not complete. Refresh or repair its metadata before retrying. ${error instanceof Error?error.message:String(error)}`,{cause:error});}
-  }
 }
 export async function personalExists(pattern:string,ctx:PersonalContext,signal:AbortSignal|undefined,requestSource:string,scope?:MaestroQueryScope,operationClockId?:string):Promise<boolean>{
   const rows=await selectPersonal(`SELECT ?match WHERE { ${pattern} BIND(true AS ?match) } LIMIT 1`,ctx,signal,requestSource,"view",scope,undefined,undefined,operationClockId);

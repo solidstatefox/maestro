@@ -13,6 +13,8 @@ access=get('src/lib/app-lifecycle/access.ts')
 controller=get('src/canvas/utils/workspace-controller.tsx')
 auth=get('src/canvas/controllers/authentication.ts')
 seed=get('src/lib/client-graph-seed.ts')
+sinks=get('src/lib/ods-briefcase-client.ts')
+route=get('src/app/proxy/api/service/route.ts')
 sparql=get('src/app/proxy/api/sparql/route.ts')
 fct=get('src/app/proxy/api/fct/route.ts')
 providers=get('src/lib/provider-catalog-items.ts')
@@ -21,10 +23,15 @@ facets=get('src/canvas/left/filter.tsx')
 readiness=get('src/canvas/diagnostics/use-maestro-access.ts')
 root=get('src/canvas/top/breadcrumb-renderers.tsx')
 
-check('await seedPersonalGraphs(' in auth and 'setLoginDialogOpen(true)' not in auth,
-      'login seeds managed graphs without opening itself')
-check('updatePersonal(update,' in seed and '/maestro-seed/' in seed,
-      'the browser imports precompiled RDF using the existing SPARQL transport')
+check('await provisionGraphSeedSinks(session,attempt.signal)' in auth and 'setLoginDialogOpen(true)' not in auth,
+      'login provisions the seven authenticated RDF Upload Folders without opening itself')
+check('initializeBrowserGraphAssets' in seed and 'readBrowserSeedTriples' in seed and
+      'updatePersonal(' not in seed and 'seedPersonalGraphs' not in seed,
+      'browser-local RDF asset consumers remain separate from personal graph ingestion')
+check('briefcase.resource.store' in sinks and 'virt:rdf_graph' in sinks and
+      'RdfSink:VerifyIngestion' in sinks and 'form.set("content", content)' in route and
+      'Invalid base64 Briefcase' not in route,
+      'individual RDF source files are stored as content and verified through WebDAV RDF Sinks')
 check('hasExplicitPersonalUpdateTemplates(structure)' in sparql,
       'personal graph mutation transport is graph-scoped')
 check('updatePersonalSparql(' not in sparql,

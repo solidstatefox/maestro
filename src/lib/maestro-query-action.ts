@@ -3,7 +3,7 @@
 import { fctQueryTreeApi } from "@/lib/fct-query-api";
 
 const ALLOWED_ACTIONS = new Set([
-  "addProperty", "removeProperty", "setPropertyValues", "setPropertyValue", "setRoleValue",
+  "addProperty", "removeProperty", "setPropertyValues", "setPropertyValue", "setPropertyRange", "setRoleValue",
   "addNestedProperty", "addNestedPropertyOf", "addClass", "removeClass", "setRoleFilter",
   "setResultsPage", "showClassResults", "deleteNode", "setSearchText", "resetQuery", "setView",
   "setQueryAttribute", "setNodeAttribute", "setNodeText", "setValue", "insertNode", "replaceNode", "removeNode",

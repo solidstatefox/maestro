@@ -3,92 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/28f78aba38f63c05067ba844bcd1f259d6fdbe54/components/ui> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/components/ui" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/28f78aba38f63c05067ba844bcd1f259d6fdbe54/components/ui> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/28f78aba38f63c05067ba844bcd1f259d6fdbe54> .
 
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/button-group.tsx> a schema:SoftwareSourceCode ;
-  schema:name "button-group.tsx" ;
-  maestro:sourcePath "src/components/ui/button-group.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "06c3951ccda7ca43d046cc4a4ad21f07c107760c14057cfa2ad61c98c2c5df27" ;
-  maestro:byteLength "1839"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "39"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/button-group.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/code-block.tsx> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/28f78aba38f63c05067ba844bcd1f259d6fdbe54/src/components/ui/code-block.tsx> a schema:SoftwareSourceCode ;
   schema:name "code-block.tsx" ;
   maestro:sourcePath "src/components/ui/code-block.tsx" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "dfaeb4a61cb4d812dfb602c97d7392a3005749c5845ced42b832907183a9b132" ;
-  maestro:byteLength "14366"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "246"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/28f78aba38f63c05067ba844bcd1f259d6fdbe54> ;
+  maestro:sha256 "13a3ff1d96da4aabfc50c61cf68147f41bab10a956cf6e82c3ec7fb0038f0044" ;
+  maestro:byteLength "17112"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "279"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/28f78aba38f63c05067ba844bcd1f259d6fdbe54/components/ui> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/code-block.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/copy-button.tsx> a schema:SoftwareSourceCode ;
-  schema:name "copy-button.tsx" ;
-  maestro:sourcePath "src/components/ui/copy-button.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "830bb3c82f6776a3a2bf247f3317783cbf374e25ab21a340a153d95606c7e89c" ;
-  maestro:byteLength "1853"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "49"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/copy-button.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/elapsed-status.tsx> a schema:SoftwareSourceCode ;
-  schema:name "elapsed-status.tsx" ;
-  maestro:sourcePath "src/components/ui/elapsed-status.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "ecc626be1b975ed497129f3645e7b4fedc75e4cae0cb3b94570153bf5bd0f8c0" ;
-  maestro:byteLength "4358"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "76"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/elapsed-status.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/error-details.tsx> a schema:SoftwareSourceCode ;
-  schema:name "error-details.tsx" ;
-  maestro:sourcePath "src/components/ui/error-details.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "53faa9b2234d516df617cdf6d96de581846972fdee1ea961cb0b0b099b1c6462" ;
-  maestro:byteLength "5781"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "83"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/error-details.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/fct-sort-control.tsx> a schema:SoftwareSourceCode ;
-  schema:name "fct-sort-control.tsx" ;
-  maestro:sourcePath "src/components/ui/fct-sort-control.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "3b1f2b8c9250e89aceef2c3f4a76a928b9d96075abc2200d91dc4366880244f9" ;
-  maestro:byteLength "2871"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "71"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/fct-sort-control.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/maestro-provider-host.tsx> a schema:SoftwareSourceCode ;
-  schema:name "maestro-provider-host.tsx" ;
-  maestro:sourcePath "src/components/ui/maestro-provider-host.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "e590705367540c8ac709e55904aec80155bfe534dbe6596b7e6b021499827a9b" ;
-  maestro:byteLength "8178"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "139"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/components/ui/maestro-provider-host.tsx> .
+<https://maestro.openlinksw.com/source/directory/28f78aba38f63c05067ba844bcd1f259d6fdbe54/components/ui> prov:hadMember <https://maestro.openlinksw.com/source/file/28f78aba38f63c05067ba844bcd1f259d6fdbe54/src/components/ui/code-block.tsx> .

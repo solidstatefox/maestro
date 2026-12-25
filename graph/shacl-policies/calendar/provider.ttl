@@ -1,0 +1,362 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# One Calendar facet provider. Its accepted evidence is explicit: native
+# temporal RDF datatypes and supported extrinsic date-format evidence.
+# The provider remains subject to the independent approval policy.
+<gttp://ggg.maestro.ecosys/shacl/provider/calendar> a mui:FacetProvider ;
+  rdfs:label "Calendar (date/time)"@en ;
+  mui:icon "calendar-days" ;
+  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/calendar-input> ;
+  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> .
+<gttp://ggg.maestro.ecosys/shacl/provider/calendar-input>
+    a mui:InputShape;
+  sh:property [
+    sh:or ( [ sh:datatype xsd:date ] [ sh:datatype xsd:dateTime ]
+      [ sh:datatype xsd:dateTimeStamp ] [ sh:datatype xsd:gYear ]
+      [ sh:datatype xsd:gYearMonth ]
+      [ sh:datatype <urn:maestro:date-format:iso-date> ] [ sh:datatype <urn:maestro:date-format:xsd-dateTime> ] [ sh:datatype <urn:maestro:date-format:rfc3339> ] [ sh:datatype <urn:maestro:date-format:sql-dateTime> ] [ sh:datatype <urn:maestro:date-format:compact-yyyyMMdd> ] [ sh:datatype <urn:maestro:date-format:us-M-d-yyyy> ] )
+  ] .
+<gttp://ggg.maestro.ecosys/shacl/widget#TemporalFacet> a mui:DateRangeFacetWidget, mui:FacetWidget ;
+  rdfs:label "Date/time"@en ;
+  mui:templateContent """<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="3.0"
+  xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+  xmlns:mctx="gttp://ggg.maestro.ui/context"
+  xmlns:fct="http://openlinksw.com/services/facets/1.0"
+  exclude-result-prefixes="mctx fct">
+  <xsl:output method="html" omit-xml-declaration="yes"/>
+  <xsl:mode name="domain-copy" on-no-match="shallow-copy"/>
+
+  <!-- Stage 1: detached FCT query. Drop only this property's range and move the view onto it. -->
+  <xsl:template match="/calendar-domain-query">
+    <xsl:apply-templates select="fct:query" mode="domain-copy">
+      <xsl:with-param name="node-id" select="string(@node-id)" tunnel="yes"/>
+      <xsl:with-param name="property" select="string(@property)" tunnel="yes"/>
+      <xsl:with-param name="view" select="(fct:query//fct:view)[1]" tunnel="yes"/>
+    </xsl:apply-templates>
+  </xsl:template>
+
+  <xsl:template match="fct:property | fct:property-of" mode="domain-copy">
+    <xsl:param name="node-id" tunnel="yes"/>
+    <xsl:param name="view" tunnel="yes"/>
+    <xsl:copy>
+      <xsl:copy-of select="@*[not(local-name() = 'exclude' and ../@id = $node-id)]"/>
+      <xsl:apply-templates select="node()" mode="domain-copy"/>
+      <xsl:if test="@id = $node-id">
+        <xsl:call-template name="domain-view"/>
+      </xsl:if>
+    </xsl:copy>
+  </xsl:template>
+
+  <!-- A property not yet in the query is added to the detached copy only. -->
+  <xsl:template match="*[fct:view]" mode="domain-copy" priority="2">
+    <xsl:param name="node-id" tunnel="yes"/>
+    <xsl:param name="property" tunnel="yes"/>
+    <xsl:copy>
+      <xsl:copy-of select="@*"/>
+      <xsl:apply-templates select="node()" mode="domain-copy"/>
+      <xsl:if test="$node-id = 'calendarProbe'">
+        <fct:property iri="{$property}" id="calendarProbe">
+          <xsl:call-template name="domain-view"/>
+        </fct:property>
+      </xsl:if>
+      <xsl:if test="@id = $node-id">
+        <xsl:call-template name="domain-view"/>
+      </xsl:if>
+    </xsl:copy>
+  </xsl:template>
+
+  <xsl:template name="domain-view">
+    <xsl:param name="view" tunnel="yes"/>
+    <fct:view>
+      <xsl:copy-of select="$view/@*[not(local-name() = ('type','offset'))]"/>
+      <xsl:attribute name="type">list</xsl:attribute>
+      <xsl:attribute name="offset">0</xsl:attribute>
+      <xsl:copy-of select="$view/node()"/>
+    </fct:view>
+  </xsl:template>
+
+  <xsl:template match="fct:view" mode="domain-copy"/>
+
+  <xsl:template match="fct:value[@rangeStart or @rangeEnd]" mode="domain-copy">
+    <xsl:param name="node-id" tunnel="yes"/>
+    <xsl:if test="not(parent::*/@id = $node-id)">
+      <xsl:next-match/>
+    </xsl:if>
+  </xsl:template>
+
+  <!-- Stage 2: compileQuery() supplies the focus WHERE. One row per day gives counts and domain. -->
+  <xsl:template match="/mctx:context[mctx:compiled]" priority="3">
+    <xsl:variable name="value" select="string(mctx:compiled/@target)"/>
+    <query-request timeout="{mctx:compiled/@timeout}" valid="{string(mctx:compiled/mctx:where) != ''}">
+      <sparql>
+        <xsl:value-of select="mctx:compiled/mctx:prefix"/>
+        <xsl:text>SELECT ?maestro_day (COUNT(*) AS ?maestro_count) WHERE {&#10;</xsl:text>
+        <xsl:value-of select="mctx:compiled/mctx:where"/>
+        <xsl:text>&#10;FILTER(isLiteral(</xsl:text><xsl:value-of select="$value"/>
+        <xsl:text>) &amp;&amp; REGEX(STR(</xsl:text><xsl:value-of select="$value"/>
+        <xsl:text>), "^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?([T Z+].*)?$"))&#10;BIND(SUBSTR(STR(</xsl:text>
+        <xsl:value-of select="$value"/>
+        <xsl:text>), 1, 10) AS ?maestro_day)&#10;} GROUP BY ?maestro_day LIMIT 10000</xsl:text>
+      </sparql>
+    </query-request>
+  </xsl:template>
+
+  <!-- Stage 3: widget shell. -->
+  <xsl:template match="/mctx:context">
+    <xsl:variable name="query" select="mctx:query/fct:query"/>
+    <xsl:variable name="property" select="string(mctx:metadata/mctx:entry[@name='property'][1])"/>
+    <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'][1])"/>
+    <xsl:variable name="range" select="($query//*[@id = $node-id and (self::fct:property or self::fct:property-of)]/fct:value[@rangeStart or @rangeEnd])[1]"/>
+    <section class="flex min-w-0 flex-col gap-2 px-2 py-2" aria-label="Calendar and range"
+      data-maestro-calendar="true" data-component-urn="{mctx:component/@uri}"
+      data-shape-uri="{string(mctx:metadata/mctx:entry[@name='shapeUri'][1])}"
+      data-property="{$property}" data-node-id="{$node-id}"
+      data-start="{$range/@rangeStart}" data-end="{$range/@rangeEnd}"
+      data-resolution="{$range/@uiResolution}" data-cell="{$range/@uiCell}">
+      <label class="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+        <span data-from-label="true">From</span>
+        <input type="datetime-local" data-from="true" class="h-9 min-w-0 rounded-md border bg-background px-2 text-xs text-foreground"/>
+      </label>
+      <label class="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+        <span data-to-label="true">To</span>
+        <input type="datetime-local" data-to="true" class="h-9 min-w-0 rounded-md border bg-background px-2 text-xs text-foreground"/>
+      </label>
+      <span data-warning="true" role="alert" class="text-xs text-destructive"/>
+      <div><button type="button" data-clear="true" hidden="hidden" class="rounded-md border px-2 py-1 text-xs hover:bg-accent">Clear</button></div>
+      <div class="mt-2 flex flex-col gap-2 border-t pt-2" aria-label="Temporal calendar">
+        <div class="flex w-full gap-1" role="group" aria-label="Calendar resolution">
+          <button type="button" data-zoom="years" class="flex-1 rounded-md border px-2 py-1 text-xs hover:bg-accent aria-pressed:bg-muted">Year</button>
+          <button type="button" data-zoom="months" class="flex-1 rounded-md border px-2 py-1 text-xs hover:bg-accent aria-pressed:bg-muted">Month</button>
+          <button type="button" data-zoom="weeks" class="flex-1 rounded-md border px-2 py-1 text-xs hover:bg-accent aria-pressed:bg-muted">Week</button>
+          <button type="button" data-zoom="days" class="flex-1 rounded-md border px-2 py-1 text-xs hover:bg-accent aria-pressed:bg-muted">Day</button>
+        </div>
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <button type="button" data-previous="true" aria-label="Previous" class="rounded px-2 py-1 hover:bg-accent disabled:opacity-30">‹</button>
+          <span data-title="true" class="font-medium"/>
+          <button type="button" data-next="true" aria-label="Next" class="rounded px-2 py-1 hover:bg-accent disabled:opacity-30">›</button>
+        </div>
+        <div data-grid="true" class="grid gap-1"/>
+        <span data-status="true" class="text-xs text-muted-foreground" aria-live="polite">Fetching calendar counts…</span>
+      </div>
+      <button type="button" hidden="hidden" data-add-action="true"
+        mui:action="fctQueryTreeApi.addProperty(undefined, event.currentTarget.dataset.property)"
+        xmlns:mui="gttp://ggg.maestro.ecosys/ns/ui#"/>
+      <button type="button" hidden="hidden" data-range-action="true"
+        mui:action="fctQueryTreeApi.setPropertyRange(undefined, event.currentTarget.dataset.node, event.currentTarget.dataset.start, event.currentTarget.dataset.end, 'dateTime', event.currentTarget.dataset.resolution, event.currentTarget.dataset.cell)"
+        xmlns:mui="gttp://ggg.maestro.ecosys/ns/ui#"/>
+      <textarea hidden="hidden" data-query="true"><xsl:value-of select="mctx:query-text"/></textarea>
+      <script><![CDATA[
+(async function () {
+  const script = document.currentScript;
+  const root = script && script.closest('[data-maestro-calendar]');
+  const api = window.MaestroProvider;
+  if (!root || !api) return;
+  const urn = root.dataset.componentUrn;
+  const signal = api.getMountSignal(urn);
+  if (!signal || signal.aborted) return;
+  const part = name => root.querySelector('[data-' + name + ']');
+  const saved = Object.assign({}, root.dataset);
+  const DAY = 86400000;
+  const dateAt = (y, m, d = 1) => new Date(Date.UTC(y, m, d));
+  const iso = date => date.toISOString().slice(0, 10);
+  const plus = (date, days) => new Date(date.getTime() + days * DAY);
+  const monday = date => plus(date, -((date.getUTCDay() + 6) % 7));
+  const stamp = date => date.toISOString().slice(0, 19) + 'Z';
+  const local = value => {
+    const d = new Date(value || '');
+    return Number.isFinite(d.getTime()) ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+  };
+  const utc = value => value ? stamp(new Date(value)) : '';
+  const format = (date, options) => new Intl.DateTimeFormat(undefined, Object.assign({ timeZone: 'UTC' }, options)).format(date);
+  const dayBound = (value, edge) => {
+    const match = /^([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?/.exec(value || '');
+    if (!match) return null;
+    const y = Number(match[1]);
+    const m = match[2] ? Number(match[2]) : (edge === 'min' ? 1 : 12);
+    if (y < 1 || m < 1 || m > 12) return null;
+    const last = dateAt(y, m, 0).getUTCDate();
+    const d = match[3] ? Number(match[3]) : (edge === 'min' ? 1 : last);
+    if (d < 1 || d > last) return null;
+    return match[1] + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  };
+  const counts = new Map();
+  let domain = null, loaded = false;
+  let resolution = ['years', 'months', 'weeks', 'days'].includes(saved.resolution) ? saved.resolution : 'years';
+  let cell = saved.cell || '';
+  let year, month, weekStart;
+  const focus = () => {
+    let day = dayBound(saved.start, 'min') || dayBound(saved.end, 'min') || iso(new Date());
+    if (domain && day < domain.min) day = domain.min;
+    if (domain && day > domain.max) day = domain.max;
+    const date = new Date(day + 'T00:00:00Z');
+    year = date.getUTCFullYear(); month = date.getUTCMonth(); weekStart = monday(date);
+  };
+  const intersects = (start, end) => !domain || (iso(start) <= domain.max && iso(plus(end, -1)) >= domain.min);
+  const commit = (start, end, selected) => {
+    let node = saved.nodeId;
+    if (!node) {
+      if (!start) return;
+      const add = part('add-action');
+      add.dataset.property = saved.property;
+      add.click();
+      node = 'property-filter-' + encodeURIComponent(saved.property);
+    }
+    const action = part('range-action');
+    Object.assign(action.dataset, { node, start, end, resolution: start ? resolution : '', cell: selected });
+    action.click();
+  };
+  const choose = (start, end, key) => {
+    cell = key;
+    if (domain && iso(start) < domain.min) start = new Date(domain.min + 'T00:00:00Z');
+    if (domain && iso(plus(end, -1)) > domain.max) end = plus(new Date(domain.max + 'T00:00:00Z'), 1);
+    const a = stamp(start), b = stamp(new Date(end.getTime() - 1000));
+    part('from').value = local(a); part('to').value = local(b);
+    commit(a, b, key);
+    render();
+  };
+  const addCell = (key, start, end, label, count) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.disabled = !intersects(start, end);
+    const from = (saved.start || '').slice(0, 10), to = (saved.end || '').slice(0, 10);
+    const tone = cell === key ? ' bg-muted/70 ring-1 ring-border/60'
+      : from && to && iso(start) <= to && iso(plus(end, -1)) >= from ? ' border-primary/60 bg-primary/10'
+      : loaded && count === 0 ? ' bg-muted/30 text-muted-foreground/50 opacity-50' : ' hover:bg-accent';
+    button.className = 'flex flex-col items-center rounded border px-1 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-25' + tone;
+    for (const text of [label, loaded ? String(count) : '–']) {
+      const span = document.createElement('span');
+      span.textContent = text;
+      button.appendChild(span);
+    }
+    button.addEventListener('click', () => {
+      if (key.startsWith('month:')) month = start.getUTCMonth();
+      if (key.startsWith('week:')) weekStart = start;
+      choose(start, end, key);
+    });
+    part('grid').appendChild(button);
+  };
+  const page = step => {
+    if (resolution === 'years') return [dateAt(year + step, 0), dateAt(year + step + 1, 0)];
+    if (resolution === 'weeks') return [plus(weekStart, step * 7), plus(weekStart, step * 7 + 7)];
+    return [dateAt(year, month + step), dateAt(year, month + step + 1)];
+  };
+  const render = () => {
+    root.querySelectorAll('[data-zoom]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.zoom === resolution)));
+    part('title').textContent = resolution === 'years' ? String(year)
+      : resolution === 'weeks' ? 'Week of ' + iso(weekStart)
+      : format(dateAt(year, month), { month: 'long', year: 'numeric' });
+    for (const [name, step] of [['previous', -1], ['next', 1]]) {
+      const bounds = page(step);
+      part(name).disabled = !intersects(bounds[0], bounds[1]);
+    }
+    const grid = part('grid');
+    grid.replaceChildren();
+    grid.style.gridTemplateColumns = 'repeat(' + (resolution === 'days' || resolution === 'weeks' ? 7 : 3) + ', minmax(0, 1fr))';
+    const count = date => counts.get(iso(date)) || 0;
+    if (resolution === 'years') {
+      for (let m = 0; m < 12; m++) {
+        const prefix = year + '-' + String(m + 1).padStart(2, '0') + '-';
+        let total = 0;
+        for (const [key, n] of counts) if (key.startsWith(prefix)) total += n;
+        addCell('month:' + year + '-' + m, dateAt(year, m), dateAt(year, m + 1), format(dateAt(year, m), { month: 'short' }), total);
+      }
+    } else if (resolution === 'months') {
+      for (let start = monday(dateAt(year, month)); start < dateAt(year, month + 1); start = plus(start, 7)) {
+        let total = 0;
+        for (let i = 0; i < 7; i++) if (plus(start, i).getUTCMonth() === month) total += count(plus(start, i));
+        addCell('week:' + iso(start), start, plus(start, 7), iso(start).slice(5), total);
+      }
+    } else {
+      const first = resolution === 'weeks' ? weekStart : dateAt(year, month);
+      const length = resolution === 'weeks' ? 7 : dateAt(year, month + 1, 0).getUTCDate();
+      for (let i = 0; i < length; i++) {
+        const day = plus(first, i);
+        addCell('day:' + iso(day), day, plus(day, 1),
+          resolution === 'weeks' ? format(day, { weekday: 'short' }) : String(day.getUTCDate()), count(day));
+      }
+    }
+  };
+  const edited = () => {
+    cell = '';
+    const from = part('from').value, to = part('to').value;
+    const fits = v => !domain || (v.slice(0, 10) >= domain.min && v.slice(0, 10) <= domain.max);
+    part('warning').textContent = from && to && from > to ? 'From must not be after To.'
+      : (from && !fits(from)) || (to && !fits(to)) ? 'Date selection is outside the available range.' : '';
+    if (from && to && !part('warning').textContent) commit(utc(from), utc(to), '');
+    render();
+  };
+  part('from').value = local(saved.start);
+  part('to').value = local(saved.end);
+  part('from').addEventListener('change', edited);
+  part('to').addEventListener('change', edited);
+  part('clear').hidden = !(saved.start || saved.end);
+  part('clear').addEventListener('click', () => {
+    cell = ''; part('from').value = ''; part('to').value = '';
+    commit('', '', '');
+  });
+  root.querySelectorAll('[data-zoom]').forEach(button => button.addEventListener('click', () => {
+    resolution = button.dataset.zoom;
+    if (saved.start && saved.end) commit(saved.start, saved.end, cell);
+    render();
+  }));
+  for (const [name, step] of [['previous', -1], ['next', 1]]) part(name).addEventListener('click', () => {
+    const start = page(step)[0];
+    year = start.getUTCFullYear(); month = start.getUTCMonth();
+    if (resolution === 'weeks') weekStart = start; else weekStart = monday(start);
+    render();
+  });
+  focus();
+  render();
+  try {
+    const stylesheet = api.getStylesheet(signal);
+    const parse = source => new DOMParser().parseFromString(source, 'application/xml');
+    const source = parse(part('query').value);
+    const envelope = parse('<calendar-domain-query/>');
+    envelope.documentElement.setAttribute('node-id', saved.nodeId || 'calendarProbe');
+    envelope.documentElement.setAttribute('property', saved.property);
+    envelope.documentElement.appendChild(envelope.importNode(source.documentElement, true));
+    const derived = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(envelope), signal);
+    const compiled = await api.compileQuery(derived, saved.shapeUri, stylesheet, signal);
+    const evidence = await api.executeEvidenceQuery({
+      addr: source.documentElement.getAttribute('addr') || '', sparql: compiled.sparql,
+      timeoutMs: compiled.timeoutMs, maxResponseBytes: 4000000, allowPartial: true
+    }, signal);
+    signal.throwIfAborted();
+    if (evidence.status < 200 || evidence.status >= 300) throw new Error('Calendar query returned HTTP ' + evidence.status + '.');
+    const payload = JSON.parse(new TextDecoder().decode(evidence.bytes));
+    let min = null, max = null;
+    for (const row of payload.results.bindings) {
+      const raw = row.maestro_day && row.maestro_day.value;
+      const low = dayBound(raw, 'min'), high = dayBound(raw, 'max');
+      if (!low || !high) continue;
+      if (!min || low < min) min = low;
+      if (!max || high > max) max = high;
+      const full = /^[0-9]{4}-[0-9]{2}-[0-9]{2}/.exec(raw);
+      if (full) counts.set(full[0], (counts.get(full[0]) || 0) + Number(row.maestro_count.value));
+    }
+    if (!min) throw new Error('No valid date domain returned for this property.');
+    domain = { min, max };
+    loaded = true;
+    part('from-label').textContent = 'From (min: ' + min + ')';
+    part('to-label').textContent = 'To (max: ' + max + ')';
+    for (const name of ['from', 'to']) { part(name).min = min + 'T00:00'; part(name).max = max + 'T23:59'; }
+    part('status').textContent = evidence.partial || payload.results.bindings.length >= 10000 ? 'Counts are incomplete (query limit reached).' : '';
+    focus();
+    render();
+  } catch (error) {
+    if (signal.aborted) return;
+    part('status').textContent = '';
+    root.dispatchEvent(new CustomEvent('maestro:provider-error', { bubbles: true,
+      detail: { message: error instanceof Error ? error.message : 'Calendar lookup failed.' } }));
+  }
+  if (!signal.aborted) root.dispatchEvent(new CustomEvent('maestro:provider-rendered', { bubbles: true, detail: { componentUrn: urn } }));
+})();
+      ]]></script>
+    </section>
+  </xsl:template>
+</xsl:stylesheet>
+""" .

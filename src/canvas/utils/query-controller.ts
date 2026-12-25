@@ -69,7 +69,7 @@ export type ShareableUiState = {
   showResultBadges?: boolean;
   /** Explicit state for the Badges toolbar toggle. */
   badgesToggle?: boolean;
-  querySourceFormat?: "xml" | "sparql" | "alphabet-xml" | "alphabet-sparql" | "list-values-xml" | "list-values-sparql" | "response" | "perspectives-sparql" | "providers-sparql" | "analysis-sparql" | "analysis-context-sparql";
+  querySourceFormat?: "xml" | "sparql" | "alphabet-xml" | "alphabet-sparql" | "list-values-xml" | "list-values-sparql" | "response" | "perspectives-sparql" | "providers-sparql" | "analysis-sparql" | "analysis-context-sparql" | "url-builder";
   defaultLeftTab?: "facets" | "personal" | "community";
   focusListOrder?: "Properties" | "Roles";
   focusWidgetsSuppressed?: boolean;

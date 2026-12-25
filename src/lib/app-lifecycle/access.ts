@@ -195,13 +195,14 @@ export function selectMaestroCapabilities(snapshot: MaestroAccessSnapshot, input
   const userSignal = initializationFailed ? "red" : snapshot.context.proxyTransport === "unavailable" ? "amber" : status !== null && status >= 500 && status < 600 ? "red"
     : status !== null && status >= 400 && status < 500 && !challenge ? "amber"
     : challenge ? "pulsingAmber"
-    : sessionReady && status !== null && status >= 200 && status < 300 ? (policyReady ? "green" : initializing ? "pulsingGreen" : "red")
+    : sessionReady && status !== null && status >= 200 && status < 300
+      ? (policyReady ? "green" : initializing ? "pulsingGreen" : "red")
     : "amber";
   const userSignalLabel = initializationFailed ? "Personal initialization failed" : snapshot.context.proxyTransport === "unavailable" ? "Maestro proxy unavailable — personal authentication not reverified" : challenge ? "401 — awaiting authenticated result"
     : status !== null && status >= 400 ? `HTTP ${status}`
-    : initializing ? `${status !== null && status >= 200 && status < 300 ? `HTTP ${status} — authenticated; ` : ""}Loading personal store`
-    : userSignal === "green" ? `HTTP ${status} — ready`
     : userSignal === "pulsingGreen" ? `HTTP ${status} — authenticated; personal policies not ready`
+    : initializing ? (status !== null && status >= 200 && status < 300 ? `HTTP ${status} — authenticated; reconciling personal policies` : "Loading personal store")
+    : userSignal === "green" ? `HTTP ${status} — ready`
     : snapshot.context.loginPending ? "Connecting"
     : snapshot.context.authState === "degraded" ? "Personal endpoint request failed" : "No authenticated response yet";
   const queryMatches = Boolean(input.queryKey) && snapshot.context.queryKey === input.queryKey;
@@ -224,6 +225,7 @@ export function selectMaestroCapabilities(snapshot: MaestroAccessSnapshot, input
     canShowStatusFacet: bookmarked,
     canShowRecordStatusActions: bookmarked && Boolean(input.recordSelected),
     canApproveProvider: bookmarked && policyReady && Boolean(input.providersActive),
+    bookmarkChecking: policyReady && queryMatches && snapshot.context.bookmark === "checking",
     bookmarkVerified: policyReady && queryMatches && (snapshot.context.bookmark === "bookmarked" || snapshot.context.bookmark === "unbookmarked"),
     bookmarkId: bookmarked ? snapshot.context.bookmarkId : "",
   };

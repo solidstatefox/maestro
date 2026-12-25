@@ -12,17 +12,55 @@ export type BrowserLogLevel = "trace" | "debug" | "info" | "warn" | "error" | "f
 const logger = pino({
   name: "maestro-browser",
   level: "silent",
-  browser: { asObject: true },
+  browser: { asObject: false },
+});
+// Provisioning warnings are operationally important and must remain visible
+// even when optional browser diagnostics are disabled.
+const operationalWarningLogger = pino({
+  name: "maestro-browser",
+  level: "warn",
+  browser: { asObject: false },
 });
 let enabled = false;
-let logLevel: BrowserLogLevel = "debug";
+let logLevel: BrowserLogLevel = "error";
 let installed = false;
 const loggingListeners = new Set<() => void>();
+let timersEnabled = true;
+const timerListeners = new Set<() => void>();
+let lifecycleDetailsEnabled = true;
+const lifecycleDetailsListeners = new Set<() => void>();
+export function subscribeMaestroTimers(listener: () => void): () => void {
+  timerListeners.add(listener);
+  return () => timerListeners.delete(listener);
+}
+export function getMaestroTimersEnabled(): boolean { return timersEnabled; }
+export function subscribeMaestroLifecycleDetails(listener: () => void): () => void {
+  lifecycleDetailsListeners.add(listener);
+  return () => lifecycleDetailsListeners.delete(listener);
+}
+export function getMaestroLifecycleDetailsEnabled(): boolean { return lifecycleDetailsEnabled; }
+export function configureMaestroLifecycleDetails(active: boolean): void {
+  if (lifecycleDetailsEnabled === active) return;
+  lifecycleDetailsEnabled = active;
+  for (const listener of lifecycleDetailsListeners) listener();
+}
+export function configureMaestroTimers(active: boolean): void {
+  if (timersEnabled === active) return;
+  timersEnabled = active;
+  for (const listener of timerListeners) listener();
+}
 export function subscribeMaestroBrowserLogging(listener: () => void): () => void {
   loggingListeners.add(listener);
   return () => loggingListeners.delete(listener);
 }
 export function getMaestroBrowserLoggingEnabled(): boolean { return enabled; }
+
+/** Emit a sanitized Pino warning for best-effort operations, independent of diagnostic preferences. */
+export function logMaestroOperationalWarning(event: string, details: unknown = {}): void {
+  const safeEvent = safeMaestroLogMessage(event).replace(/[^a-zA-Z0-9._-]+/g, ".").slice(0, 96);
+  const fields = safeMaestroLogDetails(details);
+  operationalWarningLogger.warn({ component: "maestro-browser", event: safeEvent, ...fields }, safeEvent);
+}
 
 /** Events are stable identifiers; the details allow-list prevents RDF/query leaks. */
 export function logMaestroBrowser(level: BrowserLogLevel, event: string, ...details: unknown[]): void {
@@ -37,7 +75,7 @@ export function logMaestroBrowserCheckpoint(event: string, details: unknown = {}
   if (!enabled) return;
   const safeEvent = safeMaestroLogMessage(event).replace(/[^a-zA-Z0-9._-]+/g, ".").slice(0, 96);
   const fields = safeMaestroLogDetails(details);
-  console.info(`[${safeEvent}]`, fields);
+  logger.info({ component: "maestro-browser", event: safeEvent, ...fields }, safeEvent);
 }
 
 /** One typed interface for client lifecycle, display, storage, and proxy events. */

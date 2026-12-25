@@ -1,17 +1,76 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { CalendarDateRangePicker } from "@/components/ui/date-time-picker";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { changeProviderScriptPermission } from "@/lib/approval-update";
+import { readClientProviderScriptPermissions } from "@/lib/client-policy-approvals";
+import { useAskBeforeRunningScriptsSettings } from "@/canvas/sheet/settings";
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { ErrorDetails } from "@/components/ui/error-details";
-import { installMaestroProviderBridge, mountMaestroProviderHtml, registerMaestroProviderMount, unregisterMaestroProviderMount, registerProviderFurniture, updateProviderFacetValues, registerProviderShareNavigation } from "@/lib/maestro-provider-dom";
+import { installMaestroProviderBridge, mountMaestroProviderHtml, providerMarkupContainsScripts, registerMaestroProviderMount, unregisterMaestroProviderMount, registerProviderFurniture, updateProviderFacetValues, registerProviderShareNavigation } from "@/lib/maestro-provider-dom";
 import type { ProviderFurnitureChannel, ProviderWorkspaceMemo } from "@/lib/provider-workspace-furniture";
 import { transformProviderXslt } from "@/lib/maestro-provider-xslt";
 import type { MaestroQueryScope, MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
+import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
+
+type ProviderCalendarMount = { element: HTMLElement; root: Root; listener: EventListener };
+const providerCalendarMounts = new WeakMap<HTMLElement, ProviderCalendarMount[]>();
+
+function unmountProviderCalendarPickers(target: HTMLElement | null) {
+  if (!target) return;
+  for (const mount of providerCalendarMounts.get(target) ?? []) {
+    mount.element.removeEventListener("maestro:calendar-domain-ready", mount.listener);
+    mount.root.unmount();
+  }
+  providerCalendarMounts.delete(target);
+}
+
+function mountProviderCalendarPickers(componentUrn: string) {
+  const target = document.getElementById(componentUrn);
+  if (!target) return;
+  const mounts: ProviderCalendarMount[] = [];
+  for (const element of Array.from(target.querySelectorAll<HTMLElement>("[data-maestro-calendar-picker]"))) {
+    const root = createRoot(element);
+    const render = () => {
+      const ready = element.dataset.domainReady === "true";
+      const error = element.dataset.domainError ?? "";
+      if (error) {
+        root.render(<div role="alert" className="px-2 py-2 text-xs text-destructive">{error}</div>);
+      } else if (!ready) {
+        root.render(<div className="px-2 py-3 text-xs text-muted-foreground" aria-live="polite">Finding date range…</div>);
+      } else {
+        root.render(<CalendarDateRangePicker
+          nodeId={element.dataset.nodeId ?? ""}
+          minDate={element.dataset.minDate ?? ""}
+          maxDate={element.dataset.maxDate ?? ""}
+          start={element.dataset.start ?? ""}
+          end={element.dataset.end ?? ""}
+        />);
+      }
+    };
+    const listener: EventListener = () => render();
+    element.addEventListener("maestro:calendar-domain-ready", listener);
+    mounts.push({ element, root, listener });
+    render();
+  }
+  providerCalendarMounts.set(target, mounts);
+}
+
+function mountProviderMarkup(componentUrn: string, markup: string) {
+  const target = document.getElementById(componentUrn);
+  unmountProviderCalendarPickers(target);
+  mountMaestroProviderHtml(componentUrn, markup);
+  mountProviderCalendarPickers(componentUrn);
+}
+
 
 /** React proposes a mount; the foreground XState invocation owns its entire
  * lifetime, including XSLT, scripts, subscriptions and local worker processing. */
 export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, queryXml, resultXml,
-  describeXml, approved, metadata, facetValues, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource,
+  describeXml, approved, metadata, facetValues, populationEvidence, providerAnnotations, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource,
   foregroundCoordinator, foregroundGeneration, foregroundReady, scope: providerScope, onRendered, onOpenShareUrl }: {
   providerUri: string;
   componentUrn: string;
@@ -22,6 +81,8 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   approved: boolean;
   metadata?: Record<string, string>;
   facetValues?: Record<string, string[]>;
+  populationEvidence?: ProviderPopulationEvidence;
+  providerAnnotations?: Array<{ name: string; value: string; kind?: "iri" | "literal" }>;
   furniture?: ProviderFurnitureChannel;
   workspaceMemo?: ProviderWorkspaceMemo;
   highlightQueryNode?: (id:string)=>void;
@@ -37,10 +98,18 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   const [incomplete,setIncomplete]=useState(false);
   const [incompleteMessage,setIncompleteMessage]=useState("");
   const [providerError,setProviderError]=useState("");
+  const [permissionRequired,setPermissionRequired]=useState(false);
+  const [permissionDialogOpen,setPermissionDialogOpen]=useState(false);
+  const [permissionSaving,setPermissionSaving]=useState(false);
   const [retryRevision,setRetryRevision]=useState(0);
+  const { askBeforeRunningScripts, loaded: scriptPermissionSettingLoaded } = useAskBeforeRunningScriptsSettings();
+  const permissionSignal=useRef<AbortSignal|null>(null);
+  const pendingScriptMarkup=useRef<string|null>(null);
   const facetSnapshot=useRef(facetValues);
   const shareNavigation=useRef(onOpenShareUrl);
+  const renderedCallback=useRef(onRendered);
   useLayoutEffect(()=>{shareNavigation.current=onOpenShareUrl;},[onOpenShareUrl]);
+  useLayoutEffect(()=>{renderedCallback.current=onRendered;},[onRendered]);
   useLayoutEffect(()=>{
     const receive=(event:Event)=>{
       const detail=(event as CustomEvent<{componentUrn?:string;incomplete?:boolean;message?:string}>).detail;
@@ -60,19 +129,30 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   useLayoutEffect(() => {
     const target = document.getElementById(componentUrn);
     if (!target) return;
-    if (!approved || !foregroundReady || !foregroundCoordinator) return;
+    if (!approved || !foregroundReady || !foregroundCoordinator || !scriptPermissionSettingLoaded) return;
+    // The execution coordinator validates the supplied ownership scope and
+    // generation. Do not compare the selected Perspective URI with providerUri:
+    // the selected Perspective and its implementation provider are distinct IDs.
     const receiveRendered = (event: Event) => {
       const detail = (event as CustomEvent<{componentUrn?:string}>).detail;
-      if (detail?.componentUrn === componentUrn) onRendered?.();
+      if (detail?.componentUrn === componentUrn) renderedCallback.current?.();
     };
     const receiveProviderError = (event: Event) => {
-      const detail = (event as CustomEvent<{message?:string}>).detail;
+      const detail = (event as CustomEvent<{message?:string;terminal?:boolean}>).detail;
       setProviderError(detail?.message ?? "The provider reported an unspecified error.");
+      // Providers may report a recoverable/partial diagnostic while other
+      // requests are still running. They mark those events terminal:false;
+      // an unqualified error is a terminal failure and releases the indicator.
+      if (detail?.terminal !== false) renderedCallback.current?.();
     };
     target.addEventListener("maestro:provider-rendered", receiveRendered);
     target.addEventListener("maestro:provider-error", receiveProviderError);
     target.addEventListener("maestro:provider-action-error", receiveProviderError);
     setProviderError(metadata?.error ?? "");
+    setPermissionRequired(false);
+    setPermissionDialogOpen(false);
+    permissionSignal.current=null;
+    pendingScriptMarkup.current=null;
     // This controller is only the caller's withdrawal signal. It does not
     // authorize work or become the bridge mount signal.
     const intent = new AbortController();
@@ -88,6 +168,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       const lifetime = new Promise<void>(resolve => { finish = resolve; });
       const cleanup = () => {
         try {
+          unmountProviderCalendarPickers(target);
           const wasCurrent = window.MaestroProvider?.getMountSignal(componentUrn) === signal;
           if(mountedLease.current===signal)mountedLease.current=null;
           unregisterMaestroProviderMount(componentUrn, signal);
@@ -96,21 +177,42 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       };
       signal.addEventListener("abort", cleanup, {once:true});
       try {
-        registerMaestroProviderMount(componentUrn, signal, scope);
+        registerMaestroProviderMount(componentUrn, signal, scope, queryXml, stylesheet);
         if(shareNavigation.current)registerProviderShareNavigation(signal,{queryXml,openShareUrl:url=>shareNavigation.current?.(url)??false});
         mountedLease.current=signal;
         updateProviderFacetValues(signal,facetSnapshot.current);
         if (furniture) { target.replaceChildren(); target.removeAttribute("role"); registerProviderFurniture(signal, furniture, navigateQueryNode, {queryXml, hostUrn:componentUrn, memo:workspaceMemo, highlightNode:highlightQueryNode, bindResource:bindQueryNodeResource}); }
-        const markup = await transformProviderXslt(stylesheet, {queryXml, describeXml, resultXml, componentUrn, metadata, facetValues:facetSnapshot.current}, signal);
-        if (current()) mountMaestroProviderHtml(componentUrn, markup);
+        const markup = await transformProviderXslt(stylesheet, {queryXml, describeXml, resultXml, componentUrn, metadata, facetValues:facetSnapshot.current, populationEvidence, providerAnnotations}, signal);
+        if (current()) {
+          // OFF is a hard bypass: do not inspect script permissions, read the
+          // Status graph, or display a permission prompt. The transformed
+          // provider output is mounted and its scripts run normally.
+          if (!askBeforeRunningScripts || !providerMarkupContainsScripts(markup)) {
+            mountProviderMarkup(componentUrn, markup);
+          } else {
+            const permissions = await readClientProviderScriptPermissions([providerUri], signal, scope);
+            signal.throwIfAborted();
+            if (current() && permissions.get(providerUri) === true) {
+              mountProviderMarkup(componentUrn, markup);
+            } else if (current()) {
+              permissionSignal.current=signal;
+              pendingScriptMarkup.current=markup;
+              setPermissionRequired(true);
+              setProviderError("This provider's current implementation has not been granted script permission.");
+              setPermissionDialogOpen(true);
+              renderedCallback.current?.();
+            }
+          }
+        }
       } catch (error) {
         if (current()) {
           const message = error instanceof Error ? error.message : "Provider rendering failed.";
           setProviderError(message);
+          unmountProviderCalendarPickers(target);
           target.replaceChildren();
           target.removeAttribute("role");
           furniture?.fail(signal, message);
-          onRendered?.();
+          renderedCallback.current?.();
         }
       }
       await lifetime;
@@ -120,19 +222,58 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
         setProviderError(error instanceof Error ? error.message : "Provider execution failed.");
         target.replaceChildren();
         target.removeAttribute("role");
-        onRendered?.();
+        renderedCallback.current?.();
       }
     });
     return () => {
-      intent.abort();
+       intent.abort();
       target.removeEventListener("maestro:provider-rendered", receiveRendered);
       target.removeEventListener("maestro:provider-error", receiveProviderError);
       target.removeEventListener("maestro:provider-action-error", receiveProviderError);
     };
-  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady, providerScope, onRendered, retryRevision]);
+  }, [providerUri, componentUrn, stylesheet, queryXml, resultXml, describeXml, approved, metadata, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource, foregroundCoordinator, foregroundGeneration, foregroundReady, providerScope, retryRevision, populationEvidence, providerAnnotations, askBeforeRunningScripts, scriptPermissionSettingLoaded]);
+  const requestScriptPermission = async () => {
+    const signal=permissionSignal.current;
+    const markup=pendingScriptMarkup.current;
+    if (!signal || signal.aborted || !markup || permissionSaving) return;
+    setPermissionSaving(true);
+    try {
+      await changeProviderScriptPermission(providerUri,true,queryXml,signal);
+      if (signal.aborted || window.MaestroProvider?.getMountSignal(componentUrn)!==signal) return;
+      mountProviderMarkup(componentUrn,markup);
+      pendingScriptMarkup.current=null;
+      permissionSignal.current=null;
+      setPermissionRequired(false);
+      setPermissionDialogOpen(false);
+      setProviderError("");
+      renderedCallback.current?.();
+    } catch (error) {
+      setProviderError(error instanceof Error ? error.message : "Could not save provider script permission.");
+    } finally {
+      setPermissionSaving(false);
+    }
+  };
   return <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col">
     <IncompleteWidgetIndicator source={providerUri} localStatus={{incomplete,message:incompleteMessage}} onRetry={()=>setRetryRevision(value=>value+1)}/>
-    {providerError && <ErrorDetails prefix="Facet provider" error={providerError} onRetry={()=>setRetryRevision(value=>value+1)} />}
-    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} data-maestro-stylesheet={stylesheet} />
+    {permissionRequired && providerError && <div role="alert" className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-destructive/40 p-2 text-sm text-destructive">
+      <span className="min-w-0 flex-1">{providerError}</span>
+      <Button type="button" size="sm" variant="outline" onClick={()=>setPermissionDialogOpen(true)}>Review script permission</Button>
+    </div>}
+    {providerError && !permissionRequired && <ErrorDetails prefix="Facet provider" error={providerError} onRetry={()=>setRetryRevision(value=>value+1)} />}
+    <Dialog open={permissionDialogOpen} onOpenChange={setPermissionDialogOpen}>
+      <DialogContent aria-label="Provider script permission">
+        <div className="space-y-2">
+          <h2 className="text-base font-semibold">Provider script permission required</h2>
+          <p className="text-sm text-muted-foreground">This provider includes JavaScript needed to complete its rendering and interactions. Maestro has kept those scripts inactive because permission has not been granted for this provider implementation.</p>
+          <p className="break-all text-xs text-muted-foreground">{providerUri}</p>
+          <p className="text-sm">Grant permission for this implementation? A changed implementation will require permission again.</p>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={()=>setPermissionDialogOpen(false)}>Not now</Button>
+          <Button type="button" disabled={permissionSaving} onClick={()=>void requestScriptPermission()}>{permissionSaving ? "Saving…" : "Allow provider scripts"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col" id={componentUrn} data-maestro-provider={providerUri} data-approved={approved ? "true" : "false"} />
   </div>;
 }

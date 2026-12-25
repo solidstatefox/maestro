@@ -10,26 +10,47 @@ import { sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import {loadPersonalAuthSession} from "./personal-auth";
 import {providerEvidenceSession} from "./provider-evidence-auth";
 import {personalAuthenticatedFetch} from "./client-personal-request";
+import {personalAuthenticatedFctFetch} from "./client-personal-request";
+import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import {inheritQueryQueueObservation} from "./query-queue-observation";
 import {inheritActorQueryAuthority} from "./app-lifecycle/actor-query-authority";
 import { sparqlBindingsToXml } from "@/lib/sparql-results-xml";
 
+export class ProviderFctExecutionError extends Error {
+  constructor(message: string, readonly responseXml: string, readonly status: number) {
+    super(message);
+    this.name = "ProviderFctExecutionError";
+  }
+}
+
 export type ProviderQueryRequest =
   | { kind: "fct"; queryXml: string; requireComplete?: boolean }
-  | { kind: "sparql"; addr: string; sparql: string };
+  | { kind: "sparql"; addr: string; sparql: string; label?: string };
 
 export { sparqlBindingsToXml } from "@/lib/sparql-results-xml";
 export async function executeProviderDerivedQuery(query: ProviderQueryRequest, signal?: AbortSignal, scope?: MaestroQueryScope): Promise<string> {
   if (!scope) throw new DOMException("Provider has no owning XState view", "AbortError");
   if (query.kind === "fct") {
     if (!query.queryXml || query.queryXml.length > 200000) throw new Error("A bounded derived FCT query is required.");
-    const response = await cachedFetchFct("/proxy/api/fct", {
+    const init: RequestInit = {
       method: "POST", cache: "no-store", signal,
-      headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon,  "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Query-Label": "XSLTProvider" },
+      headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon, "x-maestro-debug-source":"urn:maestro:component:FacetShaclValidation", "x-maestro-debug-component":"FacetShaclValidation", "Content-Type": "text/xml; charset=utf-8", "X-Maestro-Query-Label": "XSLTProvider" },
       body: query.queryXml,
-    });
+    };
+    const validationDocument = new DOMParser().parseFromString(query.queryXml, "application/xml");
+    const validationViewType = Array.from(validationDocument.getElementsByTagName("*")).find(node => node.localName === "view")?.getAttribute("type");
+    const validationView = validationViewType === FCT_VIEW_TYPES.VALIDATE || validationViewType === FCT_VIEW_TYPES.VALIDATE_DATA;
+    const session = validationView ? await loadPersonalAuthSession() : null;
+    const response = session
+      ? await personalAuthenticatedFctFetch(session, "/proxy/api/fct", init, cachedFetchFct)
+      : await cachedFetchFct("/proxy/api/fct", init);
     const xml = await response.text();
-    if (!response.ok || (query.requireComplete && (response.status !== 200 || response.headers.get("X-Maestro-Incomplete") === "true"))) throw new Error(`Provider FCT query failed (HTTP ${response.status}): ${sanitizeUpstreamDiagnostic(xml, Infinity)}`);
+    if (!response.ok || (query.requireComplete && (response.status !== 200 || response.headers.get("X-Maestro-Incomplete") === "true"))) {
+      throw new ProviderFctExecutionError(
+        `Provider FCT query failed (HTTP ${response.status}): ${sanitizeUpstreamDiagnostic(xml, Infinity)}`,
+        xml, response.status,
+      );
+    }
     return xml;
   }
   if (!query.addr || !query.sparql || query.sparql.length > 250000) throw new Error("A graph address and bounded SPARQL query are required.");
@@ -49,7 +70,7 @@ export async function executeProviderDerivedQuery(query: ProviderQueryRequest, s
 /** Complete response evidence for approved consumers, using the existing
  * generic request-scoped SELECT path. No Results c1 alias, lossy XML adapter,
  * or implicit retry. Preserve upstream status and Anytime evidence. */
-export async function executeProviderEvidenceQuery(query: {addr:string; sparql:string; timeoutMs:number; maxResponseBytes?:number; deliveryTimeoutMs?:number; allowPartial?:boolean}, signal:AbortSignal, scope:MaestroQueryScope, operationClockId?:string) {
+export async function executeProviderEvidenceQuery(query: {addr:string; sparql:string; timeoutMs:number; label?:string; maxResponseBytes?:number; deliveryTimeoutMs?:number; allowPartial?:boolean}, signal:AbortSignal, scope:MaestroQueryScope, operationClockId?:string) {
   signal.throwIfAborted();
   if (!scope || !query.addr || !query.sparql || query.sparql.length > 100000 || (query.maxResponseBytes !== undefined && (!Number.isSafeInteger(query.maxResponseBytes) || query.maxResponseBytes < 1))) throw new Error("Invalid provider evidence query.");
   const session=providerEvidenceSession(query.addr,await loadPersonalAuthSession());

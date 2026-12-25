@@ -27,6 +27,7 @@ export {
   createGroupValuesQuery,
   createGroupMemberQuery,
   createDistinctCountQuery,
+  createCooccurringPropertyWidgetQuery,
 } from "./fct-query-derived";
 export type { QueryResultValue } from "./fct-query-derived";
 

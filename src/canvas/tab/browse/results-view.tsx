@@ -1,6 +1,6 @@
 "use client";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
-import { Fragment, memo, useState, type ReactNode, type Dispatch, type SetStateAction } from "react";
+import { Fragment, memo, useEffect, useState, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import { CornerDownLeft } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -8,7 +8,8 @@ import { ResultCardFixture } from "@/canvas/workspace-fixtures";
 import { DEFAULT_RECORD_TABLE, DEFAULT_RECORD_PROPERTY_CELL, DEFAULT_RECORD_VALUE_CELL, DEFAULT_RECORD_PROPERTY_BUTTON, DEFAULT_RECORD_VALUE_BUTTON } from "@/canvas/right/default-record-row-style";
 import { RDF_TYPE_URI } from "@/canvas/utils/query-controller";
 import type { ProviderResultRow } from "@/lib/provider-workspace-furniture";
-import { toLabel } from "@/lib/uri-labels";
+import { getUriLabelRevision, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
+import { compactFctIri } from "@/lib/fct-iri";
 import type { FctResult, ScopeValue } from "@/canvas/utils/fct-response";
 import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 type Preview = { kind: "record" | "facet"; label: string; direction: "forward" | "reverse" } | null;
@@ -27,6 +28,8 @@ const EvidenceBadges=memo(function EvidenceBadges({badges}:{badges:NonNullable<P
 });
 export interface BrowseResultsProps {
   results: FctResult[];
+  labelAddr?: string;
+  preferredLanguage?: string;
   scoreByUri?: ReadonlyMap<string, Pick<ProviderResultRow,"score"|"color"|"badges"|"blankNode">>;
   highlightedUri?: string;
   /** Opt-in for provider-owned cards; ordinary Browse retains its Record actions. */
@@ -58,11 +61,36 @@ export function recordMatchBoldMarkup(excerpt: string): string {
   return excerpt.replace(/&lt;(\/?)b&gt;/gi, "<$1b>")
     .replace(/<[^>]*>/g, tag => /^<\/?b>$/i.test(tag) ? tag : tag.replace(/</g, "&lt;").replace(/>/g, "&gt;"));
 }
-export function BrowseResults({ results, seenUris, selectedUri, expandedUris, setExpandedUris, showResultBadges, isRootView, liveQueryHasText, search, searchError, isLoading, operationClock, endpointReady, facetHoverPreview, tutorialMode, onSelectResult, onNavigateClass, onNavigateMatchProperty, renderBadge, scoreByUri, highlightedUri, onHighlightResult, emptyMessage, selectableCard = false }: BrowseResultsProps) {
+export function BrowseResults({ results, labelAddr = "", preferredLanguage = "en", seenUris, selectedUri, expandedUris, setExpandedUris, showResultBadges, isRootView, liveQueryHasText, search, searchError, isLoading, operationClock, endpointReady, facetHoverPreview, tutorialMode, onSelectResult, onNavigateClass, onNavigateMatchProperty, renderBadge, scoreByUri, highlightedUri, onHighlightResult, emptyMessage, selectableCard = false }: BrowseResultsProps) {
+  // The Result set uses the same Wikidata-aware SPARQL label builder and URI
+  // cache as Record. Load labels for the visible page so URI titles can update
+  // in place when the asynchronous label query completes.
+  const [, setUriLabelRevision] = useState(getUriLabelRevision);
+  useEffect(() => subscribeUriLabels(() => setUriLabelRevision(getUriLabelRevision())), []);
+  useEffect(() => {
+    if (!labelAddr.trim()) return;
+    const controller = new AbortController();
+    const uris = results.filter(item => item.termType === "uri").map(item => item.uri).concat(
+      results.flatMap(item => [
+        ...(item.scopeValues ?? []).flatMap(scopeValue => [
+          scopeValue.property,
+          ...scopeValue.values.filter(term => term.type === "uri").map(term => term.value),
+        ]),
+        ...item.matches.map(match => match.predicate ?? ""),
+      ]),
+    );
+    void loadSharedUriLabels({ addr: labelAddr, uris, preferredLanguage, signal: controller.signal }).catch(() => {});
+    return () => controller.abort();
+  }, [results, labelAddr, preferredLanguage]);
   return               <div data-results-scroll className="relative min-h-0 flex-1 overflow-y-auto p-2">
                 {!facetHoverPreview && results.map((item, index) => {
                   const isExpanded = expandedUris.has(item.uri);
                   const decoration = scoreByUri?.get(item.uri);
+                  const resultShortform = item.shortform ?? compactFctIri(item.uri);
+                  const existingResultTitle = item.title && item.title !== item.uri && item.title !== resultShortform;
+                  const displayTitle = item.termType === "uri"
+                    ? (existingResultTitle ? item.title! : knownUriLabel(item.uri) ?? item.title ?? toLabel(item.uri, "Class"))
+                    : item.title || item.uri;
                   const recordClasses = Array.from(new Set(
                     (item.scopeValues ?? [])
                       .filter((scopeValue) => scopeValue.property === RDF_TYPE_URI && scopeValue.direction === "forward")
@@ -94,7 +122,7 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                           {recordClasses.map((classIri, classIndex) => (
                             <Fragment key={classIri}>
                               {classIndex > 0 && <span className="text-sky-600/70 dark:text-sky-300/70" aria-hidden="true">·</span>}
-                              <button type="button" title={`Show all records of class ${classIri}`}
+                              <button type="button" about={classIri} title={`Show all records of class ${classIri}`}
                                 onClick={() => onNavigateClass(classIri)}
                                 className="cursor-pointer break-words rounded px-1 hover:bg-sky-200 hover:text-sky-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:hover:bg-sky-800 dark:hover:text-sky-100">{toLabel(classIri, "Class")}</button>
                             </Fragment>
@@ -110,7 +138,7 @@ export function BrowseResults({ results, seenUris, selectedUri, expandedUris, se
                         >
                           <span className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm ${seenUris?.has(item.uri) ? "font-normal" : "font-medium"} cursor-pointer`}>
                             {decoration?.color && <span aria-hidden="true" className="inline-block size-2 rounded-full" style={{backgroundColor:decoration.color}} />}
-                            <span>{item.title || (item.termType === "uri" ? toLabel(item.uri, "Class") : item.uri)}</span>
+                            <span about={item.termType === "uri" ? item.uri : undefined}>{displayTitle}</span>
                           </span>
                           <span className="mt-1 block break-all text-xs text-muted-foreground">
                             {decoration?.blankNode ? `_:${decoration.blankNode.label}` : item.uri}

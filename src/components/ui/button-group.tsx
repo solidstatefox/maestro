@@ -11,13 +11,13 @@ function ButtonGroup({ className, orientation = "horizontal", ...props }:
       role="group"
       data-orientation={orientation}
       className={cn(
-        "flex w-fit items-stretch [&>*:focus-visible]:relative [&>*:focus-visible]:z-10",
-        // Treat every direct control as a peer, not only native <button>
-        // elements. Popover triggers and other shadcn/Base controls can be
-        // the leading/trailing bookend just like the counter button.
+        "flex w-fit items-stretch [&>*:not([data-base-ui-focus-guard]):not([data-type=outside]):not([aria-owns]):focus-visible]:relative [&>*:not([data-base-ui-focus-guard]):not([data-type=outside]):not([aria-owns]):focus-visible]:z-10",
+        // Base UI inserts invisible focus guards as direct children while a
+        // popup is open. Ignore those guards when identifying the first and
+        // last controls, otherwise the first control loses its left radius.
         orientation === "horizontal"
-          ? "[&>*:not(:first-child)]:rounded-l-none [&>*:not(:last-child)]:rounded-r-none [&>*:not(:first-child)]:-ml-px"
-          : "flex-col [&>*:not(:first-child)]:rounded-t-none [&>*:not(:last-child)]:rounded-b-none [&>*:not(:first-child)]:-mt-px",
+          ? "[&>*:not(:nth-child(1_of_:not([data-base-ui-focus-guard],[data-type=outside],[aria-owns])))]:rounded-l-none [&>*:not(:nth-last-child(1_of_:not([data-base-ui-focus-guard],[data-type=outside],[aria-owns])))]:rounded-r-none [&>*:not(:nth-child(1_of_:not([data-base-ui-focus-guard],[data-type=outside],[aria-owns])))]:-ml-px"
+          : "flex-col [&>*:not(:nth-child(1_of_:not([data-base-ui-focus-guard],[data-type=outside],[aria-owns])))]:rounded-t-none [&>*:not(:nth-last-child(1_of_:not([data-base-ui-focus-guard],[data-type=outside],[aria-owns])))]:rounded-b-none [&>*:not(:nth-child(1_of_:not([data-base-ui-focus-guard],[data-type=outside],[aria-owns])))]:-mt-px",
         className,
       )}
       {...props}

@@ -11,7 +11,7 @@ import {ConfirmAction} from '@/components/ui/confirm-action';
 import {Tooltip,TooltipContent,TooltipTrigger} from '@/components/ui/tooltip';
 import {IncompleteWidgetIndicator} from "@/canvas/utils/incomplete-widget";
 import {ErrorDetails} from '@/components/ui/error-details';
-import {mutatePersonalGraph,deleteTensorGraphs,addPersonalSubgraph,readPersonalGraphs} from '@/lib/client-personal-graph-manager';
+import {mutatePersonalGraph,deleteTensorGraphs,addPersonalSubgraph,readPersonalGraphs,bootstrapPersonalGraphIndex} from '@/lib/client-personal-graph-manager';
 import type {PersonalContext} from '@/lib/client-personal-sparql';
 import {personalGraphTree,graphAddressTree,graphServerTree,tensorGraphCounts,graphSubtreeTargets,graphStatisticKeys,branchGraphIds,setSubtreeExpanded,type PersonalGraphCount,type PersonalGraphNode,type GraphStatistics} from '@/lib/personal-graph-tree';
 import {indexGraph,subgraphIri} from '@/lib/personal-graph-index';
@@ -55,17 +55,22 @@ function Manager({signal,scope,navigation}:{signal:AbortSignal;scope:MaestroQuer
  const [anytime,setAnytime]=useState("");
  const [closed,setClosed]=useState<Set<string>>(()=>new Set());const [activeTarget,setActiveTarget]=useState<string|null>(null);const [nodeErrors,setNodeErrors]=useState<Map<string,string>>(()=>new Map());
  const controls:GraphNodeControls={closed,activeTarget,nodeErrors,onDisclosure:iri=>setClosed(previous=>{const next=new Set(previous);if(next.has(iri))next.delete(iri);else next.add(iri);return next;}),onSubtree:(node,expand)=>setClosed(previous=>setSubtreeExpanded(previous,node,expand))};
- const [parent,setParent]=useState<string|null>(null),[suffix,setSuffix]=useState('');
+ const [parent,setParent]=useState<string|null>(null),[suffix,setSuffix]=useState('');const [pendingIndexGraphs,setPendingIndexGraphs]=useState<string[]>([]);
  const sourceTree=useMemo(()=>parseFctQueryXml(navigation.queryXml),[navigation.queryXml]);
  const executionAddress=sourceTree?parseFctExecutionAddress(sourceTree.attributes.addr??''):null;
  const endpoint=executionAddress?.endpoint;
  const addressGraph=executionAddress?.graph??'';
  const homeHref=(iri:string)=>{if(!ctx||!sourceTree||signal.aborted)return undefined;try{return graphServerHomeHref(sourceTree,iri||'$ALL$',ctx.endpoint,window.location.href);}catch{return undefined;}};
  const navigate=(href:string)=>{if(signal.aborted||lock.current)return;try{if(!navigation.openShareUrl(href))throw new Error('Could not open the graph Home query.');}catch(e){if(!signal.aborted)setError(e instanceof Error?e.message:String(e));}};
- const refresh=async(measure=false,root='')=>{
+ const refresh=async(measure=false,root='',persistIndex=false)=>{
   if(lock.current||signal.aborted)return;lock.current=true;setBusy(true);setInventoryValid(false);setError('');setActiveTarget(root);setAnytime("");
   try{
+   let inventoryComplete=true;const report=(message:string)=>{inventoryComplete=false;if(!signal.aborted){setAnytime(previous=>[previous,message].filter(Boolean).join("\n"));}};
    if(!endpoint)throw new Error('Select a graph server.');const c=await graphServerInventoryContext(endpoint,signal,scope);signal.throwIfAborted();
+   // Full VoID/catalog maintenance runs only after an explicit Refresh VoID
+   // action (or an explicitly requested subtree refresh).
+   if(persistIndex&&measure&&c.personal){const indexed=await bootstrapPersonalGraphIndex(c.personal,signal,scope,report,pendingIndexGraphs);setPendingIndexGraphs(previous=>previous.filter(target=>!indexed.some(graph=>graph.iri===target)));}
+   signal.throwIfAborted();
    const sameScope=ctx?.endpoint===c.endpoint&&ctx?.personal?.base===c.personal?.base;
    if(!sameScope){setGraphs([]);setNodeErrors(new Map());setClosed(new Set());}
    setContext(c);if(!root&&c.personal)setActiveTarget(c.personal.base);
@@ -73,7 +78,6 @@ function Manager({signal,scope,navigation}:{signal:AbortSignal;scope:MaestroQuer
    // metadata has no replacement value, but never carry over another server.
    const old=new Map((sameScope&&!c.personal?graphs:[]).map(row=>[row.iri,row]));
    const retain=(rows:PersonalGraphCount[])=>rows.map(row=>{const prior=old.get(row.iri);if(!prior||prior.incomplete)return row;const next={...row};for(const key of graphStatisticKeys){if(next[key]==null&&prior[key]!=null)next[key]=prior[key];}if(!next.incomplete)for(const key of ['subjects','predicates','objects'] as const){if(next.count!==null&&next[key]!=null&&next[key]>next.count)next[key]=null;}return next;});
-   let inventoryComplete=true;const report=(message:string)=>{inventoryComplete=false;if(!signal.aborted){setAnytime(previous=>[previous,message].filter(Boolean).join("\n"));}};
    let rows=retain(await readGraphServerInventory(c,signal,scope,measure,page=>{if(!signal.aborted)setGraphs(retain(page));},report));signal.throwIfAborted();setGraphs(rows);setInventoryValid(inventoryComplete);
    const known=new Set(rows.map(row=>row.iri));setNodeErrors(previous=>new Map([...previous].filter(([iri])=>known.has(iri))));
    if(measure&&(!c.personal||inventoryComplete)){
@@ -82,7 +86,7 @@ function Manager({signal,scope,navigation}:{signal:AbortSignal;scope:MaestroQuer
     const measured=new Map<string,Required<GraphStatistics>>(),unpersisted=new Set<string>();
     const setNodeError=(iri:string,error:string)=>setNodeErrors(previous=>{const next=new Map(previous);if(error)next.set(iri,error);else next.delete(iri);return next;});
     for(const iri of ordered){signal.throwIfAborted();setActiveTarget(iri);const previous=rows.find(row=>row.iri===iri)!;
-     try{const result=await refreshGraphServerStatistics(c,iri,previous,signal,scope);signal.throwIfAborted();measured.set(iri,result.statistics);if(result.errors.some(e=>e.startsWith("Index statistics write:"))||result.incomplete)unpersisted.add(iri);if(result.incomplete){setInventoryValid(false);setAnytime(previous=>[previous,result.errors.join("\n")||"One or more graph statistics are incomplete."].filter(Boolean).join("\n"));}setGraphs(current=>current.map(row=>row.iri===iri?{...row,...result.statistics,incomplete:!!result.incomplete}:row));setNodeError(iri,result.incomplete?result.errors.filter(e=>!/incomplete response|incomplete result|Anytime|S1TAT/i.test(e)).join('\n\n'):result.errors.join('\n\n'));}
+     try{const result=await refreshGraphServerStatistics(c,iri,previous,signal,scope,persistIndex);signal.throwIfAborted();measured.set(iri,result.statistics);if(result.errors.some(e=>e.startsWith("Index statistics write:"))||result.incomplete)unpersisted.add(iri);if(result.incomplete){setInventoryValid(false);setAnytime(previous=>[previous,result.errors.join("\n")||"One or more graph statistics are incomplete."].filter(Boolean).join("\n"));}setGraphs(current=>current.map(row=>row.iri===iri?{...row,...result.statistics,incomplete:!!result.incomplete}:row));setNodeError(iri,result.incomplete?result.errors.filter(e=>!/incomplete response|incomplete result|Anytime|S1TAT/i.test(e)).join('\n\n'):result.errors.join('\n\n'));}
      catch(e){signal.throwIfAborted();setNodeError(iri,e instanceof Error?e.message:String(e));}
     }
     if(c.personal&&inventoryComplete){
@@ -113,10 +117,12 @@ function Manager({signal,scope,navigation}:{signal:AbortSignal;scope:MaestroQuer
   const tensor=personal?tensorGraphCounts(personal.base,graphs):[];
  const tensorTotal=tensor.some(g=>g.count===null)?null:tensor.reduce((n,g)=>n+(g.count??0),0);
  let proposed:string|undefined;let suffixError='';if(personal&&parent&&suffix){try{proposed=subgraphIri(personal.base,parent,suffix);if(graphs.some(g=>g.iri===proposed)){suffixError='That graph is already registered.';proposed=undefined;}}catch(e){suffixError=e instanceof Error?e.message:String(e);}}
- const add=()=>{if(!parent||!proposed)return;const p=parent,s=suffix;setParent(null);void run(c=>addPersonalSubgraph(c,p,s,signal,scope));};
+ const add=()=>{if(!parent||!proposed)return;const p=parent,s=suffix;setParent(null);void run(async c=>{const target=await addPersonalSubgraph(c,p,s,signal,scope);setPendingIndexGraphs(previous=>previous.includes(target)?previous:[...previous,target]);});};
  const confirm=()=>{if(!action)return;const a=action;void run(async c=>{if(a.kind==='all')return deleteTensorGraphs(c,signal,scope);const latest=await readPersonalGraphs(c,signal,scope);if(!latest.some(g=>g.iri===a.iri))throw new Error('The graph is no longer registered.');return mutatePersonalGraph(c,a.iri,a.kind,signal,scope);});};
  return <section className="min-h-0 flex-1 space-y-3 overflow-auto p-4" aria-label="Graph Manager" data-maestro-graph-manager="true">
-  <header className="flex items-center justify-between gap-2"><div><h2 className="font-semibold">Graph Manager</h2>{ctx&&<p className="text-xs text-muted-foreground break-all">{ctx.endpoint} · {personal?'Personal':'Read-only'}</p>}{busy&&!inventoryValid&&<p role="status" className="text-xs text-muted-foreground">Loading inventory · {graphs.length.toLocaleString()} graphs loaded</p>}</div></header>
+  <header className="flex items-center justify-between gap-2"><div><h2 className="font-semibold">Graph Manager</h2>{ctx&&<p className="text-xs text-muted-foreground break-all">{ctx.endpoint} · {personal?'Personal':'Read-only'}</p>}{busy&&!inventoryValid&&<p role="status" className="text-xs text-muted-foreground">Loading inventory · {graphs.length.toLocaleString()} graphs loaded</p>}</div>
+    {personal&&<Button type="button" size="sm" variant="outline" disabled={busy||signal.aborted} onClick={()=>void refresh(true,'',true)} aria-label="Refresh Personal Graph Index and VoID statistics"><RefreshCw className={busy?"size-4 animate-spin motion-reduce:animate-none":"size-4"}/>Refresh VoID</Button>}
+   </header>
   {personal&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"><div><h3 className="font-medium">Tensor Results</h3><p className="text-sm tabular-nums">{(inventoryValid||!!anytime)?(tensorTotal===null?'Unknown total':`${countText(tensorTotal)} triples`):busy?"Reading…":"Unavailable"}</p></div>{tensor.length>0&&inventoryValid&&<Button variant="destructive" disabled={busy} onClick={()=>setAction({kind:'all'})}><Trash2/>Clear All</Button>}</div>}
   {error&&<ErrorDetails prefix="Graph Manager" error={error} onRetry={()=>void refresh(true)}/>}
   {ctx?.notice&&<p className="text-xs text-muted-foreground">{ctx.notice}</p>}
@@ -124,7 +130,7 @@ function Manager({signal,scope,navigation}:{signal:AbortSignal;scope:MaestroQuer
   <div className="min-w-[53rem]"><div className={`${tableGrid} border-b border-border bg-muted/70 py-2 text-xs font-semibold text-foreground`}><span className="flex items-center gap-1"><IncompleteWidgetIndicator source="GraphManager" localStatus={{incomplete:!!anytime,message:anytime}} onRetry={()=>void refresh(true,personal?.base??"")}/>Graph</span>{graphStatisticKeys.map(key=><span key={key} className="text-right">{statisticLabels[key]}</span>)}<span/></div>
   {tree&&ctx&&<GraphNode node={tree} personal={inventoryValid?personal:undefined} busy={busy} onAction={setAction} onAdd={iri=>{setSuffix('');setParent(iri);}} onCount={iri=>void refresh(true,iri)} homeHref={homeHref} onNavigate={navigate} controls={controls}/>}
   {inventoryValid&&!personal&&!graphs.length&&<p className="py-2 text-sm text-muted-foreground">No named graphs found. Use refresh to attempt named graph discovery when published descriptions are absent.</p>}</div>
-  {personal&&<><Dialog open={parent!==null} onOpenChange={open=>{if(!open)setParent(null);}}><DialogContent><DialogHeader><DialogTitle>Add subgraph</DialogTitle><DialogDescription>Register a subgraph under {parent}. Enter only its suffix; metadata will be written to your personal graph index.</DialogDescription></DialogHeader><form onSubmit={e=>{e.preventDefault();add();}} className="space-y-3"><Label htmlFor="graph-suffix">Graph suffix</Label><Input id="graph-suffix" autoFocus value={suffix} onChange={e=>setSuffix(e.target.value)} aria-invalid={!!suffixError} placeholder="my-graph"/><p className="break-all text-xs text-muted-foreground">{suffixError||proposed||`${parent??''}/…`}</p><DialogFooter><Button type="button" variant="outline" onClick={()=>setParent(null)}>Cancel</Button><Button type="submit" disabled={!proposed||busy}><Plus/>Add</Button></DialogFooter></form></DialogContent></Dialog>
+  {personal&&<><Dialog open={parent!==null} onOpenChange={open=>{if(!open)setParent(null);}}><DialogContent><DialogHeader><DialogTitle>Add subgraph</DialogTitle><DialogDescription>Register a subgraph under {parent}. Enter only its suffix; it will be added to the personal graph index when you select Refresh VoID.</DialogDescription></DialogHeader><form onSubmit={e=>{e.preventDefault();add();}} className="space-y-3"><Label htmlFor="graph-suffix">Graph suffix</Label><Input id="graph-suffix" autoFocus value={suffix} onChange={e=>setSuffix(e.target.value)} aria-invalid={!!suffixError} placeholder="my-graph"/><p className="break-all text-xs text-muted-foreground">{suffixError||proposed||`${parent??''}/…`}</p><DialogFooter><Button type="button" variant="outline" onClick={()=>setParent(null)}>Cancel</Button><Button type="submit" disabled={!proposed||busy}><Plus/>Add</Button></DialogFooter></form></DialogContent></Dialog>
   <ConfirmAction open={action!==null} onClose={()=>setAction(null)} onConfirm={confirm} title={action?.kind==='all'?'Clear all Tensor results?':action?.kind==='clear'?'Clear graph?':'Delete graph?'} description={action?.kind==='all'?'Delete all indexed Tensor result graphs under /tensor/r/. Unregistered graphs and the Tensor registry are not affected.':action?`${action.kind==='clear'?'Remove all triples from':'Drop and unregister'} ${action.iri}. Descendant graphs are not affected.`:''} action={action?.kind==='all'?'Clear All':action?.kind==='clear'?'Clear':'Delete'}/></>}
  </section>;
 }

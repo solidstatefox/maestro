@@ -11,20 +11,38 @@ export type ServiceOperation = {
   method: "GET" | "POST";
   parameters: readonly string[];
   pathParameters: readonly string[];
+  headerParameters: readonly string[];
   maxRequestBytes?: number;
   timeoutMs?: number;
 };
 type Parameter = {
   name: string;
-  in: "query" | "path";
+  in: "query" | "path" | "header";
   required?: boolean;
   schema: { type: "string" };
 };
+type OpenApiSchema = {
+  type: "object" | "string" | "integer" | "number" | "boolean" | "array" | ("integer" | "null")[];
+  description?: string;
+  properties?: Record<string, OpenApiSchema>;
+  required?: string[];
+  items?: OpenApiSchema;
+  enum?: string[];
+  additionalProperties?: boolean;
+  anyOf?: OpenApiSchema[];
+};
+type OpenApiResponse = {
+  description: string;
+  headers?: Record<string, {schema: {type: "string"}}>;
+  content?: Partial<Record<"application/json", {schema: OpenApiSchema}>>;
+};
 type OpenApiOperation = {
   operationId: string;
+  summary?: string;
+  description?: string;
   parameters?: Parameter[];
-  requestBody?: {required: boolean; content: {"application/json": {schema: {type: "object"}}}};
-  responses: Record<string, {description: string}>;
+  requestBody?: {required: boolean; description?: string; content: Partial<Record<"application/json" | "application/x-www-form-urlencoded", {schema: OpenApiSchema}>>};
+  responses: Record<string, OpenApiResponse>;
   security?: Array<Record<string, never[]>>;
   "x-maestro-max-request-bytes"?: number;
   "x-maestro-timeout-ms"?: number;
@@ -55,6 +73,96 @@ const specifications: Record<string, OpenApiDocument> = {
         "x-maestro-max-request-bytes":4096}},
       "/query-events":{get:{operationId:"subscribeQueryEvents",parameters:[param("id")],
         responses:{"200":{description:"Tab-shared SSE stream multiplexing request-scoped query queue telemetry"}}}},
+      "/health": {
+        post: {
+          operationId: "health",
+          summary: "Check a graph server's SPARQL protocol health",
+          description: "Runs bounded, read-only ASK and SELECT probes against a registered endpoint or an explicitly supplied permitted graph-server URL.",
+          requestBody: {
+            required: true,
+            description: "Supply endpointId, graphServerUrl, or both. The URL is checked against Maestro's graph-server destination policy.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    endpointId: {type: "string", description: "Maestro courtesy endpoint identifier."},
+                    graphServerUrl: {type: "string", description: "Permitted SPARQL endpoint URL to probe; supports the live query address."}
+                  },
+                  anyOf: [{type: "object", required: ["endpointId"]}, {type: "object", required: ["graphServerUrl"]}],
+                  additionalProperties: false
+                }
+              }
+            }
+          },
+          responses: {
+            "200": {
+              description: "Health assessment. A completed remote probe failure is returned in check.state, not as a proxy error.",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      check: {
+                        type: "object",
+                        properties: {
+                          id: {type: "string"},
+                          status: {type: ["integer", "null"]},
+                          state: {type: "string", enum: ["ok", "server-error", "http-error", "timeout", "unreachable", "probe-error"]},
+                          testedUrl: {type: "string"},
+                          diagnostic: {type: "string"},
+                          attempts: {
+                            type: "array",
+                            items: {
+                              type: "object",
+                              properties: {
+                                url: {type: "string"},
+                                status: {type: ["integer", "null"]},
+                                state: {type: "string", enum: ["ok", "server-error", "http-error", "timeout", "unreachable", "probe-error"]},
+                                method: {type: "string", enum: ["GET", "POST"]},
+                                query: {type: "string", enum: ["ASK", "SELECT"]},
+                                statusText: {type: "string"},
+                                contentType: {type: "string"},
+                                responseUrl: {type: "string"},
+                                location: {type: "string"},
+                                responseBody: {type: "string"},
+                                responseHeaders: {type: "object"},
+                                error: {type: "string"},
+                                errorName: {type: "string"},
+                                durationMs: {type: "integer"}
+                              },
+                              required: ["url", "status", "state", "method", "query"]
+                            }
+                          }
+                        },
+                        required: ["id", "status", "state", "testedUrl", "attempts"]
+                      }
+                    },
+                    required: ["check"]
+                  }
+                }
+              }
+            }
+          },
+          "x-maestro-max-request-bytes": 4096
+        }
+      },
+    },
+  },
+  odsBriefcase: {
+    openapi:"3.1.0",info:{title:"ODS Briefcase Controllers",version:"1"},
+    servers:[{url:"https://ods.invalid"}],
+    paths:{
+      // ODS read controllers use GET query operations. ODS Controllers also
+      // supports form-encoded POST for mutations; property.set uses that path.
+      "/briefcase.list":get("briefcase.list",["path"]),
+      "/briefcase.resource.delete":get("briefcase.resource.delete",["path"]),
+      "/briefcase.collection.info":get("briefcase.collection.info",["path"]),
+      "/briefcase.collection.create":get("briefcase.collection.create",["path","permissions"]),
+      "/briefcase.property.set":{post:{operationId:"briefcase.property.set",requestBody:{required:true,content:{"application/x-www-form-urlencoded":{schema:{type:"object"}}}},responses:{"200":{description:"Set a Briefcase collection property"}}}},
+      "/briefcase.property.get":get("briefcase.property.get",["path","name"]),
+      // Keep resource.store on POST for its potentially multi-megabyte content body.
+      "/briefcase.resource.store":{post:{operationId:"briefcase.resource.store",requestBody:{required:true,content:{"application/json":{schema:{type:"object"}}}},responses:{"200":{description:"Store a Briefcase resource"}}}},
     },
   },
   iteracompute: {
@@ -107,8 +215,9 @@ export function resolveOpenApiOperation(service:string,operationId:string):Servi
       const operation=method==="GET"?item.get:item.post;
       if(operation?.operationId!==operationId)continue;
       return {serviceKey,operationId,base:spec.servers[0].url,path,method,
-        parameters:(operation.parameters??[]).map(x=>x.name),
+        parameters:(operation.parameters??[]).filter(x=>x.in!=="header").map(x=>x.name),
         pathParameters:(operation.parameters??[]).filter(x=>x.in==="path").map(x=>x.name),
+        headerParameters:(operation.parameters??[]).filter(x=>x.in==="header").map(x=>x.name),
         maxRequestBytes:operation["x-maestro-max-request-bytes"],
         timeoutMs:operation["x-maestro-timeout-ms"]};
     }

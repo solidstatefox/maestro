@@ -237,5 +237,5 @@ test('Tensor provider removes auxiliary graph routing before compiling the worke
  const source=fs.readFileSync('src/canvas/tab/view/resemblance-provider.tsx','utf8');
  assert.match(source,/delete executionAttributes\["aux-addr"\]/);
  assert.match(source,/delete executionAttributes\["xmlns:math"\]/);
- assert.match(source,/const plan=compileTensorExecutionPlanFromXml\(executionXml,registry\)/);
+ assert.match(source,/readTensorEvidenceLimit\(maestroStorageGet\(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY\)\)/);assert.match(source,/compileTensorExecutionPlanFromXml\(executionXml,registry,evidenceLimit\)/);
 });

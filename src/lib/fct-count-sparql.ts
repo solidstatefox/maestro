@@ -6,10 +6,9 @@ import { ALL_GRAPHS } from "./graph-address-mode";
 import type { FctQueryNode, FctQueryTree } from "./fct-query";
 import { normalizeFctValue } from "./fct-value-policy";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
-import { guardedNumericRangeFilter, numericFacetBinding, NUMERIC_FACET_PROJECTION, isNativeNumericDatatype, isCoercibleNumericLexical } from "./virtuoso-numeric-coercion";
-import { fctCountVar, fctOutputCountVar, fctOutputColumnVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
+import { guardedNumericRangeFilter } from "./virtuoso-numeric-coercion";
+import { fctCountVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
 import { createFctIriContext } from "./fct-iri";
-import { calendarLexicalFilter } from "./temporal-domain-bounds";
 import { getCachedGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { createSparqlBuilder } from "./sparql-builder";
@@ -81,7 +80,8 @@ function appendValueFilter(node: FctQueryNode, subject: string, state: CompilerS
   if (node.attributes.from !== undefined || node.attributes.fromView !== undefined) {
     const from = node.attributes.from;
     if (from !== undefined) {
-      const name = from === state.references?.rootId ? `?${state.references?.rootId || "fct0"}` : state.references?.subjects.get(from);
+      const rootReferenceId = state.references?.rootId;
+      const name = from === rootReferenceId && rootReferenceId ? `?${rootReferenceId}` : state.references?.subjects.get(from);
       if (!name) state.errors.push(`Malformed FCT Query: unknown from reference "${from}".`);
       else state.patterns.push(`FILTER (BOUND(${name}) && sameTerm(${subject}, ${name}))`);
     } else {
@@ -329,7 +329,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
         const textValue = nextVariable(state);
         const textPredicate = nextVariable(state);
         state.patterns.push(`${subject} ${textPredicate} ${textValue} .`);
-        if (createSparqlBuilder(state.serverProfile).buildTextMatch(text).kind === "virtuoso-bif-contains") {
+        if (createSparqlBuilder(state.serverProfile).buildTextSearch(text,textValue).kind === "virtuoso") {
           const expression = buildVirtuosoFullTextExpression(text);
           if (!expression) {
             state.errors.push("The FCT text filter cannot be represented as a SPARQL full-text expression.");
@@ -372,34 +372,20 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
   }
 }
 
-/** A provider contributes projections and a relationship to the existing count
- * graph, not an arbitrary top-level SPARQL query. Expressions and aliases are
- * validated before interpolation; the base COUNT(DISTINCT view) is unchanged. */
-export type FacetCountExtension = {
-  predicate: string;
-  /** Exact FCT relationship occurrence. Its value can be derived by BIND. */
-  nodeId?: string;
-  /** Complete same-occurrence, same-scope native finite datatype witness. */
-  nativeFiniteScope?: boolean;
-  projections: Array<{ aggregate: "MIN" | "MAX" | "AVG" | "SUM"; expression: "xsd:decimal(?facetValue)" | typeof NUMERIC_FACET_PROJECTION; alias: string }>;
-};
-
 /** Compile the app's supported FCT query-tree subset directly to a scalar SPARQL count. */
-export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountExtension, kindDirection?: "property" | "role", probeKind?: string, temporalPredicate?: string, effectiveLanguage = effectiveMaestroLanguage(), temporalFormats?: readonly string[], suppliedProfile?: GraphServerCompilerProfile): string | null {
+export function buildFctCountSparql(tree: FctQueryTree, kindDirection?: "property" | "role", probeKind?: string, effectiveLanguage = effectiveMaestroLanguage(), suppliedProfile?: GraphServerCompilerProfile): string | null {
   // Ordinary counts use a detached population snapshot, never authoring metadata.
   tree = cloneFctQueryTree(tree, "data");
   // The scalar/count compiler must honor the same declarative node references
   // as the Results compiler. Otherwise a valid from/fromView would silently
   // yield an unrelated count or disable every numeric-domain preflight.
   const { byId, referencedSubjects } = inspectFctValueReferences(tree as ReferenceNode);
-  const rootId = tree.attributes.id;
-  // Canonical node IDs never contain underscores. Reserve underscore suffixes
-  // for every compiler-owned scalar/domain projection, including this count.
-  const countOwner = /^[a-z][a-z0-9]*$/.test(rootId ?? "") ? rootId : "a";
+  const rootId = tree.attributes.id ?? "";
+  if (!/^[a-z][a-z0-9]*$/.test(rootId))
+    throw new Error("Malformed FCT Query: the root Query Tree ID is missing or invalid.");
+  // The same validated root identity owns every count and domain projection.
+  const countOwner = rootId;
   const countAlias = fctCountVar(countOwner);
-  let countProjectionAlias = countAlias;
-  const domainAlias = (name: string) => name.toLowerCase() === "ct" ? fctOutputCountVar(countOwner) : fctOutputColumnVar(countOwner, name);
-  const domainCountAlias = domainAlias("ct");
   const subjects = new Map([...referencedSubjects].map(([id, name]) => [id, `?${name}`]));
   const graphAddress = tree.attributes.addr ?? "";
   const graphDelimiter = graphAddress.indexOf("@");
@@ -420,7 +406,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     const inner: CompilerState = {nextVariable: 1, viewVariable: null, patterns: [], errors: [],
       relationBindings: new Map(), namespaces: state.namespaces, references: {rootId, subjects, omitted, buildPopulation},
       serverProfile: state.serverProfile};
-    compileNodes(clone.children, `?${state.references?.rootId || "fct0"}`, inner);
+    compileNodes(clone.children, `?${rootId}`, inner);
     if (inner.errors.length) throw new Error(inner.errors.join(" "));
     if (!inner.viewVariable) throw new Error(`Malformed FCT Query: fromView target "${targetId}" has no population.`);
     if (!inner.patterns.some(pattern => /(?:\s|^)<[^>]+>\s|bif:contains/.test(pattern)))
@@ -447,7 +433,7 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     relationBindings: new Map(),
     references: {rootId, subjects, omitted:new Set(), buildPopulation},
   };
-  const root = `?${state.references?.rootId || "fct0"}`;
+  const root = `?${rootId}`;
   state.nextVariable = 1;
   const rootUriMembers = tree.children.filter(node=>node.name==="value" && node.attributes.datatype==="uri");
   const multipleRootMembers = rootUriMembers.length > 1;
@@ -543,113 +529,11 @@ export function buildFctCountSparql(tree: FctQueryTree, extension?: FacetCountEx
     const inner = `${whereBody}\n  ${discoveryBody}`;
     return [...queryPrologue, `${probeKind ? "ASK" : "SELECT DISTINCT ?maestroKind"} WHERE {\n  ${inner.replace(/\n/g, "\n  ")}\n}`].join("\n");
   }
-  let extraProjections = "";
-  if (temporalPredicate) {
-    // Normalize the provider's date, dateTime, gYearMonth, gYear and canonical
-    // date-like strings to sortable *day* bounds. Partial dates have a different
-    // earliest/latest possible day, so MIN and MAX use separate bindings.
-    const predicate = iriTerm(temporalPredicate, state.namespaces);
-    if (!predicate || extension) return null;
-    // A temporal-domain query carries its <view> directly on this property.
-    // The view variable is therefore already the date literal: do not add
-    // `?dateLiteral dcterms:created ?anotherValue`, which returns no matches.
-    const focusedOnTemporalFacet = (() => {
-      const contains = (nodes: FctQueryNode[]): boolean => nodes.some(node =>
-        node.name === "property" && iriTerm(node.attributes.iri, state.namespaces) === iriTerm(temporalPredicate, state.namespaces) && node.children.some(child => child.name === "view") ||
-        contains(node.children));
-      return contains(tree.children);
-    })();
-    const source = focusedOnTemporalFacet ? state.viewVariable : "?facetValue";
-    // Keep the generic temporal-domain query deliberately small and portable:
-    // accept canonical ISO/SQL date lexicals, validate once, then derive the
-    // sortable day directly. Non-canonical formats belong in an optional
-    // graph-server parser/BIF path rather than duplicated client-side IF trees.
-    const simpleDateFormats = [
-      "urn:maestro:date-format:iso-date",
-      "urn:maestro:date-format:xsd-dateTime",
-      "urn:maestro:date-format:rfc3339",
-      "urn:maestro:date-format:sql-dateTime",
-    ];
-    const selectedSimpleFormats = temporalFormats?.length
-      ? simpleDateFormats.filter(format => temporalFormats.includes(format))
-      : simpleDateFormats;
-    const lexicalGuard = selectedSimpleFormats.length
-      ? calendarLexicalFilter(source, selectedSimpleFormats)
-      : "false";
-    const day = `SUBSTR(STR(${source}), 1, 10)`;
-    const normalize = `FILTER (isLiteral(${source})) FILTER (${lexicalGuard}) BIND(${day} AS ?facetMinDay) BIND(${day} AS ?facetMaxDay)`;
-
-    if (focusedOnTemporalFacet) {
-      // Avoid nesting a second graph pattern around the already scoped value.
-      whereBody += `\n${normalize}`;
-    } else {
-      const relation = `${state.viewVariable} ${predicate} ?facetValue . ${normalize}`;
-      const extraPattern = graph && graph !== ALL_GRAPHS ? `GRAPH <${graph}> { ${relation} }` : relation;
-      whereBody += `\nOPTIONAL { ${extraPattern} }`;
-    }
-    extraProjections = ` (MIN(?facetMinDay) AS ${domainAlias("min")}) (MAX(?facetMaxDay) AS ${domainAlias("max")})`;
-  }
-  if (extension) {
-    const predicate = iriTerm(extension.predicate, state.namespaces);
-    const targetNode=extension.nodeId ? byId.get(extension.nodeId) : undefined;
-    const valueNode=targetNode && (targetNode.name === "property" || targetNode.name === "property-of") ? targetNode : null;
-    // A selected FCT relationship keeps the established ?root_ct binding;
-    // an unselected scalar domain publishes its independent root-owned
-    // ?root_out_ct projection alongside the min/max aliases.
-    const extensionCountAlias = valueNode ? countAlias : domainCountAlias;
-    countProjectionAlias = extensionCountAlias;
-    if ((!predicate && !valueNode) || (extension.nodeId && !valueNode) || !extension.projections.length || extension.projections.length > 8 ||
-        extension.projections.some(item => !/^(MIN|MAX|AVG|SUM)$/.test(item.aggregate) ||
-          !["xsd:decimal(?facetValue)", NUMERIC_FACET_PROJECTION].includes(item.expression) || !/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(item.alias)) ||
-        new Set(extension.projections.map(item => item.alias)).size !== extension.projections.length ||
-        extension.projections.some(item => item.alias === "ct")) return null;
-    // An OPTIONAL triple preserves the original count even when a resource has
-    // no numeric values. Preserve named graph scope for this provider binding.
-    const coercible = extension.projections.some(item => item.expression === NUMERIC_FACET_PROJECTION);
-    if (coercible && extension.projections.some(item => item.expression !== NUMERIC_FACET_PROJECTION)) return null;
-    if (valueNode) {
-      const boundValue = `?${valueNode.id}`;
-      if (coercible) {
-        const exactNumeric = valueNode.children.filter(child=>child.name==="value" && child.attributes.enabled!=="false");
-        const nativeBound = !valueNode.attributes.exclude && exactNumeric.length>0 && exactNumeric.every(child=>
-          !child.attributes.op && !child.attributes.from && !child.attributes.fromView && !child.attributes.rangeStart && !child.attributes.rangeEnd &&
-          !child.attributes["xml:lang"] && isNativeNumericDatatype(child.attributes.datatype) && isCoercibleNumericLexical(child.text ?? ""));
-        const native = extension.nativeFiniteScope === true || nativeBound;
-        const aggregateSource = native ? boundValue : "?facetNumber";
-        const aggregates = extension.projections.map(item => `(${item.aggregate}(${aggregateSource}) AS ${domainAlias(item.alias)})`).join(" ");
-        const aliases = extension.projections.map(item => domainAlias(item.alias)).join(" ");
-        const prefix = [...queryPrologue, "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"];
-        // The full-scope finite witness permits aggregation without removing
-        // solution mappings. Count remains authoritative even for unbound rows.
-        if (extension.nativeFiniteScope === true)
-          return [...prefix, `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${extensionCountAlias}) ${aggregates} WHERE { ${whereBody} }`].join("\n");
-        // Without a complete finite witness, preserve count independently.
-        const domain = native ? `${whereBody} FILTER (isNumeric(${boundValue}))` : `${whereBody} ${numericFacetBinding(boundValue)}`;
-        return [...prefix, `SELECT ${extensionCountAlias} ${aliases} WHERE { { SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${extensionCountAlias}) WHERE { ${whereBody} } } { SELECT ${aggregates} WHERE { ${domain} } } }`].join("\n");
-      } else {
-        whereBody += `\nBIND (${boundValue} AS ?facetValue)`;
-      }
-    } else {
-      // An unselected facet still needs to acquire the candidate property from
-      // the current focus. Keep the OPTIONAL triple and named graph semantics.
-      const relation = `${state.viewVariable} ${predicate} ?facetValue . ${coercible ? numericFacetBinding() : "FILTER (isNumeric(?facetValue))"}`;
-      const extraPattern = graph && graph !== ALL_GRAPHS ? `GRAPH <${graph}> { ${relation} }` : relation;
-      whereBody += `\nOPTIONAL { ${extraPattern} }`;
-    }
-    extraProjections = extension.projections.map(item =>
-      ` (${item.aggregate}(${item.expression}) AS ${domainAlias(item.alias)})`).join("");
-  }
-  const countQuery = `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${countProjectionAlias})${extraProjections} WHERE {\n  ${whereBody.replace(/\n/g, "\n  ")}\n}`;
-  return [...queryPrologue, ...((extension || temporalPredicate || tree.children.some(function includesXsd(node:FctQueryNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(includesXsd);})) ? ["PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"] : []), countQuery].join("\n");
+  const countQuery = `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${countAlias}) WHERE {\n  ${whereBody.replace(/\n/g, "\n  ")}\n}`;
+  return [...queryPrologue, ...(tree.children.some(function includesXsd(node:FctQueryNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(includesXsd);}) ? ["PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"] : []), countQuery].join("\n");
 }
 
 /** Batched FCT-scoped kind preflight. No independently assembled query path. */
 export function buildFctKindAvailabilitySparql(tree: FctQueryTree, direction: "property" | "role", kind?: string, profile?: GraphServerCompilerProfile): string | null {
-  return buildFctCountSparql(tree, undefined, direction, kind, undefined, undefined, undefined, profile);
-}
-
-/** Date provider domain, in the live FCT focus and graph scope. Values are ISO
- * calendar days; UI never changes the original RDF literals or query filters. */
-export function buildFctTemporalDomainSparql(tree: FctQueryTree, property: string, formats?: readonly string[], profile?: GraphServerCompilerProfile): string | null {
-  return buildFctCountSparql(tree, undefined, undefined, undefined, property, undefined, formats, profile);
+  return buildFctCountSparql(tree, direction, kind, undefined, profile);
 }

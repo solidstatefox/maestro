@@ -120,37 +120,36 @@ test("ordinary Personal list/count remains unchanged without href, and the rende
 });
 
 
-test("CORDIS Personal producer supplies its focus count while Group By preserves the deferred legacy count",()=>{
+test("Personal and Group By producers share compiler-owned focus counts without implicit ordering",()=>{
   const tree=source(), before=structuredClone(tree);
   const [anchor]=activeTransportedFacets(tree);
   const paging={limit:1000,offset:0};
   const personal=createPersonalFacetValuesQuery(tree,terminal,"forward",paging,undefined,anchor.href);
   const option={uri:terminal,direction:"forward" as const,key:"alias:"+anchor.id,label:"Literal form",nodeId:anchor.href,anchorId:anchor.id,parentId:anchor.parentId};
   const groups=createGroupValuesQuery(tree,option,paging);
-  assert.notEqual(serializeFctQuery(personal),serializeFctQuery(groups));
+  assert.equal(serializeFctQuery(personal),serializeFctQuery(groups));
   const [{id,view}]=views(personal);
   assert.equal(id,"a8"); assert.equal(view.attributes.type,"list");
-  assert.equal(view.attributes["count-expr"],"COUNT(DISTINCT ?a)");
-  assert.equal(view.attributes["sort-desc"],"COUNT(DISTINCT ?a)");
+  assert.equal(view.attributes["sort-desc"],undefined);
   assert.equal(view.attributes.sort,undefined);
   assert.equal(view.attributes.countAncestor,undefined);
   const personalXml=serializeFctQuery(personal);
   assert.doesNotMatch(personalXml,/<a\b|\bgroup=|transportedGroupTarget/);
   const personalQuery=compileFctXmlToSparql(personalXml).query;
   assert.match(personalQuery,/\(\?a8 AS \?a_out_c1\)/);
-  assert.match(personalQuery,/COUNT\(DISTINCT \?a\) AS \?a_out_ct/);
-  assert.match(personalQuery,/GROUP BY \?a8/);
-  assert.match(personalQuery,/ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
+  assert.match(personalQuery,/COUNT\(\*\) AS \?a_out_ct/);
+  assert.match(personalQuery,/SELECT DISTINCT \(\?a8 AS \?a_out_c1\)\s+\?a/);
+  assert.match(personalQuery,/GROUP BY/);
+  assert.doesNotMatch(personalQuery,/ORDER BY/);
   assert.ok(personalQuery.includes(classificationValue));
   const [{view:groupView}]=views(groups);
   assert.equal(groupView.attributes.sort,undefined);
   assert.equal(groupView.attributes["sort-asc"],undefined);
   assert.equal(groupView.attributes["sort-desc"],undefined);
-  assert.equal(groupView.attributes["count-expr"],"COUNT(DISTINCT ?a)");
   assert.equal(groupView.attributes.countAncestor,undefined);
   const groupQuery=compileFctXmlToSparql(serializeFctQuery(groups)).query;
-  assert.match(groupQuery,/\(COUNT\(DISTINCT \?a\) AS \?a_out_ct\)/);
-  assert.match(groupQuery,/GROUP BY \?a8/);
+  assert.match(groupQuery,/COUNT\(\*\) AS \?a_out_ct/);
+  assert.match(groupQuery,/GROUP BY/);
   assert.doesNotMatch(groupQuery,/ORDER BY/);
   const groupedLive=structuredClone(tree);find(groupedLive,"a9").attributes.group="true";
   find(groupedLive,"a2").attributes.limit="30";
@@ -161,15 +160,16 @@ test("CORDIS Personal producer supplies its focus count while Group By preserves
   assert.deepEqual(tree,before);
 });
 
-test("Nested Personal facet count uses its authoritative view carrier rather than the root or terminal parent",()=>{
+test("Nested Personal facet count uses the immediate view-carrier resource rather than an ancestor",()=>{
   const tree=source();
   const focus=n("ab","property-of",{iri:"urn:incoming"},tree.children);
   tree.children=[focus];
   const personal=createPersonalFacetValuesQuery(tree,terminal,"forward",{limit:100,offset:0},undefined,"a8");
   const query=compileFctXmlToSparql(serializeFctQuery(personal)).query;
   assert.match(query,/\(\?a8 AS \?a_out_c1\)/);
-  assert.match(query,/COUNT\(DISTINCT \?ab\) AS \?a_out_ct/);
-  assert.match(query,/GROUP BY \?a8/);
+  assert.match(query,/COUNT\(\*\) AS \?a_out_ct/);
+  assert.match(query,/SELECT DISTINCT \(\?a8 AS \?a_out_c1\)\s+\?a6/);
+  assert.match(query,/GROUP BY/);
   const groupOption={uri:terminal,direction:"forward" as const,key:"nested",label:"Nested",nodeId:"a8",anchorId:"ab",parentId:"a8"};
   const grouped=createGroupValuesQuery(tree,groupOption,{limit:100,offset:0});
   const groupedView=views(grouped)[0].view;
@@ -177,18 +177,20 @@ test("Nested Personal facet count uses its authoritative view carrier rather tha
   assert.equal(groupedView.attributes["sort-desc"],undefined);
   assert.equal(groupedView.attributes.countAncestor,undefined);
   const groupedQuery=compileFctXmlToSparql(serializeFctQuery(grouped)).query;
-  assert.match(groupedQuery,/COUNT\(DISTINCT \?ab\)/);
+  assert.match(groupedQuery,/COUNT\(\*\) AS \?a_out_ct/);
+  assert.match(groupedQuery,/SELECT DISTINCT \(\?a8 AS \?a_out_c1\)\s+\?a6/);
   assert.doesNotMatch(groupedQuery,/ORDER BY/);
 });
 
-test("LIST_COUNT still compiles its original raw-row aggregate and normal grouped list keeps its established semantics",()=>{
+test("LIST_COUNT retains its raw-row aggregate while ordinary LIST counts distinct carrier resources",()=>{
   const tree=source();
   const ordinary=createPersonalFacetValuesQuery(tree,classification,"forward",{limit:100,offset:0});
   const query=compileFctXmlToSparql(serializeFctQuery(ordinary)).query;
-  assert.match(query,/SELECT \(\?a3 AS \?a_out_c1\)\s+\(COUNT\(DISTINCT \?a\) AS \?a_out_ct\)/);
-  assert.match(query,/GROUP BY \?a3/);
-  assert.match(query,/ORDER BY DESC\s*\(COUNT\(DISTINCT \?a\)\)/);
-  const listCount=compileFctXmlToSparql(serializeFctQuery(setQueryViewAttributes(ordinary,{type:"list-count",sort:"count","count-expr":null,"sort-desc":null}))).query;
+  assert.match(query,/COUNT\(\*\) AS \?a_out_ct/);
+  assert.match(query,/SELECT DISTINCT \(\?a3 AS \?a_out_c1\)\s+\?a/);
+  assert.match(query,/GROUP BY/);
+  assert.doesNotMatch(query,/ORDER BY/);
+  const listCount=compileFctXmlToSparql(serializeFctQuery(setQueryViewAttributes(ordinary,{type:"list-count","sort-desc":null}))).query;
   assert.match(listCount,/COUNT\(\*\) AS \?a_ct/i);
   assert.doesNotMatch(listCount,/COUNT\(DISTINCT/);
 });

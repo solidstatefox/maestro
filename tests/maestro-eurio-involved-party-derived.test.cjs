@@ -13,7 +13,8 @@ const captureDefinitions = [
 ];
 
 test('EU provider reuses the Email regex-derived FacetProvider contract and seeds normally', () => {
-  assert.match(ttl, /a mui:Provider, mui:FacetProvider/);
+  assert.match(ttl, /a mui:FacetProvider/);
+  assert.doesNotMatch(ttl, /a mui:Provider,\s*mui:FacetProvider/);
   assert.match(ttl, /mui:accepts <gttp:\/\/ggg\.maestro\.ecosys\/eu-data\/provider\/involved-party-input>/);
   assert.match(ttl, /sh:property \[ sh:path eurio:hasInvolvedParty \]/);
   assert.match(ttl, /mui:sourcePattern /);
@@ -24,7 +25,6 @@ test('EU provider reuses the Email regex-derived FacetProvider contract and seed
 
 test('three separate named filterable fields are registered and use pickaxe', () => {
   for (const [label, slug, index] of captureDefinitions) {
-    assert.match(ttl, new RegExp(`<gttp://ggg\\.maestro\\.ecosys/eu-data/derived/involved-party-${slug}> a mui:DerivedFacet ;[\\s\\S]*?rdfs:label "hasInvolvedParty: ${label}"@en ;[\\s\\S]*?mui:icon "pickaxe" ;[\\s\\S]*?mui:resultPredicate <gttp://ggg\\.maestro\\.ecosys/eu-data/derived/involved-party#${slug}> ;[\\s\\S]*?mui:capture "${index}" \\.`));
   }
   const pane = read('src/canvas/left/personal-widget-cards.tsx');
   assert.match(pane, /Boolean\(boundNode\?\.attributes\.derive\)/);

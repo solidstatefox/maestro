@@ -4,6 +4,7 @@ import type { WorkspaceController } from "@/canvas/utils/workspace-controller";
 import type { MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 export type ConfigurePaneWorkspace = Pick<WorkspaceController,
+  | "preferredAlphabetLanguage"
   | "facetRequestSnapshot"
   | "facetRequests"
   | "workspaceTab"
@@ -71,6 +72,7 @@ export type ConfigurePaneWorkspace = Pick<WorkspaceController,
 >;
 
 export type PersonalWidgetCardsWorkspace = Pick<WorkspaceController,
+  | "preferredAlphabetLanguage"
   | "visibleResultsPage"
   | "foregroundCoordinator"
   | "foregroundOwner"
@@ -122,6 +124,7 @@ export type FilterPaneDirectWorkspace = Pick<WorkspaceController,
   | "bindGraph"
   | "categoriesIncomplete"
   | "categoriesTreeMode"
+  | "setCategoriesTreeMode"
   | "startCategoryNameSearch"
   | "categoriesWidgetRef"
   | "categoryPageCount"
@@ -170,6 +173,7 @@ export type FilterPaneDirectWorkspace = Pick<WorkspaceController,
   | "pagedUnselectedClasses"
   | "personalRoleFacetNodes"
   | "queryRefreshRevision"
+  | "preferredAlphabetLanguage"
   | "recordStatus"
   | "queryTree"
   | "queryWithoutPagingXml"
@@ -395,6 +399,8 @@ export type RecordPaneWorkspace = Pick<WorkspaceController,
   | "selectedGroupRecord"
   | "selectedRecordAuthor"
   | "selectedRecordCategory"
+  | "recordFacetsOnly"
+  | "setRecordFacetsOnly"
   | "includeLinkedData"
   | "setIncludeLinkedData"
   | "linkedDataImportGraph"
@@ -720,6 +726,6 @@ export type AppBarDirectWorkspace = Pick<WorkspaceController,
   | "viewProvider"
 >;
 
-export type FilterPaneWorkspace = FilterPaneDirectWorkspace & PersonalWidgetCardsWorkspace & Pick<WorkspaceController, "populationExecutionXml" | "facetRequestSnapshot" | "facetRequests" | "sharedExecutionReady" | "queryExecutionCancelled" | "propertyFacets" | "activePropertyFilters" | "viewProvider" | "policyApprovalRevision" | "togglePolicyStatusFilter" | "toggleLiveStatusFilter" | "isQueryBookmarked" | "accessCapabilities" | "accessController" | "reportProviderLifecycle" | "queryXml" | "authSession">;
+export type FilterPaneWorkspace = FilterPaneDirectWorkspace & PersonalWidgetCardsWorkspace & Pick<WorkspaceController, "populationExecutionXml" | "classFacetQueryXml" | "facetRequestSnapshot" | "facetRequests" | "sharedExecutionReady" | "queryExecutionCancelled" | "propertyFacets" | "activePropertyFilters" | "viewProvider" | "policyApprovalRevision" | "togglePolicyStatusFilter" | "toggleLiveStatusFilter" | "isQueryBookmarked" | "accessCapabilities" | "accessController" | "reportProviderLifecycle" | "queryXml" | "authSession">;
 export type LeftPaneWorkspace = LeftPaneDirectWorkspace & FilterPaneWorkspace & ConfigurePaneWorkspace;
 export type AppBarWorkspace = AppBarDirectWorkspace & SettingsPaneWorkspace;

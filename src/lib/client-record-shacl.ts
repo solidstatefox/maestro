@@ -93,7 +93,8 @@ function dataTerm(iriOrBlank: string, bnodeId: (label: string) => string) {
  * A bounded result which reaches the limit is an error, never an apparent pass.
  */
 export async function readClientShaclShapeTriples(shapeUri: string, signal: AbortSignal | undefined, scope: MaestroQueryScope,
-  context?:PersonalContext, operationClockId?: string, cacheRevision = "", cacheTtlMs = 60_000): Promise<BindingRow[]> {
+  context?:PersonalContext, operationClockId?: string, cacheRevision = "", cacheTtlMs = 60_000,
+  onQuery?: (query: string) => void): Promise<BindingRow[]> {
   if (!goodIri(shapeUri)) throw new Error("Invalid SHACL shape IRI.");
   const ctx = context ?? await personalContext();
   const identity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,shapeUri]);
@@ -109,6 +110,7 @@ SELECT DISTINCT ?s ?p ?o WHERE {
     ?s ?p ?o .
   }
 } LIMIT ${max + 1}`;
+    onQuery?.(sparql);
     const rows = await selectPersonal(sparql, ctx, sharedSignal,"client-record-shacl:readClientShaclShapeTriples","view",scope,undefined,undefined,operationClockId) as BindingRow[];
     if (!rows.length) throw new Error(`SHACL shape ${shapeUri} is missing or inaccessible in ${shapesGraph}.`);
     if (rows.length > max) throw new Error("SHACL shape exceeds the 5000-triple validation limit.");
@@ -122,7 +124,7 @@ SELECT DISTINCT ?s ?p ?o WHERE {
 export async function validateClientShaclRecord(
   shapeUri: string, focusUri: string, triples: ShaclDataTriple[], signal?: AbortSignal, operationClockId?: string,
 ): Promise<StandardShaclResult> {
-  if (!goodIri(shapeUri) || !goodIri(focusUri)) throw new Error("A valid shape and focus-node IRI are required.");
+  if (!goodIri(shapeUri) || !(goodIri(focusUri) || /^_:[^\s<>]+$/.test(focusUri))) throw new Error("A valid shape and RDF focus node are required.");
   if (!Array.isArray(triples) || triples.length > 10000) throw new Error("A bounded DESCRIBE triple list is required.");
   const context=await personalContext();
   const rows = await readClientShaclShapeTriples(shapeUri, signal, {tab:"record",ribbon:"session"},context,operationClockId);
@@ -136,10 +138,18 @@ export async function validateClientShaclRows(
   shapeUri: string, focusUri: string, rows: BindingRow[], triples: ShaclDataTriple[],
   focusUris: readonly string[] = [focusUri], cacheScope = "",
 ): Promise<StandardShaclResult> {
-  if (!goodIri(shapeUri) || !goodIri(focusUri)) throw new Error("A valid shape and focus-node IRI are required.");
-  if (!Array.isArray(triples) || triples.length > 10000) throw new Error("A bounded DESCRIBE triple list is required.");
-  if (!focusUris.length || focusUris.length > 5000 || focusUris.some(uri => !goodIri(uri))) throw new Error("A bounded list of valid SHACL focus IRIs is required.");
+  const validFocus = (value: string) => goodIri(value) || /^_:[^\s<>]+$/.test(value);
+  if (!goodIri(shapeUri) || !validFocus(focusUri)) throw new Error("A valid shape and RDF focus node are required.");
+  if (!Array.isArray(triples) || triples.length > 10000) throw new Error("A bounded RDF triple list is required.");
+  if (!focusUris.length || focusUris.length > 5000 || focusUris.some(uri => !validFocus(uri))) throw new Error("A bounded list of valid SHACL focus nodes is required.");
   const cacheKey=JSON.stringify([cacheScope,shapeUri,[...focusUris].sort(),rows]);
+  const dataBlankNodes = createBlankNodeLabelAllocator("data");
+  // Keep target blank-node labels stable across prepared-validator cache hits,
+  // even if the surrounding RDF triple order or neighborhood changes.
+  for (const focus of [...focusUris].filter(value => value.startsWith("_:")).sort()) dataBlankNodes(focus);
+  const focusTerm = (value: string) => value.startsWith("_:")
+    ? rdf.blankNode(dataBlankNodes(value))
+    : rdf.namedNode(value);
   const buildShapes = () => {
     const shapes = rdf.dataset();
     const shapeBlankNodes = createBlankNodeLabelAllocator("sh");
@@ -152,14 +162,13 @@ export async function validateClientShaclRows(
     }
     const shapeNode = rdf.namedNode(shapeUri);
     shapes.add(rdf.quad(shapeNode, rdf.namedNode(`${RDF}type`), rdf.namedNode(`${SH}NodeShape`)));
-    for (const uri of focusUris) shapes.add(rdf.quad(shapeNode, rdf.namedNode(`${SH}targetNode`), rdf.namedNode(uri)));
+    for (const uri of focusUris) shapes.add(rdf.quad(shapeNode, rdf.namedNode(`${SH}targetNode`), focusTerm(uri)));
     if ([...shapes].some(q => q.predicate.value === `${SH}sparql`)) {
       throw new Error(`Shape ${shapeUri} uses sh:sparql; the SHACL Core validator cannot evaluate SHACL-SPARQL constraints.`);
     }
     return shapes;
   };
   const data = rdf.dataset();
-  const dataBlankNodes = createBlankNodeLabelAllocator("data");
   for (const [index, triple] of triples.entries()) {
     try {
       if (!triple || !goodIri(triple.predicate) || !triple.subject || typeof triple.object !== "string" || triple.object.length > 100000) {

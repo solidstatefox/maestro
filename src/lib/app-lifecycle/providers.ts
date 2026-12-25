@@ -1,46 +1,54 @@
 import { assign, createActor, setup } from "xstate";
 import { fctQueryIriContext } from "@/lib/fct-iri";
 
-/** A generic SHACL-backed provider match for a Personal facet property. */
+/** An approved provider match discovered for one Personal facet property. */
 export type FacetProviderMatch = {
   uri: string;
   property: string;
   icon: string;
   widget?: string;
   label?: string;
+  shapeUri: string;
   stylesheet: string;
+  requestsClassTree?: boolean;
+  /** Provider-neutral annotations supplied by the approved provider contract. */
+  annotations?: Array<{ name: string; value: string; kind?: "iri" | "literal"; datatype?: string; lang?: string }>;
 };
 export type ProviderMatches = { providers: FacetProviderMatch[] };
 export type ProviderDiscoveryPhase = "inactive" | "discovering" | "ready" | "empty" | "failed";
 const noMatches = (): ProviderMatches => ({ providers: [] });
 export type FacetDiscoveryQuery = {
-  id: "facet-provider";
+  /** Exact provider-discovery SPARQL executed for this facet. */
+  type: "facet-validation" | "facet-provider-discovery";
+  /** Facet property whose occurrence produced this query. */
+  property: string;
   label: string;
   query: string;
   addr: string;
+  result?: string;
 };
 type DiscoveryContext = {
   discoveryQueries: readonly FacetDiscoveryQuery[];
   requestKey: string;
   applicabilityKey: string;
   matches: ProviderMatches;
-  validatedKey: string;
-  validatedEvidenceKey: string;
+  resolvedKey: string;
+  resolvedDatatypeKey: string;
   error: string;
   providersResolved: boolean;
   positiveProperties: readonly string[];
 };
 export type ProviderDiscoveryEvent =
   | { type: "DISCOVERY_INACTIVE" }
-  | { type: "DISCOVERY_STARTED"; requestKey: string; applicabilityKey: string; evidenceKey: string }
-  | { type: "DISCOVERY_RESOLVED"; requestKey: string; matches: ProviderMatches; evidenceKey: string }
+  | { type: "DISCOVERY_STARTED"; requestKey: string; applicabilityKey: string; datatypeKey: string }
+  | { type: "DISCOVERY_RESOLVED"; requestKey: string; matches: ProviderMatches; datatypeKey: string }
   | { type: "DISCOVERY_PROVIDERS_RESOLVED"; requestKey: string; providers: FacetProviderMatch[] }
   | { type: "DISCOVERY_QUERY"; requestKey: string; query: FacetDiscoveryQuery }
   | { type: "DISCOVERY_DIAGNOSTIC"; requestKey: string; error: string }
   | { type: "DISCOVERY_FAILED"; requestKey: string; error: string };
 const empty: DiscoveryContext = {
   discoveryQueries: [], requestKey: "", applicabilityKey: "", matches: noMatches(),
-  validatedKey: "", validatedEvidenceKey: "", error: "", providersResolved: false, positiveProperties: [],
+  resolvedKey: "", resolvedDatatypeKey: "", error: "", providersResolved: false, positiveProperties: [],
 };
 export const maestroProviderDiscoveryMachine = setup({
   types: { context: {} as DiscoveryContext, events: {} as ProviderDiscoveryEvent },
@@ -53,16 +61,16 @@ export const maestroProviderDiscoveryMachine = setup({
     DISCOVERY_STARTED: { target: ".discovering", actions: assign(({ context, event }) => ({
       requestKey: event.requestKey,
       applicabilityKey: event.applicabilityKey,
-      matches: context.validatedKey === event.applicabilityKey ? context.matches : noMatches(),
-      validatedKey: context.validatedKey === event.applicabilityKey ? context.validatedKey : "",
-      validatedEvidenceKey: context.validatedKey === event.applicabilityKey ? context.validatedEvidenceKey : "",
+      matches: context.resolvedKey === event.applicabilityKey ? context.matches : noMatches(),
+      resolvedKey: context.resolvedKey === event.applicabilityKey ? context.resolvedKey : "",
+      resolvedDatatypeKey: context.resolvedKey === event.applicabilityKey ? context.resolvedDatatypeKey : "",
       error: "", providersResolved: false, positiveProperties: [], discoveryQueries: [],
     })) },
     DISCOVERY_PROVIDERS_RESOLVED: {
       guard: ({ context, event }) => context.requestKey === event.requestKey,
       actions: assign(({ context, event }) => ({
         matches: { providers: event.providers },
-        validatedKey: context.applicabilityKey,
+        resolvedKey: context.applicabilityKey,
         providersResolved: true,
         positiveProperties: [...new Set(event.providers.map(item => item.property))],
       })),
@@ -70,7 +78,7 @@ export const maestroProviderDiscoveryMachine = setup({
     DISCOVERY_QUERY: {
       guard: ({ context, event }) => context.requestKey === event.requestKey && Boolean(context.requestKey),
       actions: assign(({ context, event }) => ({ discoveryQueries: [
-        ...context.discoveryQueries.filter(item => item.id !== event.query.id), event.query,
+        ...context.discoveryQueries.filter(item => !(item.type === event.query.type && item.property === event.query.property && item.label === event.query.label)), event.query,
       ] })),
     },
     DISCOVERY_DIAGNOSTIC: {
@@ -80,14 +88,14 @@ export const maestroProviderDiscoveryMachine = setup({
     DISCOVERY_RESOLVED: [
       { guard: ({ context, event }) => context.requestKey === event.requestKey && event.matches.providers.length > 0,
         target: ".ready", actions: assign(({ context, event }) => ({
-          matches: event.matches, validatedKey: context.applicabilityKey,
-          validatedEvidenceKey: event.evidenceKey, providersResolved: true,
+          matches: event.matches, resolvedKey: context.applicabilityKey,
+          resolvedDatatypeKey: event.datatypeKey, providersResolved: true,
           positiveProperties: [...new Set(event.matches.providers.map(item => item.property))],
         })) },
       { guard: ({ context, event }) => context.requestKey === event.requestKey,
         target: ".empty", actions: assign(({ context, event }) => ({
-          matches: noMatches(), validatedKey: context.applicabilityKey,
-          validatedEvidenceKey: event.evidenceKey, providersResolved: true, positiveProperties: [],
+          matches: noMatches(), resolvedKey: context.applicabilityKey,
+          resolvedDatatypeKey: event.datatypeKey, providersResolved: true, positiveProperties: [],
         })) },
     ],
     DISCOVERY_FAILED: { guard: ({ context, event }) => context.requestKey === event.requestKey,
@@ -122,20 +130,27 @@ export function createMaestroProviderDiscoveryController() {
 export type MaestroProviderDiscoveryController = ReturnType<typeof createMaestroProviderDiscoveryController>;
 export function selectProviderMatches(
   snapshot: ReturnType<MaestroProviderDiscoveryController["getSnapshot"]>,
-  requestKey: string, applicabilityKey: string, _evidenceKey = "{}",
+  requestKey: string, applicabilityKey: string, _datatypeKey = "{}",
 ): ProviderMatches & { phase: ProviderDiscoveryPhase; error: string } {
   const phase: ProviderDiscoveryPhase = !requestKey ? "inactive" :
     snapshot.context.requestKey === requestKey ? snapshot.value as ProviderDiscoveryPhase : "discovering";
   const verified = Boolean(applicabilityKey) && snapshot.context.applicabilityKey === applicabilityKey &&
-    snapshot.context.validatedKey === applicabilityKey &&
+    snapshot.context.resolvedKey === applicabilityKey &&
+    (!_datatypeKey || snapshot.context.resolvedDatatypeKey === _datatypeKey) &&
     (phase === "discovering" || phase === "failed" || phase === "ready");
-  return { ...(verified ? snapshot.context.matches : noMatches()), phase,
+  // All provider matches come from the same mui:accepts discovery query and
+  // can be published as soon as the discovery callback resolves.
+  const earlyMatches = (phase === "discovering" || phase === "failed") && snapshot.context.requestKey === requestKey &&
+    snapshot.context.applicabilityKey === applicabilityKey && snapshot.context.providersResolved
+    ? snapshot.context.matches.providers
+    : [];
+  return { providers: verified ? snapshot.context.matches.providers : earlyMatches, phase,
     error: snapshot.context.requestKey === requestKey ? snapshot.context.error : "" };
 }
 
 /** FCT scope identity for provider metadata. Selected literal/range values
- * on the configured facet properties are deliberately not SHACL applicability
- * inputs; other FCT filters, focus, graph, and classes remain in the key. */
+ * on configured facet properties are not provider applicability constraints;
+ * other FCT filters, focus, graph, and classes remain in the key. */
 export function facetProviderApplicabilityKey(queryXml: string, propertyIris: string[]): string {
   if (!queryXml || !propertyIris.length) return "";
   if (typeof DOMParser === "undefined" || typeof XMLSerializer === "undefined") return queryXml;
@@ -147,7 +162,7 @@ export function facetProviderApplicabilityKey(queryXml: string, propertyIris: st
   for (const node of nodes) {
     // XML node and query ids are internal mutation counters, never scope.
     // Allocation counters, provenance IDs, and viewer-only grouping are not
-    // SHACL applicability constraints. A revisit can allocate new IDs while
+    // provider applicability constraints. A revisit can allocate new IDs while
     // preserving the identical facet population and approved facet presentation.
     for (const attribute of ["id", "uid", "ctr", "uctr", "rid", "rctr", "pid", "group"]) node.removeAttribute(attribute);
     if (node.localName === "value") {
@@ -163,7 +178,7 @@ export function facetProviderApplicabilityKey(queryXml: string, propertyIris: st
   return new XMLSerializer().serializeToString(doc);
 }
 
-/** Widget instance lifecycle is distinct from SHACL eligibility. The widget
+/** Widget instance lifecycle is distinct from provider eligibility. The widget
  * reports its actual domain request and renderer readiness; status is local
  * and never persisted into RDF. */
 export type ProviderInstancePhase = "inactive" | "applicable" | "loading" | "ready" | "failed";
@@ -214,7 +229,7 @@ export function createMaestroProviderInstanceController() {
   };
 }
 
-/** Only SHACL-approved generic provider matches are projected as eligible. */
+/** Only evidence-matched, approved family-specific provider matches are projected as eligible. */
 export function approvedFacetProperties(matches: ProviderMatches): ReadonlySet<string> {
   return new Set(matches.providers.map(item => item.property));
 }

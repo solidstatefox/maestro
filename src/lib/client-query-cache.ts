@@ -156,8 +156,8 @@ export function computeClientCacheKey(url: string, init?: RequestInit): string |
     // The counted LIST projection also changes FCT response semantics; do not
     // replay pre-fix grouped rows under the same XML cache key.
     const predicateTrace = url.includes("/proxy/api/fct") && /<(?:[\w.-]+:)?view\b[^>]*\btype\s*=\s*\\?["'](?:properties-rank|properties-cluster|clusters|properties-synset)\\?["']/i.test(bodyStr);
-    const responseRevision = url.includes("/proxy/api/fct") ? "fct-labels-v4::anytime-v1::counted-population-v1::" + (predicateTrace ? "predicate-query-trace-v1::" : "") : "public-v4::anytime-v1::";
-    return `POST::${responseRevision}${url}::lang=${language}::timeout=${headers.get("x-maestro-query-timeout-ms") ?? ""}::graph-profile=${headers.get("x-maestro-graph-server-profile") ?? ""}::${bodyStr}`;
+    const responseRevision = url.includes("/proxy/api/fct") ? "fct-labels-v5::anytime-v1::counted-population-v2::" + (predicateTrace ? "predicate-query-trace-v1::" : "") : "public-v4::anytime-v1::";
+    return `POST::${responseRevision}${url}::lang=${language}::timeout=${headers.get("x-maestro-query-timeout-ms") ?? ""}::url-parameter-timeout=${headers.get("x-maestro-url-parameter-timeout-ms") ?? ""}::graph-profile=${headers.get("x-maestro-graph-server-profile") ?? ""}::${bodyStr}`;
   }
   return null;
 }
@@ -697,6 +697,12 @@ async function monitoredProxyFetch(input: RequestInfo | URL, init?: RequestInit)
   catch (error) {
     throw error;
   }
+  const compilerProfileStatus = response.headers.get("X-Maestro-Compiler-Profile");
+  if (!init?.signal?.aborted && typeof window !== "undefined" && isFctQuery && compilerProfileStatus) {
+    window.dispatchEvent(new CustomEvent("maestro-compiler-profile-delivery", {
+      detail: { endpointUrl, status: compilerProfileStatus, at: Date.now() },
+    }));
+  }
   if (!init?.signal?.aborted && typeof window !== "undefined" && endpointUrl &&
       response.headers.get("X-Maestro-Cache") !== "HIT" &&
       response.headers.get("X-Maestro-Client-Cache") !== "HIT" &&
@@ -742,6 +748,7 @@ async function maestroQueryFetchImpl(input: RequestInfo | URL, init?: RequestIni
   if (method === "POST" && url.includes("/proxy/api/fct") && typeof init?.body === "string") {
     const resolved = resolveFctRequestTimeout(source, init.body);
     if (resolved.timeoutMs !== undefined) headers.set("x-maestro-query-timeout-ms", String(resolved.timeoutMs));
+    headers.set("x-maestro-url-parameter-timeout-ms", String(resolved.urlParameterTimeoutMs));
     return monitoredProxyFetch(input, { ...init, body: resolved.body, headers });
   }
   const timeoutMs = configuredTimeoutMs(source);
@@ -763,7 +770,8 @@ async function maestroQueryFetchImpl(input: RequestInfo | URL, init?: RequestIni
  * for /proxy/api/fct and /proxy/api/sparql queries before making a network request.
  */
 async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+  let urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+  let requestInput: RequestInfo | URL = input;
   const isCacheableEndpoint = urlStr.includes("/proxy/api/fct") || urlStr.includes("/proxy/api/sparql");
   if (!isCacheableEndpoint) {
     return monitoredProxyFetch(input, init);
@@ -775,8 +783,41 @@ async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit):
   // Resolve the FCT view override before computing the cache key. Both
   // browser fetch paths use the same resolver and preserve the owner signal.
   if (init && typeof init.body === "string" && urlStr.includes("/proxy/api/fct")) {
-    const resolved = resolveFctRequestTimeout(debugSource, init.body);
+    // classTree is request/presentation state, not part of the FCT query
+    // document. Carry it on the FCT URL and remove the legacy root attribute
+    // before the XML reaches the server-side compiler.
+    let requestBody = init.body;
+    let classTree: string | null = null;
+    if (requestBody.trimStart().startsWith("{")) {
+      try {
+        const payload = JSON.parse(requestBody) as { queryXml?: unknown };
+        if (typeof payload.queryXml === "string") {
+          const match = /<query\\b[^>]*\\bclassTree\\s*=\\s*(["'])(.*?)\\1/i.exec(payload.queryXml);
+          if (match) {
+            classTree = /^(?:true|yes|1|on)$/i.test(match[2]) ? "true" : "false";
+            payload.queryXml = payload.queryXml.replace(/\\s+classTree\\s*=\\s*(["']).*?\\1/i, "");
+            requestBody = JSON.stringify(payload);
+          }
+        }
+      } catch { /* Preserve malformed/non-FCT JSON for the route's normal validation. */ }
+    } else {
+      const match = /<query\\b[^>]*\\bclassTree\\s*=\\s*(["'])(.*?)\\1/i.exec(requestBody);
+      if (match) {
+        classTree = /^(?:true|yes|1|on)$/i.test(match[2]) ? "true" : "false";
+        requestBody = requestBody.replace(/\\s+classTree\\s*=\\s*(["']).*?\\1/i, "");
+      }
+    }
+    if (classTree === null && typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("classTree") === "true") classTree = "true";
+    if (classTree !== null && typeof window !== "undefined") {
+      const requestUrl = new URL(urlStr, window.location.href);
+      requestUrl.searchParams.set("classTree", classTree);
+      urlStr = requestUrl.toString();
+      requestInput = requestUrl;
+    }
+    const resolved = resolveFctRequestTimeout(debugSource, requestBody);
     if (resolved.timeoutMs !== undefined) requestHeaders.set("x-maestro-query-timeout-ms", String(resolved.timeoutMs));
+    requestHeaders.set("x-maestro-url-parameter-timeout-ms", String(resolved.urlParameterTimeoutMs));
     init = { ...init, body: resolved.body, headers: requestHeaders };
     // The Sheet's validated Graph Server metadata is the sole compiler-profile
     // source. No cached profile means the server compiler uses SPARQL 1.1.
@@ -811,11 +852,11 @@ async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit):
   // A cache hit here could display a pre-Seen or pre-Hidden result set.
   if (urlStr.includes("/proxy/api/fct") && typeof init?.body === "string" &&
       (/<(?:[\w.-]+:)?status\b/i.test(init.body) || init.body.includes("urn:maestro:providers:"))) {
-    return track(await monitoredProxyFetch(input, init));
+    return track(await monitoredProxyFetch(requestInput, init));
   }
   const key = computeClientCacheKey(urlStr, init);
   if (!key) {
-    return track(await monitoredProxyFetch(input, init));
+    return track(await monitoredProxyFetch(requestInput, init));
   }
 
   const cached = requestHeaders.get("x-maestro-component-retry") === "1" ? null
@@ -825,7 +866,7 @@ async function cachedFetchFctImpl(input: RequestInfo | URL, init?: RequestInit):
     return track(cached);
   }
 
-  const response = await monitoredProxyFetch(input, init);
+  const response = await monitoredProxyFetch(requestInput, init);
   if (response.status === 200 && !isVirtuosoAnytime(response) && !response.headers.has("x-maestro-enrichment-unavailable") && !response.headers.has("x-maestro-count-fallback") && !response.headers.has("x-maestro-ordering-fallback")) {
     try {
       const clone = response.clone();

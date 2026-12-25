@@ -8,6 +8,7 @@ import { graphForPrefix, personalAuthenticatedEndpoint, personalWriteEndpoint } 
 import { parseRdfDocument } from "./rdf-to-sparql";
 import { describeUpstreamError } from "@/lib/upstream-error";
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
+import { proxyLog } from "@/lib/maestro-logger";
 
 /** Shared server-side access to Maestro's personal SPARQL store and RDF-backed Graph registry. */
 const RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -15,6 +16,17 @@ const RDFS_NS = "http://www.w3.org/2000/01/rdf-schema#";
 const DCTERMS_NS = "http://purl.org/dc/terms/";
 const SKOS_NS = "http://www.w3.org/2004/02/skos/core#";
 const SCHEMA_NS = "https://schema.org/";
+const HYDRA_NS = "http://www.w3.org/ns/hydra/core#";
+const MAESTRO_NS = "gttp://ggg.maestro.ecosys/ns/maestro#";
+const ICU_NS = "gttp://ggg.maestro.ecosys/ns/icu#";
+const URL_BUILDER_NS = "https://w3id.org/maestro/url-builder#";
+const SUPPORTED_ICU_BUILDER_PREDICATES = new Set([
+  `${ICU_NS}formatter`, `${ICU_NS}locale`, `${ICU_NS}style`, `${ICU_NS}unit`,
+  `${ICU_NS}unitDisplay`, `${ICU_NS}useGrouping`, `${ICU_NS}maximumFractionDigits`,
+]);
+const QUDT_NS = "http://qudt.org/schema/qudt/";
+const QUDT_UNIT_NS = "http://qudt.org/vocab/unit/";
+const SHEET_TIMEOUTS_SOURCE = "urn:maestro:component:sheet:timeouts";
 
 /** The manifest maps each RDF filename in /graph to its destination Graph graph IRI or local path. */
 const getGraphDirectory = () => {
@@ -59,7 +71,7 @@ function getGraphManifest(): GraphManifest {
   for (const [filename, rawGraph] of Object.entries(manifest as Record<string, unknown>)) {
     // Manifest keys are paths relative to /graph, not merely basenames.
     // Never let RDF manifests escape the graph directory.
-    if (!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+$/.test(filename) ||
+    if (!/^(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+$/.test(filename) ||
         filename.split("/").some(part => part === "." || part === "..") ||
         filename === "manifest.json") {
       throw new Error(`Invalid RDF filename in graph/manifest.json: ${filename}`);
@@ -87,7 +99,7 @@ export function getUserGraph(request?: Request): string {
   return graphForPrefix(session?.graphPrefix || DEFAULT_USER_GRAPH);
 }
 
-export const getDataserversGraph = (request?: Request): string => graphForFile("graphserver-seed.ttl", request);
+export const getDataserversGraph = (request?: Request): string => graphForFile("graphs/graphserver-seed.ttl", request);
 /** Legacy personal graph base accessor. Named graph destinations must use GRAPH + resolveGraph. */
 export const getHistoryGraph = (request?: Request): string => getUserGraph(request);
 export const getOntologyGraph = (request?: Request): string => graphForFile("rdfs/maestro-ui-ontology.ttl", request);
@@ -109,7 +121,15 @@ export function normalizeGraphServerUri(value: string): string {
   } catch { return raw; }
 }
 
-export type FctEndpoint = { id: string; label: string; url: string; group: string; schemeInferred?: boolean };
+export type FctEndpoint = {
+  id: string; label: string; url: string; group: string; schemeInferred?: boolean;
+  urlParameters?: { template: string; mappings: {
+    variable: string; property: string; required: boolean;
+    builder?: string; source?: string; sourceUnit?: string; formatter?: string; locale?: string;
+    style?: string; formatUnit?: string; unitDisplay?: string; useGrouping?: boolean;
+    maximumFractionDigits?: number; quantityUnit?: string;
+  }[] };
+};
 
 /** HTTP fallback is permitted only for host-only registry entries whose HTTPS probe returned 404. */
 export function resolveConfiguredFctEndpoint(endpoints: FctEndpoint[], requested: string): FctEndpoint | undefined {
@@ -170,31 +190,27 @@ let publicSeedInFlight: { digest: string; promise: Promise<PublicSeedSnapshot> }
  */
 async function courtesySeedFiles(): Promise<{ sources: { file: string; content: string }[]; digest: string }> {
   const files = Object.entries(getGraphManifest())
-    .filter(([file, dest]) => dest === GRAPH.GRAPHS && /\.(?:ttl|n3)$/i.test(file))
+    .filter(([file, dest]) => (dest === GRAPH.GRAPHS || dest === "builder") && /\.(?:ttl|n3)$/i.test(file))
     .map(([file]) => file).sort();
-  if (!files.includes("graphserver-seed.ttl")) throw new Error("Missing graph-server courtesy seed list.");
+  if (!files.includes("graphs/graphserver-seed.ttl")) throw new Error("Missing graph-server courtesy seed list.");
   const allSources = await Promise.all(files.map(async file => {
     try {
       return { file, content: await readFile(resolve(getGraphDirectory(), file), "utf8") };
     } catch (error) {
-      console.error("[MAESTRO-GRAPH-METADATA]", {
-        stage:"proxy.graph-file.read.failed", file,
-        errorName:error instanceof Error ? error.name : "UnknownError",
-        errorMessage:error instanceof Error ? error.message : String(error),
-        stack:error instanceof Error ? error.stack ?? null : null,
+      proxyLog("error", "graph.metadata.graph-file.read.failed", {
+        file, errorName:error instanceof Error ? error.name : "UnknownError", err:error,
       });
       throw error;
     }
   }));
   // The flat-file catalog can be spread across manifest-selected RDF files.
-  // Only documents declaring an EntryPoint participate. This cheap text test
-  // avoids reparsing unrelated ontology/label documents for digest checks.
-  const sources = allSources.filter(({ content }) => /\bEntryPoint\b/.test(content));
+  // EntryPoint documents and the declarative URL-builder catalogue participate.
+  // Unrelated ontology/label documents are not reparsed for endpoint hydration.
+  const sources = allSources.filter(({ file, content }) => /\bEntryPoint\b/.test(content) || file === "builder/url/builder.ttl");
   const hasher = createHash("sha256");
   for (const {file,content} of sources) hasher.update(file).update("\0").update(content).update("\0");
   const digest = `sha256:${hasher.digest("hex")}`;
-  console.info("[MAESTRO-GRAPH-METADATA]", {
-    stage:"proxy.digest.inputs",
+  proxyLog("info", "graph.metadata.proxy.digest.inputs", {
     manifestGraphFileCount:files.length,
     entryPointSourceFiles:sources.map(({file})=>file),
     entryPointSourceCount:sources.length,
@@ -214,11 +230,8 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       try {
         return { file, triples: await parseRdfDocument(content, ".ttl", `http://localhost/maestro-public/${file}`) };
       } catch (error) {
-        console.error("[MAESTRO-GRAPH-METADATA]", {
-          stage:"proxy.graph-file.parse.failed", digest, file,
-          errorName:error instanceof Error ? error.name : "UnknownError",
-          errorMessage:error instanceof Error ? error.message : String(error),
-          stack:error instanceof Error ? error.stack ?? null : null,
+        proxyLog("error", "graph.metadata.graph-file.parse.failed", {
+          digest, file, errorName:error instanceof Error ? error.name : "UnknownError", err:error,
         });
         throw error;
       }
@@ -241,7 +254,43 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       const group = first(server, `${DCTERMS_NS}isPartOf`);
       const groupName = (group && isType(group, `${SKOS_NS}Collection`)
         ? first(group, `${RDFS_NS}label`)?.trim() : "") || "Endpoints";
+      const searchNode = objects(server, `${HYDRA_NS}search`)[0]?.value;
+      const template = searchNode ? first(searchNode, `${HYDRA_NS}template`) : undefined;
+      const mappings = searchNode ? objects(searchNode, `${HYDRA_NS}mapping`).map(mappingNode => {
+        const field = (predicate: string) => first(mappingNode.value, predicate);
+        const builder = field(`${MAESTRO_NS}urlParameterBuilder`);
+        if (builder && !isType(builder, `${URL_BUILDER_NS}ParameterValueBuilder`))
+          throw new Error(`Hydra mapping references an untyped URL parameter builder: ${builder}`);
+        const builderField = (predicate: string) => builder ? first(builder, predicate) : undefined;
+        if (builder) {
+          const unsupportedIcu = triples.find(t => t.subject.value === builder &&
+            t.predicate.value.startsWith(ICU_NS) && !SUPPORTED_ICU_BUILDER_PREDICATES.has(t.predicate.value));
+          if (unsupportedIcu) throw new Error(`Unsupported RDF-declared ICU NumberFormat option: ${unsupportedIcu.predicate.value}`);
+        }
+        const grouping = builderField(`${ICU_NS}useGrouping`);
+        return { variable: field(`${HYDRA_NS}variable`) ?? "",
+          property: field(`${HYDRA_NS}property`) ?? "",
+          required: ["true","1"].includes(field(`${HYDRA_NS}required`) ?? ""),
+          ...(builder ? { builder } : {}),
+          ...(field(`${MAESTRO_NS}source`) || builderField(`${MAESTRO_NS}source`)
+            ? { source: field(`${MAESTRO_NS}source`) ?? builderField(`${MAESTRO_NS}source`) } : {}),
+          ...(builderField(`${MAESTRO_NS}sourceUnit`) ? { sourceUnit: builderField(`${MAESTRO_NS}sourceUnit`) } : {}),
+          ...(builderField(`${ICU_NS}formatter`) ? { formatter: builderField(`${ICU_NS}formatter`) } : {}),
+          ...(builderField(`${ICU_NS}locale`) ? { locale: builderField(`${ICU_NS}locale`) } : {}),
+          ...(builderField(`${ICU_NS}style`) ? { style: builderField(`${ICU_NS}style`) } : {}),
+          ...(builderField(`${ICU_NS}unit`) ? { formatUnit: builderField(`${ICU_NS}unit`) } : {}),
+          ...(builderField(`${ICU_NS}unitDisplay`) ? { unitDisplay: builderField(`${ICU_NS}unitDisplay`) } : {}),
+          ...(grouping !== undefined ? { useGrouping: ["true","1"].includes(grouping) } : {}),
+          ...(builderField(`${ICU_NS}maximumFractionDigits`) !== undefined
+            ? { maximumFractionDigits: Number(builderField(`${ICU_NS}maximumFractionDigits`)) } : {}),
+          ...(builderField(`${QUDT_NS}unit`) ?? field(`${QUDT_NS}unit`) ? { quantityUnit: builderField(`${QUDT_NS}unit`) ?? field(`${QUDT_NS}unit`) } : {}) };
+      }).filter(mapping => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(mapping.variable) &&
+        /^[A-Za-z][A-Za-z0-9+.-]*:/.test(mapping.property)) : [];
+      const urlParameters = template && template.split("{?")[0] === url && mappings.length
+        ? { template, mappings }
+        : undefined;
       return [{ label, url, schemeInferred: !/^https?:\/\//i.test(rawUrl), group: groupName,
+        ...(urlParameters ? { urlParameters } : {}),
         groupOrder: group ? order(group, `${SCHEMA_NS}position`) : 9999,
         serverOrder: order(server, `${SCHEMA_NS}position`) }];
     });
@@ -256,7 +305,7 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       let id = base;
       for (let suffix=2;usedIds.has(id);suffix++) id = `${base}-${suffix}`;
       usedIds.add(id);
-      endpoints.push({id,label:row.label,url:row.url,group:row.group,schemeInferred:row.schemeInferred});
+      endpoints.push({id,label:row.label,url:row.url,group:row.group,schemeInferred:row.schemeInferred,...(row.urlParameters ? { urlParameters: row.urlParameters } : {})});
     }
     return {endpoints,digest};
   })();
@@ -270,6 +319,112 @@ export const getCourtesyGraphServerSnapshot = publicSeedSnapshot;
 export const getSeedFctEndpoints = async (): Promise<FctEndpoint[]> => (await publicSeedSnapshot()).endpoints;
 // A check compares raw flat-file content only; a list request is what parses RDF.
 export const getCourtesyGraphServerDigest = async (): Promise<string> => (await courtesySeedFiles()).digest;
+
+/** Runtime values available to RDF-declared URL parameter sources. */
+type UrlParameterSourceContext = { sheetTimeoutMs?: number };
+type UrlParameterSourceValue = string | number | boolean;
+type UrlParameterSourceResolver = (context: UrlParameterSourceContext) => UrlParameterSourceValue | undefined;
+
+/** Source adapters are keyed by the exact RDF source identifier. */
+const URL_PARAMETER_SOURCES: ReadonlyMap<string, UrlParameterSourceResolver> = new Map([
+  [SHEET_TIMEOUTS_SOURCE, ({ sheetTimeoutMs }: UrlParameterSourceContext): number | undefined =>
+    Number.isFinite(sheetTimeoutMs) && (sheetTimeoutMs ?? 0) > 0 ? sheetTimeoutMs : undefined],
+]);
+
+const QUDT_UNIT_FACTORS: Readonly<Record<string, number>> = {
+  [`${QUDT_UNIT_NS}MilliSEC`]: 0.001,
+  [`${QUDT_UNIT_NS}SEC`]: 1,
+  [`${QUDT_UNIT_NS}MIN`]: 60,
+  [`${QUDT_UNIT_NS}HR`]: 3600,
+};
+
+function convertBuilderQuantity(value: UrlParameterSourceValue, sourceUnit?: string, targetUnit?: string): UrlParameterSourceValue {
+  if (!sourceUnit && !targetUnit) return value;
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("QUDT unit conversion requires a finite numeric URL parameter source value.");
+  if (!sourceUnit || !targetUnit) throw new Error("RDF URL parameter builder must declare both sourceUnit and qudt:unit when converting a quantity.");
+  if (sourceUnit === targetUnit) return value;
+  const sourceFactor = QUDT_UNIT_FACTORS[sourceUnit];
+  const targetFactor = QUDT_UNIT_FACTORS[targetUnit];
+  if (sourceFactor === undefined || targetFactor === undefined)
+    throw new Error(`Unsupported QUDT unit conversion in URL parameter builder: ${sourceUnit} to ${targetUnit}.`);
+  return value * sourceFactor / targetFactor;
+}
+
+function formatBuilderValue(mapping: NonNullable<FctEndpoint["urlParameters"]>["mappings"][number], rawValue: UrlParameterSourceValue): string {
+  if (!mapping.formatter) return String(rawValue);
+  if (typeof rawValue !== "number" || !Number.isFinite(rawValue))
+    throw new Error("ICU NumberFormat requires a finite numeric URL parameter source value.");
+  if (mapping.formatter !== `${ICU_NS}NumberFormat`)
+    throw new Error(`Unsupported RDF-declared ICU formatter: ${mapping.formatter}`);
+  const style = mapping.style ?? "decimal";
+  if (!["decimal", "percent", "currency", "unit"].includes(style))
+    throw new Error(`Unsupported ICU NumberFormat style: ${style}`);
+  if (style === "unit" && !mapping.formatUnit)
+    throw new Error("ICU NumberFormat with unit style requires icu:unit.");
+  if (mapping.unitDisplay && !["long", "short", "narrow"].includes(mapping.unitDisplay))
+    throw new Error(`Unsupported ICU NumberFormat unitDisplay: ${mapping.unitDisplay}`);
+  if (mapping.maximumFractionDigits !== undefined &&
+      (!Number.isInteger(mapping.maximumFractionDigits) || mapping.maximumFractionDigits < 0 || mapping.maximumFractionDigits > 20))
+    throw new Error("ICU maximumFractionDigits must be an integer from 0 through 20.");
+  const options: Intl.NumberFormatOptions = {
+    style: style as Intl.NumberFormatOptions["style"],
+    ...(mapping.formatUnit ? { unit: mapping.formatUnit as Intl.NumberFormatOptions["unit"] } : {}),
+    ...(mapping.unitDisplay ? { unitDisplay: mapping.unitDisplay as Intl.NumberFormatOptions["unitDisplay"] } : {}),
+    ...(mapping.useGrouping !== undefined ? { useGrouping: mapping.useGrouping } : {}),
+    ...(mapping.maximumFractionDigits !== undefined ? { maximumFractionDigits: mapping.maximumFractionDigits } : {}),
+  };
+  try {
+    return new Intl.NumberFormat(mapping.locale || "en", options).format(rawValue);
+  } catch (error) {
+    throw new Error(`Invalid RDF-declared ICU NumberFormat options: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/**
+ * Build a request URL from Hydra mappings and their linked RDF URL-value
+ * builders. Sheet values enter only through the declared maestro:source;
+ * defaults are intentionally not applied.
+ */
+export async function buildGraphServerRequestUrl(endpoint: string, sheetTimeoutMs?: number,
+  overrides: Readonly<Record<string, string>> = {}): Promise<URL> {
+  const url = new URL(endpoint);
+  const configured = (await getSeedFctEndpoints()).find(item =>
+    graphServerUrlMatches(item.url, endpoint, item.schemeInferred));
+  const parameters = configured?.urlParameters;
+  if (!parameters) return url;
+
+  const templateBase = parameters.template.split("{?")[0];
+  const templateUrl = new URL(templateBase);
+  if (templateUrl.origin !== url.origin || templateUrl.pathname !== url.pathname)
+    throw new Error("Hydra URL template does not match the configured Graph Server endpoint.");
+
+  for (const mapping of parameters.mappings) {
+    let value: string | undefined = overrides[mapping.variable];
+    let valueOrigin: "override" | "source" | undefined = value === undefined ? undefined : "override";
+    if (value === undefined && url.searchParams.has(mapping.variable)) continue;
+    if (value === undefined && mapping.source) {
+      const resolver = URL_PARAMETER_SOURCES.get(mapping.source);
+      if (!resolver) throw new Error(`Unsupported RDF URL parameter source: ${mapping.source}`);
+      const sourceValue = resolver({ sheetTimeoutMs });
+      if (sourceValue !== undefined) {
+        const converted = convertBuilderQuantity(sourceValue, mapping.sourceUnit, mapping.quantityUnit);
+        value = formatBuilderValue(mapping, converted);
+        valueOrigin = "source";
+      }
+    } else if (value === undefined && mapping.builder) {
+      throw new Error(`RDF URL parameter builder "${mapping.builder}" does not declare maestro:source.`);
+    }
+    if (value === undefined) {
+      if (mapping.required) throw new Error(`Required Hydra URL parameter "${mapping.variable}" has no configured value.`);
+      continue;
+    }
+    // Explicit overrides and existing URL values are already endpoint-ready.
+    if (valueOrigin === "override" && !value.trim())
+      throw new Error(`URL parameter override "${mapping.variable}" must not be empty.`);
+    url.searchParams.set(mapping.variable, value);
+  }
+  return url;
+}
 
 /** Registry is a courtesy directory only. No authenticated SPARQL lookup is
  * needed for a public read, and a Shared server never needs registration. */

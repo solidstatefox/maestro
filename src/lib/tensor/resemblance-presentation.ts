@@ -133,7 +133,7 @@ export function projectSpiderInterpolation(geometry:SpiderGeometry,mode:SpiderIn
  * page-relative scale. A recursive raw value is a child score, NOT a distance. */
 const termLabel=(term:Readonly<SankeyTerm>,label:(iri:string)=>string)=>term.type==="uri"?label(term.value):term.type==="bnode"?`_:${term.value}`:term.value;
 function pairBadge(axis:AxisTrace,feature:FeatureTrace,pair:PairTrace,label:(iri:string)=>string,winners?:ReadonlySet<string>):ProviderResultBadge {
-  const inferred=([ ["Prototype",pair.operands?.prototype],["Candidate",pair.operands?.candidate] ] as const).flatMap(([name,op])=>op?.membership==="extrinsic"?[`${name}: extrinsic ${op.kind} → ${op.value}`]:[]);
+  const inferred=([ ["Prototype",pair.operands?.prototype],["Candidate",pair.operands?.candidate] ] as const).flatMap(([name,op])=>op?.membership==="extensional"?[`${name}: extensional ${op.kind} → ${op.value}`]:[]);
   const note=[...(pair.incompatibility?[`Incompatible: ${pair.incompatibility}`]:pair.state==="scored"?[]:[pair.state]),...inferred].join(" · ");
   const metric=pair.child?"Child score":axis.metric?label(axis.metric.iri):"Raw metric";
   return {label:`${label(axis.predicate)}${axis.direction==="reverse"?" of":""}`,value:termLabel(pair.candidate,label),

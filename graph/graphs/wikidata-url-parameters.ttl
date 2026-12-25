@@ -1,0 +1,32 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+@prefix hydra: <http://www.w3.org/ns/hydra/core#> .
+@prefix maestro: <gttp://ggg.maestro.ecosys/ns/maestro#> .
+@prefix url: <https://w3id.org/maestro/url-builder#> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/parameters#timeout>
+    a rdf:Property ;
+    rdfs:label "timeout" ;
+    rdfs:comment "WDQS query timeout. Accepts an integer followed by ns, us, ms, s, min, or h; the backend enforces a 60s maximum." .
+
+# WDQS v2 accepts timeout as a request parameter. Result format is negotiated
+# with the HTTP Accept header, not a URL parameter.
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata>
+    a schema:EntryPoint ;
+    rdfs:label "Wikidata" ;
+    schema:url <https://query-next.wikidata.org/sparql> ;
+    hydra:search <gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-search> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-search>
+    a hydra:IriTemplate ;
+    hydra:template "https://query-next.wikidata.org/sparql{?timeout}" ;
+    hydra:mapping <gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-timeout-mapping> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-timeout-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "timeout" ;
+    hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#timeout> ;
+    hydra:required false ;
+    maestro:urlParameterBuilder url:WikidataQueryTimeout ;
+    rdfs:comment "The URL parameter value is constructed from the Sheet timeout source by the linked Maestro URL builder." .

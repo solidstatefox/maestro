@@ -40,7 +40,7 @@ test('Value Wand decorates both predicate and exact value while keeping one sele
 });
 
 test('Place formatter selects only current Record subject, supplies native SVG heading and full-width hero', () => {
-  const ttl = source('graph/dbpedia/maestro-dbpedia-policies.ttl');
+  const ttl = source('graph/shacl-policies/dbpedia/maestro-dbpedia-policies.ttl');
   const place = ttl.slice(ttl.indexOf('DbpediaPlaceRecordTemplate'), ttl.indexOf('DbpediaSpeciesRecordTemplate'));
   assert.match(place, /normalize-space\(string\(fct:column\[1\]\)\) = \$recordUri/);
   assert.match(place, /id="dbpedia-place-record-heading-icon"/);
@@ -75,7 +75,7 @@ test('Status header has text and reads both ODS and remote proxy dispatch clocks
   const header = source('src/canvas/left/status-widget.tsx');
   const personal = source('src/lib/client-personal-sparql.ts');
   const client = source('src/lib/fct-client.ts');
-  const clocks = source('src/lib/maestro-query-execution-clock.ts');
+  const timeouts = source('src/lib/maestro-query-timeouts.ts');
   assert.match(header, /<ElapsedStatus label="Status" category="status" operationClock=\{operationClock\}/);
   assert.match(personal, /await personalAuthenticatedFetch\(ctx\.session,"\/proxy\/api\/sparql",\{/);
   // Session XState initialization and the health ledger use the observed
@@ -90,7 +90,7 @@ test('Status header has text and reads both ODS and remote proxy dispatch clocks
   assert.match(transport, /await \(observation \? fetchObservedInitialization\(input,scoped\.init,transport,observation\) : transport\(input,scoped\.init\)\)/);
   assert.match(client, /selectPersonal\(countQuery, ctx, signal, "status-facet-count",\s*"view",\s*\{tab:"shared",ribbon:"query"\},\s*undefined,\s*undefined,\s*operationClockId\)/);
   assert.match(client, /"x-maestro-debug-source": "urn:maestro:component:status-facet-remote"/);
-  assert.match(clocks, /label\.includes\("status-facet"\).*return "statuses"/);
+  assert.match(timeouts, /if \(s\.includes\("status-facet"\) \|\| s\.includes\("statuses-facet"\)\) return "status"/);
 });
 
 test('proxy preserves class queue ordinals and displays numbered projected waiting lanes', () => {

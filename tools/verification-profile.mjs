@@ -36,6 +36,7 @@ export const CORE_TARGETS = Object.freeze([
 // Current development subsystem. Later patches may extend this explicit list.
 export const ACTIVE_TARGETS = Object.freeze([
   'maestro-inline-derived-analysis.test.cjs',
+  'maestro-fct-language-anchor.test.ts',
   'maestro-regex-derived-column-observations.test.ts',
   'maestro-record-literal-monospace.test.mjs',
   'maestro-theme-glide-presentation.test.mjs',
@@ -45,6 +46,7 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-personal-facet-href.test.ts',
   'maestro-private-fct-protocol-variables.test.ts',
   'maestro-glide-breadcrumb-headers.test.mjs',
+  'maestro-phase1-phase2-v040-regressions.test.cjs',
   'maestro-function-analysis-standing-todos.test.cjs',
   'maestro-derived-facet-edit-multivariate.test.ts',
   'maestro-numeric-selected-scope-no-optional-bind.test.ts',
@@ -100,6 +102,7 @@ export const ACTIVE_TARGETS = Object.freeze([
   'maestro-value-reference-and-lifecycle.test.cjs',
   'maestro-compiler-history-bookmark-todos.test.cjs',
   'maestro-graph-manager-axis-followup.test.cjs',
+  'maestro-named-graph-destinations.test.cjs',
   'maestro-bnode-lazy-fetch.test.cjs',
   'maestro-appbar-broom-home.test.cjs',
   'maestro-20261124-provider-transport-followup.test.cjs',

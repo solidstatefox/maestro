@@ -21,8 +21,8 @@ function numeric(t: SankeyTerm, kinds: MaestroKindSnapshot): ResolvedOperand {
   const membership = kinds.membership("numeric",t.value,t.type,t.datatype);
   if (!membership) return fail("numeric datatype or discovered Numeric Kind required");
   const s = t.value.trim();
-  if (membership === "extrinsic") {
-    if (!isCoercibleNumericLexical(s)) return fail("extrinsic Numeric Kind is outside the finite lexical domain");
+  if (membership === "extensional") {
+    if (!isCoercibleNumericLexical(s)) return fail("extensional Numeric Kind is outside the finite lexical domain");
     return interpreted(Number(s),"numeric",membership);
   }
   if (t.lang) return fail("invalid language on typed numeric literal");
@@ -46,16 +46,16 @@ export function resolveTensorOperand(t: Readonly<SankeyTerm>, input: string, kin
       if(t.type!=="literal")return fail("text comparison requires a literal");
       if([XSD+"string","http://www.w3.org/1999/02/22-rdf-syntax-ns#langString"].includes(t.datatype??XSD+"string")) return {value:t.value};
       // Do not reinterpret an intrinsically numeric/temporal datatype as text.
-      if(t.datatype?.startsWith(XSD)||kinds.membership("numeric",t.value,t.type,t.datatype)==="intrinsic"||kinds.membership("date",t.value,t.type,t.datatype)==="intrinsic")return fail("text comparison requires a string or discovered lexical text Kind");
-      const kind=(["text","email","phone","web-url"] as const).find(k=>kinds.membership(k,t.value,"literal",t.datatype)==="extrinsic");
+      if(t.datatype?.startsWith(XSD)||kinds.membership("numeric",t.value,t.type,t.datatype)==="intensional"||kinds.membership("date",t.value,t.type,t.datatype)==="intensional")return fail("text comparison requires a string or discovered lexical text Kind");
+      const kind=(["text","email","phone","web-url"] as const).find(k=>kinds.membership(k,t.value,"literal",t.datatype)==="extensional");
       if(!kind)return fail("text comparison requires a string or discovered lexical text Kind");
-      return interpreted(t.value,kind,"extrinsic");
+      return interpreted(t.value,kind,"extensional");
     }
     case MUI + "TensorDateTimePair": {
       if (t.type !== "literal") return fail("temporal comparison requires a dateTime literal");
       const typed = [XSD+"dateTime",XSD+"dateTimeStamp"].includes(t.datatype??"");
       const membership = kinds.membership("date",t.value,t.type,t.datatype);
-      if (!typed && membership !== "extrinsic") return fail("timezone-qualified dateTime or discovered Date Kind required");
+      if (!typed && membership !== "extensional") return fail("timezone-qualified dateTime or discovered Date Kind required");
       const s=t.value.trim();
       // Date Kind is broader than the dateTime metric. Never invent midnight or a timezone.
       const parts=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?(?:Z|([+-])(\d\d):(\d\d))$/.exec(s);
@@ -63,7 +63,7 @@ export function resolveTensorOperand(t: Readonly<SankeyTerm>, input: string, kin
       const [,y,m,day,h,min,sec,,oh,om]=parts;
       const year=Number(y),month=Number(m),d=Number(day),leap=year%4===0&&(year%100!==0||year%400===0);
       if(month<1||month>12||d<1||d>[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1]||Number(h)>23||Number(min)>59||Number(sec)>59||Number(oh??0)>14||Number(om??0)>59||(Number(oh)===14&&Number(om)!==0)) return fail("invalid dateTime calendar or offset");
-      return interpreted(s,"date",typed?"intrinsic":"extrinsic");
+      return interpreted(s,"date",typed?"intensional":"extensional");
     }
     case MUI + "TensorPredicatePair": case MUI + "TensorResourcePair":
       if (t.type !== "uri") return fail("resource comparison requires named IRIs");

@@ -8,6 +8,7 @@ on:
       - 'src/lib/fct-query-iri.ts'
       - 'src/lib/fct-iri.ts'
       - 'tests/maestro-tensor-compiler.test.ts'
+      - 'tests/maestro-tensor-timeout-guidance.test.cjs'
       - '.github/workflows/maestro-tensor-targeted-verification.yml'
   workflow_dispatch:
 jobs:
@@ -26,7 +27,7 @@ jobs:
         run: npx tsc --noEmit
       - name: FCT IRI and Tensor regressions
         if: always()
-        run: node --import tsx --test tests/maestro-fct-query-iri.test.ts tests/maestro-tensor-compiler.test.ts tests/maestro-tensor-catalog-boundary.test.cjs
+        run: node --import tsx --test tests/maestro-fct-query-iri.test.ts tests/maestro-tensor-compiler.test.ts tests/maestro-tensor-catalog-boundary.test.cjs && node --test tests/maestro-tensor-timeout-guidance.test.cjs
       - name: Targeted production build
         if: always()
         run: npm run build:targeted

@@ -16,6 +16,8 @@ export const FCT_VIEW_TYPES = {
   LIST_VALUES: "list-values",
   MERGE_VALUES: "merge-values",
   VALIDATE: "validate",
+  /** Internal, complete typed RDF evidence for the current facet focus. */
+  VALIDATE_DATA: "validate-data",
   LIST_STATUS: "list-status",
   ASK: "ask",
   COUNT_DISTINCT: "count-distinct",

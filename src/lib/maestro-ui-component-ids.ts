@@ -10,6 +10,7 @@ export const UI_COMPONENT = {
   policiesProvider: "gttp://ggg.maestro.ui/component/policies-provider",
   otcDispatch: "urn:maestro:component:chat:transcode",
   appbar: "urn:maestro:component:appbar",
+  sheetTimeouts: "urn:maestro:component:sheet:timeouts",
   viewRibbon: "urn:maestro:component:view:ribbon",
   personalPane: "urn:maestro:component:left:personal",
   categories: "urn:maestro:component:left:categories",

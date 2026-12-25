@@ -95,7 +95,9 @@ export function GraphServerManager({ canMutate, onRegistryChange,
     setBusy(true); setError("");
     try {
       if (verifyCandidate) {
-        const response = await observeProxyFetch(`/proxy/api/fct?health=1&graphServerUrl=${encodeURIComponent(url)}`, {cache:"no-store",headers:proxyDebugHeaders("endpoint-health","GraphServerCard")});
+        const response = await observeProxyFetch("/proxy/api/service", {method:"POST",cache:"no-store",
+          headers:{"Content-Type":"application/json",...proxyDebugHeaders("endpoint-health","GraphServerCard")},
+          body:JSON.stringify({service:"maestroTransport",operationId:"health",payload:{graphServerUrl:url}})});
         const result = await response.json();
         if (!response.ok || result.check?.state !== "ok" || result.check?.status !== 200) throw new Error(result.check?.diagnostic || result.error || "This data service has not been verified as a SPARQL endpoint.");
       }

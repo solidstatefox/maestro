@@ -29,11 +29,11 @@ for(const [dir,entries] of [...dirs].sort(([a],[b])=>a.localeCompare(b))){
   if(exists){const text=bytes.toString("utf8");lines.push("  maestro:sha256 "+L(createHash("sha256").update(bytes).digest("hex"))+" ;","  maestro:byteLength "+X(bytes.byteLength)+" ;","  maestro:lineCount "+X(text.length?text.split(/\r\n|\r|\n/).length:0)+" ;");}
   lines.push("  prov:wasMemberOf "+I(dirUri)+" .","",I(dirUri)+" prov:hadMember "+I(fileUri)+" .");
  }
- const out=path.join(root,"graph","src",dir==="root"?"root":dir,"model.ttl");fs.mkdirSync(path.dirname(out),{recursive:true});fs.writeFileSync(out,lines.join("\n")+"\n");
+ const out=path.join(root,"graph","graphs","src",dir==="root"?"root":dir,"model.ttl");fs.mkdirSync(path.dirname(out),{recursive:true});fs.writeFileSync(out,lines.join("\n")+"\n");
  models.push({dirUri,modelUri:N.b+"model/"+commit+"/"+encoded,path:path.relative(root,out).replaceAll("\\\\","/"),count:entries.length});
 }
 const top=["@prefix schema: <"+N.schema+"> .","@prefix dcterms: <"+N.dct+"> .","@prefix prov: <"+N.prov+"> .","@prefix maestro: <"+N.m+"> .","",I(rootUri)+" a prov:Entity, schema:Dataset ;","  dcterms:title "+L("Maestro source model "+commit)+" ;","  schema:identifier "+L(commit)+" ;","  prov:wasDerivedFrom "+I(commitUri)+" ;","  maestro:sourceRoot "+L("src/")+" ;","  maestro:directoryModelCount "+models.length+" ;","  maestro:sourceFileCount "+files.length+" ;"];
 for(const m of models)top.push("  prov:hadMember "+I(m.dirUri)+" ;","  maestro:directoryModel "+I(m.modelUri)+" ;");
 top.push("  maestro:generatedBy "+I("https://github.com/solidstatefox/maestro/blob/"+commit+"/tools/graph-maestro-source.mjs")+" .");
-fs.mkdirSync(path.join(root,"graph","src"),{recursive:true});fs.writeFileSync(path.join(root,"graph","src","model.ttl"),top.join("\n")+"\n");
+fs.mkdirSync(path.join(root,"graph","graphs","src"),{recursive:true});fs.writeFileSync(path.join(root,"graph","graphs","src","model.ttl"),top.join("\n")+"\n");
 console.log(JSON.stringify({commit,files:files.length,directories:models},null,2));

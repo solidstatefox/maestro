@@ -52,7 +52,8 @@ export type FctMatch = {
 
 export type FctResult = {
   uri: string;
-  title: string;
+  /** Actual display label only; URI identity remains in `uri` and is never copied here. */
+  title?: string;
   label?: string;
   /** Predicate whose literal supplied the compiler-projected c2 label. */
   labelPredicate?: string;
@@ -192,8 +193,9 @@ export function escapeXmlText(value: string): string {
 }
 
 export type ParsedFctResponse = {
-  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; termKind: "literal" | "iri"; nativeFinite?: boolean; numericLexical?: boolean; dateFormat?: string; count: number }>;
+  datatypeEvidence?: Array<{ predicate: string; datatype?: string; originalDatatype?: string; format?: string; termKind: "literal" | "iri"; count: number; nativeFinite?: boolean; numericLexical?: boolean }>;
   evidenceViewId?: string;
+  evidenceNodeId?: string;
   evidenceStatus?: "cached" | "complete" | "unavailable" | "not-requested";
   sparql: string;
   /** SPARQL SELECT variables advertised by the FCT result, including empty result sets. */
@@ -266,17 +268,19 @@ const sqlMessage = getText("sql-message");
 const execMilliseconds = getText("exec-milliseconds");
 const dbActivity = getText("db-activity");
 
-  if (error) return { sparql: getText("sparql"), columnVars: [], viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
+  if (error) return { sparql: getText("sparql"), executionAddr, columnVars: [], viewType: "error", rows: [], complete: "no", rowCount: 0, results: [], properties: [], classes: [], roles: [], graphs: [], describe: [], count: undefined, shortforms: [], incomplete: true, error };
   const evidenceNode = byLocalName(root, "evidence")[0];
   const evidenceViewId = evidenceNode?.getAttribute("view-id") ?? undefined;
+  const evidenceNodeId = evidenceNode?.getAttribute("node-id") ?? undefined;
   const evidenceStatus = evidenceNode?.getAttribute("status") as ParsedFctResponse["evidenceStatus"];
   const datatypeEvidence = evidenceNode ? byLocalName(evidenceNode, "datatype").map(e => ({
     predicate: e.getAttribute("predicate") ?? "", datatype: e.getAttribute("iri") || undefined,
     originalDatatype: e.getAttribute("originalDatatype") || undefined,
+    format: e.getAttribute("format") || undefined,
     termKind: e.getAttribute("term-kind") === "iri" ? "iri" as const : "literal" as const,
-    nativeFinite: e.getAttribute("nativeFinite") === "1" ? true : e.getAttribute("nativeFinite") === "0" ? false : undefined,
-    numericLexical: e.getAttribute("numericLexical") === "1",
-    dateFormat: e.getAttribute("dateFormat") ?? undefined, count: Number(e.getAttribute("count") ?? "0"),
+    count: Number(e.getAttribute("count") ?? "0"),
+    nativeFinite: e.getAttribute("native-finite") === "true",
+    numericLexical: e.getAttribute("numeric-lexical") === "true",
   })).filter(e => e.predicate && (e.termKind === "iri" || Boolean(e.datatype)) && Number.isFinite(e.count) && e.count > 0) : [];
   // Only completed evidence for the requested view updates the canonical registry.
   if (evidenceStatus === "complete" && datatypeEvidence.length) {
@@ -301,34 +305,38 @@ const dbActivity = getText("db-activity");
   };
   const rowColumns = rows.map((row) => byLocalName(row, "column").map(termColumn));
   const firstTerm = (columns: FctResponseColumn[]) => columns[0];
-  const results: FctResult[] = rowColumns.flatMap((columns) => {
+  // Only list/text result views have resource titles. Facet rows have their own
+  // typed parser below; running the list parser for them can leak SAMPLE values
+  // into the global URI-label cache even though those results are never returned.
+  const resourceResultTypes: readonly string[] = [
+    FCT_VIEW_TYPES.TEXT,
+    FCT_VIEW_TYPES.LIST,
+    FCT_VIEW_TYPES.LIST_COUNT,
+    FCT_VIEW_TYPES.LIST_SUBJECTS,
+    FCT_VIEW_TYPES.LIST_OBJECTS,
+  ];
+  const hasResourceResults = resourceResultTypes.includes(resultType);
+  const results: FctResult[] = hasResourceResults ? rowColumns.flatMap((columns) => {
     const first = firstTerm(columns);
     if (!first) return [];
     const second = columns[1];
     const third = columns[2];
     const isText = resultType === FCT_VIEW_TYPES.TEXT;
     const excerpt = isText ? (columns.find((column) => column.attributes?.var === "c2")?.value ?? "") : "";
-    // A label column is any later column that is not a count. Count-sorted list
-    // views (Group By) put the integer COUNT in column 2 and the label, if any,
-    // after it; reading column 2 as the label made some titles show the count.
+    // The FCT result contract assigns c2 the resource-label role. Never infer
+    // that role from a column's datatype or position: SAMPLEs and other
+    // auxiliary literal projections are ordinary data, not display metadata.
     const isCountColumn = (column: FctResponseColumn) =>
       column.attributes?.var === "ct" || column.attributes?.var === "n"
       || /#(?:integer|int|long|short|nonNegativeInteger|positiveInteger|unsignedInt|unsignedLong)$/.test(column.datatype ?? "");
-    // Auxiliary SPARQL projections (sampled subjects, ancestor paths, group
-    // counts) are not labels. In particular, a ?sampleSubject URI must never
-    // replace the title of the actual c1 value in a property-focused list.
-    const isDisplayLabel = (column: FctResponseColumn) =>
-      !isCountColumn(column) && column.termType === "literal" &&
-      !/^(sampleSubject|recordAncestor\d*|bestRank|score|rank|cluster|sampleLabel|similarity)$/i.test(column.attributes?.var ?? "");
-    const labelColumn = isText ? undefined : (
-      columns.slice(1).find((column) => column.attributes?.var === "c2" && isDisplayLabel(column))
-      ?? columns.slice(1).find(isDisplayLabel)
+    const labelColumn = isText ? undefined : columns.find((column) =>
+      column.attributes?.var === "c2" && column.termType === "literal" && !isCountColumn(column)
     );
     const labelPredicateColumn = columns.find(column => column.attributes?.var === "c3");
     const title = first.termType === "uri"
-      ? (labelColumn?.value || first.label || toLabel(first.value))
+      ? (labelColumn?.value || first.label || undefined)
       : (labelColumn?.value || first.value);
-    if (first.termType === "uri" && title && title !== first.value) rememberShortforms([{ uri: first.value, label: title }]);
+    if (first.termType === "uri" && title) rememberShortforms([{ uri: first.value, label: title }]);
     const parsedScopeValues: ScopeValue[] = [];
     const scopeValueMap = new Map<string, ScopeValue>();
     for (const column of columns) {
@@ -361,7 +369,7 @@ const dbActivity = getText("db-activity");
     }
     const item: FctResult = {
       uri: first.value,
-      title,
+      ...(title ? { title } : {}),
       ...(first.shortform ? { shortform: first.shortform } : {}),
       termType: first.termType ?? "literal",
       ...(first.datatype ? { datatype: first.datatype } : {}),
@@ -377,7 +385,7 @@ const dbActivity = getText("db-activity");
     if (third && resultType === FCT_VIEW_TYPES.TEXT && second?.attributes?.var !== "c2" && !excerpt)
       item.matches = [{ excerpt: third.value, columns: columns.slice(2) }];
     return [item];
-  });
+  }) : [];
   let invalidClassCount = 0;
   const facetItems = rowColumns.flatMap((rawColumns) => {
     const predicateFacet = resultType === FCT_VIEW_TYPES.PROPERTIES || resultType === FCT_VIEW_TYPES.PROPERTIES_IN;
@@ -424,6 +432,7 @@ const dbActivity = getText("db-activity");
   return {
     datatypeEvidence,
     evidenceViewId,
+    evidenceNodeId,
     evidenceStatus,
     sparql: getText("sparql"),
     columnVars: columnVars.length ? columnVars : (rowColumns[0] ?? []).map(column => column.attributes?.var ?? "").filter(Boolean),
@@ -547,7 +556,7 @@ export function distinctFacetValues(values: readonly FctResult[]): FctResult[] {
     }
     // Prefer an actual label if a later row supplies one. Keep the original
     // first-seen order and do not concatenate counts from repeated SELECT rows.
-    if ((existing.title === existing.uri || !existing.title) && value.title && value.title !== value.uri) {
+    if (!existing.title && value.title) {
       byTerm.set(key, { ...existing, title: value.title, ...(value.label ? { label: value.label } : {}) });
     }
   }

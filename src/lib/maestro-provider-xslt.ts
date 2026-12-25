@@ -2,13 +2,30 @@
 
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import { snapshotFctQueryXml } from "@/lib/fct-query-api";
-import { getPredicateDatatypeEvidence } from "@/lib/maestro-storage";
 
 /** Generic XSLT input envelope. All providers receive mctx:query; Record
  * providers also receive mctx:describe. Derived FCT/SPARQL result XML is
  * provided on demand, not duplicated in ad-hoc JS data models.
  */
 export const MAESTRO_CONTEXT_NS = "gttp://ggg.maestro.ui/context";
+
+export type ProviderPopulationEvidence = {
+  scope: string;
+  nodeId?: string;
+  addr?: string;
+  queryXml?: string;
+  complete: boolean;
+  items: Array<{
+    predicate: string;
+    datatype?: string;
+    originalDatatype?: string;
+    format?: string;
+    termKind: "literal" | "iri";
+    count: number;
+    /** Provider-neutral annotation values carried from the population evidence response. */
+    annotations: Record<string, string>;
+  }>;
+};
 const xmlDoc = (text: string, label: string): XMLDocument => {
   const doc = new DOMParser().parseFromString(text, "application/xml");
   if (doc.querySelector("parsererror")) throw new Error(`Invalid ${label} XML.`);
@@ -22,7 +39,8 @@ export function createProviderXsltContext(options: {
   componentUrn?: string;
   metadata?: Record<string, string>;
   facetValues?: Record<string, string[]>;
-  datatypeEvidence?: Record<string, { original: string[]; discovered: string[] }>;
+  populationEvidence?: ProviderPopulationEvidence;
+  providerAnnotations?: Array<{ name: string; value: string; kind?: "iri" | "literal" }>;
 }): string {
   // Keep the exact live XML only for resolving viewer-plane <a> references.
   // No <a> is ever passed as a data-plane WHERE constraint to a provider.
@@ -30,7 +48,7 @@ export function createProviderXsltContext(options: {
   const detachedQueryXml = snapshotFctQueryXml(options.queryXml, "data");
   const live = xmlDoc(detachedQueryXml, "FCT query snapshot");
   if (live.documentElement.localName !== "query") throw new Error("The provider requires an FCT query root.");
-  const context = xmlDoc(`<mctx:context xmlns:mctx="${MAESTRO_CONTEXT_NS}"><mctx:query/><mctx:describe/><mctx:results/><mctx:component/><mctx:metadata/><mctx:facet-values/><mctx:transported-facets/><mctx:query-text/><mctx:query-specification/><mctx:datatype-evidence/></mctx:context>`, "provider context");
+  const context = xmlDoc(`<mctx:context xmlns:mctx="${MAESTRO_CONTEXT_NS}"><mctx:query/><mctx:describe/><mctx:results/><mctx:component/><mctx:metadata/><mctx:facet-values/><mctx:transported-facets/><mctx:query-text/><mctx:query-specification/><mctx:population-evidence/><mctx:applicability-annotations/></mctx:context>`, "provider context");
   const attach = (name: string, source?: XMLDocument): void => {
     if (source) context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, name)[0].appendChild(context.importNode(source.documentElement, true));
   };
@@ -41,19 +59,36 @@ export function createProviderXsltContext(options: {
   if (options.resultXml) attach("results", xmlDoc(options.resultXml, "derived query results"));
   if (options.componentUrn) context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "component")[0].setAttribute("uri", options.componentUrn);
   context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "query-text")[0].textContent = detachedQueryXml;
-  const datatypeEvidence = context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "datatype-evidence")[0];
-  for (const [predicate, evidence] of Object.entries(options.datatypeEvidence ?? {})) {
-    const entry = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:predicate");
-    entry.setAttribute("iri", predicate);
-    for (const datatype of evidence.original) {
-      const value = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:original");
-      value.textContent = datatype; entry.appendChild(value);
+  const population = context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "population-evidence")[0];
+  if (options.populationEvidence) {
+    population.setAttribute("scope", options.populationEvidence.scope);
+    if (options.populationEvidence.nodeId) population.setAttribute("node-id", options.populationEvidence.nodeId);
+    population.setAttribute("complete", options.populationEvidence.complete ? "true" : "false");
+    for (const item of options.populationEvidence.items) {
+      const entry = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:predicate");
+      entry.setAttribute("iri", item.predicate);
+      entry.setAttribute("term-kind", item.termKind);
+      entry.setAttribute("count", String(item.count));
+      if (item.datatype) entry.setAttribute("datatype", item.datatype);
+      if (item.originalDatatype) entry.setAttribute("original-datatype", item.originalDatatype);
+      if (item.format) entry.setAttribute("format", item.format);
+      for (const [name, value] of Object.entries(item.annotations ?? {})) {
+        const annotation = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:annotation");
+        annotation.setAttribute("name", name);
+        annotation.setAttribute("value", value);
+        entry.appendChild(annotation);
+      }
+      population.appendChild(entry);
     }
-    for (const datatype of evidence.discovered) {
-      const value = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:discovered");
-      value.textContent = datatype; entry.appendChild(value);
-    }
-    datatypeEvidence.appendChild(entry);
+  }
+  const applicabilityAnnotations = context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "applicability-annotations")[0];
+  for (const item of options.providerAnnotations ?? []) {
+    if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(item.name) || item.value.length > 4096) continue;
+    const annotation = context.createElementNS(MAESTRO_CONTEXT_NS, "mctx:annotation");
+    annotation.setAttribute("name", item.name);
+    annotation.setAttribute("value", item.value);
+    if (item.kind) annotation.setAttribute("kind", item.kind);
+    applicabilityAnnotations.appendChild(annotation);
   }
   const metadata = context.getElementsByTagNameNS(MAESTRO_CONTEXT_NS, "metadata")[0];
   for (const [name, value] of Object.entries(options.metadata ?? {})) {
@@ -121,11 +156,5 @@ export async function transformProviderXslt(
   options: Parameters<typeof createProviderXsltContext>[0],
   signal?: AbortSignal,
 ): Promise<string> {
-  const document = xmlDoc(options.queryXml, "live FCT query");
-  const predicates = [...new Set(Array.from(document.getElementsByTagName("*"))
-    .filter(node => (node.localName === "property" || node.localName === "property-of") && node.getAttribute("iri"))
-    .map(node => node.getAttribute("iri") as string))];
-  const datatypeEvidence = Object.fromEntries(await Promise.all(predicates.map(async predicate =>
-    [predicate, await getPredicateDatatypeEvidence(predicate)] as const)));
-  return transformWithMaestroSaxon(stylesheet, createProviderXsltContext({ ...options, datatypeEvidence }), { signal, outputLimit: 24_000_000, providerExecutableMarkup: true });
+  return transformWithMaestroSaxon(stylesheet, createProviderXsltContext(options), { signal, outputLimit: 24_000_000, providerExecutableMarkup: true });
 }

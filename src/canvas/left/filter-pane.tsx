@@ -31,10 +31,9 @@ import { categoryTreeNodeKey, type CategoryTreeNode } from "@/canvas/left/filter
 
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 
-import { toLabel } from "@/lib/uri-labels";
+import { getUriLabelRevision, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
 import { selectedFacetCount } from "@/lib/selected-facet-presentation";
 
-import { buildFctCountSparql } from "@/lib/fct-count-sparql";
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -53,7 +52,9 @@ import { formatPagePosition } from "@/canvas/utils/pagination";
 
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
 
-import { serializeFctQuery, createPersonalFacetValuesQuery, createDistinctCountQuery } from "@/lib/fct-query-api";
+import { serializeFctQuery, createPersonalFacetValuesQuery } from "@/lib/fct-query-api";
+import { buildFctCountSparql } from "@/lib/fct-count-sparql";
+import { createDistinctCountQuery } from "@/lib/fct-query-derived";
 
 import type { FilterPaneWorkspace } from "@/canvas/controllers/workspace-interfaces";
 
@@ -81,11 +82,11 @@ function facetQueryInspectorTabs(xml: string, key: string) {
     try { return compileFctXmlToSparql(value).query; }
     catch (error) { return `# SPARQL compilation failed: ${error instanceof Error ? error.message : String(error)}`; }
   };
-  const countXml = xml.replace(/(<view\b[^>]*\btype=")[^"]+("[^>]*>)/, "$1list-count$2");
+  const countXml = { key: `${key}:count-xml:${xml}`, resolve: () => xml.replace(/(<view\b[^>]*\btype=")[^"]+("[^>]*>)/, "$1list-count$2") };
   return [
-    { id: `${key}-sparql`, label: "SPARQL", query: compile(xml), filename: `${key}.sparql`, language: "sparql" as const },
+    { id: `${key}-sparql`, label: "SPARQL", query: { key: `${key}:values:${xml}`, resolve: () => compile(xml) }, filename: `${key}.sparql`, language: "sparql" as const },
     { id: `${key}-count-xml`, label: "List-count XML", query: countXml, filename: `${key}-list-count.xml`, language: "xml" as const },
-    { id: `${key}-count-sparql`, label: "List-count SPARQL", query: compile(countXml), filename: `${key}-list-count.sparql`, language: "sparql" as const },
+    { id: `${key}-count-sparql`, label: "List-count SPARQL", query: { key: `${key}:count:${xml}`, resolve: () => compile(countXml.resolve()) }, filename: `${key}-list-count.sparql`, language: "sparql" as const },
   ];
 }
 
@@ -150,6 +151,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     personalRoleFacetNodes,
     queryRefreshRevision,
     queryTree,
+    preferredAlphabetLanguage,
     recordStatus,
     queryWithoutPagingXml,
     roleWidgetCardRefs,
@@ -166,14 +168,29 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     setGraphsPage,
     setGroupByPropertyUri,
     setQueryAttribute,
+    setCategoriesTreeMode,
     setRoleWidgetStatuses,
     showClassResults,
     toggleClass,
     visibleClassDisplayFacets,
   } = workspace;
   useSyncExternalStore(subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision, getPredicateDatatypeRegistryRevision);
+  useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
   useEffect(() => { void initializeMaestroStorage(); }, []);
-  // Discover approved generic SHACL facet providers for the current Personal widgets.
+  const widgetLabelUrisKey = [...new Set([
+    ...classFacets.map(item => item.uri),
+    ...graphFacets.map(item => item.uri),
+    ...personalRoleFacetNodes.map(node => node.attributes.iri ?? ""),
+    ...workspace.personalWidgets.map(widget => widget.uri),
+  ].filter(Boolean))].sort().join("\\n");
+  useEffect(() => {
+    const addr = queryTree.attributes.addr ?? "";
+    if (!addr.trim() || !widgetLabelUrisKey) return;
+    const controller = new AbortController();
+    void loadSharedUriLabels({ addr, uris: widgetLabelUrisKey.split("\\n").filter(Boolean), preferredLanguage: preferredAlphabetLanguage, signal: controller.signal }).catch(() => {});
+    return () => controller.abort();
+  }, [queryTree.attributes.addr, widgetLabelUrisKey, preferredAlphabetLanguage]);
+  // Discover approved generic Personal facet providers for the current widgets.
   const facetProperties = workspace.personalWidgets.map(widget => widget.uri);
   const liveFacetQueryXml = workspace.populationExecutionXml;
   const personalFacetProviders = usePersonalFacetProviders(facetProperties, liveFacetQueryXml, {
@@ -182,14 +199,19 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
     approvalRevision: workspace.policyApprovalRevision,
     refreshRevision: queryRefreshRevision,
     provenanceQueryXml: workspace.queryXml,
+    populations: workspace.personalWidgets.map(widget => ({
+      property: widget.uri,
+      addr: widget.populationEvidence?.addr,
+      datatypeEvidence: widget.datatypeEvidence ?? [],
+    })),
   });
   useEffect(() => {
     workspace.reportProviderLifecycle(personalFacetProviders.phase);
     return () => workspace.reportProviderLifecycle("unobserved");
   }, [workspace.reportProviderLifecycle, personalFacetProviders.phase]);
   const classPresentation = useFacetPresentation({
-    direction: "class", predicate: RDF_TYPE_URI,
-    enabled: workspace.accessCapabilities.canUsePersonalStore,
+    predicate: RDF_TYPE_URI, queryXml: workspace.classFacetQueryXml,
+    enabled: workspace.accessCapabilities.canUsePersonalStore && workspace.sharedExecutionReady && !workspace.queryExecutionCancelled,
     approvalRevision: workspace.policyApprovalRevision,
     sessionKey: workspace.accessController.getSnapshot().context.sessionKey,
   });
@@ -199,9 +221,9 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
   const classTreeScope = `${workspace.accessController.getSnapshot().context.sessionKey}|${classPresentation.provider?.uri??""}|${queryTree.attributes.id??""}`;
   useEffect(() => {
     if (classPresentation.wantsClassTree && !categoriesTreeMode && !manualTreeOverride.current.has(classTreeScope)) {
-      setQueryAttribute("classTree", "true");
+      setCategoriesTreeMode(true);
     }
-  }, [classPresentation.wantsClassTree, categoriesTreeMode, classTreeScope, setQueryAttribute]);
+  }, [classPresentation.wantsClassTree, categoriesTreeMode, classTreeScope, setCategoriesTreeMode]);
   const sortedGraphFacets = useMemo(() => [...graphFacets].sort((a, b) => {
     const comparison = (a.label || a.uri).localeCompare(b.label || b.uri);
     return graphSort === "label-desc" ? -comparison : comparison;
@@ -214,13 +236,13 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
   const categoryDecorationAction=useFacetDecorationAction("class",RDF_TYPE_URI);
   const toggleCategoryTree=()=>{if(categoriesTreeMode)manualTreeOverride.current.add(classTreeScope);
     else manualTreeOverride.current.delete(classTreeScope);
-    setQueryAttribute("classTree",categoriesTreeMode?"false":"true");setExpandedCategoryNodes(new Set());setClassesPage(0);};
+    setCategoriesTreeMode(!categoriesTreeMode);setExpandedCategoryNodes(new Set());setClassesPage(0);};
   const toggleCategoryExpansion=()=>{if(categoryTreeParentKeys.length)setExpandedCategoryNodes(categoryTreeAllCollapsed?new Set(categoryTreeParentKeys):new Set());};
   const toggleCategoryGroup=()=>{if(isGroupByCategory){setGroupByPropertyUri("");setCentralTab("results");}
     else {setGroupByPropertyUri(`forward:${RDF_TYPE_URI}`);setCentralTab("groups");}};
   const categoryActions: LeftWidgetTrayAction[] = [
                             { id: "search", onSelect: startCategoryNameSearch, label: "Search categories by name", icon: <Search className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Search className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(startCategoryNameSearch), "aria-label":"Search for categories by name", })} /><TooltipContent>Start a new search for resources by Category name</TooltipContent></Tooltip> },
-                            { id: "inspector", onSelect:()=>setCategoryInspectorOpen(true), label: "Inspect Categories query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton controlledOpen={categoryInspectorOpen} onControlledOpenChange={setCategoryInspectorOpen} query={`${queryWithoutPagingXml(FCT_VIEW_TYPES.CLASSES, false, false)}\n<!-- FCT API option: view=classes; tree relationships are loaded separately -->`} filename="categories-fct-query.xml" codeOwner="Categories" codeDescription="FCT and supporting SPARQL used to populate the Categories facet and its hierarchy." countQuery={visibleClassDisplayFacets[0]?.uri ? buildFctCountSparql(createDistinctCountQuery(queryTree, "class", visibleClassDisplayFacets[0].uri, undefined, undefined, FCT_VIEW_TYPES.CLASSES)) : undefined} countFilename="categories-first-item-count.sparql" primaryTabLabel="XML" extraQueries={facetQueryInspectorTabs(queryWithoutPagingXml(FCT_VIEW_TYPES.CLASSES, false, false), "categories")} /> },
+                            { id: "inspector", onSelect:()=>setCategoryInspectorOpen(true), label: "Inspect Categories query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton controlledOpen={categoryInspectorOpen} onControlledOpenChange={setCategoryInspectorOpen} query={`${queryWithoutPagingXml(FCT_VIEW_TYPES.CLASSES, false, false)}\n<!-- FCT API option: view=classes; tree relationships are loaded separately -->`} filename="categories-fct-query.xml" codeOwner="Categories" codeDescription="FCT and supporting SPARQL used to populate the Categories facet and its hierarchy." countQuery={visibleClassDisplayFacets[0]?.uri ? buildFctCountSparql(createDistinctCountQuery(queryTree, "class", visibleClassDisplayFacets[0].uri, undefined, undefined, FCT_VIEW_TYPES.CLASSES)) : undefined} countFilename="categories-first-item-count.sparql" primaryTabLabel="XML" extraQueries={[...facetQueryInspectorTabs(queryWithoutPagingXml(FCT_VIEW_TYPES.CLASSES, false, false), "categories"), ...classPresentation.discoveryQueries.filter(item => item.type === "facet-provider-discovery" && !item.query.trimStart().startsWith("#")).map((item, index) => ({ id: `categories-facet-discovery-${index}`, label: "Provider discovery", query: item.query, filename: `categories-facet-discovery-${index + 1}.sparql`, language: "sparql" as const, addr: item.addr, personalRead: true }))]} executionScope={{tab:"shared",ribbon:"query"}} /> },
                             { id: "facet-presentation", onSelect:classPresentation.toggle, label: "Facet provider presentation", when: Boolean(classPresentation.provider), icon: <Network className="size-4"/>, render: <FacetPresentationButton presentation={classPresentation}/> },
                             { id: "tree", onSelect:toggleCategoryTree, label: "Toggle category tree", icon: <Network className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(categoriesTreeMode ? <List className="size-4" aria-hidden="true" /> : <Network className="size-4" aria-hidden="true" />), {"type":"button", "aria-pressed":(categoriesTreeMode), "onClick":(toggleCategoryTree), "className":(categoriesTreeMode ? "border-sky-300 bg-sky-100 text-sky-800 hover:bg-sky-100 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""), "aria-label":(categoriesTreeMode ? "Show categories as a flat list" : "Show categories as a superclass tree")})} /><TooltipContent>{categoriesTreeMode ? "Show flat category list" : "Show category tree (superclass path of each category, up to the root)"}</TooltipContent></Tooltip> },
                             { id: "expand", onSelect:toggleCategoryExpansion, disabled:categoryTreeParentKeys.length===0, label: "Expand or collapse categories", icon: <ChevronsUpDown className="size-4"/>, when: categoriesTreeMode, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(categoryTreeAllCollapsed ? <ChevronsUpDown className="size-4" aria-hidden="true" /> : <ChevronsDownUp className="size-4" aria-hidden="true" />), {"type":"button", "disabled":(categoryTreeParentKeys.length === 0), "onClick":(toggleCategoryExpansion), "className":"disabled:cursor-not-allowed disabled:opacity-0 group-hover/header:disabled:opacity-40", "aria-label":(categoryTreeAllCollapsed ? "Open all categories" : "Collapse all categories")})} /><TooltipContent>{categoryTreeAllCollapsed ? "Open all" : "Collapse all"}</TooltipContent></Tooltip> },
@@ -236,8 +258,8 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                       onNavigate={() => workspace.navigateFacetHeaderToProperty("gttp://ggg.maestro.ecosys/ns/ui#status")}
                       queryXml={workspace.queryXml} />}
                     {propertyUsageScope(queryTree) && <>
-                      <PropertyUsageWidget tree={queryTree} direction="subject" limit={leftPanelLimit} endpointReady={endpointReadyForQuery} onNavigate={navigatePropertyUsage} />
-                      <PropertyUsageWidget tree={queryTree} direction="object" limit={leftPanelLimit} endpointReady={endpointReadyForQuery} onNavigate={navigatePropertyUsage} />
+                      <PropertyUsageWidget tree={queryTree} direction="subject" limit={leftPanelLimit} endpointReady={endpointReadyForQuery} preferredLanguage={preferredAlphabetLanguage} onNavigate={navigatePropertyUsage} />
+                      <PropertyUsageWidget tree={queryTree} direction="object" limit={leftPanelLimit} endpointReady={endpointReadyForQuery} preferredLanguage={preferredAlphabetLanguage} onNavigate={navigatePropertyUsage} />
                     </>}
                     <FacetProviderProgress activity={classPresentation.activity}
                       enabled={workspace.accessCapabilities.canUsePersonalStore && !workspace.queryExecutionCancelled && !classFacetError && classPresentation.phase !== "error" && (classPresentation.activity.discovering || isLoadingClasses || isLoadingCategoryTree || categoriesIncomplete || visibleClassDisplayFacets.length > 0 || selectedClassDisplayFacets.length > 0)}
@@ -280,7 +302,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                   const nodeKey = categoryTreeNodeKey(parentKey, item.uri);
                                   const isExpanded = expandedCategoryNodes.has(nodeKey);
                                   const count = selectedFacetCount(classFacets.find((facet) => facet.uri === item.uri)?.count);
-                                  const label = toLabel(item.uri, "Class");
+                                  const label = toLabel(item.uri, "Class", true);
                                   return (
                                     <Collapsible key={nodeKey} open={isExpanded} onOpenChange={open => setExpandedCategoryNodes(current => {const next = new Set(current); if(open)next.add(nodeKey);else next.delete(nodeKey);return next;})}>
                                     <div className="flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm" style={depth ? {paddingLeft:`${8+depth*14}px`} : undefined}>
@@ -304,6 +326,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                       <FacetItemDecoration direction="class" iri={RDF_TYPE_URI} value={fctTermKey(item.uri, "uri")}/>
                                       <Tooltip><TooltipTrigger render={<button
                                         type="button"
+                                        about={item.uri}
                                         className={`min-w-0 flex-1 break-all text-left underline-offset-2 hover:underline cursor-pointer ${count === 0 ? "text-destructive" : ""}`}
                                         onClick={() => isGroupByCategory ? scrollToGroupForFacetValue({ uri: item.uri, title: label, matches: [], termType: "uri" }) : showClassResults(item.uri, activeLeafId)}
                                       >
@@ -332,7 +355,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                               <FacetPresentationSurface presentation={classPresentation} storageScope={JSON.stringify([workspace.authSession?.graphStore,workspace.authSession?.graphPrefix,workspace.authSession?.username??workspace.authSession?.userName])} actions={categoryTray}
                                 tree={categoryTreeRoots}
                                 items={[...selectedClassDisplayFacets, ...unselectedClassDisplayFacets]
-                                  .map(item => ({ uri: item.uri, count: item.count, label: toLabel(item.uri, "Class"), selected: selectedClasses.has(item.uri) }))}
+                                  .map(item => ({ uri: item.uri, count: item.count, label: toLabel(item.uri, "Class", true), selected: selectedClasses.has(item.uri) }))}
                                 onToggle={toggleClass}/>
                             ) : categoriesTreeMode ? (
                               <div className={FACET_ITEM_GAP_CLASS}>
@@ -344,11 +367,11 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                       const isZeroCount = item.count === 0;
                                       return <Collapsible key={nodeKey} open={isExpanded} onOpenChange={(open) => setExpandedCategoryNodes((current) => { const next = new Set(current); if (open) next.add(nodeKey); else next.delete(nodeKey); return next; })} className="min-w-0">
                                         <div className="flex min-w-0 items-center gap-2 rounded-md px-2 py-0.5 text-sm hover:bg-accent/50" style={depth ? { paddingLeft: `${8 + depth * 14}px` } : undefined}>
-                                          <input type="checkbox" checked={selectedClasses.has(item.uri)} onChange={(event) => toggleClass(item.uri, event.target.checked)} aria-label={`Filter by class ${toLabel(item.uri, "Class")}`} className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40" aria-invalid={isZeroCount ? true : undefined} />
+                                          <input type="checkbox" checked={selectedClasses.has(item.uri)} onChange={(event) => toggleClass(item.uri, event.target.checked)} aria-label={`Filter by class ${toLabel(item.uri, "Class", true)}`} className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40" aria-invalid={isZeroCount ? true : undefined} />
                                           <FacetItemDecoration direction="class" iri={RDF_TYPE_URI} value={fctTermKey(item.uri, "uri")}/>
                                           <div className="flex min-w-0 flex-1 items-center gap-1">
-                                            <Tooltip><TooltipTrigger render={<button type="button" className={`min-w-0 break-all text-left underline-offset-2 hover:underline cursor-pointer ${isZeroCount ? "text-destructive" : ""}`} onClick={() => { if (isGroupByCategory) scrollToGroupForFacetValue({ uri: item.uri, title: toLabel(item.uri, "Class"), matches: [], termType: "uri" }); else { if (!selectedClasses.has(item.uri)) toggleClass(item.uri, true); showClassResults(item.uri, activeLeafId); } }}>{toLabel(item.uri, "Class")}</button>} /><TooltipContent>{item.uri}</TooltipContent></Tooltip>
-                                            {node.children.length > 0 && <CollapsibleTrigger aria-label={`${isExpanded ? "Collapse" : "Expand"} ${toLabel(item.uri, "Class")}`} className="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">{isExpanded ? <ChevronDown className="size-3.5" aria-hidden="true" /> : <ChevronRight className="size-3.5" aria-hidden="true" />}</CollapsibleTrigger>}
+                                            <Tooltip><TooltipTrigger render={<button type="button" about={item.uri} className={`min-w-0 break-all text-left underline-offset-2 hover:underline cursor-pointer ${isZeroCount ? "text-destructive" : ""}`} onClick={() => { if (isGroupByCategory) scrollToGroupForFacetValue({ uri: item.uri, title: toLabel(item.uri, "Class", true), matches: [], termType: "uri" }); else { if (!selectedClasses.has(item.uri)) toggleClass(item.uri, true); showClassResults(item.uri, activeLeafId); } }}>{toLabel(item.uri, "Class", true)}</button>} /><TooltipContent>{item.uri}</TooltipContent></Tooltip>
+                                            {node.children.length > 0 && <CollapsibleTrigger aria-label={`${isExpanded ? "Collapse" : "Expand"} ${toLabel(item.uri, "Class", true)}`} className="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">{isExpanded ? <ChevronDown className="size-3.5" aria-hidden="true" /> : <ChevronRight className="size-3.5" aria-hidden="true" />}</CollapsibleTrigger>}
                                           </div>
                                           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{shortenCount(item.count)}</span>
                                         </div>
@@ -366,24 +389,25 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                     type="checkbox"
                                     checked={selectedClasses.has(item.uri)}
                                     onChange={(event) => toggleClass(item.uri, event.target.checked)}
-                                    aria-label={`Filter by class ${toLabel(item.uri, "Class")}`}
+                                    aria-label={`Filter by class ${toLabel(item.uri, "Class", true)}`}
                                     className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40"
                                     aria-invalid={isZeroCount ? true : undefined}
                                   />
                                   <FacetItemDecoration direction="class" iri={RDF_TYPE_URI} value={fctTermKey(item.uri, "uri")}/>
                                   <Tooltip><TooltipTrigger render={<button
                                     type="button"
+                                    about={item.uri}
                                     className={`min-w-0 flex-1 break-all text-left underline-offset-2 hover:underline cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}
                                     onClick={() => {
                                       if (isGroupByCategory) {
-                                        scrollToGroupForFacetValue({ uri: item.uri, title: toLabel(item.uri, "Class"), matches: [], termType: "uri" });
+                                        scrollToGroupForFacetValue({ uri: item.uri, title: toLabel(item.uri, "Class", true), matches: [], termType: "uri" });
                                       } else {
                                         if (!selectedClasses.has(item.uri)) toggleClass(item.uri, true);
                                         showClassResults(item.uri, activeLeafId);
                                       }
                                     }}
                                   >
-                                    {toLabel(item.uri, "Class")}
+                                    {toLabel(item.uri, "Class", true)}
                                   </button>} /><TooltipContent>{item.uri}</TooltipContent></Tooltip>
                                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{shortenCount(item.count)}</span>
                                 </div>
@@ -396,7 +420,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                     </FacetProviderProgress>
                     {!focusWidgetsSuppressed && personalRoleFacetNodes.map((roleNode) => {
                       const uri = roleNode.attributes.iri ?? "";
-                      const roleLabel = `${toLabel(uri, "Role")} of`;
+                      const roleLabel = `${toLabel(uri, "Role", true)} of`;
                       const excluded = roleNode.attributes.exclude?.trim().toLowerCase() === "yes";
                       const label = `${roleLabel} `;
                       const isGroupByRole = groupByPropertyUri === `reverse:${uri}`;
@@ -410,6 +434,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                 <IncompleteWidgetIndicator source={`personal-role:${uri}`} />
                                 <Tooltip><TooltipTrigger render={<button
                                   type="button"
+                                  about={uri}
                                   className={`cursor-pointer text-left text-sm font-semibold underline-offset-2 hover:underline ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === uri && facetHoverPreview.direction === "reverse" ? "text-purple-700 dark:text-purple-300" : ""}`}
                                   onMouseEnter={() => beginFacetHoverPreview(uri, "reverse", label.trim(), "personal")}
                                   onMouseLeave={clearTutorialPreview}
@@ -459,7 +484,7 @@ export function FilterWorkspaceContent({ workspace }: { workspace: FilterPaneWor
                                   : shortenCount(roleWidgetStatuses[roleNode.id]?.count ?? 0)}
                             </span>} /><TooltipContent>{roleWidgetStatuses[roleNode.id]?.error || undefined}</TooltipContent></Tooltip>
                           </header>
-                          {endpointReadyForQuery && <PersonalRoleWidget tree={queryTree} roleNode={roleNode} label={label.trim()} isGroupByRole={groupedRoleUri === uri} limit={leftWidgetLimits.roles} onGroupValueClick={scrollToGroupForFacetValue} setRoleWidgetStatuses={setRoleWidgetStatuses} endpointReady={endpointReadyForQuery} refreshRevision={queryRefreshRevision} />}
+                          {endpointReadyForQuery && <PersonalRoleWidget tree={queryTree} roleNode={roleNode} label={label.trim()} isGroupByRole={groupedRoleUri === uri} limit={leftWidgetLimits.roles} onGroupValueClick={scrollToGroupForFacetValue} setRoleWidgetStatuses={setRoleWidgetStatuses} endpointReady={endpointReadyForQuery} refreshRevision={queryRefreshRevision} preferredLanguage={preferredAlphabetLanguage} />}
                         </article>
                       );
                     })}

@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRecordSessionState } from "@/canvas/controllers/record-session-state";
 import { useRecordValidationState, validateRecordSnapshot } from "@/canvas/right/validator";
 import { loadRecordDescription } from "@/canvas/controllers/record-description-loader";
+import { recordFacetProjectionFromQuery } from "@/lib/record-query-projection";
 import { persistLinkedDataRecordImport } from "@/lib/linked-data-import";
 import type { RecordPaneWorkspace } from "@/canvas/controllers/workspace-interfaces";
 import type { RecordSessionDescriptor, RecordSessionsController } from "@/canvas/controllers/record-session-model";
@@ -73,7 +74,7 @@ export function useRecordPivotWorkspace(
       graph.split("#", 1)[0] === own.selectedRecordGraph).join("\u0000") : "");
   const recordSelectionScope = [session.id, selectedUri, recordTermType,
     identity.datatype ?? "", identity.lang ?? "", identity.bnodeQueryXml ?? "",
-    own.selectedRecordGraph, own.selectedRecordAuthor, own.selectedRecordCategory, own.includeLinkedData, selectedGraphScope,
+    own.selectedRecordGraph, own.selectedRecordAuthor, own.selectedRecordCategory, own.includeLinkedData, own.recordFacetsOnly, selectedGraphScope,
     browse.recordDescriptionQueryLimit, browse.preferredAlphabetLanguage].join("\u0000");
   const retryRecord = useMaestroComponentRetry(`record:${session.id}`);
   const currentRecordDescriptionKey = [recordSelectionScope, retryRecord].join("\u0000");
@@ -142,7 +143,9 @@ export function useRecordPivotWorkspace(
         } else {
           let data = await loadRecordDescription({ queryXml: identity.queryXml,
             value: selectedUri, termType: recordTermType, datatype: identity.datatype,
-            lang: identity.lang, typeFilter: own.selectedRecordCategory || undefined, includeLinkedData: own.includeLinkedData, limit: browse.recordDescriptionQueryLimit,
+            lang: identity.lang, typeFilter: own.selectedRecordCategory || undefined, includeLinkedData: own.includeLinkedData,
+            facetProjection: own.recordFacetsOnly && recordTermType === "uri" ? recordFacetProjectionFromQuery(identity.queryXml) : undefined,
+            limit: browse.recordDescriptionQueryLimit,
             preferredLanguage: browse.preferredAlphabetLanguage, signal: request.signal,
             operationClockId: own.recordLifecycle.getClock("description")?.id,
             graphs: selectedGraphs });
@@ -169,6 +172,7 @@ export function useRecordPivotWorkspace(
                     queryXml: identity.queryXml, value: selectedUri, termType: recordTermType,
                     datatype: identity.datatype, lang: identity.lang,
                     typeFilter: own.selectedRecordCategory, includeLinkedData: false, linkedDataGraph: graphIri,
+                    facetProjection: own.recordFacetsOnly && recordTermType === "uri" ? recordFacetProjectionFromQuery(identity.queryXml) : undefined,
                     limit: browse.recordDescriptionQueryLimit, preferredLanguage: browse.preferredAlphabetLanguage,
                     signal: request.signal, operationClockId: own.recordLifecycle.getClock("description")?.id,
                     graphs: selectedGraphs,

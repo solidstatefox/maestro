@@ -1,0 +1,65 @@
+# Maestro ICU formatting vocabulary (icu:)
+#
+# Declarative options consumed by Maestro's ICU-backed formatter. The terms
+# mirror the relevant Intl.NumberFormat options so graph authors can describe
+# formatting without depending on Maestro's TypeScript implementation.
+
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix icu:     <gttp://ggg.maestro.ecosys/ns/icu#> .
+@prefix url:     <https://w3id.org/maestro/url-builder#> .
+
+<gttp://ggg.maestro.ecosys/ns/icu>
+    a owl:Ontology ;
+    dcterms:title "Maestro ICU formatting vocabulary"@en ;
+    dcterms:description "RDF vocabulary for declaring ICU-backed number and unit formatting options on URL parameter value builders."@en .
+
+icu:formatter a owl:ObjectProperty ;
+    rdfs:label "formatter"@en ;
+    rdfs:comment "The ICU-backed formatter implementation to apply to a URL parameter value builder."@en ;
+    rdfs:domain url:ParameterValueBuilder ;
+    rdfs:range icu:Formatter .
+
+icu:Formatter a owl:Class ; rdfs:label "formatter"@en .
+
+icu:NumberFormat a owl:NamedIndividual, icu:Formatter ;
+    rdfs:label "Number formatter"@en ;
+    rdfs:comment "A locale-sensitive ICU number formatter, implemented by Node.js Intl.NumberFormat."@en .
+
+icu:locale a owl:DatatypeProperty ;
+    rdfs:label "locale"@en ;
+    rdfs:comment "BCP 47 locale identifier passed to the formatter."@en ;
+    rdfs:domain url:ParameterValueBuilder ;
+    rdfs:range xsd:string .
+
+icu:style a owl:DatatypeProperty ;
+    rdfs:label "style"@en ;
+    rdfs:comment "Intl.NumberFormat style option, such as decimal, percent, currency, or unit."@en ;
+    rdfs:domain url:ParameterValueBuilder ;
+    rdfs:range xsd:string .
+
+icu:unit a owl:DatatypeProperty ;
+    rdfs:label "unit"@en ;
+    rdfs:comment "Intl.NumberFormat unit option, such as second, byte, or kilometer. qudt:unit separately declares the semantic target unit."@en ;
+    rdfs:domain url:ParameterValueBuilder ;
+    rdfs:range xsd:string .
+
+icu:unitDisplay a owl:DatatypeProperty ;
+    rdfs:label "unit display"@en ;
+    rdfs:comment "Intl.NumberFormat unitDisplay option: long, short, or narrow."@en ;
+    rdfs:domain url:ParameterValueBuilder ;
+    rdfs:range xsd:string .
+
+icu:maximumFractionDigits a owl:DatatypeProperty ;
+    rdfs:label "maximum fraction digits"@en ;
+    rdfs:comment "Maximum number of fraction digits passed to Intl.NumberFormat."@en ;
+    rdfs:domain url:ParameterValueBuilder ;
+    rdfs:range xsd:integer .
+
+icu:useGrouping a owl:DatatypeProperty ;
+    rdfs:label "use grouping"@en ;
+    rdfs:comment "Intl.NumberFormat useGrouping option."@en ;
+    rdfs:domain url:ParameterValueBuilder ;
+    rdfs:range xsd:boolean .

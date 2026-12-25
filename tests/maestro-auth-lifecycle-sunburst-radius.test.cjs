@@ -9,8 +9,8 @@ test('Categories tree is requested by RDF provider, without overriding manual di
   assert.match(host,/\?requestsClassTree/);
   assert.match(host,/wantsClassTree:active && Boolean\(provider\?\.requestsClassTree\)/);
   assert.match(filters,/manualTreeOverride\.current\.has\(classTreeScope\)/);
-  assert.match(filters,/setQueryAttribute\("classTree", "true"\)/);
-  for(const file of ['graph/sunburst/provider.ttl','graph/sunburst-chartkit/provider.ttl'])
+  assert.match(filters,/setCategoriesTreeMode\(true\)/);
+  for(const file of ['graph/shacl-policies/sunburst/provider.ttl','graph/shacl-policies/sunburst-chartkit/provider.ttl'])
     assert.match(read(file),/mui:requestsClassTree true/);
 });
 test('sunburst bounds resize locally without FCT or XSLT rerun',()=>{

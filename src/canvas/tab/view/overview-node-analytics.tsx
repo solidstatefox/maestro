@@ -52,7 +52,7 @@ export function OverviewNodeAnalytics({workspace,population,populationLoading}: 
     [...workspace.propertyFacets,...workspace.roleFacets].map(facet=>({uri:facet.uri,label:facet.label})),
   ),[workspace.propertyFacets,workspace.roleFacets]);
   const selectedPredicate=choices.some(f=>f.uri===predicate)?predicate:(choices[0]?.uri??"");
-  const confirmed=capability.matches("available") && capability.context.endpoint===serverKey;
+  const confirmed=capability.value === "available" && capability.context.endpoint===serverKey;
   const native = confirmed && !!capability.context.capabilities?.native;
   const activeMetric = !native && metric!=="degree" ? "degree" : metric;
   const canAnalyze = confirmed && !!selectedPredicate && population.length>0 && !populationLoading;
@@ -83,7 +83,7 @@ export function OverviewNodeAnalytics({workspace,population,populationLoading}: 
   }}),[result,activeMetric,direction,clustered,clusters]);
   return <section className="space-y-4 rounded-xl border border-border/80 bg-card p-4 shadow-sm sm:p-5" aria-label="Virtuoso node analytics">
     <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Network className="size-4 text-blue-600"/><h3 className="text-sm font-semibold">Node analytics</h3></div>
-      <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] text-blue-700 dark:border-blue-900 dark:bg-blue-950 dark:text-sky-300">{capability.matches("checking")?"Checking server…":confirmed?"Virtuoso SPARQL-BI":"Unavailable"}</span></div>
+      <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] text-blue-700 dark:border-blue-900 dark:bg-blue-950 dark:text-sky-300">{capability.value === "checking"?"Checking server…":confirmed?"Virtuoso SPARQL-BI":"Unavailable"}</span></div>
     <TransportedDimensionSummary widgets={workspace.personalWidgets}/>
     {confirmed ? <>
       <div className="inline-flex rounded-md border border-blue-200 bg-background p-0.5 text-xs dark:border-blue-900" role="group" aria-label="Node analytics mode">
@@ -106,7 +106,7 @@ export function OverviewNodeAnalytics({workspace,population,populationLoading}: 
       {result.some(item=>item.score>0) && <div className="relative h-[440px] overflow-hidden rounded-lg border"><MindMap data={mindmap} readonly compact><MindMapControls/></MindMap></div>}
       {requested && !loading && !error && !result.length && <p className="text-xs text-muted-foreground">No scored members were returned for this relationship.</p>}
       </>}
-    </> : capability.matches("checking") ? <p className="text-xs text-muted-foreground">Reading the selected server version using Maestro&apos;s existing Graph Server metadata query.</p> :
+    </> : capability.value === "checking" ? <p className="text-xs text-muted-foreground">Reading the selected server version using Maestro&apos;s existing Graph Server metadata query.</p> :
     <p className="text-xs text-muted-foreground">{capability.context.capabilities?.reason || capability.context.error || "Only confirmed Virtuoso graph servers with SPARQL-BI are eligible."}</p>}
   </section>;
 }

@@ -122,30 +122,21 @@ export async function maestroStorageGetPersistent(key: string, retryUnavailable 
   return memory.get(key) ?? null;
 }
 
-export type PredicateDateFormatEvidence = { format: string; count: number };
 export type PredicateDatatypeEvidence = {
   original: string[];
   discovered: string[];
   iriCount: number;
-  nativeFinite: boolean | null;
-  numericLexical: boolean;
-  numericLexicalCount: number;
-  dateFormats: PredicateDateFormatEvidence[];
 };
 type PredicateDatatypeRegistry = Record<string, PredicateDatatypeEvidence>;
 type PredicateDatatypeEntry = {
-  predicate: string; datatype?: string; originalDatatype?: string; termKind?: "literal" | "iri";
-  nativeFinite?: boolean; numericLexical?: boolean; dateFormat?: string; count?: number;
+  predicate: string; datatype?: string; originalDatatype?: string; termKind?: "literal" | "iri"; count?: number;
 };
 const emptyPredicateDatatypeEvidence = (): PredicateDatatypeEvidence => ({
-  original: [], discovered: [], iriCount: 0, nativeFinite: null, numericLexical: false, numericLexicalCount: 0, dateFormats: [],
+  original: [], discovered: [], iriCount: 0,
 });
 function normalizePredicateDatatypeEvidence(value: unknown): PredicateDatatypeEvidence {
   if (!value || typeof value !== "object") return emptyPredicateDatatypeEvidence();
   const entry = value as Partial<PredicateDatatypeEvidence>;
-  const dateFormats = Array.isArray(entry.dateFormats) ? entry.dateFormats
-    .filter(item => item && typeof item.format === "string" && item.format && Number.isFinite(item.count) && item.count > 0)
-    .map(item => ({ format: item.format, count: item.count })) : [];
   return {
     // Before term-kind was persisted, the evidence compiler used xsd:anyURI
     // as a fallback for RDF IRIs. Discard that legacy false-positive so it
@@ -155,10 +146,6 @@ function normalizePredicateDatatypeEvidence(value: unknown): PredicateDatatypeEv
     discovered: Array.isArray(entry.discovered) ? [...new Set(entry.discovered.filter((item): item is string =>
       typeof item === "string" && !!item && item !== "http://www.w3.org/2001/XMLSchema#anyURI"))] : [],
     iriCount: Number.isSafeInteger(entry.iriCount) && (entry.iriCount ?? 0) > 0 ? entry.iriCount! : 0,
-    nativeFinite: entry.nativeFinite === true ? true : entry.nativeFinite === false ? false : null,
-    numericLexical: entry.numericLexical === true,
-    numericLexicalCount: Number.isSafeInteger(entry.numericLexicalCount) && (entry.numericLexicalCount ?? 0) > 0 ? entry.numericLexicalCount! : 0,
-    dateFormats: [...new Map(dateFormats.map(item => [item.format, item])).values()],
   };
 }
 
@@ -197,8 +184,7 @@ export async function getPredicateDatatypeEvidence(predicateIri: string): Promis
 /** True only when IndexedDB contains usable datatype evidence for this predicate. */
 export async function hasPredicateDatatypeEvidence(predicateIri: string): Promise<boolean> {
   const evidence = await getPredicateDatatypeEvidence(predicateIri);
-  return evidence.original.length > 0 || evidence.discovered.length > 0 || evidence.iriCount > 0
-    || evidence.nativeFinite !== null || evidence.numericLexical || evidence.dateFormats.length > 0;
+  return evidence.original.length > 0 || evidence.discovered.length > 0 || evidence.iriCount > 0;
 }
 
 /** /fct response parsing is the only writer. Evidence is append/merge-only. */
@@ -221,18 +207,7 @@ export function updatePredicateDatatypeEvidence(entries: PredicateDatatypeEntry[
       const discovered = item.termKind === "literal" && item.datatype
         ? [...new Set([...current.discovered, item.datatype])] : current.discovered;
       const iriCount = item.termKind === "iri" ? Math.max(current.iriCount, item.count ?? 0) : current.iriCount;
-      const nativeFinite = item.termKind === "literal" && item.nativeFinite === true ? true : item.termKind === "literal" && item.nativeFinite === false
-        ? (current.nativeFinite === null ? false : current.nativeFinite) : current.nativeFinite;
-      const numericLexical = current.numericLexical || (item.termKind === "literal" && item.numericLexical === true);
-      const numericLexicalCount = item.termKind === "literal" && item.numericLexical === true
-        ? Math.max(current.numericLexicalCount, item.count ?? 0) : current.numericLexicalCount;
-      const dateFormats = [...current.dateFormats];
-      if (item.termKind === "literal" && item.dateFormat && Number.isFinite(item.count) && (item.count ?? 0) > 0) {
-        const existing = dateFormats.find(value => value.format === item.dateFormat);
-        if (existing) existing.count = Math.max(existing.count, item.count!);
-        else dateFormats.push({ format: item.dateFormat, count: item.count! });
-      }
-      const next = { original, discovered, iriCount, nativeFinite, numericLexical, numericLexicalCount, dateFormats };
+      const next = { original, discovered, iriCount };
       if (JSON.stringify(next) !== JSON.stringify(current)) changed = true;
       registry[item.predicate] = next;
     }

@@ -29,7 +29,7 @@ const compiler = loadTs('src/lib/fct-count-sparql.ts', {
   './graph-server-compiler-profile-cache': { getCachedGraphServerCompilerProfile: () => null },
   './sparql-fragment-factories': { createTextMatchFactory: () => 'portable-substring' },
   './virtuoso-query-pragmas': { buildVirtuosoPragmas: () => [] },
-  './virtuoso-numeric-coercion': { guardedNumericRangeFilter: () => 'true', numericFacetBinding: () => 'FILTER(isNumeric(?facetValue))', NUMERIC_FACET_PROJECTION: 'xsd:decimal(?facetValue)' },
+  './virtuoso-numeric-coercion': { guardedNumericRangeFilter: () => 'true' },
 });
 const n = (name, attributes = {}, children = [], id = name) => ({ name, attributes, children, id });
 const example = () => ({ name: 'query', attributes: { id: 'a', addr: '@https://cordis.europa.eu/datalab/sparql' }, children: [

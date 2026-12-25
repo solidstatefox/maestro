@@ -1,33 +1,91 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
+import { isProviderIconName } from "@/components/ui/provider-icon";
 import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import { writeClientProviderDiscovery } from "@/lib/client-provider-provenance";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
-import { isProviderIconName } from "@/components/ui/provider-icon";
-import type { ProviderMatches, FacetProviderMatch, FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
+import { type ProviderMatches, type FacetProviderMatch, type FacetDiscoveryQuery } from "@/lib/app-lifecycle/providers";
 import { fctQueryIriContext } from "@/lib/fct-iri";
-import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
-import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
+import { reportRecordPerformance } from "@/lib/record-performance";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SH = "http://www.w3.org/ns/shacl#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
 const valid = (value: string) => value.length > 0 && value.length < 4096 &&
-  /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i;
+  /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\\]+$/i.test(value);
 const unique = <T,>(values: T[]) => [...new Set(values)];
+type Population = { property: string; addr?: string; datatypeEvidence?: string[] };
+type Binding = { value?: string; type?: string };
+type Row = Record<string, Binding | undefined>;
 
 export function facetProviderDiscoveryProperties(properties: string[], queryXml = ""): string[] {
   const iriContext = fctQueryIriContext(queryXml);
   return unique(properties.map(value => iriContext.expand(value.trim())).filter(valid)).slice(0, 200);
 }
 
-/** Generic Personal facet provider discovery. Every provider is selected by
- * mui:Provider + mui:FacetWidget + its declared SHACL input paths, then passed
- * through the normal approval gate. Applicability comes only from SHACL paths. */
+function populationDatatypes(population: Population | undefined): string[] {
+  return unique((population?.datatypeEvidence ?? []).filter(valid));
+}
+
+type FacetProviderCandidate = {
+  uri: string; icon: string; widget: string; label: string; shapeUri: string;
+  stylesheet: string; requestsClassTree: boolean;
+};
+
+/** Provider eligibility is declared by mui:accepts and its SHACL shape:
+ * either the facet's sh:path or a datatype present in the facet results.
+ * No second population-evaluation query is performed.
+ */
+function providerDiscoveryQuery(graph: string, property: string, datatypeEvidence: string[]): string {
+  const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
+  const datatypeValues = datatypeEvidence.map(iri).join(" ");
+  const propertyShapePath = "(sh:property|sh:or/rdf:rest*/rdf:first)*";
+  return "PREFIX mui: <"+MUI+">\nPREFIX sh: <"+SH+">\nPREFIX rdf: <"+RDF+">\nPREFIX rdfs: <"+RDFS+">\n\n" +
+    "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
+    "  GRAPH <"+graph+"> {\n" +
+    "    ?provider mui:accepts ?shape .\n" +
+    "    FILTER (\n" +
+    "      EXISTS { ?shape "+propertyShapePath+" ?propertyShape . ?propertyShape sh:path "+iri(property)+" }\n" +
+    (datatypeValues ? "      || EXISTS { ?shape "+propertyShapePath+" ?propertyShape . { ?propertyShape sh:datatype ?datatypeEvidence } UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatypeEvidence } VALUES ?datatypeEvidence { "+datatypeValues+" } }\n" : "") +
+    "    )\n" +
+    "    OPTIONAL { ?provider mui:icon ?icon }\n" +
+    "    OPTIONAL { ?provider mui:widget ?widget }\n" +
+    "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\n" +
+    "    OPTIONAL { ?widget rdfs:label ?label }\n" +
+    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
+    "  }\n" +
+    "} ORDER BY ?provider ?shape";
+}
+
+function rowsToCandidates(rows: Row[]): FacetProviderCandidate[] {
+  return [...new Map(rows.map(row => ({
+    uri: row.provider?.value ?? "", icon: row.icon?.value ?? "",
+    widget: row.widget?.value ?? "", label: row.label?.value ?? "",
+    shapeUri: row.shape?.value ?? "", stylesheet: row.stylesheet?.value ?? "",
+    requestsClassTree: row.requestsClassTree?.value === "true",
+  })).filter(row => valid(row.uri) && row.icon.length > 0 && row.icon.length <= 128 &&
+    isProviderIconName(row.icon) && valid(row.widget) && valid(row.shapeUri) &&
+    row.stylesheet.length > 0 && row.stylesheet.length <= 250_000)
+    .map(row => [row.uri+"|"+row.shapeUri, row] as const)).values()];
+}
+
+async function runFacetProviderQuery(query: string, property: string, addr: string,
+  ctx: Awaited<ReturnType<typeof personalContext>>, signal?: AbortSignal,
+  onQuery?: (query: FacetDiscoveryQuery) => void): Promise<Row[]> {
+  onQuery?.({ type: "facet-provider-discovery", property, label: "Provider discovery", query, addr });
+  const started = performance.now();
+  try {
+    return await selectPersonal(query, ctx, signal, "client-facet-providers:discoverClientFacetProviders",
+      "view", { tab: "shared", ribbon: "query" }) as Row[];
+  } finally {
+    reportRecordPerformance("facet-provider-discovery-query", started, "query");
+  }
+}
+
 export async function discoverClientFacetProviders(
-  input: { properties: string[]; queryXml: string; namespaceQueryXml?: string },
+  input: { properties: string[]; queryXml: string; namespaceQueryXml?: string; populations?: Population[]; acceptedTypes?: string[] },
   signal?: AbortSignal,
   onProviders?: (approvedProviders: FacetProviderMatch[]) => void,
   onFailure?: (message: string) => void,
@@ -38,58 +96,53 @@ export async function discoverClientFacetProviders(
   const properties = facetProviderDiscoveryProperties(input.properties, namespaceQueryXml);
   const empty: ProviderMatches = { providers: [] };
   if (!properties.length) return empty;
+
   const ctx = await personalContext();
   signal?.throwIfAborted();
-  const identity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,[...properties].sort(),namespaceQueryXml]);
-  const candidates = await getOrLoadPolicyRegistry("query", identity, "facet-provider-rows", async sharedSignal => {
-    sharedSignal.throwIfAborted();
-    const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
-    const values = properties.map(value => `<${value}>`).join(" ");
-    const query = `PREFIX mui: <${MUI}> PREFIX sh: <${SH}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-SELECT DISTINCT ?provider ?property ?icon ?widget ?label ?stylesheet WHERE {
-  GRAPH <${graph}> {
-    ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:widget ?widget .
-    ?widget a mui:FacetWidget ; mui:templateContent ?stylesheet .
-    ?shape a mui:InputShape .
-    { ?shape sh:path ?property }
-    UNION { ?shape sh:property/sh:path ?property }
-    UNION { ?shape sh:or/rdf:rest*/rdf:first/sh:property/sh:path ?property }
-    OPTIONAL { ?provider rdfs:label ?label }
-    FILTER NOT EXISTS { ?shape mui:facetDirection ?facetDirection }
-  }
-  VALUES ?property { ${values} }
-} ORDER BY ?provider ?property LIMIT 500`;
-    onQuery?.({ id: "facet-provider", label: "Personal facet provider discovery", query, addr: ctx.addr });
-    const rows = await selectPersonal(query, ctx, sharedSignal, "client-facet-providers:discoverClientFacetProviders", "view", { tab: "shared", ribbon: "query" });
-    sharedSignal.throwIfAborted();
-    return [...new Map(rows.map(row => ({
-      uri: row.provider?.value ?? "",
-      property: iriContext.expand(row.property?.value ?? ""),
-      icon: row.icon?.value ?? "",
-      widget: row.widget?.value ?? "",
-      label: row.label?.value ?? "",
-      stylesheet: row.stylesheet?.value ?? "",
-    })).filter(row => valid(row.uri) && valid(row.widget) && row.stylesheet.length > 0 && row.stylesheet.length <= 250_000 && properties.includes(row.property) &&
-      isProviderIconName(row.icon)).map(row => [`${row.uri}|${row.property}|${row.widget}`, row] as const)).values()];
-  }, signal, "providers");
-  signal?.throwIfAborted();
-  const uris = unique(candidates.map(item => item.uri)).sort();
-  const decisions = await readClientPolicyApprovals(uris, signal, "client-facet-providers:discovery-approval", { tab: "shared", ribbon: "query" });
-  signal?.throwIfAborted();
-  const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
-  const matches = candidates.filter(item => approved.has(item.uri));
-  onProviders?.(matches);
-  if (input.queryXml.includes("<query") && input.queryXml.length <= 200_000) {
-    const fresh = unique(matches.map(item => item.uri));
-    if (fresh.length) {
-      try {
-        await writeClientProviderDiscovery(fresh, { component: UI_COMPONENT.personalPane, queryXml: input.queryXml }, signal);
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        onFailure?.(`Provider provenance: ${error instanceof Error ? error.message : String(error)}`);
-      }
+  const graph = resolveGraph(GRAPH.SHACL_POLICIES, ctx.base);
+  const populations = input.populations ?? [];
+  const acceptedTypes = (input.acceptedTypes ?? []).filter(valid);
+  const matches: FacetProviderMatch[] = [];
+
+  for (const property of properties) {
+    signal?.throwIfAborted();
+    const population = populations.find(item => iriContext.expand(item.property) === property);
+    const datatypeEvidence = unique([
+      ...populationDatatypes(population),
+      ...acceptedTypes,
+    ]);
+    const addr = population?.addr ?? ctx.addr;
+    const query = providerDiscoveryQuery(graph, property, datatypeEvidence);
+    try {
+      const rows = await runFacetProviderQuery(query, property, addr, ctx, signal, onQuery);
+      const candidates = rowsToCandidates(rows);
+      for (const candidate of candidates) matches.push({ ...candidate, property });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      onFailure?.("Provider discovery ("+property+"): "+(error instanceof Error ? error.message : String(error)));
     }
   }
-  signal?.throwIfAborted();
-  return { providers: matches };
+
+  const uniqueMatches = [...new Map(matches.map(item => [
+    item.uri+"|"+item.property+"|"+item.shapeUri, item,
+  ] as const)).values()];
+  const uris = unique(uniqueMatches.map(item => item.uri));
+  const approvalStarted = performance.now();
+  const decisions = uris.length ? await readClientPolicyApprovals(uris, signal,
+    "client-facet-providers:policy-approval", { tab: "shared", ribbon: "query" }) : [];
+  if (uris.length) reportRecordPerformance("facet-provider-policy-approval", approvalStarted, "query");
+  const approved = new Set(decisions.filter(item => item.status === "Approved").map(item => item.uri));
+  const approvedMatches = uniqueMatches.filter(item => approved.has(item.uri));
+
+  if (input.queryXml.includes("<query") && input.queryXml.length <= 200_000 && approvedMatches.length) {
+    try {
+      await writeClientProviderDiscovery(unique(approvedMatches.map(item => item.uri)),
+        { component: UI_COMPONENT.personalPane, queryXml: input.queryXml }, signal);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      onFailure?.("Provider provenance: "+(error instanceof Error ? error.message : String(error)));
+    }
+  }
+  if (!signal?.aborted) onProviders?.(approvedMatches);
+  return { providers: approvedMatches };
 }

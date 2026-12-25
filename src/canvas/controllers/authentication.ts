@@ -3,23 +3,30 @@ import { useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { restoreDigestSession, disconnectDigestSession, ensureDigestSession, subscribeDigestSessionChanges, requestDigestPersistence, withSessionInitializationLock, readSessionHydration, commitSessionSnapshot, restoredDigestSession } from "@/lib/client-digest-session";
 import { type PersonalInitialization, type PersonalInitializationController } from "@/lib/app-lifecycle/personal-initialization-machine";
-import { refreshAuthBootstrap, hydrateAuthBootstrap } from "@/lib/client-auth-bootstrap";
+import { refreshAuthBootstrap, hydrateAuthBootstrap, markAuthBootstrapVerified } from "@/lib/client-auth-bootstrap";
 import { loadMaestroKinds, resetMaestroKinds, restoreSessionKinds, currentSessionKinds } from "@/lib/client-kinds";
 import { listPersonalGraphServers, asEndpointOption, PERSONAL_SERVERS_CHANGED } from "@/lib/client-personal-graph-servers";
 import { rememberPersonalGraphServers } from "@/lib/graph-server-startup";
 import type { EndpointOption } from "@/canvas/top/appbar";
 import type { FormEvent } from "react";
 import { graphForPrefix, personalWriteEndpoint, type AuthType, type PersonalAuthSession } from "@/lib/personal-auth";
-import { preparePersonalSeed, seedPersonalGraphs, type SeedPlan } from "@/lib/client-graph-seed";
-import { hydrateSparqlBuilderCatalogue } from "@/lib/client-sparql-builder-catalogue";
-import type { PersonalRows } from "@/lib/client-personal-sparql";
+import { hydrateSparqlBuilderCatalogue, restoreSparqlBuilderCatalogue } from "@/lib/client-sparql-builder-catalogue";
+import { provisionGraphSeedSinks } from "@/lib/client-graph-seed-sync";
 import { loginConnectionMessage } from "@/lib/login-connection-error";
 import { hydratePersonalHttpOutcome } from "@/lib/personal-session-hint";
+import { browserLog } from "@/lib/maestro-client-logging";
+
+async function digestRows(rows:readonly unknown[]):Promise<string>{
+  if(!globalThis.crypto?.subtle)throw new Error("Web Crypto is required to verify cached policy projections.");
+  const bytes=await globalThis.crypto.subtle.digest("SHA-256",new TextEncoder().encode(rows.map(row=>JSON.stringify(row)).sort().join("\\n")));
+  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+}
 
 /** Existing login dialog and XState user-session interfaces. */
 export function useAuthenticationState() {
   const [authSession, setAuthSession] = useState<PersonalAuthSession | null>(null);
   const [personalPoliciesReady, setPersonalPoliciesReady] = useState(false);
+  const [personalPoliciesCached, setPersonalPoliciesCached] = useState(false);
   const [personalPoliciesSeedError, setPersonalPoliciesSeedError] = useState("");
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
   const [authRestoreIssue, setAuthRestoreIssue] = useState(false);
@@ -43,6 +50,8 @@ export function useAuthenticationState() {
     setAuthSession,
     personalPoliciesReady,
     setPersonalPoliciesReady,
+    personalPoliciesCached,
+    setPersonalPoliciesCached,
     personalPoliciesSeedError,
     setPersonalPoliciesSeedError,
     loginDialogOpen,
@@ -96,20 +105,18 @@ export function createAuthenticationActions(deps: AuthenticationActionDependenci
         try {
           if(deps.loginTab!=="sparql-auth")throw new Error("Only SPARQL Digest is supported.");
           const restored=await withSessionInitializationLock(attempt.signal,async()=>{
-            const plan=await preparePersonalSeed(deps.loginGraphPrefix.trim(),attempt.signal);
-            const bindings=await ensureDigestSession({username:deps.loginUsername,graphStore:deps.loginGraphStore,
+            await ensureDigestSession({username:deps.loginUsername,graphStore:deps.loginGraphStore,
               graphPrefix:deps.loginGraphPrefix,password:deps.loginPassword},attempt.signal,status=>{
                 if(!attempt.signal.aborted)deps.onConnectHttpStatus(status);
-              },plan.query,()=>{
+              },()=>{
                 if(!attempt.signal.aborted)deps.onConnectChallengeSent();
               });
             if(attempt.signal.aborted)return false;
             deps.setLoginPassword("");
-            return initializeUserSession(deps,attempt,bindings ? plan : undefined,bindings);
+            return initializeUserSession(deps,attempt,true);
           });
           if(attempt.signal.aborted)return false;
           if(!restored && !restoredDigestSession())throw new Error("The saved personal user session could not be restored.");
-          if(restored)deps.setLoginDialogOpen(false);
           return restored;
         }catch(error){
           if(!attempt.signal.aborted){
@@ -141,23 +148,23 @@ type AuthenticationLifecycleDependencies = Pick<ReturnType<typeof useAuthenticat
   "authSession" | "setAuthSession" | "setAuthRestoreIssue" | "setLoginGraphStore" | "setLoginGraphPrefix" |
   "setLoginTab" | "setLoginUsername" | "setLoginPassword" | "setLoginOauthToken" | "setLoginOauthProfileUrl" |
   "setLoginOauthUserName" | "setLoginWebIdUri" | "setFetchedAvatarUrl" | "setAuthRestoreComplete" |
-  "setPersonalPoliciesReady" | "setPersonalPoliciesSeedError" | "setLoginDialogOpen" | "setLoginError"
+  "setPersonalPoliciesReady" | "setPersonalPoliciesCached" | "setPersonalPoliciesSeedError" | "setLoginDialogOpen" | "setLoginError"
 > & {setPersonalSparqlEndpoint:Dispatch<SetStateAction<string>>;setManagedEndpoints:Dispatch<SetStateAction<EndpointOption[]>>};
 
-const verifiedSeedRevisions=new WeakMap<PersonalAuthSession,string>();
 /** One restoration path for URL load and Connect. Existing XState observes the session. */
 export async function restoreUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization):Promise<boolean> {
-  try{return await withSessionInitializationLock(attempt.signal,()=>initializeUserSession(deps,attempt));}catch(error){
+  try{return await withSessionInitializationLock(attempt.signal,()=>initializeUserSession(deps,attempt,false));}catch(error){
     if(!attempt.signal.aborted){deps.setAuthRestoreComplete(true);deps.setPersonalPoliciesSeedError(error instanceof Error?error.message:"Personal store initialization failed.");}
     throw error;
   }
 }
-async function initializeUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization,plan?:SeedPlan,bindings?:PersonalRows):Promise<boolean> {
+async function initializeUserSession(deps:AuthenticationLifecycleDependencies,attempt:PersonalInitialization,closeLoginDialog=false):Promise<boolean> {
   const session=await restoreDigestSession(attempt.signal);
   if(attempt.signal.aborted)return false;
-  if(!session){deps.setAuthRestoreComplete(true);return false;}
+  if(!session){deps.setPersonalPoliciesCached?.(false);deps.setAuthRestoreComplete(true);return false;}
   resetMaestroKinds();
   deps.setPersonalPoliciesReady(false);
+  deps.setPersonalPoliciesCached?.(false);
   deps.setPersonalPoliciesSeedError("");
   deps.setAuthSession(session);
   deps.setLoginGraphStore(session.graphStore);
@@ -165,48 +172,109 @@ async function initializeUserSession(deps:AuthenticationLifecycleDependencies,at
   deps.setLoginUsername(session.username??"");
   deps.setPersonalSparqlEndpoint(session.graphStore);
   deps.setAuthRestoreComplete(true);
+  const requestId=globalThis.crypto?.randomUUID?.()??("session-"+Date.now());
+  const lifecycleStarted=Date.now();
   try{
+    browserLog.info("session.restore.started",{requestId});
     const saved=await readSessionHydration(session);
     if(attempt.signal.aborted)return false;
     if(saved.httpOutcome)hydratePersonalHttpOutcome(session,saved.httpOutcome);
-    // Directory data is presentation-only; a saved snapshot cannot establish
-    // policy readiness. Reuse it while the authenticated seed check runs.
-    if(saved.snapshot)deps.setManagedEndpoints(saved.snapshot.servers.map(asEndpointOption));
-    const seed=await seedPersonalGraphs(attempt.signal,plan,bindings).catch(error=>{throw new Error(`Graph seed: ${error instanceof Error?error.message:String(error)}`);});
+    // Apply the last accepted snapshot immediately. It is scoped to this
+    // restored Digest identity and remains provisional until the seed and
+    // independently sourced lists have been checked against the server.
+    let cachedAvailable=false;
+    let cacheHydrationFailed=false;
+    if(saved.snapshot?.listDigests){
+      const cachedDigests={
+        bindings:await digestRows(saved.snapshot.bindings),
+        kinds:await digestRows(saved.snapshot.kinds),
+        servers:await digestRows(saved.snapshot.servers),
+      };
+      cacheHydrationFailed=cachedDigests.bindings!==saved.snapshot.listDigests.bindings ||
+        cachedDigests.kinds!==saved.snapshot.listDigests.kinds || cachedDigests.servers!==saved.snapshot.listDigests.servers;
+      if(cacheHydrationFailed)browserLog.warn("session.cache-integrity.failed",{requestId,errorName:"SnapshotDigestMismatch"});
+    }
+    if(saved.snapshot&&!cacheHydrationFailed){
+      try{
+        hydrateAuthBootstrap(session,saved.snapshot.bindings,saved.snapshot.buttons,false);
+        const base=graphForPrefix(session.graphPrefix);
+        restoreSessionKinds(`${base}@${personalWriteEndpoint(session)}`,base,saved.snapshot.kinds,false);
+        const projected=saved.snapshot.servers.map(asEndpointOption);
+        deps.setManagedEndpoints(projected);
+        rememberPersonalGraphServers(session.graphStore,session.username??"",projected);
+        cachedAvailable=true;
+      }catch(error){
+        cacheHydrationFailed=true;
+        resetMaestroKinds();
+        browserLog.warn("session.cache-hydration.failed",{requestId,errorName:error instanceof Error?error.name:"UnknownError"});
+      }
+    }
+    try{
+      if(typeof restoreSparqlBuilderCatalogue==="function"){
+        const cachedCatalogue=await restoreSparqlBuilderCatalogue(attempt.signal);
+        if(cachedCatalogue)cachedAvailable=true;
+      }
+    }catch(error){
+      if(attempt.signal.aborted)return false;
+      // A cache miss may fall through to the authoritative source. The
+      // refresh below remains responsible for reporting a genuine failure.
+      if(!(error instanceof Error))throw error;
+    }
+    deps.setPersonalPoliciesCached?.(cachedAvailable);
+    if(closeLoginDialog)deps.setLoginDialogOpen(false);
+    browserLog.info("session.restore.local-ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,cachedAvailable});
+    browserLog.info("session.reconcile.started",{requestId,elapsedMs:Date.now()-lifecycleStarted});
+    // Provider discovery depends on the SHACL policies RDF Sink. Reconcile
+    // the independent bootstrap and graph directory while provisioning, but
+    // do not query KindProviders until that archive is confirmed applied.
+    const [seedState,completeBindings,entries]=await Promise.all([
+      provisionGraphSeedSinks(session,attempt.signal),
+      refreshAuthBootstrap(session,attempt.signal,{apply:false}).catch(error=>{throw new Error("Bootstrap: "+(error instanceof Error?error.message:String(error)));}),
+      listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error("Personal graph directory: "+(error instanceof Error?error.message:String(error)));}),
+    ]);
+    if(seedState.changedGraphs.length)browserLog.info("session.graph-seed.synchronized",{requestId,changedGraphs:seedState.changedGraphs});
     if(attempt.signal.aborted)return false;
-    await hydrateSparqlBuilderCatalogue(attempt.signal).catch(error=>{throw new Error(`SPARQL builder catalogue: ${error instanceof Error?error.message:String(error)}`);});
+    const policySeedFailure=seedState.failedSinks.find(sink=>sink.archive==="shacl/policies.tar.gz");
+    if(policySeedFailure)throw new Error("SHACL policies seed provisioning failed: "+policySeedFailure.error);
+    const refreshedKinds=await loadMaestroKinds(attempt.signal,"personal-initialization",{apply:false})
+      .catch(error=>{throw new Error("Kinds: "+(error instanceof Error?error.message:String(error)));});
     if(attempt.signal.aborted)return false;
-    // Every independently server-originated list is refreshed on every seed
-    // pass, even when the immutable graph-seed revision is unchanged. The saved
-    // digests are comparison baselines only; they never suppress a source read.
-    const completeBindings=await refreshAuthBootstrap(session,attempt.signal).catch(error=>{throw new Error(`Bootstrap: ${error instanceof Error?error.message:String(error)}`);});
+    await hydrateSparqlBuilderCatalogue(attempt.signal)
+      .catch(error=>{throw new Error("SPARQL builder catalogue: "+(error instanceof Error?error.message:String(error)));});
     if(attempt.signal.aborted)return false;
-    await loadMaestroKinds(attempt.signal,"personal-initialization").catch(error=>{throw new Error(`Kinds: ${error instanceof Error?error.message:String(error)}`);});
-    if(attempt.signal.aborted)return false;
-    const entries=await listPersonalGraphServers(attempt.signal,"personal-initialization").catch(error=>{throw new Error(`Personal graph directory: ${error instanceof Error?error.message:String(error)}`);});
-    if(attempt.signal.aborted)return false;
-    const kinds=currentSessionKinds();
-    const priorDigests=saved.snapshot?.listDigests;
+    const kinds=Array.isArray(refreshedKinds)?refreshedKinds:currentSessionKinds();
+    const priorDigests=cacheHydrationFailed?undefined:saved.snapshot?.listDigests;
     const currentListDigests={
-      bindings:await (async()=>{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(completeBindings.map(row=>JSON.stringify(row)).sort().join("\\n")));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");})(),
-      kinds:await (async()=>{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(kinds.map(row=>JSON.stringify(row)).sort().join("\\n")));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");})(),
-      servers:await (async()=>{const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(entries.map(row=>JSON.stringify(row)).sort().join("\\n")));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");})(),
+      bindings:await digestRows(completeBindings),
+      kinds:await digestRows(kinds),
+      servers:await digestRows(entries),
     };
     // Compare independently; absent legacy digests are a forced snapshot upgrade.
-    const changedLists=!priorDigests || (["bindings","kinds","servers"] as const).some(key=>priorDigests[key]!==currentListDigests[key]);
-    if(changedLists || saved.snapshot?.seedRevision!==seed.revision){
-      await commitSessionSnapshot(session,{bindings:completeBindings,kinds,servers:entries,completedAt:Date.now(),seedRevision:seed.revision},attempt.signal);
+    const bindingsChanged=!priorDigests || priorDigests.bindings!==currentListDigests.bindings;
+    const kindsChanged=!priorDigests || priorDigests.kinds!==currentListDigests.kinds;
+    const serversChanged=!priorDigests || priorDigests.servers!==currentListDigests.servers;
+    const changedLists=bindingsChanged||kindsChanged||serversChanged;
+    // Even fresh policy projections remain provisional until all sources
+    // reconcile and the verified snapshot has been persisted.
+    hydrateAuthBootstrap(session,completeBindings,cacheHydrationFailed?undefined:saved.snapshot?.buttons,false);
+    if(serversChanged){
+      const projected=entries.map(asEndpointOption);
+      deps.setManagedEndpoints(projected);
+      rememberPersonalGraphServers(session.graphStore,session.username??"",projected);
     }
-    // A changed list updates only its own projection; graph imports remain
-    // governed exclusively by the distributed graph-seed digest.
+    if(changedLists){
+      await commitSessionSnapshot(session,{
+        bindings:completeBindings,kinds,servers:entries,completedAt:Date.now(),
+      },attempt.signal);
+    }
     if(attempt.signal.aborted)return false;
-    const projected=entries.map(asEndpointOption);
-    deps.setManagedEndpoints(projected);
-    rememberPersonalGraphServers(session.graphStore,session.username??"",projected);
-    verifiedSeedRevisions.set(session,seed.revision);
+    restoreSessionKinds(`${graphForPrefix(session.graphPrefix)}@${personalWriteEndpoint(session)}`,graphForPrefix(session.graphPrefix),kinds,true);
+    markAuthBootstrapVerified(session);
     deps.setPersonalPoliciesReady(true);
+    browserLog.info("session.reconcile.ready",{requestId,elapsedMs:Date.now()-lifecycleStarted,changedLists});
   }catch(error){
     if(attempt.signal.aborted)return false;
+    browserLog.error("session.reconcile.failed",{requestId,elapsedMs:Date.now()-lifecycleStarted,errorName:error instanceof Error?error.name:"UnknownError"});
     deps.setPersonalPoliciesSeedError(error instanceof Error?error.message:"Personal store initialization failed.");
     deps.setPersonalPoliciesReady(false);
     throw error;
@@ -222,7 +290,7 @@ export function useAuthenticationSessionLifecycle(deps:AuthenticationLifecycleDe
       const current=restoredDigestSession();
       if(kind==="snapshot" && current){
         void readSessionHydration(current).then(saved=>{
-          if(!mounted || restoredDigestSession()!==current || !saved.snapshot || saved.snapshot.seedRevision!==verifiedSeedRevisions.get(current))return;
+          if(!mounted || restoredDigestSession()!==current || !saved.snapshot)return;
           const base=graphForPrefix(current.graphPrefix);
           hydrateAuthBootstrap(current,saved.snapshot.bindings,saved.snapshot.buttons);
           restoreSessionKinds(`${base}@${personalWriteEndpoint(current)}`,base,saved.snapshot.kinds);
@@ -240,7 +308,7 @@ export function useAuthenticationSessionLifecycle(deps:AuthenticationLifecycleDe
         disconnectDigestSession();resetMaestroKinds();
         if(attempt.signal.aborted)return false;
         deps.setAuthSession(null);
-        deps.setPersonalPoliciesReady(false);deps.setPersonalPoliciesSeedError("");
+        deps.setPersonalPoliciesReady(false);deps.setPersonalPoliciesCached?.(false);deps.setPersonalPoliciesSeedError("");
         deps.setManagedEndpoints([]);deps.setPersonalSparqlEndpoint("");
         const restored=await restoreUserSession(deps,attempt);
         if(restored && !attempt.signal.aborted)deps.setLoginDialogOpen(false);
@@ -248,9 +316,11 @@ export function useAuthenticationSessionLifecycle(deps:AuthenticationLifecycleDe
       });
     };
     const unsubscribe=subscribeDigestSessionChanges(synchronize);
-    void controller.run("restore",attempt=>restoreUserSession(deps,attempt));
+    const active=controller.getSnapshot();
+    if(!(active.matches("running")&&active.context.request?.purpose==="restore"))
+      void controller.run("restore",attempt=>restoreUserSession(deps,attempt));
     return()=>{
-      mounted=false;unsubscribe();controller.stop();
+      mounted=false;unsubscribe();controller.deferStop();
       // Strict Mode remount is not logout. The Digest carrier must survive.
     };
   },[controller]);

@@ -75,11 +75,29 @@ const FORBIDDEN_FUNCTIONS = /\b(?:doc|doc-available|document|collection|uri-coll
 const FORBIDDEN_INSTRUCTIONS = /<\s*xsl:(?:include|import|import-schema|use-package|result-document|evaluate|fork|source-document|stream|package)\b/i;
 const FORBIDDEN_OUTPUT = /<\s*(?:script|iframe|object|embed)\b/i;
 const FORBIDDEN_EXTENSIONS = /(?:http:\/\/saxon\.sf\.net\/|http:\/\/saxonica\.com|\b(?:java|javascript|ixsl):)/i;
+/** Strip XML comments and JavaScript comments inside stylesheet CDATA before
+ * applying sandbox token checks. Comment text is not executable code.
+ */
+function preserveLineColumnsAsSpaces(value: string): string {
+  return value.replace(/[^\r\n]/g, " ");
+}
+function stylesheetWithoutComments(source: string): string {
+  // Preserve source offsets so sandbox diagnostics report the actual location.
+  // Process CDATA before XML comments so comment-like text in JavaScript stays
+  // scoped to its CDATA block.
+  return source.replace(/<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->/g,
+    (match, body: string | undefined) => {
+      if (body === undefined) return preserveLineColumnsAsSpaces(match);
+      return "<![CDATA[" + body
+        .replace(/^[\t ]*\/\/[^\r\n]*/gm, line => preserveLineColumnsAsSpaces(line))
+        .replace(/\/\*[\s\S]*?\*\//g, comment => preserveLineColumnsAsSpaces(comment)) + "]]>";
+    });
+}
 
 export async function transformWithMaestroSaxon(
   stylesheetText: string,
   sourceXml: string,
-  options: { recordUri?: string; outputLimit?: number; signal?: AbortSignal; providerExecutableMarkup?: boolean; sandboxPhase?: "queries" } = {},
+  options: { recordUri?: string; outputLimit?: number; signal?: AbortSignal; providerExecutableMarkup?: boolean; sandboxPhase?: "queries"; providerUri?: string; providerLabel?: string } = {},
 ): Promise<string> {
   if (options.signal?.aborted) throw new DOMException("Transformation canceled", "AbortError");
   const validationStarted = performance.now();
@@ -89,8 +107,33 @@ export async function transformWithMaestroSaxon(
       !/<(?:[\w.-]+:)?(?:stylesheet|transform)\b/.test(stylesheetText)) {
     throw new Error("Invalid or oversized Maestro XSLT stylesheet.");
   }
-  if (FORBIDDEN_FUNCTIONS.test(stylesheetText) || FORBIDDEN_INSTRUCTIONS.test(stylesheetText) || FORBIDDEN_EXTENSIONS.test(stylesheetText) || (!options.providerExecutableMarkup && FORBIDDEN_OUTPUT.test(stylesheetText))) {
-    throw new Error("External resource access and extensions are not permitted in Maestro templates.");
+  const sandboxSource = stylesheetWithoutComments(stylesheetText);
+  const sandboxChecks: Array<[string, RegExp]> = [
+    ["FORBIDDEN_FUNCTIONS", FORBIDDEN_FUNCTIONS],
+    ["FORBIDDEN_INSTRUCTIONS", FORBIDDEN_INSTRUCTIONS],
+    ["FORBIDDEN_EXTENSIONS", FORBIDDEN_EXTENSIONS],
+  ];
+  if (!options.providerExecutableMarkup) sandboxChecks.push(["FORBIDDEN_OUTPUT", FORBIDDEN_OUTPUT]);
+  const sandboxViolations = sandboxChecks.flatMap(([rule, pattern]) => {
+    const match = pattern.exec(sandboxSource);
+    if (!match || match.index === undefined) return [];
+    const before = stylesheetText.slice(0, match.index);
+    const line = before.split("\n").length;
+    const column = match.index - before.lastIndexOf("\n");
+    const lineText = stylesheetText.split("\n")[line - 1] ?? "";
+    const start = Math.max(0, match.index - 100);
+    const end = Math.min(stylesheetText.length, match.index + match[0].length + 100);
+    return [{ rule, pattern: pattern.source, match: match[0], line, column, lineText, context: stylesheetText.slice(start, end) }];
+  });
+  if (sandboxViolations.length) {
+    const details = sandboxViolations.map(item =>
+      item.rule + " (" + item.pattern + "): matched " + JSON.stringify(item.match) + " at line " + item.line + ", column " + item.column + "\n" +
+      "Line: " + item.lineText + "\nContext: " + item.context
+    ).join("\n\n");
+    const provider = [options.providerLabel, options.providerUri].filter(Boolean).join(" | ");
+    throw new Error("External resource access and extensions are not permitted in Maestro templates." +
+      (provider ? "\nProvider: " + provider : "") +
+      "\nStylesheet length: " + stylesheetText.length + " characters\n" + details);
   }
   if (!validatedStylesheets.has(stylesheetText)) {
     if (validatedStylesheets.size >= 8) validatedStylesheets.delete(validatedStylesheets.values().next().value!);
@@ -130,19 +173,23 @@ export async function transformWithMaestroSaxon(
     }
   }
   const dynamicStarted = performance.now();
-  const result = saxon.XPath.evaluate(`transform(map {
+  let result: unknown;
+  try {
+    result = saxon.XPath.evaluate(`transform(map {
     'stylesheet-text': $stylesheet,
     'source-node': parse-xml($source),
     'stylesheet-params': map { QName('', 'recordUri'): $recordUri ${options.sandboxPhase ? ", QName('', 'maestroPhase'): $maestroPhase" : ""} },
     'delivery-format': 'serialized'
   })?output`, null, { params: { stylesheet: stylesheetText, source: sourceXml, recordUri: options.recordUri ?? "", maestroPhase: options.sandboxPhase ?? "" } });
+  } finally {
+    reportRecordPerformance("xslt-dynamic-transform-including-compile", dynamicStarted, options.sandboxPhase ?? "render");
+  }
   if (options.signal?.aborted) throw new DOMException("Transformation canceled", "AbortError");
   // SaxonJS may return a singleton sequence, depending on the XPath runtime.
   const value = Array.isArray(result) && result.length === 1 ? result[0] : result;
   if (typeof value !== "string") {
     throw new Error(`Maestro SaxonJS returned ${value === null ? "null" : typeof value} instead of serialized text.`);
   }
-  reportRecordPerformance("xslt-dynamic-transform-including-compile", dynamicStarted, options.sandboxPhase ?? "render");
   const limit = options.outputLimit ?? 24_000_000;
   if (value.length > limit) {
     throw new Error(`Maestro SaxonJS output exceeds ${Math.round(limit / 1_000_000)} MB (${Math.round(value.length / 1_000_000)} MB generated).`);

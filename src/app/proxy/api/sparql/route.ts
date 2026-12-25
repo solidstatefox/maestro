@@ -1,6 +1,5 @@
 import { upstreamRequestDiagnostic } from "@/lib/endpoint-cooldown";
-import { facetCountProjection } from "@/lib/facet-count-projection";
-import { restoredDigestRecord, restoredDigestAuthorization, initialDigestIdentity, initialDigestRecord, staleDigestRecord, digestRecordAuthorization } from "@/lib/digest-auth";
+import { restoredDigestRecord, restoredDigestAuthorization, initialDigestIdentity, initialDigestRecord, staleDigestRecord, digestRecordAuthorization, digestChallengeDiagnostics, digestAuthorizationDiagnostics } from "@/lib/digest-auth";
 import { digestEndpoint } from "@/lib/digest-session-record";
 import { GRAPH, resolveGraph } from "@/constants";
 import { currentProxyClient, withProxyClient } from "@/lib/maestro-proxy-client-preferences";
@@ -17,7 +16,7 @@ import { permittedGraphServerTarget, checkGraphServerDestination } from "@/lib/g
 import { describeUpstreamError, sanitizeUpstreamDiagnostic, withUpstreamTransport } from "@/lib/upstream-error";
 import { proxyFailure, proxyLog } from "@/lib/maestro-logger";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage, anytimeResponseHeaders } from "@/lib/virtuoso-anytime";
-import { fetchVirtuosoRead } from "@/lib/virtuoso-read-transport";
+import { executeGraphServerSparql } from "@/lib/server-sparql-endpoint";
 import { inspectPersonalUpdateGraphs, hasExplicitPersonalUpdateTemplates, explicitPersonalGraphDropTarget, personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { isBoundedReadOnlySparql } from "@/lib/sparql-read-guard";
 import { discoverLinkedDataCategoryProperties, fetchLinkedDataDescription, type LinkedDataDescription } from "@/lib/linked-data-description";
@@ -159,7 +158,6 @@ function sparqlResponseHeaders(response: Response, incomplete: boolean): Record<
 }
 
 type SparqlQueryResult = { responseText: string; response: Response; key: string };
-const inFlightSparqlRequests = new Map<string, Promise<SparqlQueryResult>>();
 
 function parseSparqlResults(responseText: string): {
   head: { vars: string[] };
@@ -228,62 +226,29 @@ async function querySparqlTransport(endpoint: string, query: string, configuredT
   personalRequest?: Request, authorization?: string, writing = false, maxResponseBytes?: number, accept = "application/sparql-results+json, application/json;q=0.9"): Promise<SparqlQueryResult> {
   const timeoutMs = configuredTimeoutMs ?? 20000;
   const effectivePriority = priorityOverride ?? (personalRequest?.headers.get("x-maestro-query-priority") === "restored-view" ? "restored-view" : undefined);
-  // A read has no local delivery deadline; writes retain their separate safety policy.
-  const sparqlUrl = endpoint;
-  const key = queryCacheKey("sparql", sparqlUrl.toString(), `${timeoutMs}\u0000${accept}\u0000${query}`);
-  const pendingKey = `${currentProxyClient()}:${key}:${timeoutMs}`;
+  const key = queryCacheKey("sparql", endpoint, `${timeoutMs}\\u0000${configuredTimeoutMs ?? ""}\\u0000${accept}\\u0000${query}`);
   const cached = bypassCache || authorization ? undefined : getQueryCache<string>(key);
   if (cached !== undefined) {
-    return {
-      responseText: cached,
-      response: new Response(cached, {
-        status: 200,
-        headers: { "Content-Type": "application/sparql-results+json; charset=utf-8", "X-Maestro-Cache-Hit": "true" },
-      }),
-      key,
-    };
+    return { responseText: cached, response: new Response(cached, {
+      status: 200,
+      headers: { "Content-Type": "application/sparql-results+json; charset=utf-8", "X-Maestro-Cache-Hit": "true" },
+    }), key };
   }
 
-  // Coalesce identical upstream requests, but never cache here: the caller must
-  // validate the operation-specific result before it becomes shared cache data.
-  const pending = requestSignal || authorization ? undefined : inFlightSparqlRequests.get(pendingKey);
-  if (pending) return pending;
-
-  const requestPromise = (async () => {
-    await checkGraphServerDestination(sparqlUrl);
-    const result = await withGraphServerSlot(
-      sparqlUrl, effectivePriority ?? (/\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive"), requestSignal,
-      () => traceVirtuosoDispatch(() => withUpstreamTransport(async () => {
-      const writeDeadline = writing ? AbortSignal.timeout(timeoutMs) : undefined;
-      const response = await (writing ? fetch : fetchVirtuosoRead)(sparqlUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": writing ? "application/sparql-update" : "application/x-www-form-urlencoded; charset=UTF-8",
-        Accept: writing ? "text/plain, application/json;q=0.9" : accept,
-        ...(authorization ? { Authorization: authorization } : {}),
-      },
-      body: writing ? query : new URLSearchParams({ query, ...(timeoutMs >= 1000 ? { timeout: String(timeoutMs) } : {}) }).toString(),
-      cache: "no-store",
-      redirect: "manual",
-      signal: writeDeadline ? (requestSignal ? AbortSignal.any([requestSignal, writeDeadline]) : writeDeadline) : requestSignal,
-    });
-      const responseText = maxResponseBytes === undefined ? await response.text() : await readBoundedSparqlResponse(response, maxResponseBytes);
-      if (responseText === null) {
-        const message = "Request-scoped SPARQL response exceeded the requested transport byte limit.";
-        return { responseText: message, response: new Response(message, { status: 413, headers: { "X-Maestro-Response-Limit": "exceeded" } }), key };
-      }
-      return { responseText, response, key };
-    }, requestSignal)), weightMaestroQuery(query, effectivePriority ?? (/\bCOUNT\s*\(|\bGROUP BY\b/i.test(query) ? "count" : "interactive")));
-    return result;
-  })();
-  if (!requestSignal && !authorization) inFlightSparqlRequests.set(pendingKey, requestPromise);
-  try {
-    return await requestPromise;
-  } finally {
-    if (!requestSignal && inFlightSparqlRequests.get(pendingKey) === requestPromise) inFlightSparqlRequests.delete(pendingKey);
+  const result = await executeGraphServerSparql({
+    endpoint, query, timeoutMs, signal: requestSignal, priority: effectivePriority,
+    request: personalRequest, authorization, writing, accept, maxResponseBytes,
+    urlParameterTimeoutMs: configuredTimeoutMs,
+    localTimeout: writing,
+  });
+  if (result.responseText === null) {
+    const message = "Request-scoped SPARQL response exceeded the requested transport byte limit.";
+    return { responseText: message, response: new Response(message, {
+      status: 413, headers: { "X-Maestro-Response-Limit": "exceeded" },
+    }), key };
   }
+  return { responseText: result.responseText, response: result.response, key };
 }
-
 /** Expand Node/Undici fetch errors, whose top-level message is often only "fetch failed". */
 function describeProxyError(error: unknown, depth = 0): Record<string, unknown> {
   if (!(error instanceof Error)) {
@@ -406,8 +371,8 @@ async function handlePost(request: Request) {
       } else if (operation.type === "setRecordStatus" || operation.type === "setHidden") {
         const resource = typeof operation.uri === "string" ? operation.uri : "";
         if (!validIri(resource)) return reject("Invalid status resource IRI.");
-        if (typeof body.bookmarkQueryXml !== "string" || !body.bookmarkQueryXml)
-          return reject("Bookmark the live FCT query before modifying Status.", 409);
+        // Status observations are scoped by their query hash, not by a
+        // required bookmark record. The live FCT query may be unbookmarked.
         let target: string;
         if (operation.type === "setRecordStatus") {
           const hash = typeof operation.hash === "string" ? operation.hash : "";
@@ -544,8 +509,8 @@ async function handlePost(request: Request) {
         if(graphs.includes(resolveGraph(GRAPH.INDEX,base)) && (safeDrop || /^CLEAR\b/i.test(update)))
           return NextResponse.json({error:"The personal graph index is protected."},{status:409,headers:{"Cache-Control":"no-store"}});
         if(safeLoad && load)await checkGraphServerDestination(load[1]);
-        if(graphs.includes(resolveGraph(GRAPH.STATUS,base)) && (typeof body.bookmarkQueryXml!=="string" || !body.bookmarkQueryXml))
-          return NextResponse.json({error:"Bookmark the live FCT query before modifying Status."},{status:409,headers:{"Cache-Control":"no-store"}});
+        // Graph membership alone does not make an update a Status transition.
+        // Provider permission predicates may legitimately share this graph.
       }
       const authorization=restoredDigestAuthorization(request,endpoint);
       if(!authorization)return NextResponse.json({error:"No valid restored personal user session."},{status:401,headers:{"Cache-Control":"no-store"}});
@@ -560,14 +525,47 @@ async function handlePost(request: Request) {
       const priority: QueryPriority | undefined = request.headers.get("x-maestro-query-priority") === "initialization" ? "initialization" : undefined;
       let {response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,priority,true,request,authorization,writing,maxResponseBytes);
       const headers:Record<string,string>={"Cache-Control":"no-store"};
+      // Retain the complete challenge/retry decision for failed seed synchronization.
+      // Challenge diagnostics intentionally exclude nonce, opaque, and Digest response.
+      const digestRecord = restoredDigestRecord(request);
+      const digestAuthDiagnostic = {
+        requestMethod: "POST",
+        requestEndpoint: safeEndpointForDiagnostics(endpoint),
+        requestTarget: (() => { try { const url = new URL(endpoint); return url.pathname + url.search; } catch { return null; } })(),
+        authorizationSent: Boolean(authorization),
+        firstAuthorization: digestAuthorizationDiagnostics(authorization,digestRecord,endpoint),
+        firstResponseStatus: response.status,
+        firstChallenge: digestChallengeDiagnostics(response.headers.get("www-authenticate")),
+        retryDecision: "not-required" as string,
+        retryAuthorizationCreated: false,
+        retryAuthorization: null as ReturnType<typeof digestAuthorizationDiagnostics>|null,
+        retryAttempted: false,
+        retryResponseStatus: null as number|null,
+        retryChallenge: null as ReturnType<typeof digestChallengeDiagnostics>|null,
+        finalResponseStatus: null as number|null,
+      };
       if(response.status===401){
-        const renewed=staleDigestRecord(request,endpoint,response.headers.get("www-authenticate"));
+        const firstChallenge=response.headers.get("www-authenticate");
+        const challenge=digestAuthDiagnostic.firstChallenge;
+        if(!challenge.present) digestAuthDiagnostic.retryDecision="401-without-challenge";
+        else if(challenge.scheme?.toLowerCase()!=="digest") digestAuthDiagnostic.retryDecision="non-digest-challenge";
+        else if(challenge.stale!==true) digestAuthDiagnostic.retryDecision="digest-challenge-not-stale";
+        const renewed=staleDigestRecord(request,endpoint,firstChallenge);
         const retry=renewed&&digestRecordAuthorization(renewed,endpoint);
         if(renewed && retry){
+          digestAuthDiagnostic.retryAuthorizationCreated=true;
+          digestAuthDiagnostic.retryAuthorization = digestAuthorizationDiagnostics(retry,renewed,endpoint);
+          digestAuthDiagnostic.retryDecision="stale-digest-challenge-retried";
+          digestAuthDiagnostic.retryAttempted=true;
           ({response,responseText}=await querySparqlTransport(endpoint,statement.trim(),queryTimeoutMs,request.signal,priority,true,request,retry,writing,maxResponseBytes));
+          digestAuthDiagnostic.retryResponseStatus=response.status;
+          digestAuthDiagnostic.retryChallenge=digestChallengeDiagnostics(response.headers.get("www-authenticate"));
           if(response.ok)headers["x-maestro-digest-refresh"]=encodeURIComponent(JSON.stringify({realm:renewed.realm,algorithm:renewed.algorithm,qop:renewed.qop,nonce:renewed.nonce,cnonce:renewed.cnonce,opaque:renewed.opaque,nc:renewed.nc}));
+        } else if(challenge.stale===true) {
+          digestAuthDiagnostic.retryDecision="stale-digest-challenge-but-no-new-authorization";
         }
       }
+      digestAuthDiagnostic.finalResponseStatus=response.status;
       Object.assign(headers, upstreamDiagnosticHeaders(response));
       const incomplete=response.status===206 || isVirtuosoAnytime(response,responseText);
       const seedOperation = (request.headers.get("x-maestro-debug-component") ?? "").startsWith("GraphSeed:");
@@ -587,13 +585,13 @@ async function handlePost(request: Request) {
           for(const name of ["content-type","content-length","date","server","connection","x-served-by","x-sparql-default-graph","x-sql-state","x-sql-message","x-exec-milliseconds","retry-after"]){
             const value=response.headers.get(name);if(value!==null)upstreamHeaders[name]=redact(value);
           }
-          const timeout=queryTimeoutMs??20000;
           const error=incomplete?"Incomplete personal SPARQL result.":!response.ok?`Personal SPARQL HTTP ${response.status}`:"Invalid personal SPARQL results.";
           const upstream={
             endpoint:safeEndpointForDiagnostics(endpoint),method:"POST",
             requestHeaders:{"Content-Type":writing?"application/sparql-update":"application/x-www-form-urlencoded; charset=UTF-8",Accept:writing?"text/plain, application/json;q=0.9":"application/sparql-results+json, application/json;q=0.9"},
-            requestBody:writing?redact(statement.trim()):new URLSearchParams({query:redact(statement.trim()),...(timeout>=1000?{timeout:String(timeout)}:{})}).toString(),
-            status:response.status,statusText:response.statusText,responseHeaders:upstreamHeaders,responseBody:redact(responseText)
+            requestBody:writing?redact(statement.trim()):new URLSearchParams({query:redact(statement.trim())}).toString(),
+            status:response.status,statusText:response.statusText,responseHeaders:upstreamHeaders,responseBody:redact(responseText),
+            ...(writing ? {digestAuth:digestAuthDiagnostic} : {})
           };
           // Graph Manager validates successful result bindings client-side. Retain
           // the exact sanitized upstream evidence so a malformed witness is diagnosable.
@@ -613,7 +611,7 @@ async function handlePost(request: Request) {
       return NextResponse.json({...parsed,incomplete},{headers});
     }
     // Every SPARQL request carries the address of its originating FCT query.
-    const nested = body?.recordSelect ?? body?.facetValueCount;
+    const nested = body?.recordSelect;
     const explicitAddr = (typeof nested?.addr === "string" ? nested.addr : "") ||
       (typeof body?.addr === "string" ? body.addr : "") ||
       fctAddrFromXml(nested?.queryXml ?? body?.queryXml);
@@ -637,6 +635,29 @@ async function handlePost(request: Request) {
       const headers = {"Cache-Control":"no-store", ...sparqlResponseHeaders(response, false)};
       if (!response.ok) return NextResponse.json({error:"GraphDB SYSINFO HTTP "+response.status,details:sanitizeUpstreamDiagnostic(responseText,Infinity)}, {status:response.status,headers});
       return NextResponse.json({graphResult:responseText,contentType:response.headers.get("content-type") ?? ""},{headers});
+    }
+    // QLever identity is established by its documented, QLever-specific
+    // result media type. WDQS v2 proxies expose this on the /sparql route;
+    // cmd=stats is not part of that proxy API.
+    if (body?.qleverProbe === true) {
+      const query = typeof body.query === "string" ? body.query.trim() : "";
+      const expected = "SELECT * WHERE { ?s ?p ?o } LIMIT 1";
+      if (query !== expected || body.update !== undefined)
+        return NextResponse.json({error:"QLever identity probe requires the exact bounded read-only SELECT."},{status:400,headers:{"Cache-Control":"no-store"}});
+      const probeUrl = new URL(fctEndpoint);
+      const credentialQuery = [...probeUrl.searchParams.keys()].some(key => /^(?:access_token|token|api[_-]?key|key)$/i.test(key));
+      if (probeUrl.username || probeUrl.password || credentialQuery)
+        return NextResponse.json({error:"QLever identity probing does not forward endpoint credentials or access tokens."},{status:400,headers:{"Cache-Control":"no-store"}});
+      const result = await executeGraphServerSparql({
+        endpoint: probeUrl.toString(), query: expected, accept: "application/qlever-results+json",
+        contentType: "application/sparql-query", rawQuery: true, timeoutMs: 10000,
+        signal: request.signal, priority: "initialization", maxResponseBytes: 64 * 1024,
+        localTimeout: true, coalesce: false,
+      });
+      if (result.responseText === null) return NextResponse.json({error:"QLever identity response exceeded the 64 KiB probe limit."},{status:413,headers:{"Cache-Control":"no-store"}});
+      const headers = {"Cache-Control":"no-store", ...sparqlResponseHeaders(result.response,false)};
+      if (!result.response.ok) return NextResponse.json({error:`QLever probe HTTP ${result.response.status}`,details:sanitizeUpstreamDiagnostic(result.responseText,4000)},{status:result.response.status,headers});
+      return NextResponse.json({qleverResult:result.responseText,contentType:result.response.headers.get("content-type") ?? ""},{headers});
     }
 
     // Generic read-only SPARQL transport. Used for diagnostics that cannot be
@@ -711,7 +732,7 @@ async function handlePost(request: Request) {
     // Record triples. Filter inside WHERE, BEFORE LIMIT, so the limit counts
     // eligible triples rather than multilingual values that will be discarded.
     if (body?.recordSelect && typeof body.recordSelect === "object") {
-      const { iri, termType = "uri", datatype, lang, limit, graphs, focusPredicate, typeFilter, includeLinkedData, preferredLanguage, queryXml } = body.recordSelect as RecordSelectTerm & { limit?: unknown; graphs?: unknown; focusPredicate?: unknown; typeFilter?: unknown; includeLinkedData?: unknown; preferredLanguage?: unknown; queryXml?: unknown };
+      const { iri, termType = "uri", datatype, lang, limit, graphs, focusPredicate, facetProjection: rawFacetProjection, typeFilter, includeLinkedData, preferredLanguage, queryXml } = body.recordSelect as RecordSelectTerm & { limit?: unknown; graphs?: unknown; focusPredicate?: unknown; facetProjection?: unknown; typeFilter?: unknown; includeLinkedData?: unknown; preferredLanguage?: unknown; queryXml?: unknown };
       // The Record uses the graph server in the originating FCT query.
       let recordEndpoint = fctEndpoint;
       if (typeof queryXml === "string" && queryXml.trim()) {
@@ -727,7 +748,21 @@ async function handlePost(request: Request) {
       diagnosticEndpoint = recordEndpoint;
       const namedGraphs = graphs === undefined ? [] : uniqueIris(graphs, 500);
       const record = safeRecordSelectTerm({ iri, termType, datatype, lang });
-      if (!record || !Number.isInteger(limit) || typeof limit !== "number" || limit < 1 || limit > 10000 || !namedGraphs ||
+      const validFacetProjection = rawFacetProjection === undefined || (
+        Array.isArray(rawFacetProjection) && rawFacetProjection.length <= 100 &&
+        rawFacetProjection.every((entry: unknown) => {
+          if (!entry || typeof entry !== "object" || !Array.isArray((entry as {path?:unknown}).path)) return false;
+          const path = (entry as {path:unknown[]}).path;
+          return path.length >= 1 && path.length <= 12 && path.every((step: unknown) => {
+            if (!step || typeof step !== "object") return false;
+            const item = step as {iri?:unknown;direction?:unknown};
+            return typeof item.iri === "string" && isSafeIri(item.iri) &&
+              (item.direction === "forward" || item.direction === "reverse");
+          });
+        })
+      );
+      const facetProjection = rawFacetProjection as Array<{path:Array<{iri:string;direction:"forward"|"reverse"}>}> | undefined;
+      if (!record || !validFacetProjection || !Number.isInteger(limit) || typeof limit !== "number" || limit < 1 || limit > 10000 || !namedGraphs ||
           (focusPredicate !== undefined && !isSafeIri(focusPredicate)) ||
           (typeFilter !== undefined && (termType !== "uri" || !isSafeIri(typeFilter))) ||
           (includeLinkedData !== undefined && typeof includeLinkedData !== "boolean") ||
@@ -752,6 +787,26 @@ async function handlePost(request: Request) {
       const allowedLiteral = `FILTER(${preferredLanguage === "all" ? "true" : `!isLiteral(?object) || DATATYPE(?object) != <http://www.w3.org/1999/02/22-rdf-syntax-ns#langString> || LANGMATCHES(LANG(?object), ${JSON.stringify(preferredLanguage)})`})`;
       // Literal focus nodes have only incoming roles. The object is the focus
       // literal itself, so no language filtering is applied to the focus term.
+      const projectionPatterns = facetProjection?.map((entry, pathIndex) => {
+        let current = record;
+        let subject = record;
+        let object = record;
+        const patterns: string[] = [];
+        entry.path.forEach((step, stepIndex) => {
+          const next = `?recordFacetPath${pathIndex}_${stepIndex}`;
+          patterns.push(step.direction === "forward"
+            ? `${current} <${step.iri}> ${next}`
+            : `${next} <${step.iri}> ${current}`);
+          if (stepIndex === 0) {
+            subject = step.direction === "forward" ? current : next;
+            object = step.direction === "forward" ? next : current;
+          }
+          current = next;
+        });
+        const first = entry.path[0];
+        patterns.push(`BIND(${subject} AS ?subject) BIND(<${first.iri}> AS ?predicate) BIND(${object} AS ?object)`);
+        return `{ ${patterns.join(" . ")} }`;
+      });
       let query = termType === "literal"
         ? `SELECT ?subject ?predicate ?object WHERE {
              { SELECT ?subject ?predicate WHERE {
@@ -759,17 +814,24 @@ async function handlePost(request: Request) {
                } LIMIT ${limit} }
              BIND(${record} AS ?object)
            }`
-        : `SELECT ?subject ?predicate ?object WHERE {
-             ${graphPrefix}
-               {
-                 { ${record} ?predicate ?object . BIND(${record} AS ?subject) ${outgoingSchemaFilter} }
-                 UNION
-                 { ?subject ?predicate ${record} . BIND(${record} AS ?object) ${incomingSchemaFilter} }
-               }
-             ${graphSuffix}
-             ${allowedLiteral}
-           } LIMIT ${limit}`;
-      diagnosticOperation = termType === "literal" ? "Literal Record incoming Roles" : "Language-filtered Record SELECT";
+        : facetProjection !== undefined
+          ? `SELECT ?subject ?predicate ?object WHERE {
+               ${graphPrefix}
+               ${projectionPatterns?.length ? `{ ${projectionPatterns.join(" UNION ")} }` : "FILTER(false)"}
+               ${graphSuffix}
+               ${allowedLiteral}
+             } LIMIT ${limit}`
+          : `SELECT ?subject ?predicate ?object WHERE {
+               ${graphPrefix}
+                 {
+                   { ${record} ?predicate ?object . BIND(${record} AS ?subject) ${outgoingSchemaFilter} }
+                   UNION
+                   { ?subject ?predicate ${record} . BIND(${record} AS ?object) ${incomingSchemaFilter} }
+                 }
+               ${graphSuffix}
+               ${allowedLiteral}
+             } LIMIT ${limit}`;
+      diagnosticOperation = termType === "literal" ? "Literal Record incoming Roles" : facetProjection !== undefined ? "FCT-projected Record SELECT" : "Language-filtered Record SELECT";
       diagnosticQuery = query;
       let result: SparqlQueryResult | undefined;
       let focusedFallback = false;
@@ -966,74 +1028,6 @@ async function handlePost(request: Request) {
       if (response.status === 200 && !incomplete) setQueryCache(key, responseText);
       return NextResponse.json({ ...parsed, query: actualQuery, incomplete,
         orderingFallback: actualQuery !== resultsQuery }, { headers: sparqlResponseHeaders(response, incomplete) });
-    }
-
-    if (body?.facetValueCount && typeof body.facetValueCount === "object") {
-      const sourceQuery = body.facetValueCount.sparql;
-      if (typeof sourceQuery !== "string") {
-        return NextResponse.json({ error: "The client-generated scalar count SPARQL query is required." }, { status: 400 });
-      }
-      const numericDomain = body.facetValueCount.numericDomain === true;
-      const temporalDomain = body.facetValueCount.temporalDomain === true;
-      if (numericDomain && temporalDomain) return NextResponse.json({ error: "Conflicting facet domain types." }, { status: 400 });
-      const projection = facetCountProjection(sourceQuery, numericDomain, temporalDomain);
-      const countQuery = sourceQuery.trim();
-      if (!projection) {
-        return NextResponse.json({ error: numericDomain
-          ? "Numeric facet requires one distinct population COUNT and MIN/MAX numeric domain projections with matching FCT aliases."
-          : temporalDomain ? "Temporal facet requires COUNT(?ct), MIN(?facetLex) and MAX(?facetLex) projections."
-          : "The client must provide a scalar COUNT(...) AS ?ct SPARQL query." }, { status: 400 });
-      }
-
-      // Count against the graph server named by the FCT query, not the shared
-      // selection state (which can lag query restoration or server changes).
-      const address = body.facetValueCount.addr;
-      if (typeof address !== "string" || !address.includes("@")) {
-        return NextResponse.json({ error: "Facet count requires the FCT query address." }, { status: 400 });
-      }
-      const serverUri = normalizeGraphServerUri(address.slice(address.indexOf("@") + 1));
-      if (!permittedGraphServerTarget(serverUri)) {
-        return NextResponse.json({ error: "Invalid or unsafe facet count graph server." }, { status: 400 });
-      }
-      diagnosticOperation = "facet value count SPARQL query";
-      diagnosticQuery = countQuery;
-      diagnosticEndpoint = serverUri;
-      const { responseText, response, key } = await querySparql(serverUri, countQuery, queryTimeoutMs, request.signal);
-      const contentType = response.headers.get("content-type") ?? "";
-      if (!response.ok && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
-        proxyLog("error", "sparql.upstream-http", { operation: diagnosticOperation, status: response.status, responseBody: responseText });
-        return NextResponse.json(
-          { error: `Virtuoso SPARQL endpoint returned HTTP ${response.status}${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
-          { status: response.status, headers: upstreamDiagnosticHeaders(response) },
-        );
-      }
-      if (!contentType.toLowerCase().includes("json") && !(response.status === 206 || isVirtuosoAnytime(response, responseText))) {
-        return NextResponse.json(
-          { error: `Virtuoso SPARQL endpoint did not return JSON results${responseText.trim() ? `: ${sanitizeUpstreamDiagnostic(responseText.trim(), Infinity)}` : "."}`, details: sanitizeUpstreamDiagnostic(responseText, Infinity), upstreamRequest: upstreamRequestDiagnostic(response) },
-          { status: response.status, headers: upstreamDiagnosticHeaders(response) },
-        );
-      }
-      const incomplete = response.status === 206 || isVirtuosoAnytime(response, responseText);
-      if (incomplete) proxyLog("warn", "sparql.anytime", { operation: diagnosticOperation, message: virtuosoAnytimeMessage(response, responseText) });
-      const parsed = parseSparqlResults(responseText);
-      if (!parsed) return NextResponse.json({ error: "No usable SPARQL count result document was delivered." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
-      const countValue = parsed?.results.bindings[0]?.[projection.count]?.value;
-      const count = countValue !== undefined && /^\d+$/.test(countValue) ? Number(countValue) : NaN;
-      if (!parsed || !parsed.head.vars.includes(projection.count) || parsed.results.bindings.length !== 1 ||
-          !Number.isSafeInteger(count) || count < 0) {
-        if (incomplete) return NextResponse.json({ incomplete: true, query: countQuery }, { headers: sparqlResponseHeaders(response, true) });
-        return NextResponse.json({ error: "Virtuoso returned an invalid SPARQL count result." }, { status: 502, headers: upstreamDiagnosticHeaders(response) });
-      }
-      if (response.status === 200 && !incomplete) setQueryCache(key, responseText);
-      if (numericDomain || temporalDomain) {
-        const row = parsed.results.bindings[0];
-        const min = projection.min ? row?.[projection.min]?.value ?? null : null;
-        const max = projection.max ? row?.[projection.max]?.value ?? null : null;
-        if (!projection.min || !projection.max || !parsed.head.vars.includes(projection.min) || !parsed.head.vars.includes(projection.max))
-          return NextResponse.json({ error: "Virtuoso omitted facet domain projections." }, { status: 502 });
-        return NextResponse.json({ count, min, max, query: countQuery, incomplete }, { headers: sparqlResponseHeaders(response, incomplete) });
-      }
-      return NextResponse.json({ count, query: countQuery, incomplete }, { headers: sparqlResponseHeaders(response, incomplete) });
     }
 
     if (body?.facetIntersection && typeof body.facetIntersection === "object") {

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet } from "@/lib/maestro-storage";
-import { configureMaestroBrowserLogging, type BrowserLogLevel } from "@/lib/maestro-client-logging";
+import { configureMaestroBrowserLogging, configureMaestroLifecycleDetails, configureMaestroTimers, type BrowserLogLevel } from "@/lib/maestro-client-logging";
 
 
 
@@ -29,7 +29,7 @@ export function formatStorageBytes(bytes: number): string {
 /** Owns the persisted browser logging preference and its startup restoration. */
 export function useBrowserLoggingSettings() {
   const [browserLogging, setBrowserLogging] = useState(false);
-  const [browserLogLevel, setBrowserLogLevel] = useState<BrowserLogLevel>("debug");
+  const [browserLogLevel, setBrowserLogLevel] = useState<BrowserLogLevel>("error");
   const [browserLogPreferencesLoaded, setBrowserLogPreferencesLoaded] = useState(false);
   useEffect(() => {
     void initializeMaestroStorage().then(() => {
@@ -47,6 +47,75 @@ export function useBrowserLoggingSettings() {
     maestroStorageSet("maestro-browser-log-level", browserLogLevel);
   }, [browserLogging, browserLogLevel, browserLogPreferencesLoaded]);
   return { browserLogging, setBrowserLogging, browserLogLevel, setBrowserLogLevel };
+}
+
+/** Owns the independent elapsed-timer preference; timers default to ON. */
+export function useBrowserTimerSettings() {
+  const [timersEnabled, setTimersEnabled] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    void initializeMaestroStorage().then(() => {
+      const enabled = maestroStorageGet("maestro-timers-enabled") !== "no";
+      setTimersEnabled(enabled);
+      configureMaestroTimers(enabled);
+      setLoaded(true);
+    });
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    configureMaestroTimers(timersEnabled);
+    maestroStorageSet("maestro-timers-enabled", timersEnabled ? "yes" : "no");
+  }, [timersEnabled, loaded]);
+  return { timersEnabled, setTimersEnabled };
+}
+
+/** Owns the independent lifecycle-phase display preference; enabled by default. */
+export function useBrowserLifecycleDetailsSettings() {
+  const [lifecycleDetailsEnabled, setLifecycleDetailsEnabled] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    void initializeMaestroStorage().then(() => {
+      const enabled = maestroStorageGet("maestro-lifecycle-details-enabled") !== "no";
+      setLifecycleDetailsEnabled(enabled);
+      configureMaestroLifecycleDetails(enabled);
+      setLoaded(true);
+    });
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    configureMaestroLifecycleDetails(lifecycleDetailsEnabled);
+    maestroStorageSet("maestro-lifecycle-details-enabled", lifecycleDetailsEnabled ? "yes" : "no");
+  }, [lifecycleDetailsEnabled, loaded]);
+  return { lifecycleDetailsEnabled, setLifecycleDetailsEnabled };
+}
+
+/** Script execution consent is an independent browser preference. It is OFF unless explicitly enabled. */
+const ASK_BEFORE_RUNNING_SCRIPTS_KEY = "maestro-ask-before-running-scripts";
+const ASK_BEFORE_RUNNING_SCRIPTS_EVENT = "maestro:ask-before-running-scripts-changed";
+export function useAskBeforeRunningScriptsSettings() {
+  const [askBeforeRunningScripts, setAskBeforeRunningScriptsState] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const sync = () => setAskBeforeRunningScriptsState(maestroStorageGet(ASK_BEFORE_RUNNING_SCRIPTS_KEY) === "yes");
+    const receive = () => sync();
+    window.addEventListener(ASK_BEFORE_RUNNING_SCRIPTS_EVENT, receive);
+    void initializeMaestroStorage().then(() => {
+      if (!live) return;
+      sync();
+      setLoaded(true);
+    });
+    return () => {
+      live = false;
+      window.removeEventListener(ASK_BEFORE_RUNNING_SCRIPTS_EVENT, receive);
+    };
+  }, []);
+  const setAskBeforeRunningScripts = (enabled: boolean) => {
+    setAskBeforeRunningScriptsState(enabled);
+    maestroStorageSet(ASK_BEFORE_RUNNING_SCRIPTS_KEY, enabled ? "yes" : "no");
+    window.dispatchEvent(new Event(ASK_BEFORE_RUNNING_SCRIPTS_EVENT));
+  };
+  return { askBeforeRunningScripts, setAskBeforeRunningScripts, loaded };
 }
 
 /** Only observe storage usage while the Settings sheet is open. */

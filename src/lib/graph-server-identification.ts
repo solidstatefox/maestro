@@ -17,3 +17,25 @@ export function parseGraphDbSysInfo(graphResult: string): IdentifiedGraphServerS
     graphResult.match(/<(?:[A-Za-z0-9_-]+:)?build(?:Number|Id)?[^>]*>\s*([^<]+)</i)?.[1] || "";
   return { product: "GraphDB", version, buildDate: "", ...(buildText.trim() ? { build: buildText.trim() } : {}) };
 }
+
+
+/** Parse the documented QLever-specific query result envelope. */
+export function parseQleverResults(resultText: string): IdentifiedGraphServerSoftware | null {
+  let result: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(resultText);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    result = parsed as Record<string, unknown>;
+  } catch { return null; }
+  // QLever's own response format adds execution-plan and timing metadata
+  // to the regular result. These fields distinguish it from ordinary SPARQL JSON.
+  const runtime = result.runtimeInformation;
+  const time = result.time;
+  if (typeof result.query !== "string" ||
+      typeof result.status !== "string" ||
+      !runtime || typeof runtime !== "object" || Array.isArray(runtime) ||
+      !time || typeof time !== "object" || Array.isArray(time) ||
+      !Array.isArray(result.selected) ||
+      !Array.isArray(result.res)) return null;
+  return { product: "QLever", version: null, buildDate: "" };
+}

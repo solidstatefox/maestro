@@ -12,7 +12,7 @@ import {
 } from "@/lib/app-lifecycle/providers";
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
 
-/** Generic SHACL/approval-backed discovery for Personal facet widgets. */
+/** Shared Personal facet provider discovery using each facet's datatype metadata. */
 export function usePersonalFacetProviders(
   properties: string[],
   queryXml = "",
@@ -22,6 +22,7 @@ export function usePersonalFacetProviders(
     refreshRevision?: number;
     sessionKey?: string;
     provenanceQueryXml?: string;
+    populations?: Array<{property:string;addr?:string;datatypeEvidence?:string[]}>;
   } = {},
 ): {
   providers: Map<string, FacetProviderMatch[]>;
@@ -39,6 +40,8 @@ export function usePersonalFacetProviders(
     queryXml,
   );
   const enabled = options.enabled !== false && Boolean(options.sessionKey ?? "local");
+  const populations = options.populations ?? [];
+  const datatypeKey = JSON.stringify(populations.map(item => [item.property,item.addr ?? "",item.datatypeEvidence ?? []]));
   const applicabilityKey = useMemo(
     () => enabled && discoveryProperties.length
       ? JSON.stringify([
@@ -46,20 +49,24 @@ export function usePersonalFacetProviders(
           options.approvalRevision ?? 0,
           discoveryProperties,
           facetProviderApplicabilityKey(queryXml, discoveryProperties),
+          datatypeKey,
         ])
       : "",
-    [enabled, propertiesKey, queryXml, options.sessionKey, options.approvalRevision],
+    [enabled, propertiesKey, queryXml, options.sessionKey, options.approvalRevision, datatypeKey],
   );
+  // Selected values are intentionally absent: applicabilityKey has already
+  // normalized them out for the participating facet properties.
   const requestKey = enabled && applicabilityKey
-    ? JSON.stringify([applicabilityKey, queryXml, options.refreshRevision ?? 0])
+    ? JSON.stringify([applicabilityKey, options.refreshRevision ?? 0])
     : "";
+  const queryXmlRef = useRef(queryXml);
+  queryXmlRef.current = queryXml;
+  const provenanceXmlRef = useRef(options.provenanceQueryXml ?? queryXml);
+  provenanceXmlRef.current = options.provenanceQueryXml ?? queryXml;
   const [registry] = useState(createMaestroProviderDiscoveryController);
   const snapshot = useSyncExternalStore(registry.subscribe, registry.getSnapshot, registry.getSnapshot);
   const { attempt, queued, watch } = useFacetProviderQueue(requestKey);
-  const provenance = useRef(options.provenanceQueryXml ?? queryXml);
-  useEffect(() => { provenance.current = options.provenanceQueryXml ?? queryXml; }, [options.provenanceQueryXml, queryXml]);
-
-  useEffect(() => {
+   useEffect(() => {
     registry.start();
     return () => registry.stop();
   }, [registry]);
@@ -71,12 +78,12 @@ export function usePersonalFacetProviders(
     }
     const controller = new AbortController();
     const close = watch(controller.signal);
-    registry.send({ type: "DISCOVERY_STARTED", requestKey, applicabilityKey, evidenceKey: "{}" });
+    registry.send({ type: "DISCOVERY_STARTED", requestKey, applicabilityKey, datatypeKey });
     const reportQuery = (query: FacetDiscoveryQuery) => {
       if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_QUERY", requestKey, query });
     };
     void discoverClientFacetProviders(
-      { properties: discoveryProperties, queryXml: provenance.current, namespaceQueryXml: queryXml },
+      { properties: discoveryProperties, queryXml: provenanceXmlRef.current, namespaceQueryXml: queryXmlRef.current, populations },
       controller.signal,
       matches => {
         if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_PROVIDERS_RESOLVED", requestKey, providers: matches });
@@ -86,18 +93,20 @@ export function usePersonalFacetProviders(
       },
       reportQuery,
     ).then(matches => {
-      if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_RESOLVED", requestKey, matches, evidenceKey: "{}" });
+      if (!controller.signal.aborted) registry.send({ type: "DISCOVERY_RESOLVED", requestKey, matches, datatypeKey });
     }).catch(error => {
-      if (!controller.signal.aborted) registry.send({
-        type: "DISCOVERY_FAILED",
-        requestKey,
-        error: error instanceof Error ? error.message : "Facet provider discovery failed",
-      });
+      if (!controller.signal.aborted) {
+        registry.send({
+          type: "DISCOVERY_FAILED",
+          requestKey,
+          error: error instanceof Error ? error.message : "Facet provider discovery failed",
+        });
+      }
     });
     return () => { controller.abort(); close(); };
-  }, [registry, requestKey, applicabilityKey, propertiesKey, queryXml, options.provenanceQueryXml, watch]);
+  }, [registry, requestKey, applicabilityKey, propertiesKey, watch, datatypeKey]);
 
-  const selected = selectProviderMatches(snapshot, requestKey, applicabilityKey, "{}");
+  const selected = selectProviderMatches(snapshot, requestKey, applicabilityKey, datatypeKey);
   const providers = useMemo(() => {
     const grouped = new Map<string, FacetProviderMatch[]>();
     for (const provider of selected.providers) {

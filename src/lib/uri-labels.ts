@@ -1,5 +1,7 @@
 import { BoundedValueCache } from "./bounded-value-cache";
 import { compactFctIri, setFctIriPrefixProviders } from "./fct-iri";
+import { getCachedGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
+import { createSparqlBuilder } from "./sparql-builder";
 
 const uriToShortform = new BoundedValueCache<string>(10000,2*1024*1024);
 const uriToLabel = new BoundedValueCache<string>(10000,2*1024*1024);
@@ -10,7 +12,7 @@ const namespaceToLabel = new BoundedValueCache<string>(10000,2*1024*1024);
 let nextNamespaceNumber = 1;
 let uriLabelRevision = 0;
 const uriLabelListeners = new Set<() => void>();
-export function subscribeUriLabels(listener: () => void) { uriLabelListeners.add(listener); return () => uriLabelListeners.delete(listener); }
+export function subscribeUriLabels(listener: () => void): () => void { uriLabelListeners.add(listener); return () => { uriLabelListeners.delete(listener); }; }
 export function getUriLabelRevision() { return uriLabelRevision; }
 export function knownUriIsSubject(uri: string): boolean | undefined { return uriToIsSubject.get(subjectStatusKey(uri)); }
 export function setUriLabelQueryAddr(addr: string) {
@@ -136,7 +138,16 @@ export async function loadSharedUriLabels(args: { addr: string; uris: readonly s
   const safe = uris.filter(uri => !/[<>"{}|^`\\\s]/u.test(uri));
   if (!safe.length) return;
   const predicates = ['http://www.w3.org/2000/01/rdf-schema#label','http://data.europa.eu/s66#title','http://www.w3.org/2004/02/skos/core#prefLabel','http://xmlns.com/foaf/0.1/name','http://purl.org/dc/terms/title','http://purl.org/dc/elements/1.1/title','https://schema.org/name','http://schema.org/name','http://www.openlinksw.com/schemas/virtrdf#label'];
-  const query = 'SELECT ?s ?p ?label WHERE { VALUES ?s { ' + safe.map(uri => '<' + uri + '>').join(' ') + ' } VALUES ?p { ' + predicates.map(uri => '<' + uri + '>').join(' ') + ' } ?s ?p ?label . FILTER(isLiteral(?label)) } ORDER BY STR(?s)';
+  const requestedLanguages = args.preferredLanguage === "all" && typeof navigator !== "undefined"
+    ? navigator.languages.map(value => value.toLowerCase()).filter(value => /^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/.test(value))
+    : [args.preferredLanguage.toLowerCase()];
+  const builderEndpoint = args.addr.includes("@") ? args.addr.slice(args.addr.indexOf("@") + 1).trim() : args.addr.trim();
+  const builder = createSparqlBuilder(getCachedGraphServerCompilerProfile(builderEndpoint));
+  const labelPattern = builder.buildUriLabelPattern({
+    predicates,
+    preferredLanguage: requestedLanguages.length ? requestedLanguages.join(",") : "en",
+  });
+  const query = 'SELECT ?s ?p ?label WHERE { VALUES ?s { ' + safe.map(uri => '<' + uri + '>').join(' ') + ' } ' + labelPattern + ' } ORDER BY STR(?s)';
   const response = await fetch('/proxy/api/sparql', { method:'POST', cache:'no-store', signal:args.signal, headers:{'Content-Type':'application/json','x-maestro-language':args.preferredLanguage}, body:JSON.stringify({addr:args.addr,query}) });
   if (!response.ok) return;
   const data = await response.json() as {results?:{bindings?:Array<Record<string,{type:string;value:string;[key:string]:unknown}>>}};

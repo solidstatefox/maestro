@@ -3,7 +3,7 @@ import {personalContext,selectPersonal,updatePersonal,type PersonalContext,type 
 import type {MaestroQueryScope} from './app-lifecycle/query-view-ownership';
 import {isPersonalGraph,personalGraphTree,tensorGraphCounts,graphStatisticKeys,type PersonalGraphCount,type GraphStatistics,type GraphStatisticKey} from './personal-graph-tree';
 import {graphServerStatusGraph} from './graph-context';
-import {graphRegistry,resolveGraph} from './constants/graphs';
+import {GRAPH_IRI,resolveGraph,type GraphKey} from './constants/graphs';
 import {indexGraph,catalogSelect,catalogWitnessSelect,catalogUpsert,bootstrapSelect,bootstrapMarkerUpdate,graphCountSelect,graphStatisticsSelect,subgraphIri} from './personal-graph-index';
 const source='GraphManager';
 function countValue(term:PersonalRows[number][string]|undefined):number|undefined{
@@ -45,26 +45,31 @@ async function readCatalog(ctx:PersonalContext,signal:AbortSignal,scope:MaestroQ
   signal.throwIfAborted();return {graphs,bootstrapped,complete};
 }
 async function write(ctx:PersonalContext,statement:string|undefined,signal:AbortSignal,scope:MaestroQueryScope){if(statement)await updatePersonal(statement,signal,undefined,source,ctx.session,'view',scope,true);}
-/** Only the first Graph Manager visit probes the finite registry of known
- * Maestro graph destinations. Normal refreshes read the small index alone with independent witnesses. */
+/** Reading the catalog is read-only. Index bootstrap and VoID measurement are
+ * intentionally user-invoked through the Graph Manager's Refresh VoID action. */
 export async function readPersonalGraphs(ctx:PersonalContext,signal:AbortSignal,scope:MaestroQueryScope,onIncomplete?:(message:string)=>void):Promise<PersonalGraphCount[]>{
+  return (await readCatalog(ctx,signal,scope,onIncomplete)).graphs;
+}
+/** Re-discover known Maestro graph destinations on every explicit refresh.
+ * Graph writes no longer register/invalidate metadata automatically, so this
+ * check must also find seed graphs added after the initial bootstrap. */
+export async function bootstrapPersonalGraphIndex(ctx:PersonalContext,signal:AbortSignal,scope:MaestroQueryScope,onIncomplete?:(message:string)=>void,additionalTargets:readonly string[]=[]):Promise<PersonalGraphCount[]>{
+  for(const target of additionalTargets)if(!isPersonalGraph(ctx.base,target)||target===indexGraph(ctx.base))throw new Error('Invalid additional personal graph target.');
   const initial=await readCatalog(ctx,signal,scope,onIncomplete);
-  if(initial.bootstrapped||!initial.complete)return initial.graphs;
-  const candidates=[...new Set([ctx.base,graphServerStatusGraph(ctx.base),...[...graphRegistry().keys()].map(key=>resolveGraph(key,ctx.base))])].filter(g=>g!==indexGraph(ctx.base));
+  if(!initial.complete)return initial.graphs;
+  const candidates=[...new Set([...additionalTargets,ctx.base,graphServerStatusGraph(ctx.base),...(Object.keys(GRAPH_IRI) as GraphKey[]).map(key=>resolveGraph(key,ctx.base))])].filter(g=>g!==indexGraph(ctx.base));
   const found:string[]=[];
   await selectPersonal(bootstrapSelect(ctx.base,candidates),ctx,signal,source,'view',scope,rows=>{
     for(const row of rows){const g=row.g?.value??'';if(row.g?.type!=='uri'||!candidates.includes(g)||found.includes(g))throw new Error('Invalid known graph bootstrap response.');found.push(g);}
   });
   await write(ctx,await catalogUpsert(ctx.base,[indexGraph(ctx.base),...found],'register'),signal,scope);
-  await write(ctx,bootstrapMarkerUpdate(ctx.base),signal,scope);
+  if(!initial.bootstrapped)await write(ctx,bootstrapMarkerUpdate(ctx.base),signal,scope);
   return (await readCatalog(ctx,signal,scope,onIncomplete)).graphs;
 }
 export async function countPersonalGraph(ctx:PersonalContext,target:string,signal:AbortSignal,scope:MaestroQueryScope){
   let count=0;
   await selectPersonal(graphCountSelect(ctx.base,target),ctx,signal,source,'view',scope,rows=>{const n=countValue(rows[0]?.n);if(rows.length!==1||n===undefined)throw new Error('Invalid graph triple count.');count=n;});
-  // The index's own count changes whenever its statistics change; it is
-  // computed by the index query itself, not stored as a self-reference.
-  if(target!==indexGraph(ctx.base))await write(ctx,await catalogUpsert(ctx.base,[target],count),signal,scope);
+  // Counting is read-only; registration is deferred to explicit Refresh VoID.
   return count;
 }
 export function parseGraphStatistics(rows:PersonalRows):Required<GraphStatistics>{
@@ -72,11 +77,11 @@ export function parseGraphStatistics(rows:PersonalRows):Required<GraphStatistics
  if(rows.length!==1||n===undefined||ns===undefined||np===undefined||no===undefined||ns>n||np>n||no>n)throw new Error('Invalid graph statistics.');
  return {count:n,subjects:ns,predicates:np,objects:no};
 }
-export async function measurePersonalGraph(ctx:PersonalContext,target:string,signal:AbortSignal,scope:MaestroQueryScope):Promise<Required<GraphStatistics>>{
+export async function measurePersonalGraph(ctx:PersonalContext,target:string,signal:AbortSignal,scope:MaestroQueryScope,persistIndex=false):Promise<Required<GraphStatistics>>{
  let stats:Required<GraphStatistics>|undefined;
  await selectPersonal(graphStatisticsSelect(ctx.base,target),ctx,signal,source,'view',scope,rows=>{stats=parseGraphStatistics(rows);});
  if(!stats)throw new Error('Missing graph statistics.');
- if(target!==indexGraph(ctx.base))await write(ctx,await catalogUpsert(ctx.base,[target],stats),signal,scope);
+ if(persistIndex&&target!==indexGraph(ctx.base))await write(ctx,await catalogUpsert(ctx.base,[target],stats),signal,scope);
  return stats;
 }
 export type GraphMeasurement={statistics:Required<GraphStatistics>;errors:string[];measured:GraphStatisticKey[];provisional?:GraphStatisticKey[];incomplete?:boolean};
@@ -112,10 +117,10 @@ export async function measureStatisticsWithFallback(select:(q:string,onIncomplet
  if(measured.length===4){errors.length=0;incomplete=false;}
  return {statistics,errors,measured,...(incomplete?{incomplete,provisional}: {})};
 }
-export async function refreshPersonalGraphStatistics(ctx:PersonalContext,target:string,previous:GraphStatistics,signal:AbortSignal,scope:MaestroQueryScope):Promise<GraphMeasurement>{
+export async function refreshPersonalGraphStatistics(ctx:PersonalContext,target:string,previous:GraphStatistics,signal:AbortSignal,scope:MaestroQueryScope,persistIndex=false):Promise<GraphMeasurement>{
  if(!isPersonalGraph(ctx.base,target))throw new Error('Graph outside personal namespace.');
  const result=await measureStatisticsWithFallback((q,onIncomplete)=>selectPersonal(q,ctx,signal,source,'view',scope,()=>{},onIncomplete),`GRAPH <${target}> { ?s ?p ?o . }`,previous,signal);
- if(result.measured.length&&!result.incomplete&&target!==indexGraph(ctx.base)){
+ if(persistIndex&&result.measured.length&&!result.incomplete&&target!==indexGraph(ctx.base)){
   try{const persisted={...result.statistics};for(const key of result.provisional??[])persisted[key]=previous[key]??null;await write(ctx,await catalogUpsert(ctx.base,[target],persisted),signal,scope);}
   catch(e){signal.throwIfAborted();result.errors.push(`Index statistics write: ${e instanceof Error?e.message:String(e)}`);}
  }

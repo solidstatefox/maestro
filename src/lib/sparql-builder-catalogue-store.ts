@@ -1,8 +1,10 @@
 /** Validated in-memory projection of the RDF GSProfile catalogue. */
-export type SparqlBuilderMethod = "buildTextMatch" | "buildTextExcerpt" | "buildResourceRank" | "buildTripleOptions" | "buildPrologue";
+export type SparqlBuilderMethod = "buildTextSearch" | "buildTextExcerpt" | "buildResourceRank" | "buildOrderByClause" | "buildTripleOptions" | "buildPrologue" | "buildUriLabelPattern" | "buildLanguageFilter";
+export type SparqlSortKind = "text" | "numeric" | "time" | "date";
+export type SparqlBuilderSortMetadata = Readonly<{kind:SparqlSortKind;label:string;ascendingLabel:string;descendingLabel:string;ascendingIcon:string;descendingIcon:string;order:number}>;
 export type SparqlBuilderTemplate = Readonly<{id:string;method:SparqlBuilderMethod;operation:string;requiresCapability:readonly string[];fallback?:string;isDefault:boolean}>;
 export type SparqlBuilderProfile = Readonly<{id:string;brand:string;versionMajor:readonly number[];templates:readonly string[]}>;
-export type SparqlBuilderCatalogue = Readonly<{version:string;defaultProfile:string;profiles:readonly SparqlBuilderProfile[];templates:readonly SparqlBuilderTemplate[];digest:string}>;
+export type SparqlBuilderCatalogue = Readonly<{version:string;defaultProfile:string;profiles:readonly SparqlBuilderProfile[];templates:readonly SparqlBuilderTemplate[];sortMetadata:readonly SparqlBuilderSortMetadata[];digest:string}>;
 let active:SparqlBuilderCatalogue|null=null;
 const listeners=new Set<()=>void>();
 let revision=0;

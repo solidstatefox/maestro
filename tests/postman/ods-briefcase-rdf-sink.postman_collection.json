@@ -1,0 +1,469 @@
+{
+  "info": {
+    "name": "Virtuoso ODS Briefcase — Maestro endpoint coverage",
+    "description": "Self-contained ODS Briefcase protocol probe. Authenticates through ODS user.authenticate, captures the returned VSPX session ID, and automatically attaches sid and realm to subsequent Briefcase requests. No HTTP Digest or manually supplied Authorization header is used. The dedicated probe collection may already exist: collection.create treats ODS's explicit 'already exists' response as success and continues. Other authentication or collection-creation failures stop the run. Mutations are confined to the dedicated Postman probe collection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://demo.openlinksw.com"
+    },
+    {
+      "key": "briefcasePath",
+      "value": "/DAV/home/acme/maestro-builder-rdf-sink/"
+    },
+    {
+      "key": "probeCollection",
+      "value": "/DAV/home/acme/maestro-postman-probe"
+    },
+    {
+      "key": "probeCollectionUri",
+      "value": "/DAV/home/acme/maestro-postman-probe/"
+    },
+    {
+      "key": "probeResource",
+      "value": "/DAV/home/acme/maestro-postman-probe/probe.ttl"
+    }
+  ],
+  "item": [
+    {
+      "name": "0 — user.authenticate",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml,text/plain"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/user.authenticate?user_name={{ods_username}}&password_hash={{ods_password_hash}}",
+        "description": "Authenticates the ODS account using SHA-1(username + password). The response may be a plain-text SID or a userSession XML document. The test extracts sid and realm from either response format."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text().trim();",
+              "console.log('0 — user.authenticate:', pm.response.code, body);",
+              "const sidMatch = body.match(/<sid>\\s*([a-f0-9]{32})\\s*<\\/sid>/i);",
+              "const realmMatch = body.match(/<realm>\\s*([^<\\s]+)\\s*<\\/realm>/i);",
+              "const plainSid = body.match(/^([a-f0-9]{32})$/i);",
+              "const sid = sidMatch ? sidMatch[1] : (plainSid ? plainSid[1] : null);",
+              "const realm = realmMatch ? realmMatch[1] : 'wa';",
+              "const failed = pm.response.code < 200 || pm.response.code >= 300 || /<failed>|<error\\b/i.test(body) || !sid;",
+              "pm.test('ODS authentication returns a session ID', () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(sid, 'Expected a 32-character SID in plain-text or userSession XML response').to.match(/^[a-f0-9]{32}$/i);",
+              "});",
+              "if (!failed) {",
+              "  pm.collectionVariables.set('ods_sid', sid);",
+              "  pm.collectionVariables.set('ods_realm', realm);",
+              "  console.log('ODS session captured; realm:', realm);",
+              "} else {",
+              "  pm.collectionVariables.unset('ods_sid');",
+              "  pm.collectionVariables.unset('ods_realm');",
+              "  console.error('STOPPING: ODS authentication failed or returned an unrecognized response.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 — collection.create",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.collection.create?path={{probeCollection}}",
+        "description": "Creates the dedicated probe collection at {{probeCollection}}. If it already exists, treats that specific ODS response as an acceptable pre-existing collection and continues with the remaining requests. Other creation failures stop the run."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "console.log('1 — collection.create:', pm.response.code, body);",
+              "const alreadyExists = /already exists/i.test(body);",
+              "const httpSuccess = pm.response.code >= 200 && pm.response.code < 300;",
+              "const odsFailure = /<failed>|Error ODS\\d+|Forbidden: insufficient user permissions|Invalid path/i.test(body);",
+              "const failed = (!httpSuccess && !alreadyExists) || (odsFailure && !alreadyExists);",
+              "pm.test('collection.create succeeds or probe collection already exists', () => {",
+              "  pm.expect(httpSuccess || alreadyExists, 'Expected HTTP success or ODS already-exists response').to.equal(true);",
+              "  if (!alreadyExists) pm.expect(body, 'ODS response body').not.to.match(/<failed>|Error ODS\\d+|Forbidden: insufficient user permissions|Invalid path/i);",
+              "});",
+              "if (alreadyExists) {",
+              "  console.log('Probe collection already exists; continuing with the existing collection.');",
+              "} else if (failed) {",
+              "  console.error('STOPPING: collection.create failed for a reason other than an existing collection.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 — collection.info",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.collection.info?path={{probeCollection}}",
+        "description": "Checks the slashless collection identifier used by Maestro's collection lookup."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text().trim();",
+              "console.log(\"2 — collection.info\" + ':', pm.response.code, body);",
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\s|>)/i.test(body) && !/<code>\\s*-[0-9]+\\s*<\\/code>/i.test(body) && !/\\bODS[0-9]{3,}\\b/i.test(body);",
+              "pm.test(\"2 — collection.info returns an ODS success response\", () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\s|>)|<code>\\s*-[0-9]+\\s*<\\/code>|\\bODS[0-9]{3,}\\b/i);",
+              "});",
+              "if (!ok) {",
+              "  console.error('STOPPING: '+\"2 — collection.info\"+' failed; later requests depend on this result.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 — briefcase.list",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.list?path={{probeCollectionUri}}",
+        "description": "Lists direct resources using the trailing-slash collection URI."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text().trim();",
+              "console.log(\"3 — briefcase.list\" + ':', pm.response.code, body);",
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\s|>)/i.test(body) && !/<code>\\s*-[0-9]+\\s*<\\/code>/i.test(body) && !/\\bODS[0-9]{3,}\\b/i.test(body);",
+              "pm.test(\"3 — briefcase.list returns an ODS success response\", () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\s|>)|<code>\\s*-[0-9]+\\s*<\\/code>|\\bODS[0-9]{3,}\\b/i);",
+              "});",
+              "if (!ok) {",
+              "  console.error('STOPPING: '+\"3 — briefcase.list\"+' failed; later requests depend on this result.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 — briefcase.property.list (diagnostic)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.property.list?path={{probeCollectionUri}}",
+        "description": "Diagnostic only: checks whether the live ODS deployment permits the documented property.list GET operation on the same collection. This request does not modify DAV properties. Capture the HTTP status and full XML response, including any ODS405."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text().trim();",
+              "const server = pm.response.headers.get('Server') || '(no Server header)';",
+              "const allow = pm.response.headers.get('Allow') || '(no Allow header)';",
+              "console.log('4 — briefcase.property.list diagnostic:', pm.response.code, 'Server:', server, 'Allow:', allow, 'Body:', body);",
+              "pm.test('property.list diagnostic response captured (does not gate subsequent probes)', () => {",
+              "  pm.expect(pm.response.code, 'HTTP response received').to.be.within(100, 599);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4b — property.set POST (query parameters only; diagnostic)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.property.set?path={{probeCollectionUri}}&name=virt%3Ardf_graph&value={{probeGraph}}",
+        "description": "Diagnostic only: sends property.set as POST with path, name, and value in the URL query string and deliberately no request body. This isolates the HTTP method from form/body parameter encoding. If accepted, it writes virt:rdf_graph on the dedicated Postman probe collection. Captures status, Server and Allow headers, and the full response without gating the following GET comparison."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text().trim();",
+              "const server = pm.response.headers.get('Server') || '(no Server header)';",
+              "const allow = pm.response.headers.get('Allow') || '(no Allow header)';",
+              "console.log('4b — property.set POST query-only diagnostic:', pm.response.code, 'Server:', server, 'Allow:', allow, 'Body:', body);",
+              "pm.test('property.set POST query-only diagnostic response captured (does not gate GET comparison)', () => {",
+              "  pm.expect(pm.response.code, 'HTTP response received').to.be.within(100, 599);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 — property.set",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.property.set?path={{probeCollectionUri}}&name=virt%3Ardf_graph&value={{probeGraph}}",
+        "description": "Sets the RDF graph property using the documented ODS GET query contract (path, name, and value)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text().trim();",
+              "console.log(\"4 — property.set\" + ':', pm.response.code, body);",
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\s|>)/i.test(body) && !/<code>\\s*-[0-9]+\\s*<\\/code>/i.test(body) && !/\\bODS[0-9]{3,}\\b/i.test(body);",
+              "pm.test(\"4 — property.set returns an ODS success response\", () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\s|>)|<code>\\s*-[0-9]+\\s*<\\/code>|\\bODS[0-9]{3,}\\b/i);",
+              "});",
+              "if (!ok) {",
+              "  console.error('STOPPING: '+\"4 — property.set\"+' failed; later requests depend on this result.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 — property.get",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.property.get?path={{probeCollectionUri}}&name=virt%3Ardf_graph",
+        "description": "Reads back the RDF graph property. ODS documents this as GET and returns the property value directly."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text().trim();",
+              "const expected = pm.variables.replaceIn('{{probeGraph}}');",
+              "console.log('5 — property.get:', pm.response.code, body, 'expected:', expected);",
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\s|>)/i.test(body) && !/<code>\\s*-[0-9]+\\s*<\\/code>/i.test(body) && body === expected;",
+              "pm.test('property.get returns the value written by property.set', () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\s|>)|<code>\\s*-[0-9]+\\s*<\\/code>/i);",
+              "  pm.expect(body, 'property value').to.eql(expected);",
+              "});",
+              "if (!ok) { console.error('STOPPING: property.get did not return the configured graph URI.'); pm.execution.setNextRequest(null); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 — resource.store",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.resource.store",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "path",
+              "value": "{{probeResource}}",
+              "type": "text"
+            },
+            {
+              "key": "content",
+              "value": "<urn:maestro:postman:s> <urn:maestro:postman:p> <urn:maestro:postman:o> .",
+              "type": "text"
+            },
+            {
+              "key": "type",
+              "value": "text/turtle",
+              "type": "text"
+            }
+          ]
+        },
+        "description": "Stores a tiny Turtle resource in the probe collection. Maestro uses multipart/form-data for resource.store."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text().trim();",
+              "console.log(\"6 — resource.store\" + ':', pm.response.code, body);",
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\s|>)/i.test(body) && !/<code>\\s*-[0-9]+\\s*<\\/code>/i.test(body) && !/\\bODS[0-9]{3,}\\b/i.test(body);",
+              "pm.test(\"6 — resource.store returns an ODS success response\", () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\s|>)|<code>\\s*-[0-9]+\\s*<\\/code>|\\bODS[0-9]{3,}\\b/i);",
+              "});",
+              "if (!ok) {",
+              "  console.error('STOPPING: '+\"6 — resource.store\"+' failed; later requests depend on this result.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7 — resource.delete",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.resource.delete?path={{probeResource}}",
+        "description": "Deletes the probe resource. Maestro currently invokes this controller using GET."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text().trim();",
+              "console.log(\"7 — resource.delete\" + ':', pm.response.code, body);",
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\s|>)/i.test(body) && !/<code>\\s*-[0-9]+\\s*<\\/code>/i.test(body) && !/\\bODS[0-9]{3,}\\b/i.test(body);",
+              "pm.test(\"7 — resource.delete returns an ODS success response\", () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\s|>)|<code>\\s*-[0-9]+\\s*<\\/code>|\\bODS[0-9]{3,}\\b/i);",
+              "});",
+              "if (!ok) {",
+              "  console.error('STOPPING: '+\"7 — resource.delete\"+' failed; later requests depend on this result.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8 — collection.info (verify cleanup)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/xml,text/xml"
+          }
+        ],
+        "url": "{{baseUrl}}/ods/api/briefcase.collection.info?path={{probeCollection}}",
+        "description": "Verifies the probe collection still exists after resource cleanup."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text().trim();",
+              "console.log(\"8 — collection.info (verify cleanup)\" + ':', pm.response.code, body);",
+              "const ok = pm.response.code >= 200 && pm.response.code < 300 && !/<failed(?:\\s|>)/i.test(body) && !/<code>\\s*-[0-9]+\\s*<\\/code>/i.test(body) && !/\\bODS[0-9]{3,}\\b/i.test(body);",
+              "pm.test(\"8 — collection.info (verify cleanup) returns an ODS success response\", () => {",
+              "  pm.expect(pm.response.code, 'HTTP status').to.be.within(200, 299);",
+              "  pm.expect(body, 'ODS failure response').not.to.match(/<failed(?:\\s|>)|<code>\\s*-[0-9]+\\s*<\\/code>|\\bODS[0-9]{3,}\\b/i);",
+              "});",
+              "if (!ok) {",
+              "  console.error('STOPPING: '+\"8 — collection.info (verify cleanup)\"+' failed; later requests depend on this result.');",
+              "  pm.execution.setNextRequest(null);",
+              "}"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const username = pm.environment.get('ods_username');",
+          "const password = pm.environment.get('ods_password');",
+          "if (!username || !password) {",
+          "  throw new Error('Set ods_username and ods_password in the selected Postman environment before running this collection.');",
+          "}",
+          "const passwordHash = CryptoJS.SHA1(username + password).toString();",
+          "pm.collectionVariables.set('ods_password_hash', passwordHash);",
+          "if (pm.info.requestName !== '0 — user.authenticate') {",
+          "  const sid = pm.collectionVariables.get('ods_sid');",
+          "  const realm = pm.collectionVariables.get('ods_realm') || pm.environment.get('ods_realm') || 'wa';",
+          "  if (!sid) throw new Error('ODS session is missing. Run the collection from the beginning so user.authenticate runs first.');",
+          "  pm.request.url.query.remove('sid');",
+          "  pm.request.url.query.remove('realm');",
+          "  pm.request.url.query.add({ key: 'sid', value: sid });",
+          "  pm.request.url.query.add({ key: 'realm', value: realm });",
+          "}"
+        ]
+      }
+    }
+  ]
+}

@@ -6,18 +6,21 @@ const providers = ['category-sunburst','category-sunburst-chartkit'];
 
 test('both Sunbursts are independently seeded, curated, approval-gated mui:FacetProvider instances', () => {
   const manifest=JSON.parse(read('graph/manifest.json'));
-  const curator=read('graph/maestro-curation-providers.ttl');
+  const curator=read('graph/shacl-policies/maestro-curation-providers.ttl');
   const host=read('src/canvas/left/facet-presentation.tsx');
-  assert.equal(manifest['sunburst/provider.ttl'], 'shacl-policies');
-  assert.equal(manifest['sunburst-chartkit/provider.ttl'], 'shacl-policies');
+  const pipeline=read('src/lib/client-facet-providers.ts');
+  assert.equal(manifest['shacl-policies/sunburst/provider.ttl'], 'shacl-policies');
+  assert.equal(manifest['shacl-policies/sunburst-chartkit/provider.ttl'], 'shacl-policies');
   for (const name of providers) {
-    const path = name === 'category-sunburst' ? 'graph/sunburst/provider.ttl' : 'graph/sunburst-chartkit/provider.ttl';
+    const path = name === 'category-sunburst' ? 'graph/shacl-policies/sunburst/provider.ttl' : 'graph/shacl-policies/sunburst-chartkit/provider.ttl';
     const rdf=read(path);
-    assert.match(rdf, new RegExp(`<gttp://ggg\\.maestro\\.ui/provider/${name}> a mui:Provider, mui:FacetProvider`));
+    assert.match(rdf, new RegExp(`<gttp://ggg\\.maestro\\.ui/provider/${name}> a mui:FacetProvider`));
+    assert.doesNotMatch(rdf,/a mui:Provider,\s*mui:FacetProvider/);
     assert.match(rdf,/mui:accepts/);
     assert.match(rdf,/a mui:InputShape, sh:NodeShape/);
-    assert.match(rdf,/sh:path rdf:type/);
-    assert.match(rdf,/mui:facetDirection "class"/);
+    assert.match(rdf,/sh:property \\[ sh:path rdf:type ; sh:class rdfs:Class \\]/);
+    assert.doesNotMatch(rdf,/a mui:InputShape, sh:NodeShape ;\s*sh:path rdf:type/);
+    assert.doesNotMatch(rdf,/mui:facetDirection/);
     assert.match(rdf,/a mui:FacetWidget/);
     assert.match(rdf,/mui:templateContent """<\?xml/);
     assert.match(rdf,/hierarchy\/node/);
@@ -25,8 +28,14 @@ test('both Sunbursts are independently seeded, curated, approval-gated mui:Facet
     assert.match(rdf,/data-facet-value="\{@uri\}"/);
     assert.ok(curator.includes(`<gttp://ggg.maestro.ui/provider/${name}>`));
   }
-  assert.match(host,/readClientPolicyApprovals/);
-  assert.match(host,/candidates\.filter\(row=>approved\.has\(row\.uri\)\)/);
+  assert.match(host,/discoverClientFacetProviders/);
+  assert.match(pipeline,/readClientPolicyApprovals/);
+  assert.match(pipeline,/candidates\.filter\(item => approved\.has\(item\.uri\)\)/);
+  assert.match(pipeline,/classEvidenceDiscoveryQuery/);
+  assert.match(pipeline,/rdf:type \?providerClass/);
+  assert.match(pipeline,/GRAPH <"\+ontologyGraph\+">/);
+  assert.match(pipeline,/\?providerClass rdfs:subClassOf\* mui:Provider/);
+  assert.doesNotMatch(pipeline,/a mui:Provider,\s*mui:FacetProvider/);
   assert.match(host,/presentation\.providers\.map\(/);
   assert.match(host,/presentation\.select\(/);
 });
@@ -41,15 +50,15 @@ test('the Facets catalog does not constrain mui:widget as the FCT focus', () => 
   for (const item of ['graph/maestro-ui-ontology.ttl','graph/rdfs/maestro-ui-ontology.ttl']) {
     assert.match(read(item),/mui:FacetProvider a owl:Class ; rdfs:subClassOf mui:Provider/);
   }
-  for (const item of ['graph/tag-cloud/provider.ttl','graph/email-regex/provider.ttl']) {
-    assert.match(read(item),/a mui:Provider, mui:FacetProvider/);
+  for (const item of ['graph/shacl-policies/tag-cloud/provider.ttl','graph/shacl-policies/email-regex/provider.ttl']) {
+    assert.match(read(item),/a mui:FacetProvider/);
   }
-  assert.equal((read('graph/maestro-personal-perspectives.ttl').match(/a mui:Provider, mui:FacetProvider/g)??[]).length,3);
+  assert.equal((read('graph/shacl-policies/maestro-personal-perspectives.ttl').match(/a mui:FacetProvider/g)??[]).length,3);
 });
 
 test('the chart-kit-style Sunburst is an XSLT chart of live hierarchy, not a static revenue example', () => {
   assert.equal(fs.existsSync('src/components/charts/chart-sunburst-default.tsx'), false);
-  const rdf=read('graph/sunburst-chartkit/provider.ttl');
+  const rdf=read('graph/shacl-policies/sunburst-chartkit/provider.ttl');
   assert.doesNotMatch(rdf,/name: "Revenue"|North America|Consulting|Product brings/);
   assert.match(rdf,/f:weight\(\$child\)/);
   assert.match(rdf,/xsl:for-each select="node"/);

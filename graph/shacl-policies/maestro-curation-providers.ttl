@@ -1,0 +1,56 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+
+# An ordinary discoverable curator. Its approval has to be granted by the user;
+# the presence of this file grants no authority by itself.
+<gttp://ggg.maestro.ecosys/shacl/curator/maestro-graph> a mui:CurationProvider ;
+    rdfs:label "Maestro graph providers curator"@en ;
+    mui:icon "shield-check" ;
+    dct:creator "Maestro" ;
+    dct:description "Curates the provider resources declared by Maestro's /graph RDF files."@en ;
+    mui:widget (
+        <gttp://ggg.maestro.ecosys/analyze/bookmark-activity>
+        <gttp://ggg.maestro.ecosys/analyze/bookmark-tags>
+        <gttp://ggg.maestro.ecosys/analyze/function-analysis>
+        <gttp://ggg.maestro.ecosys/analyze/predicate-clusters>
+        <gttp://ggg.maestro.ecosys/analyze/sankey>
+        <gttp://ggg.maestro.ecosys/analyze/sankey-d3>
+        <gttp://ggg.maestro.ecosys/analyze/spider>
+        <gttp://ggg.maestro.ecosys/eu-data/provider>
+        <gttp://ggg.maestro.ecosys/eu-data/provider/involved-party>
+        <gttp://ggg.maestro.ecosys/eu-data/provider/result-authors>
+        <gttp://ggg.maestro.ecosys/shacl/provider/bookmarks-perspective>
+        <gttp://ggg.maestro.ecosys/shacl/provider/curator-approval-machine>
+        <gttp://ggg.maestro.ecosys/shacl/provider/entrypoint>
+        <gttp://ggg.maestro.ecosys/shacl/provider/history-perspective>
+        <gttp://ggg.maestro.ecosys/shacl/provider/kinds>
+        <gttp://ggg.maestro.ecosys/shacl/provider/provider-approval-machine>
+        <gttp://ggg.maestro.ecosys/shacl/provider/record-0-template-0>
+        <gttp://ggg.maestro.ecosys/shacl/provider/record-0-template-1>
+        <gttp://ggg.maestro.ecosys/shacl/provider/record-1-template-2>
+        <gttp://ggg.maestro.ecosys/shacl/provider/record-2-template-3>
+        <gttp://ggg.maestro.ecosys/shacl/provider/record-3-template-4>
+        <gttp://ggg.maestro.ecosys/shacl/provider/record-4-template-5>
+        <gttp://ggg.maestro.ecosys/shacl/provider/record-5-template-6>
+        <gttp://ggg.maestro.ecosys/shacl/provider/record-6-template-7>
+        <gttp://ggg.maestro.ecosys/shacl/provider/record-7-template-8>
+        <gttp://ggg.maestro.ecosys/shacl/provider/record-8-template-9>
+        <gttp://ggg.maestro.ecosys/shacl/provider/resource-status-machine>
+        <gttp://ggg.maestro.ecosys/shacl/provider/temporal-created>
+        <gttp://ggg.maestro.ecosys/shacl/provider/temporal-history>
+        <gttp://ggg.maestro.ecosys/shacl/provider/calendar>
+        <gttp://ggg.maestro.ui/provider/category-sunburst>
+        <gttp://ggg.maestro.ui/provider/category-sunburst-chartkit>
+        <gttp://ggg.maestro.ui/provider/email-regex>
+        <gttp://ggg.maestro.ui/provider/graph-manager>
+        <gttp://ggg.maestro.ui/provider/kanban>
+        <gttp://ggg.maestro.ui/provider/map>
+        <gttp://ggg.maestro.ui/provider/numeric-range>
+        <gttp://ggg.maestro.ui/provider/resemblance>
+        <gttp://ggg.maestro.ui/provider/tag-cloud>
+        <gttp://ggg.openlink.sw/nlp/transcoder#ChatGPTResponseModeExtractor>
+        <gttp://ggg.openlink.sw/nlp/transcoder#ChatGPTTopicExtractor>
+        <gttp://ggg.openlink.sw/nlp/transcoder#ChatGPTUserSentimentExtractor>
+        <gttp://ggg.openlink.sw/nlp/transcoder#ConversationRoot>
+    ) .

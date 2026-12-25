@@ -6,8 +6,8 @@ import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lin
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
-import { useTheme } from "next-themes";
-import { useMaestroVisualTheme } from "@/components/theme-provider";
+import { useMaestroColorMode, useMaestroVisualTheme } from "@/components/theme-provider";
+import { getUrlBuilderRequest, subscribeUrlBuilderRequest } from "@/lib/client-urlbuilder-trace";
 import { sparql } from "@codemirror/legacy-modes/mode/sparql";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { xml as xmlMode } from "@codemirror/legacy-modes/mode/xml";
@@ -42,9 +42,9 @@ if (!hljs.getLanguage("turtle")) {
     ],
   }));
 }
-import { Download, WrapText, Play, Copy, Check } from "lucide-react";
+import { Download, WrapText, Play, Table, Copy, Check } from "lucide-react";
 import { createCopyButton } from "@/components/ui/copy-button";
-import { sparqlEditorUrl } from "@/lib/fct-execution-address";
+import { sparqlEditorUrl, sparqlResultsUrl } from "@/lib/fct-execution-address";
 import type { HTMLAttributes } from "react";
 const CopyCodeButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />);
 const CODE_TOOL_BUTTON_CLASS = "inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -90,13 +90,37 @@ export function CodeBlock({
   onChange,
   ...props
 }: CodeBlockProps) {
-  const { resolvedTheme } = useTheme();
+  const { resolvedColorMode } = useMaestroColorMode();
   const { visualTheme } = useMaestroVisualTheme();
   const nexusTheme = visualTheme === "nexus";
-  const lightTheme = resolvedTheme === "light";
-  const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
-    ? sparqlEditorUrl(executionAddr, code) : null, [executionAddr, language, code]);
+  const lightTheme = resolvedColorMode === "light";
   const [wrap, setWrap] = useState(false);
+  const [shiftExecute, setShiftExecute] = useState(false);
+  const [executeHovered, setExecuteHovered] = useState(false);
+  const [urlBuilderRequest, setUrlBuilderRequest] = useState<{ url?: string; source: "network" | "cache" } | null>(null);
+  useEffect(() => {
+    setUrlBuilderRequest(getUrlBuilderRequest());
+    return subscribeUrlBuilderRequest(setUrlBuilderRequest);
+  }, []);
+  useEffect(() => {
+    if (!executeHovered) return;
+    const syncShift = (event: KeyboardEvent) => setShiftExecute(event.shiftKey);
+    const clearShift = () => setShiftExecute(false);
+    window.addEventListener("keydown", syncShift);
+    window.addEventListener("keyup", syncShift);
+    window.addEventListener("blur", clearShift);
+    return () => {
+      window.removeEventListener("keydown", syncShift);
+      window.removeEventListener("keyup", syncShift);
+      window.removeEventListener("blur", clearShift);
+    };
+  }, [executeHovered]);
+  const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
+    ? sparqlEditorUrl(executionAddr, code, urlBuilderRequest?.source === "network" ? urlBuilderRequest.url : undefined)
+    : null, [executionAddr, language, code, urlBuilderRequest]);
+  const resultsUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
+    ? sparqlResultsUrl(executionAddr, code, urlBuilderRequest?.source === "network" ? urlBuilderRequest.url : undefined)
+    : null, [executionAddr, language, code, urlBuilderRequest]);
   const editorHost = useRef<HTMLDivElement | null>(null);
   const editorView = useRef<EditorView | null>(null);
   const wrapCompartment = useMemo(() => new Compartment(), []);
@@ -199,13 +223,35 @@ export function CodeBlock({
       className={`flex min-h-0 flex-col overflow-hidden rounded-md border text-xs ${nexusTheme ? "border-border bg-card text-card-foreground" : lightTheme ? "border-slate-200 bg-white text-slate-800" : "border-slate-700 bg-[#0d1117] text-[#e6edf3]"} ${lightTheme ? "[&_.hljs-tag]:text-sky-700 [&_.hljs-name]:text-sky-800 [&_.hljs-attr]:text-amber-800 [&_.hljs-string]:text-emerald-700 [&_.hljs-keyword]:text-violet-700 [&_.hljs-built_in]:text-cyan-700 [&_.hljs-comment]:text-slate-500 [&_.hljs-number]:text-orange-700" : "[&_.hljs-tag]:text-sky-300 [&_.hljs-name]:text-sky-200 [&_.hljs-attr]:text-amber-200 [&_.hljs-string]:text-emerald-300 [&_.hljs-keyword]:text-violet-300 [&_.hljs-built_in]:text-cyan-300 [&_.hljs-comment]:text-slate-400 [&_.hljs-number]:text-orange-300"} ${className}`}
       {...props}
     >
-      <div className={`flex shrink-0 items-center justify-between gap-3 border-b px-3 py-2 ${nexusTheme ? "border-border" : lightTheme ? "border-slate-200" : "border-white/10"}`}>
-        <span className={`truncate font-mono text-[11px] ${nexusTheme ? "text-muted-foreground" : lightTheme ? "text-slate-600" : "text-slate-300"}`}>{filename}</span>
+      <div className={`flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-3 py-2 ${nexusTheme ? "border-border" : lightTheme ? "border-slate-200" : "border-white/10"}`}>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className={`truncate font-mono text-[11px] ${nexusTheme ? "text-muted-foreground" : lightTheme ? "text-slate-600" : "text-slate-300"}`}>{filename}</span>
+
+        </div>
         <div className="flex shrink-0 items-center gap-2">
-          {editorUrl && <a href={editorUrl} target="_blank" rel="noopener noreferrer"
+          {editorUrl && <a href={shiftExecute && resultsUrl ? resultsUrl : editorUrl} target="_blank" rel="noopener noreferrer"
+            onPointerEnter={event => { setExecuteHovered(true); setShiftExecute(event.shiftKey); }}
+            onPointerMove={event => setShiftExecute(event.shiftKey)}
+            onPointerLeave={() => { setExecuteHovered(false); setShiftExecute(false); }}
+            onMouseLeave={() => { setExecuteHovered(false); setShiftExecute(false); }}
+            onClick={event => {
+              if (event.shiftKey && resultsUrl) {
+                event.preventDefault();
+                // Use a real, noopener _blank link so Shift+Execute opens a
+                // separate tab without requesting popup-window features.
+                const resultsLink = document.createElement("a");
+                resultsLink.href = resultsUrl;
+                resultsLink.target = "_blank";
+                resultsLink.rel = "noopener noreferrer";
+                document.body.appendChild(resultsLink);
+                resultsLink.click();
+                resultsLink.remove();
+              }
+            }}
             className="inline-flex h-7 items-center gap-1 rounded border border-input bg-background px-2 text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="Open SPARQL in Virtuoso query editor" title="Open in Virtuoso SPARQL editor (does not execute automatically)">
-            <Play className="size-3.5" aria-hidden="true" />Execute
+            aria-label={shiftExecute ? "Execute SPARQL and open the results table in a new tab" : "Open SPARQL in the vendor query editor; hold Shift to execute directly to results"}
+            title={shiftExecute ? "Execute and open results in a new tab" : "Open in the vendor SPARQL editor; hold Shift to execute directly to results"}>
+            {shiftExecute ? <Table className="size-3.5" aria-hidden="true" /> : <Play className="size-3.5" aria-hidden="true" />}Execute
           </a>}
 
           <button
@@ -242,4 +288,31 @@ export function CodeBlock({
       </div>}
     </div>
   );
+}
+
+/** Live Graph Server URL Builder trace, hosted as a peer in the query-source tab group. */
+export function UrlBuilderPanel() {
+  const { resolvedColorMode } = useMaestroColorMode();
+  const { visualTheme } = useMaestroVisualTheme();
+  const nexusTheme = visualTheme === "nexus";
+  const lightTheme = resolvedColorMode === "light";
+  const [request, setRequest] = useState<{ url?: string; source: "network" | "cache" } | null>(null);
+  useEffect(() => {
+    setRequest(getUrlBuilderRequest());
+    return subscribeUrlBuilderRequest(setRequest);
+  }, []);
+  const details = useMemo(() => {
+    if (!request) return "No live URL Builder request has been captured for this query yet.";
+    if (request.source === "cache") return "Maestro query cache hit. No request was sent to the Graph Server.";
+    if (!request.url) return "The Graph Server request did not include a URL diagnostic.";
+    const url = new URL(request.url);
+    return JSON.stringify({ request: "POST", url: url.toString(), parameters: Array.from(url.searchParams.entries()).map(([name, value]) => ({ name, value })) }, null, 2);
+  }, [request]);
+  return <div className={`flex min-h-0 flex-1 flex-col overflow-auto rounded-md border p-3 ${nexusTheme ? "border-border bg-card text-card-foreground" : lightTheme ? "border-slate-200 bg-white text-slate-800" : "border-slate-700 bg-[#0d1117] text-[#e6edf3]"}`}>
+    <div className="mb-2 flex items-center justify-end gap-2">
+      <CopyCodeButton text={details} className={CODE_TOOL_BUTTON_CLASS} />
+      <span className="text-[11px] text-muted-foreground">{request?.source === "network" ? "Graph Server request" : request?.source === "cache" ? "Cache hit" : "Awaiting request"}</span>
+    </div>
+    <pre className="min-w-0 whitespace-pre-wrap break-all font-mono text-xs leading-5">{details}</pre>
+  </div>;
 }

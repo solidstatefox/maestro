@@ -5,15 +5,17 @@ import { compileFctXmlToSparql } from "../fct-sparql-translator";
 import type { TensorCatalog } from "./catalog";
 import { compileTensorAuthoring } from "./compiler";
 import { decodeTensorEvidence, expandFeatureTree, type EvidenceResponse } from "./evidence";
-export function compileTensorExecutionPlan(tree:FctQueryTree, registry:TensorCatalog) {
+import { DEFAULT_TENSOR_EVIDENCE_LIMIT, validateTensorEvidenceLimit } from "./evidence-limits";
+export function compileTensorExecutionPlan(tree:FctQueryTree, registry:TensorCatalog, evidenceLimit=DEFAULT_TENSOR_EVIDENCE_LIMIT) {
+  const maxRows=validateTensorEvidenceLimit(evidenceLimit);
   const authoring=compileTensorAuthoring(tree,registry);
-  const compiled=compileFctXmlToSparql(authoring.populationXml,"list",false,false,false,false,undefined,undefined,undefined,undefined,{branches:authoring.branches});
+  const compiled=compileFctXmlToSparql(authoring.populationXml,"list",false,false,false,false,undefined,undefined,undefined,undefined,{branches:authoring.branches,maxRows});
   if(!compiled.tensorEvidence)throw new Error("Tensor evidence projection was not compiled.");
   const projection=compiled.tensorEvidence;
   return Object.freeze({authoring,projection,sparql:compiled.query,timeoutMs:compiled.timeoutMs});
 }
-export function compileTensorExecutionPlanFromXml(xml:string,registry:TensorCatalog) {
-  return compileTensorExecutionPlan(parseFctAuthoringTree(xml),registry);
+export function compileTensorExecutionPlanFromXml(xml:string,registry:TensorCatalog,evidenceLimit=DEFAULT_TENSOR_EVIDENCE_LIMIT) {
+  return compileTensorExecutionPlan(parseFctAuthoringTree(xml),registry,evidenceLimit);
 }
 export type TensorExecutionPlan=ReturnType<typeof compileTensorExecutionPlan>;
 /** The existing authorized consumer owns actual HTTP dispatch and supplies
@@ -47,7 +49,7 @@ export function compileTensorFocusedEvidencePlan(plan:TensorExecutionPlan,path:r
   };
   const branches=build(0,plan.authoring.branches,plan.authoring.populationTree.children);
   const authoring={...plan.authoring,branches};
-  const compiled=compileFctXmlToSparql(authoring.populationXml,"list",false,false,false,false,undefined,undefined,undefined,undefined,{branches});
+  const compiled=compileFctXmlToSparql(authoring.populationXml,"list",false,false,false,false,undefined,undefined,undefined,undefined,{branches,maxRows:plan.projection.maxRows});
   if(!compiled.tensorEvidence)throw new Error("Focused resource evidence projection was not compiled.");
   return {authoring,projection:compiled.tensorEvidence,sparql:compiled.query,timeoutMs:compiled.timeoutMs};
 }

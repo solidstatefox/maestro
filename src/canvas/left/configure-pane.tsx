@@ -21,7 +21,8 @@ import { CONFIGURE_HEADER_BACKGROUND_COLOR, CONFIGURE_HEADER_BORDER_COLOR, CONFI
 
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 
-import { toLabel } from "@/lib/uri-labels";
+import { getUriLabelRevision, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
+import { compactFctIri } from "@/lib/fct-iri";
 import { fctExamplePrefix } from "@/lib/fct-example-prefix";
 import { selectedFacetCount, selectedFacetLabel } from "@/lib/selected-facet-presentation";
 
@@ -51,17 +52,17 @@ import { createMaestroKindDiscoveryController, selectKinds } from "@/lib/app-lif
 /** The Configure Kinds request is a SPARQL projection over this exact FCT
  * scope, not a separate FCT view type. Show both without inventing one. */
 function configureKindsInspectorTabs(tree: FctQueryTree, direction: "property" | "role") {
-  const sourceXml = serializeFctQuery(tree);
-  const query = buildFctKindAvailabilitySparql(tree, direction);
+  const sourceKey = `${direction}:${tree.attributes.id ?? ""}:${tree.attributes.addr ?? ""}:${JSON.stringify(tree.children)}`;
+  const query = { key: `configure-kinds:${sourceKey}`, resolve: () => buildFctKindAvailabilitySparql(tree, direction) ?? "# The current FCT scope cannot be compiled into a Kinds availability query." };
   return [
     {
       id: `configure-${direction}-kinds-xml`, label: "Kinds XML",
-      query: `${sourceXml}\n<!-- FCT source scope for Configure ${direction} Kinds. Classification is generated as SPARQL; no separate FCT Kinds view executes. -->`,
+      query: { key: `configure-kinds-xml:${sourceKey}`, resolve: () => `${serializeFctQuery(tree)}\n<!-- FCT source scope for Configure ${direction} Kinds. Classification is generated as SPARQL; no separate FCT Kinds view executes. -->` },
       filename: `configure-${direction}-kinds-scope.xml`, language: "xml" as const,
     },
     {
       id: `configure-${direction}-kinds-sparql`, label: "Kinds SPARQL",
-      query: query ?? "# The current FCT scope cannot be compiled into a Kinds availability query.",
+      query,
       filename: `configure-${direction}-kinds.sparql`, language: "sparql" as const,
     },
   ];
@@ -73,16 +74,20 @@ function configureKindsInspectorTabs(tree: FctQueryTree, direction: "property" |
  * as the number of facet descriptors. */
 export function configureInspectorTabs(tree: FctQueryTree, valuesXml: string, direction: "property" | "role", firstIri?: string) {
   const type = direction === "property" ? FCT_VIEW_TYPES.PROPERTIES : FCT_VIEW_TYPES.PROPERTIES_IN;
-  let compiled: string;
-  try { compiled = compileFctXmlToSparql(valuesXml).query; }
-  catch (error) { compiled = `# Compilation failed: ${error instanceof Error ? error.message : String(error)}`; }
-  const countTree = firstIri ? createDistinctCountQuery(tree, direction, firstIri, undefined, undefined, type) : null;
-  const countXml = countTree ? serializeFctQuery(countTree) : "<!-- No predicate has been discovered; a predicate-specific count is unavailable. -->";
-  const countSparql = countTree ? buildFctCountSparql(countTree) : null;
+  const compiled = {
+    key: `configure:${direction}:${valuesXml}`,
+    resolve: () => {
+      try { return compileFctXmlToSparql(valuesXml).query; }
+      catch (error) { return `# Compilation failed: ${error instanceof Error ? error.message : String(error)}`; }
+    },
+  };
+  const countKey = `configure-count:${direction}:${valuesXml}:${firstIri ?? ""}`;
+  const countXml = { key: `${countKey}:xml`, resolve: () => firstIri ? serializeFctQuery(createDistinctCountQuery(tree, direction, firstIri, undefined, undefined, type)) : "<!-- No predicate has been discovered; a predicate-specific count is unavailable. -->" };
+
   return [
     { id: `${direction}-values-sparql`, label: "SPARQL", query: compiled, filename: `${direction}-values.sparql`, language: "sparql" as const },
     { id: `${direction}-count-xml`, label: "Count XML (first predicate)", query: countXml, filename: `${direction}-first-count.xml`, language: "xml" as const },
-    { id: `${direction}-count-sparql`, label: "Count SPARQL (first predicate)", query: countSparql || "# No predicate-specific count query is available.", filename: `${direction}-first-count.sparql`, language: "sparql" as const },
+    { id: `${direction}-count-sparql`, label: "Count SPARQL (first predicate)", query: { key: `${countKey}:sparql`, resolve: () => firstIri ? buildFctCountSparql(createDistinctCountQuery(tree, direction, firstIri, undefined, undefined, type)) || "# No predicate-specific count query is available." : "# No predicate-specific count query is available." }, filename: `${direction}-first-count.sparql`, language: "sparql" as const },
     ...configureKindsInspectorTabs(tree, direction),
   ];
 }
@@ -256,6 +261,22 @@ export function ConfigureWorkspaceContent({ workspace }: { workspace: ConfigureP
   const [roleKindController] = useState(createMaestroKindDiscoveryController);
   const [kindRetry, setKindRetry] = useState({property:0,role:0});
   const kindsRevision = useSyncExternalStore(subscribeMaestroKinds, getMaestroKindsRevision, getMaestroKindsRevision);
+  useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
+  const configureLabelUrisKey = [...new Set([
+    ...workspace.propertyFacets.flatMap(item => [item.uri, ...(item.example?.termType === "uri" ? [item.example.uri] : [])]),
+    ...workspace.roleFacets.flatMap(item => [item.uri, ...(item.example?.termType === "uri" ? [item.example.uri] : [])]),
+    ...workspace.classFacets.map(item => item.uri),
+    ...workspace.graphFacets.map(item => item.uri),
+    ...workspace.activePropertyFilters.flatMap(node => node.children.filter(child => child.name === "value" && child.attributes.datatype === "uri").map(child => child.text ?? "")),
+    ...workspace.activeRoleFilters.flatMap(node => node.children.filter(child => child.name === "value" && child.attributes.datatype === "uri").map(child => child.text ?? "")),
+  ])].sort().join("\\n");
+  useEffect(() => {
+    const addr = queryTree.attributes.addr ?? "";
+    if (!addr.trim() || !configureLabelUrisKey) return;
+    const controller = new AbortController();
+    void loadSharedUriLabels({ addr, uris: configureLabelUrisKey.split("\\n").filter(Boolean), preferredLanguage: workspace.preferredAlphabetLanguage, signal: controller.signal }).catch(() => {});
+    return () => controller.abort();
+  }, [queryTree.attributes.addr, configureLabelUrisKey, workspace.preferredAlphabetLanguage]);
   const propertyKindSnapshot = useSyncExternalStore(propertyKindController.subscribe, propertyKindController.getSnapshot, propertyKindController.getSnapshot);
   const roleKindSnapshot = useSyncExternalStore(roleKindController.subscribe, roleKindController.getSnapshot, roleKindController.getSnapshot);
   const kindScopeXml = serializeFctQuery(queryTree);
@@ -332,7 +353,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
     ? propertyFacets.map((item) => {
         const facet = createFacetItem(
           item.uri,
-          toLabel(item.uri, "Property"),
+          toLabel(item.uri, "Property", true),
           item.count,
           item.example,
         );
@@ -347,7 +368,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
       ? classFacets.map((item) => {
           const facet = createFacetItem(
             item.uri,
-            `${toLabel(item.uri, "Class")}s`,
+            `${toLabel(item.uri, "Class", true)}s`,
             item.count,
           );
           return {
@@ -360,7 +381,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
         ? roleFacets.map((item) => {
             const facet = createFacetItem(
               item.uri,
-              toLabel(item.uri, "Role"),
+              toLabel(item.uri, "Role", true),
               item.count,
               item.example,
             );
@@ -375,7 +396,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
           ? graphFacets.map((item) => {
               const facet = createFacetItem(
                 item.uri,
-                toLabel(item.uri, "Class"),
+                toLabel(item.uri, "Class", true),
                 item.count,
               );
               return {
@@ -646,6 +667,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                                       {group === "Properties" ? (
                                         <Tooltip><TooltipTrigger render={<button
                                           type="button"
+                                          about={item.key}
                                           className={`min-w-0 break-all text-sm text-left underline-offset-2 hover:underline cursor-pointer ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === item.key && facetHoverPreview.direction === "forward" ? "text-primary" : item.count === 0 ? "text-destructive" : ""}`}
                                           onMouseEnter={() => beginFacetHoverPreview(item.key, "forward", item.label, "configure")}
                                           onMouseLeave={clearTutorialPreview}
@@ -659,6 +681,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                                       ) : (
                                         <Tooltip><TooltipTrigger render={<button
                                           type="button"
+                                          about={item.key}
                                           className={`min-w-0 break-all text-sm text-left underline-offset-2 hover:underline cursor-pointer ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === item.key && facetHoverPreview.direction === "reverse" ? "text-purple-700 dark:text-purple-300" : item.count === 0 ? "text-destructive" : ""}`}
                                           onMouseEnter={() => beginFacetHoverPreview(item.key, "reverse", item.label, "configure")}
                                           onMouseLeave={clearTutorialPreview}
@@ -670,7 +693,7 @@ let items: { key: string; label: string; count: number; example?: FacetItem["exa
                                           )}
                                         </button>} /><TooltipContent>{orEditing === group ? (effectiveOrId("Roles", item.key) ? "Remove from OR condition" : "Add to OR condition") : `Filter by role ${item.label}`}</TooltipContent></Tooltip>
                                       )}
-                                      {orEditing !== group && item.example && !(group === "Properties" ? activePropertyFilters : activeRoleFilters).some((node) => node.attributes.iri === item.key && node.children.some((child) => child.name === "value")) && <button type="button" title={item.example.label} disabled={facetListStale || item.example.termType !== "uri"} onClick={() => showClassResults(item.example!.uri, activeLeafId)} className="block break-words text-[10px] leading-4 text-muted-foreground italic hover:text-foreground hover:underline disabled:cursor-not-allowed"><em>e.g.</em> {ellipsize(item.example.label)}</button>}
+                                      {orEditing !== group && item.example && !(group === "Properties" ? activePropertyFilters : activeRoleFilters).some((node) => node.attributes.iri === item.key && node.children.some((child) => child.name === "value")) && <button type="button" about={item.example.termType === "uri" ? item.example.uri : undefined} title={item.example.label} disabled={facetListStale || item.example.termType !== "uri"} onClick={() => showClassResults(item.example!.uri, activeLeafId)} className="block break-words text-[10px] leading-4 text-muted-foreground italic hover:text-foreground hover:underline disabled:cursor-not-allowed"><em>e.g.</em> {ellipsize(item.example.termType === "uri" && item.example.label === compactFctIri(item.example.uri) ? knownUriLabel(item.example.uri) ?? item.example.label : item.example.label)}</button>}
 									  </div>
                                       <span className="shrink-0 px-1 text-xs text-muted-foreground">{item.count === null
                                         ? <DistinctCount tree={queryTree} kind={group === "Properties" ? "property" : "role"} uri={item.key} />
@@ -809,6 +832,7 @@ onMouseLeave={() => {
                                 {group === "Properties" ? (
                                   <Tooltip><TooltipTrigger render={<button
                                     type="button"
+                                    about={item.key}
                                     className={`min-w-0 break-all text-left underline-offset-2 hover:underline cursor-pointer ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === item.key && facetHoverPreview.direction === "forward" ? "text-purple-700 dark:text-purple-300" : isZeroCount ? "text-destructive" : ""}`}
                                     onMouseEnter={() => beginFacetHoverPreview(item.key, "forward", item.label, "configure")}
                                     onMouseLeave={clearTutorialPreview}
@@ -819,6 +843,7 @@ onMouseLeave={() => {
                                 ) : group === "Roles" ? (
                                   <Tooltip><TooltipTrigger render={<button
                                     type="button"
+                                    about={item.key}
                                     className={`min-w-0 break-all text-left underline-offset-2 hover:underline cursor-pointer ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === item.key && facetHoverPreview.direction === "reverse" ? "text-purple-700 dark:text-purple-300" : isZeroCount ? "text-destructive" : ""}`}
                                     onMouseEnter={() => beginFacetHoverPreview(item.key, "reverse", item.label, "configure")}
                                     onMouseLeave={clearTutorialPreview}
@@ -829,6 +854,7 @@ onMouseLeave={() => {
                                 ) : group === "Classes" ? (
                                   <Tooltip><TooltipTrigger render={<button
                                     type="button"
+                                    about={item.key}
                                     className={`min-w-0 flex-1 break-all text-left underline-offset-2 hover:underline cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}
                                     onClick={() => {
                                       if (!selectedClasses.has(item.key)) toggleClass(item.key, true);
@@ -840,6 +866,7 @@ onMouseLeave={() => {
                                 ) : group === "Graphs" ? (
                                   <Tooltip><TooltipTrigger render={<button
                                     type="button"
+                                    about={item.key}
                                     className="min-w-0 flex-1 break-all text-left underline-offset-2 hover:underline cursor-pointer"
                                     onClick={() => bindGraph(item.key)}
                                   >
@@ -848,7 +875,7 @@ onMouseLeave={() => {
                                 ) : (
                                   <span className="min-w-0 flex-1 break-all">{item.label}</span>
                                 )}
-                                {(group === "Properties" || group === "Roles") && itemExample && <button type="button" title={itemExample.label} disabled={facetListStale || itemExample.termType !== "uri"} onClick={() => showClassResults(itemExample.uri, activeLeafId)} className="max-w-full break-words text-left text-[10px] leading-4 text-muted-foreground italic hover:text-foreground hover:underline disabled:cursor-not-allowed"><em>{fctExamplePrefix((group === "Properties" ? activePropertyFilters : activeRoleFilters).filter(node => node.attributes.iri === item.key).flatMap(node => node.children.filter(child => child.name === "value")))}</em> {ellipsize(itemExample.label)}</button>}
+                                {(group === "Properties" || group === "Roles") && itemExample && <button type="button" about={itemExample.termType === "uri" ? itemExample.uri : undefined} title={itemExample.label} disabled={facetListStale || itemExample.termType !== "uri"} onClick={() => showClassResults(itemExample.uri, activeLeafId)} className="max-w-full break-words text-left text-[10px] leading-4 text-muted-foreground italic hover:text-foreground hover:underline disabled:cursor-not-allowed"><em>{fctExamplePrefix((group === "Properties" ? activePropertyFilters : activeRoleFilters).filter(node => node.attributes.iri === item.key).flatMap(node => node.children.filter(child => child.name === "value")))}</em> {ellipsize(itemExample.termType === "uri" && itemExample.label === compactFctIri(itemExample.uri) ? knownUriLabel(itemExample.uri) ?? itemExample.label : itemExample.label)}</button>}
 								</div>
                                 {(group === "Properties" ||
                                   group === "Roles") && (

@@ -34,14 +34,26 @@ test("the dataserver graph retains its endpoint sensitivity", async () => {
   assert.notEqual(first, await destinationSeedDigest(files));
 });
 
-test("the login seeder consumes the same asset.digest as the curator versioning contract", () => {
+test("login commits the archive digest to WebDAV only after verified RDF Sink ingestion", () => {
   const client = readFileSync("src/lib/client-graph-seed.ts", "utf8");
+  const sinks = readFileSync("src/lib/ods-briefcase-client.ts", "utf8");
   const compiler = readFileSync("src/scripts/migration/round5-static-graph-seed.mjs", "utf8");
   const curator = readFileSync("src/lib/client-policy-approvals.ts", "utf8");
   assert.match(compiler, /const digest=`sha256:\$\{createHash\('sha256'\)\.update\(source,'utf8'\)\.digest\('hex'\)\}`/);
-  assert.match(client, /implementationDigest`\},object:\{termType:"Literal",value:asset\.digest\}/);
-  assert.match(client, /documents\.push\(\{entry,graph,triples,digest:asset\.digest\}\)/);
-  assert.match(client, /destinationSeedDigest\(/);
-  assert.doesNotMatch(client, /entries\.find\(x=>x\.file===item\.entry\.file\)\?\.asset/);
+  assert.match(sinks, /GRAPH_SEED_DIGEST_HEADER/);
+  assert.match(sinks, /currentDigest===expectedDigest/);
+  assert.match(sinks, /graph\/manifest\.json/);
+  assert.match(sinks, /cache:"default"/);
+  assert.ok(sinks.includes('property:"maestro:sha256"'));
+  assert.match(sinks, /RdfSink:VerifyIngestion/);
+  assert.ok(sinks.indexOf('RdfSink:VerifyIngestion') < sinks.indexOf('property:"maestro:sha256",value:digest'));
+  assert.match(sinks, /briefcase\.property\.set/);
+  const archiveRoute=readFileSync("src/app/graph/[...path]/route.ts","utf8");
+  assert.match(archiveRoute, /manifest\.json/);
+  assert.match(archiveRoute, /max-age=31536000, immutable/);
+  const auth=readFileSync("src/canvas/controllers/authentication.ts","utf8");
+  assert.match(auth, /seedManifestEtag:seedState\.manifestEtag/);
+  assert.match(auth, /seedGraphRevisions:seedState\.graphRevisions/);
+  assert.doesNotMatch(client, /destinationSeedDigest|implementationDigest|INSERT DATA|DELETE DATA/);
   assert.match(curator, /implementationDigest> \?currentDigest/);
 });

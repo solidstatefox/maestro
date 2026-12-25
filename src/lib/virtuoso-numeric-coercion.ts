@@ -1,8 +1,5 @@
-/** Numeric-literal semantics shared by the FCT result/count translators and
- * approved numeric-facet query projections. This is an explicit opt-in policy:
- * RDF terms are never silently rewritten or retyped in storage. */
-export const COERCIBLE_NUMERIC_MODE = "finite-lexical-v1" as const;
-export const NUMERIC_FACET_PROJECTION = "?facetNumber" as const;
+/** Generic FCT numeric range semantics. Coercion is explicit in the FCT value
+ * metadata; RDF terms are never silently rewritten or retyped in storage. */
 
 // SPARQL regex: signed integers, decimals (.5, -2., +3.125) and exponent
 // notation (1e-3). Deliberately excludes time offsets, units, NaN and INF.
@@ -16,7 +13,7 @@ export function isCoercibleNumericLexical(value: string): boolean {
 }
 
 /** Sanitize the argument of the standard SPARQL cast itself. Do not depend
- * on FILTER/BIND execution order to protect a throwing SQL bif:number call.
+ * on FILTER/BIND execution order to protect a throwing XSD double cast.
  * Native numeric terms never need lexical conversion; reject invalid/nonfinite
  * lexical values rather than interpreting a fallback zero as evidence. */
 export function numericLexicalEligible(term: string): string {
@@ -30,12 +27,4 @@ export function safeLexicalNumericCast(term: string): string {
 export function guardedNumericRangeFilter(term: string, operator: ">=" | "<=", bound: string): string {
   const converted = safeLexicalNumericCast(term);
   return `(IF(isNumeric(${term}), bif:isfinitenumeric(${term}) && ${term} ${operator} ${bound}, IF(${numericLexicalEligible(term)}, bif:isfinitenumeric(${converted}) && ${converted} ${operator} ${bound}, false)))`;
-}
-export function numericFacetBinding(term = "?facetValue"): string {
-  const converted = safeLexicalNumericCast(term);
-  return `BIND (IF(isNumeric(${term}), ${term}, ${converted}) AS ?facetNumber) FILTER (((isNumeric(${term}) && bif:isfinitenumeric(${term})) || (${numericLexicalEligible(term)} && bif:isfinitenumeric(?facetNumber))) && isNumeric(?facetNumber))`;
-}
-/** Exact finite XSD numeric types, not inferred numeric-looking strings. */
-export function isNativeNumericDatatype(datatype: string | undefined): boolean {
-  return !!datatype && /^(?:http:\/\/www\.w3\.org\/2001\/XMLSchema#)?(?:integer|decimal|double|float|long|int|short|byte|nonNegativeInteger|positiveInteger|nonPositiveInteger|negativeInteger|unsignedLong|unsignedInt|unsignedShort|unsignedByte)$/.test(datatype);
 }

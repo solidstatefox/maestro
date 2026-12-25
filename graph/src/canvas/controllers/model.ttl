@@ -3,80 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/adf18b04a0068c95b55400b96bc3a735a4591bee/canvas/controllers> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/canvas/controllers" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/adf18b04a0068c95b55400b96bc3a735a4591bee/canvas/controllers> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/adf18b04a0068c95b55400b96bc3a735a4591bee> .
 
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/controllers/authentication.ts> a schema:SoftwareSourceCode ;
+<https://maestro.openlinksw.com/source/file/adf18b04a0068c95b55400b96bc3a735a4591bee/src/canvas/controllers/authentication.ts> a schema:SoftwareSourceCode ;
   schema:name "authentication.ts" ;
   maestro:sourcePath "src/canvas/controllers/authentication.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "539cd50426aed75d2540e20581857451e16783dd424573ec157b18fdfda6839f" ;
-  maestro:byteLength "15229"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "258"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/adf18b04a0068c95b55400b96bc3a735a4591bee> ;
+  maestro:sha256 "b0bda1116087b445cf29e32a92743fb88733c067b3d383f9ab33b962779db6dc" ;
+  maestro:byteLength "17506"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "312"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/adf18b04a0068c95b55400b96bc3a735a4591bee/canvas/controllers> .
 
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/controllers/authentication.ts> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/controllers/personal-record-status.ts> a schema:SoftwareSourceCode ;
-  schema:name "personal-record-status.ts" ;
-  maestro:sourcePath "src/canvas/controllers/personal-record-status.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "5c1c4212c58ab60e75c205cdc14ae8c1a0cf31f422235ff922b1e925eb19d6ef" ;
-  maestro:byteLength "11949"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "193"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/controllers/personal-record-status.ts> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/controllers/record-description-loader.ts> a schema:SoftwareSourceCode ;
-  schema:name "record-description-loader.ts" ;
-  maestro:sourcePath "src/canvas/controllers/record-description-loader.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "e76700008d54066b0254392fb279e791464f6ecaa34e52cdd7346918934b52dc" ;
-  maestro:byteLength "20539"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "308"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/controllers/record-description-loader.ts> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/controllers/record-session-controller.tsx> a schema:SoftwareSourceCode ;
-  schema:name "record-session-controller.tsx" ;
-  maestro:sourcePath "src/canvas/controllers/record-session-controller.tsx" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript JSX" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "08389dee5bc82320d12ffc6c20d1450f68ba652c354220c2dfea166142b1de59" ;
-  maestro:byteLength "39285"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "620"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/controllers/record-session-controller.tsx> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/controllers/record-session-state.ts> a schema:SoftwareSourceCode ;
-  schema:name "record-session-state.ts" ;
-  maestro:sourcePath "src/canvas/controllers/record-session-state.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "707b6c8f02b57ee368b903fbd79d01e7824e886ac9a0fb5abfacdbd73325707a" ;
-  maestro:byteLength "1060"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "25"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/controllers/record-session-state.ts> .
-<https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/controllers/workspace-interfaces.ts> a schema:SoftwareSourceCode ;
-  schema:name "workspace-interfaces.ts" ;
-  maestro:sourcePath "src/canvas/controllers/workspace-interfaces.ts" ;
-  maestro:sourceStatus "present" ;
-  schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca> ;
-  maestro:sha256 "e8e91f36d1b98d2b0f71ac83f4b96a25a77104e3d0b2532a33a134e21670d1ac" ;
-  maestro:byteLength "19299"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "726"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> .
-
-<https://maestro.openlinksw.com/source/directory/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/canvas/controllers> prov:hadMember <https://maestro.openlinksw.com/source/file/6e572d74ce2b8d43631a01b8f44f417bacc7e3ca/src/canvas/controllers/workspace-interfaces.ts> .
+<https://maestro.openlinksw.com/source/directory/adf18b04a0068c95b55400b96bc3a735a4591bee/canvas/controllers> prov:hadMember <https://maestro.openlinksw.com/source/file/adf18b04a0068c95b55400b96bc3a735a4591bee/src/canvas/controllers/authentication.ts> .

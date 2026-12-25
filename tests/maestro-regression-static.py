@@ -34,47 +34,54 @@ for file, destination in manifest.items():
     check((ROOT/'graph'/file).is_file() and isinstance(destination, str) and destination,
           f'graph seed source and destination: {file}')
 check(not (ROOT/'graph/kinds/provider.json').exists(), 'no generated Kinds JSON provider')
-check(sorted(str(p.relative_to(ROOT/'graph')) for p in (ROOT/'graph').rglob('*.json'))==['graph-registry.json','manifest.json'],
-      'RDF seed manifest and file-backed graph registry are the sole graph configuration')
+graph_json = sorted(str(p.relative_to(ROOT/'graph')) for p in (ROOT/'graph').rglob('*.json'))
+check(graph_json in (['manifest.json'], ['digests.json','manifest.json']),
+      'RDF source manifest and generated archive digest manifest are the only JSON graph configuration')
 
-# Verify the canonical file-backed graph mappings even when a previous build's
-# generated assets still exist in the checkout. A generated asset is not an
-# additional source of truth, and source-only tests must not require a rebuild.
-registry = json.loads(read('graph/graph-registry.json'))
-check(all(isinstance(key, str) and isinstance(value, str) and
-          (value.startswith('{base}/') or value.startswith('{base}#'))
-          for key, value in registry.items()),
-      'every graph registry key resolves from the personal base')
-check(all(destination in registry for destination in manifest.values()),
-      'all RDF seed manifest destinations resolve to graph registry keys')
+# Verify the canonical graph IRI templates are declared in TypeScript.
+constants = read('src/constants.ts')
+check('export const GRAPH_IRI' in constants and 'export function resolveGraph' in constants,
+      'canonical named-graph IRI templates are TypeScript constants')
+check(not (ROOT/'graph/graph-registry.json').exists(),
+      'legacy JSON named-graph registry removed')
 check(manifest.get('maestro-status-machines.ttl') == 'state-machines' and
-      registry.get('state-machines') == '{base}/state-machines',
-      'state machines have a dedicated canonical graph destination')
-check(manifest.get('sparql/builders.ttl') == 'builder' and
-      registry.get('builder') == '{base}/builder',
-      'SPARQL builder definitions have a dedicated canonical graph destination')
+      'state-machines' in constants,
+      'state machines retain their dedicated canonical graph destination')
+check(manifest.get('builder/sparql/builders.ttl') == 'builder' and
+      'builder' in constants,
+      'SPARQL builder definitions retain their dedicated graph destination')
 
-compiled = ROOT/'public/maestro-seed/manifest.json'
-if compiled.exists():
-    entries = json.loads(compiled.read_text(encoding='utf-8'))
-    current = {e['file']:e['destination'] for e in entries}
-    if current == manifest:
-        for entry in entries:
-            asset=json.loads(read('public/maestro-seed/'+entry['asset']))
-            check(asset['digest']=='sha256:'+sha256((ROOT/'graph'/entry['file']).read_bytes()).hexdigest(),
-                  f'compiled RDF seed digest: {entry["file"]}')
-    else:
-        print('SKIP stale generated RDF seed assets from a prior build; canonical source manifest is verified')
+digest_path = ROOT/'graph/digests.json'
+if digest_path.exists():
+    digest_manifest = json.loads(digest_path.read_text(encoding='utf-8'))
+    archives = digest_manifest.get('archives', {})
+    expected = {
+        'builder.tar.gz','graphs.tar.gz','ontology/cache.tar.gz','otc/transcoders.tar.gz',
+        'shacl/policies.tar.gz','state-machines.tar.gz','tensor.tar.gz'
+    }
+    check(set(archives) == expected, 'generated graph digest manifest lists the seven canonical archive URLs')
+    for name, record in archives.items():
+        archive = ROOT/'graph'/name
+        check(archive.is_file() and record['digest'] == 'sha256:'+sha256(archive.read_bytes()).hexdigest(),
+              f'generated graph archive digest: {name}')
 else:
-    print('SKIP static RDF asset validation (prebuild seed generation has not run)')
+    print('SKIP graph archive byte validation (predev or prebuild generation has not run)')
 
 seed=read('src/lib/client-graph-seed.ts')
-check('personalContext()' in seed and 'updatePersonal(' in seed and '/maestro-seed/' in seed,
-      'graph seed module uses authenticated SPARQL transport')
-check('await seedPersonalGraphs(' in read('src/canvas/controllers/authentication.ts') and
+check('initializeBrowserGraphAssets' in seed and 'readBrowserSeedTriples' in seed and
+      'updatePersonal(' not in seed and 'seedPersonalGraphs' not in seed and 'cache:"no-cache"' in seed,
+      'browser RDF assets remain local-only and contain no personal graph writes')
+sinks=read('src/lib/ods-briefcase-client.ts')
+route=read('src/app/proxy/api/service/route.ts')
+check('briefcase.collection.create' in sinks and 'virt:rdf_graph' in sinks and
+      'briefcase.resource.store' in sinks and 'RdfSink:VerifyIngestion' in sinks and
+      'INSERT DATA' not in sinks and 'DELETE DATA' not in sinks and 'CLEAR GRAPH' not in sinks and
+      'form.set("content", content)' in route and 'Invalid base64 Briefcase' not in route,
+      'personal graphs are configured and ingested through WebDAV RDF Upload Folders')
+check('await provisionGraphSeedSinks(session,attempt.signal)' in read('src/canvas/controllers/authentication.ts') and
       'await hydrateSparqlBuilderCatalogue(' in read('src/canvas/controllers/authentication.ts') and
       'event.preventDefault()' in read('src/canvas/controllers/authentication.ts'),
-      'login seeds and hydrates the builder catalogue before personal readiness')
+      'login provisions RDF Sinks before hydrating the builder catalogue')
 check('SELECT DISTINCT ?provider ?kind ?pattern' in read('src/lib/client-kinds.ts'),
       'Kinds are discovered through provider RDF, not a TypeScript registry')
 check('RIBBON_ENTRY_FROM_BROWSE' in read('src/lib/app-lifecycle/operations.ts'),
@@ -84,7 +91,7 @@ check('createMachine' in read('src/lib/app-lifecycle/root-breadcrumb.ts'),
 check('const searchInputGroup = (' in read('src/canvas/utils/workspace-controller.tsx'),
       'root breadcrumb shares one editor')
 autocomplete = read('src/lib/uri-autocomplete-query.ts')
-check('bif:contains' in autocomplete and 'buildTextMatch' in autocomplete and
+check('bif:contains' in autocomplete and 'buildTextSearch' in autocomplete and
       'buildResourceRank' in autocomplete,
       'root autocomplete delegates matching and rank to the typed SPARQL builder')
 check('hasExplicitPersonalUpdateTemplates(structure)' in read('src/app/proxy/api/sparql/route.ts') and

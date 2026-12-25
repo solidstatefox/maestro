@@ -4,13 +4,16 @@ const fs = require('node:fs');
 
 const read = path => fs.readFileSync(path, 'utf8');
 
-test('Created Date evidence emits parenthesized GROUP BY expressions and uses compact ISO detection', () => {
+test('Calendar owns strict date lexical validation and complete-population checks in XSLT', () => {
   const compiler = read('src/lib/fct-sparql-translator.ts');
+  const calendar = read('graph/shacl-policies/maestro-personal-perspectives.ttl');
   assert.match(compiler, /query\.groupBy\.map\(expression => `\(\$\{serializeExpression\(expression, iriContext\)\}\)`\)/);
-  assert.match(compiler, /id === "xsd-dateTime"/);
-  assert.match(compiler, /id === "iso-date"/);
-  assert.doesNotMatch(compiler, /dateFormatCandidates/);
-  assert.match(compiler, /groupBy: \[termExpr\(predicateTerm\), inferred, original, termKind, nativeFinite, dateFormat\]/);
+  assert.doesNotMatch(compiler, /CALENDAR_DATE_FORMATS|dateFormat|nativeFinite|numericLexical/);
+  assert.match(calendar, /<xsl:variable name="date-time"/);
+  assert.match(calendar, /<xsl:variable name="compact"/);
+  assert.match(calendar, /AS \?__maestro_date_valid/);
+  assert.match(calendar, /COUNT\(\*\) AS \?__maestro_total/);
+  assert.match(calendar, /SUM\(IF\(\?__maestro_date_valid, 1, 0\)\) AS \?__maestro_eligible/);
 });
 
 test('Broom resets like Home, clears graph scope, and preserves graph-server address', () => {

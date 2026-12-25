@@ -751,6 +751,38 @@ function findNode(node: FctQueryNode, nodeId: string): FctQueryNode | null {
     });
   }
 
+  /** Set the range on one exact property occurrence while preserving its other value filters. */
+  function setPropertyRange(nodeId: string, start: string, end: string, datatype = "decimal", resolution = "", cell = "", coerce = "") {
+    const property = findNodeInTree(state.tree, nodeId);
+    if (!property || (property.name !== "property" && property.name !== "property-of")) return;
+    const values: FctValueInput[] = property.children
+      .filter(node => node.name === "value")
+      .flatMap(node => {
+        const isRangeValue = node.attributes.rangeStart !== undefined || node.attributes.rangeEnd !== undefined;
+        const attributes = Object.fromEntries(Object.entries(node.attributes).filter(([name]) =>
+          !["datatype", "xml:lang", "op", "rangeStart", "rangeEnd", "uiResolution", "uiCell"].includes(name) &&
+          !(isRangeValue && name === "coerce")));
+        const text = node.text ?? "";
+        if (!text.trim() && !node.attributes.op && Object.keys(attributes).length === 0) return [];
+        return [{
+          text,
+          datatype: node.attributes.datatype ?? (node.attributes["xml:lang"] ? undefined : "string"),
+          lang: node.attributes["xml:lang"],
+          op: node.attributes.op,
+          attributes,
+        }];
+      });
+    if (start || end) values.push({
+      text: "",
+      datatype,
+      attributes: { ...(start ? { rangeStart: start } : {}), ...(end ? { rangeEnd: end } : {}), ...(resolution ? { uiResolution: resolution } : {}), ...(cell ? { uiCell: cell } : {}), ...(coerce ? { coerce } : {}) },
+    });
+    setValue(property.id, values, {
+      replaceExisting: true,
+      idPrefix: `property-range-${encodeURIComponent(property.attributes.iri ?? nodeId)}`,
+    });
+  }
+
   function setPropertyValue(parentId: string | null, uri: string, value: FctValueInput, checked: boolean, nodeId?: string) {
     const normalizedUri = uri.trim();
     const normalizedValue = normalizeFctValue(value);
@@ -1309,6 +1341,7 @@ function findNode(node: FctQueryNode, nodeId: string): FctQueryNode | null {
     addProperty: addPropertyToNode,
     removeProperty: removePropertyFromNode,
     setPropertyValues,
+    setPropertyRange,
     setPropertyValue,
     setRoleValue,
     addNestedProperty,
@@ -1407,6 +1440,9 @@ export const fctQueryTreeApi = {
   },
   setPropertyValues(tree: FctQueryTree | undefined, parentId: string | null, uri: string, values: FctValueInput[]): FctQueryTree {
     return applyTreeOperation(tree, (store) => store.setPropertyValues(parentId, uri, values));
+  },
+  setPropertyRange(tree: FctQueryTree | undefined, nodeId: string, start: string, end: string, datatype = "decimal", resolution = "", cell = "", coerce = ""): FctQueryTree {
+    return applyTreeOperation(tree, (store) => store.setPropertyRange(nodeId, start, end, datatype, resolution, cell, coerce));
   },
   setPropertyValue(tree: FctQueryTree | undefined, parentId: string | null, uri: string, value: FctValueInput, checked: boolean, nodeId?: string): FctQueryTree {
     return applyTreeOperation(tree, (store) => store.setPropertyValue(parentId, uri, value, checked, nodeId));

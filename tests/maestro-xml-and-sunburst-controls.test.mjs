@@ -101,3 +101,24 @@ test('sunbursts retain 2.5x depth geometry but cap the surrounding host to reduc
     }
   }
 });
+
+ 
+test('Categories inspector exposes actual facet-provider discovery SPARQL', () => {
+  const filter = read('src/canvas/left/filter-pane.tsx');
+  assert.match(filter, /classPresentation\\.discoveryQueries\\.filter\\(item => item\\.type === "facet-provider-discovery"/);
+  assert.match(filter, /label: "Facet discovery SPARQL"/);
+  assert.match(filter, /personalRead: true/);
+  assert.match(filter, /executionScope=\\{\\{tab:"shared",ribbon:"query"\\}\\}/);
+});
+
+test('XSLT sandbox diagnostics identify every matching rule and source location', () => {
+  const xslt = read('src/lib/maestro-browser-xslt.ts');
+  assert.match(xslt, /"FORBIDDEN_FUNCTIONS", FORBIDDEN_FUNCTIONS/);
+  assert.match(xslt, /"FORBIDDEN_INSTRUCTIONS", FORBIDDEN_INSTRUCTIONS/);
+  assert.match(xslt, /"FORBIDDEN_EXTENSIONS", FORBIDDEN_EXTENSIONS/);
+  assert.match(xslt, /"FORBIDDEN_OUTPUT", FORBIDDEN_OUTPUT/);
+  assert.match(xslt, /matched " \+ JSON\.stringify\(item\.match\) \+ " at line " \+ item\.line/);
+  assert.match(xslt, /column " \+ item\.column/);
+  assert.match(xslt, /Context: " \+ item\.context/);
+  assert.match(xslt, /providerUri\?: string; providerLabel\?: string/);
+});

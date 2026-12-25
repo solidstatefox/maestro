@@ -11,12 +11,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GraphServerStatusHistory } from "@/canvas/tab/view/graph-server-status-history";
 import { CodeBlock } from "@/components/ui/code-block";
-import { ArrowLeft, LoaderCircle } from "lucide-react";
+import { ArrowLeft, LoaderCircle, Settings } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MaestroEmptyResults } from "@/components/ui/maestro-empty-results";
 import type { EndpointCandidate, GraphServerApplicability } from "@/lib/client-endpoint-discovery";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
+import type { FctEndpoint } from "@/lib/personal-sparql";
 type ViewChoice = { uri: string };
-type GraphServerCard = { types:string[]; applicability:GraphServerApplicability; uri: string; label: string; endpoint: string; endpointId: string;
+type GraphServerCard = { urlParameters?: FctEndpoint["urlParameters"]; types:string[]; applicability:GraphServerApplicability; uri: string; label: string; endpoint: string; endpointId: string;
   services:string[]; standards:string[]; likelySparql:boolean; selected: boolean; health: string; healthState: string; description?:string; software?:string; rank?:string; metadataError?:string; endpointAlternatives?:{endpoint:string;endpointId:string}[] };
 const BOOKMARK_APPROVAL_MESSAGE = "Bookmark this query to manage {kind} approvals. Use the highlighted Bookmark button in the appbar.";
 const PROVIDER_APPROVAL_LABEL: Record<ProviderKind, string> = {
@@ -45,7 +47,7 @@ export interface ViewPageProps {
   onKanbanMoveCard?: (uri: string, from: string, to: string, beforeUri?: string) => void;
   onSelectEndpoint: (id: string) => void;
   onRefreshEndpoint: (id: string) => void;
-  onPolicyAction?: (uri: string, action: "toggle" | "forget" | "bookmark", approved: boolean) => void;
+  onPolicyAction?: (uri: string, action: "toggle" | "forget" | "bookmark" | "script", approved: boolean) => void;
   onOpenResource?: (uri: string) => void;
   onSelectProvider?: (uri: string, selected: boolean) => void;
   onBrowse: () => void;
@@ -85,6 +87,12 @@ export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider
       typeLine.textContent=row.types.length?row.types.join(" · "):"RDF type unavailable";
       const heading=article.querySelector("h3");
       if(heading)heading.appendChild(typeLine);else article.prepend(typeLine);
+      if (row.urlParameters?.mappings.length) {
+        const slot = doc.createElement("div");
+        slot.setAttribute("data-maestro-hydra-settings-slot", row.uri);
+        slot.className = "mx-5 mb-3 self-start";
+        article.appendChild(slot);
+      }
       if(row.applicability!=="applicable") {
         // Keep readable metadata, but remove all native and delegated affordances.
         article.setAttribute("data-maestro-muted-card", "true");
@@ -125,7 +133,7 @@ export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider
 
     }
     return doc.body.innerHTML;
-  }, [viewHtml, JSON.stringify(graphServerCards.map(row => [row.uri,row.endpoint,row.endpointId,row.label,row.endpointAlternatives,row.types,row.applicability])), Boolean(onRegisterEndpoint)]);
+  }, [viewHtml, JSON.stringify(graphServerCards.map(row => [row.uri,row.endpoint,row.endpointId,row.label,row.endpointAlternatives,row.types,row.applicability,row.urlParameters])), Boolean(onRegisterEndpoint)]);
   const [policyCode, setPolicyCode] = useState<{ uri: string; code: string; query: string; loading: boolean; error: string } | null>(null);
   useEffect(() => { setPolicyCode(null); }, [viewProvider, viewProviderHtml]);
   async function openPolicyCode(uri: string) {
@@ -171,7 +179,7 @@ export function ViewPage({ queryXml = "", requiresBookmark = false, viewProvider
                         if (target.closest("button[data-provider-code]") && uri) { void openPolicyCode(uri); return; }
                         if (!actionNode || !uri || !onPolicyAction) return;
                         const action = actionNode.getAttribute("data-policy-action");
-                        if (action === "toggle" || action === "forget" || action === "bookmark") onPolicyAction(uri, action, actionNode instanceof HTMLInputElement ? actionNode.checked : false);
+                        if (action === "toggle" || action === "forget" || action === "bookmark" || action === "script") onPolicyAction(uri, action, actionNode instanceof HTMLInputElement ? actionNode.checked : false);
                       }} dangerouslySetInnerHTML={{ __html: viewProviderHtml }}/>)
                     : viewDiscoveryLoading && !selectedView ? null
                     : viewDiscoveryError && !selectedView ? <ErrorDetails prefix="View discovery" error={viewDiscoveryError} />
@@ -217,11 +225,14 @@ function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, datasetCoun
   const [surfaceMarkup] = useState(() => ({ __html: graphServerHtml }));
   const graphHtmlHost = useRef<HTMLDivElement | null>(null);
   const [healthSlots, setHealthSlots] = useState<HTMLElement[]>([]);
+  const [hydraSettingsSlots, setHydraSettingsSlots] = useState<HTMLElement[]>([]);
+  const [hydraSettings, setHydraSettings] = useState<GraphServerCard | null>(null);
   const [datasetSlots, setDatasetSlots] = useState<HTMLElement[]>([]);
   useLayoutEffect(() => {
     const host = graphHtmlHost.current;
     if (!host) return;
     setHealthSlots(Array.from(host.querySelectorAll<HTMLElement>("[data-maestro-health-slot]")));
+    setHydraSettingsSlots(Array.from(host.querySelectorAll<HTMLElement>("[data-maestro-hydra-settings-slot]")));
     setDatasetSlots(Array.from(host.querySelectorAll<HTMLElement>("[data-maestro-dataset-slot]")));
     // Only the immutable XSLT surface owns its source images. React owns
     // the descendants of each health slot; never replace or clear them.
@@ -337,6 +348,38 @@ function PerspectiveHtmlSurface({ graphServerHtml, graphServerCards, datasetCoun
                           event.preventDefault(); onSelectGraphCard?.(uri);
                         }
                       }} ref={graphHtmlHost} dangerouslySetInnerHTML={surfaceMarkup}/>
+                  <Dialog open={!!hydraSettings} onOpenChange={open => { if (!open) setHydraSettings(null); }}>
+                    <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+                      <DialogHeader>
+                        <DialogTitle>URL parameter settings — {hydraSettings?.label}</DialogTitle>
+                        <DialogDescription>Read-only Hydra metadata declared for this graph server.</DialogDescription>
+                      </DialogHeader>
+                      {hydraSettings?.urlParameters && <>
+                        <div className="space-y-1"><div className="text-xs font-medium text-muted-foreground">URL template</div>
+                          <code className="block break-all rounded-md bg-muted p-2 text-sm">{hydraSettings.urlParameters.template}</code>
+                        </div>
+                        <div className="space-y-3"><div className="text-sm font-medium">Parameter mappings</div>
+                          {hydraSettings.urlParameters.mappings.map(mapping => <div key={mapping.variable} className="rounded-md border p-3 text-sm">
+                            <div className="font-medium">{mapping.variable}</div>
+                            <div className="mt-1 break-all text-muted-foreground">Property: <code>{mapping.property}</code></div>
+                            <div className="mt-1 flex flex-wrap gap-x-4 text-muted-foreground">
+                              <span>Required: {mapping.required ? "Yes" : "No"}</span>
+                              {mapping.source && <span>Source: <code>{mapping.source}</code></span>}
+                              {mapping.formatter && <span>Formatter: <code>{mapping.formatter}</code></span>}
+                            </div>
+                          </div>)}
+                        </div>
+                      </>}
+                    </DialogContent>
+                  </Dialog>
+                  {hydraSettingsSlots.map(slot => {
+                    const row = graphServerCards.find(card => card.uri === slot.dataset.maestroHydraSettingsSlot && card.urlParameters?.mappings.length);
+                    return row ? createPortal(<button type="button" aria-label={`View URL parameter settings for ${row.label}`}
+                      className="inline-flex items-center gap-2 rounded-md border px-2 py-1 text-xs hover:bg-muted"
+                      onClick={event => { event.stopPropagation(); setHydraSettings(row); }}>
+                      <Settings className="size-3.5" aria-hidden="true"/>Settings
+                    </button>, slot, row.uri) : null;
+                  })}
                   {datasetSlots.map(slot=>{const uri=slot.dataset.maestroDatasetSlot??"";const count=datasetCounts[uri];const applicable=graphServerCards.some(row=>row.uri===uri&&row.applicability==="applicable");return createPortal(<div className="flex items-center justify-between text-xs text-muted-foreground"><span className="flex items-center gap-1">{applicable&&<IncompleteWidgetIndicator source="GraphServerDatasets" localStatus={{incomplete:!!datasetDiagnostic?.incomplete,message:datasetDiagnostic?.message??""}}/>}{applicable&&datasetDiagnostic?.error&&<ErrorDetails prefix="Dataset count" error={datasetDiagnostic.message??"Dataset count unavailable"} iconOnly onRetry={()=>retryMaestroComponent("GraphServerDatasets")}/>}Datasets</span>{count!==undefined?<span className="tabular-nums">{count.toLocaleString()}</span>:datasetCountsPending?<LoaderCircle aria-label="Loading dataset count" className="size-3 animate-spin motion-reduce:animate-none"/>:<span title="Dataset count unavailable">—</span>}</div>,slot,uri);})}
                   {healthSlots.map(slot => {
                     const row = graphServerCards.find(card => card.uri === slot.dataset.maestroHealthSlot);

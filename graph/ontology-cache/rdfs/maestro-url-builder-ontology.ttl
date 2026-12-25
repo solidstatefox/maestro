@@ -1,0 +1,28 @@
+# Maestro URL-builder vocabulary
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix maestro: <gttp://ggg.maestro.ecosys/ns/maestro#> .
+
+<gttp://ggg.maestro.ecosys/ns/maestro>
+    a owl:Ontology ;
+    dcterms:title "Maestro URL-builder vocabulary"@en ;
+    dcterms:description "Identifies runtime value sources and URL-parameter builder declarations."@en .
+
+maestro:sourceUnit a owl:ObjectProperty ;
+    rdfs:label "source quantity unit"@en ;
+    rdfs:comment "QUDT unit used by the runtime source value before conversion to the builder target unit."@en ;
+    rdfs:range rdfs:Resource .
+
+maestro:source a owl:ObjectProperty ;
+    rdfs:label "value source"@en ;
+    rdfs:comment "Identifies the runtime input from which a URL parameter builder obtains its value."@en ;
+    rdfs:range rdfs:Resource .
+
+maestro:urlParameterBuilder a owl:ObjectProperty ;
+    rdfs:label "URL parameter builder"@en ;
+    rdfs:comment "Links a Hydra IRI template mapping to a declarative URL parameter value builder."@en ;
+    rdfs:domain <http://www.w3.org/ns/hydra/core#IriTemplateMapping> ;
+    rdfs:range <https://w3id.org/maestro/url-builder#ParameterValueBuilder> .

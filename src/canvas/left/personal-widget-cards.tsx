@@ -7,24 +7,23 @@ import { ErrorDetails } from "@/components/ui/error-details";
 import { retryMaestroComponent } from "@/lib/maestro-component-retry";
 import { OrUidLabel } from "@/components/ui/or-uid-label";
 import { NamedRegexCreateButton, NamedRegexList } from "@/canvas/left/named-regex-facet";
+import { PersonalFacetButtonTray } from "@/canvas/left/derived-facet-button";
+import { PersonalFacetProvider } from "@/canvas/left/personal-facet-provider";
 import { FacetProviderIndicator, FacetProviderProgress } from "@/canvas/diagnostics/facet-provider-progress";
 import type { FacetProviderActivity } from "@/lib/app-lifecycle/facet-provider-progress";
-import { PersonalFacetButtonTray } from "@/canvas/left/derived-facet-button";
-import { PersonalTagCloud } from "@/canvas/left/personal-tag-cloud";
 import type { FacetProviderMatch } from "@/lib/app-lifecycle/providers";
 
 import { IncompleteWidgetIndicator } from "@/canvas/utils/incomplete-widget";
 import { QueryInspectorButton } from "@/canvas/utils/query-inspector";
 import { fctTermKey, facetValueKey, groupValueBinding, distinctFacetValues, facetMembershipCount, type FctResult } from "@/canvas/utils/fct-response";
-import { personalFacetInspectorQueries } from "@/canvas/left/filter";
 import { GROUP_BY_FACET_HIGHLIGHT_CLASSES } from "@/canvas/utils/query-controller";
+import { personalFacetInspectorQueries } from "@/canvas/left/filter";
 
 import maestroLanguages from "@/data/maestro-languages.json";
 
-import { toLabel } from "@/lib/uri-labels";
-import { fctQueryIriContext } from "@/lib/fct-iri";
+import { getUriLabelRevision, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
+import { compactFctIri, fctQueryIriContext } from "@/lib/fct-iri";
 import { shortenCount } from "@/lib/utils";
-import { facetPropertyLabel } from "@/lib/facet-property-label";
 import { dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 
 import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -37,12 +36,12 @@ import { WidgetArticle, WidgetHeader } from "@/canvas/left/widget-factory";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover } from "@base-ui/react/popover";
 
-import { Bot, CircleSlash, Trash2, UsersRound, Code2, Palette, Regex, Braces, Pickaxe, ExternalLink, Tag, Plus } from "lucide-react";
+import { Bot, CircleSlash, Trash2, UsersRound, Code2, Palette, Regex, Braces, Pickaxe, ExternalLink } from "lucide-react";
 
 import hljs from "highlight.js/lib/core";
 import xmlLanguage from "highlight.js/lib/languages/xml";
 import sqlLanguage from "highlight.js/lib/languages/sql";
-import { serializeFctQuery, createPersonalFacetValuesQuery } from "@/lib/fct-query-api";
+import { createPersonalFacetValuesQuery, serializeFctQuery } from "@/lib/fct-query-api";
 import { activeTransportedFacets, sameTransportedFacetIdentity } from "@/lib/fct-facet-alias";
 import type { FctQueryNode } from "@/lib/fct-query-api";
 
@@ -139,7 +138,18 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
   queryXml: string;
 } }): ReactNode {
   useSyncExternalStore(subscribePredicateDatatypeRegistry, getPredicateDatatypeRegistryRevision, getPredicateDatatypeRegistryRevision);
+  useSyncExternalStore(subscribeUriLabels, getUriLabelRevision, getUriLabelRevision);
   useEffect(() => { void initializeMaestroStorage(); }, []);
+  const personalValueLabelUrisKey = [...new Set(workspace.personalWidgets.flatMap(widget =>
+    widget.values.filter(value => value.termType === "uri").map(value => value.uri),
+  ))].sort().join("\\n");
+  useEffect(() => {
+    const addr = workspace.queryTree.attributes.addr ?? "";
+    if (!addr.trim() || !personalValueLabelUrisKey) return;
+    const controller = new AbortController();
+    void loadSharedUriLabels({ addr, uris: personalValueLabelUrisKey.split("\\n").filter(Boolean), preferredLanguage: workspace.preferredAlphabetLanguage, signal: controller.signal }).catch(() => {});
+    return () => controller.abort();
+  }, [workspace.queryTree.attributes.addr, workspace.preferredAlphabetLanguage, personalValueLabelUrisKey]);
   useFacetDecorationRegistry();
   const [providerFeatures, setProviderFeatures] = useState<Record<string, boolean>>({});
   const [providerMenuOpen,setProviderMenuOpen]=useState<string | null>(null);
@@ -147,7 +157,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
   // Personal means configured by the person, not stored in their personal RDF
   // graph. Public FCT facets work when signed out; only mui:Providers and
   // personal-store actions are gated by the XState access capability.
-  const { FACET_PAGE_SIZE, activeLeafId, activePropertyFilters, autoConfiguredFacetKeys, beginFacetHoverPreview, clearTutorialPreview, guardedDeleteQueryNode, endpointReadyForQuery, facetHoverPreview, groupByOptions, navigateIntoRelationship, navigateToPropertyPath, personalWidgetCardRefs, personalWidgets, queryTree, scrollToGroupForFacetValue, setCentralTab, setGroupByPropertyUri, setNodeAttribute, setPropertyValue, workspaceTab } = workspace;
+  const { FACET_PAGE_SIZE, activeLeafId, activePropertyFilters, autoConfiguredFacetKeys, beginFacetHoverPreview, clearTutorialPreview, guardedDeleteQueryNode, endpointReadyForQuery, facetHoverPreview, groupByOptions, navigateIntoRelationship, navigateToPropertyPath, personalWidgetCardRefs, personalWidgets, queryTree, scrollToGroupForFacetValue, setCentralTab, setGroupByPropertyUri, setPropertyValue, workspaceTab } = workspace;
     const CardsWrapper = layout === "column" ? Fragment : PersonalFacetCardsGrid;
     return (
       <CardsWrapper>
@@ -167,6 +177,10 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const widgetKey = widget.key ?? widget.uri;
           const alias = widget.anchor;
           const boundNode = alias?.target ?? activePropertyFilters.find(node => node.id === widgetKey) ?? activePropertyFilters.find(node => node.name === "property" && node.attributes.iri === widget.uri);
+          const cachedFacetLabel = knownUriLabel(widget.uri);
+          const facetHeaderLabel = cachedFacetLabel
+            ? toLabel(widget.uri, "Property", true)
+            : alias ? widget.label : boundNode?.attributes.label || toLabel(widget.uri, "Property", true);
           const valueRelationship = {
             direction: boundNode?.name === "property-of" ? "reverse" as const : "forward" as const,
             nodeId: boundNode?.id,
@@ -180,15 +194,33 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const predicateDatatypes = [...predicateDatatypeEvidence.original, ...predicateDatatypeEvidence.discovered];
           const isStringFacet = (boundNode?.children ?? []).some(node => node.name === "value" && node.attributes.op === "regex") ||
             predicateDatatypes.some(isStringLiteralDatatype);
+          const datatypeEvidenceValues = (() => {
+            const checkedNodes = (boundNode?.children ?? []).filter(child =>
+              child.name === "value" && child.attributes.op !== "regex" && Boolean(child.text));
+            const checkedKeys = new Set(checkedNodes.map(node => fctTermKey(
+              node.text ?? "",
+              node.attributes.datatype ?? (node.attributes["xml:lang"] ? undefined : "string"),
+              node.attributes["xml:lang"],
+            )));
+            const unselected = distinctFacetValues(widget.values).filter(value =>
+              !checkedKeys.has(facetValueKey(value)) && (facetMembershipCount(value) ?? 0) > 0);
+            const pageCount = Math.max(1, Math.ceil(unselected.length / FACET_PAGE_SIZE));
+            const currentPage = Math.min(widget.page, pageCount - 1);
+            return unselected.slice(currentPage * FACET_PAGE_SIZE, (currentPage + 1) * FACET_PAGE_SIZE);
+          })();
+          const inspectorXml = widget.valuesQueryXml ?? serializeFctQuery(createPersonalFacetValuesQuery(queryTree, widget.uri, valueRelationship.direction,
+            { limit: workspace.leftWidgetLimits.personalFacets, offset: 0 }, undefined, valueRelationship.href));
           const groupOptionKey = alias ? `alias:${alias.id}` : `forward:${widget.uri}`;
           const isGroupByFacet = workspaceTab === "browse" && workspace.groupByPropertyUri === groupOptionKey;
           const canGroupByFacet = workspaceTab === "browse" && groupByOptions.some((option) => option.key === groupOptionKey);
-          const inspectorXml = widget.valuesQueryXml ?? serializeFctQuery(createPersonalFacetValuesQuery(queryTree, widget.uri, valueRelationship.direction,
-            { limit: workspace.leftWidgetLimits.personalFacets, offset: 0 }, undefined, valueRelationship.href));
           // Provider registries use RDF IRIs; keep widget.uri unchanged for FCT writes.
           const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
-          const discoveryQueries = facetDiscovery?.participating?.has(widgetPropertyIri) ? facetDiscovery.discoveryQueries ?? [] : [];
-          const facetProviders = facetDiscovery?.providers?.get(widgetPropertyIri) ?? [];
+          // Keep the exact SPARQL emitted by provider discovery visible even
+          // when this facet is no longer marked participating by the progress
+          // lifecycle. The query is the primary diagnostic for an empty provider list.
+          const discoveryQueries = (facetDiscovery?.discoveryQueries ?? [])
+            .filter(item => item.property === widgetPropertyIri && item.type === "facet-provider-discovery");
+          const facetProviders = (facetDiscovery?.providers?.get(widgetPropertyIri) ?? []);
           const providerChoices = facetProviders.map(item => ({
             key: item.uri + "|" + (item.widget ?? ""),
             uri: item.uri,
@@ -196,19 +228,17 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             icon: item.icon,
             widget: item.widget ?? "",
             stylesheet: item.stylesheet,
+            shapeUri: item.shapeUri,
+            annotations: item.annotations,
           }));
           const selectedProviderChoice = providerChoices.find(item=>item.key===selectedProviders[widgetKey + "|provider"]) ?? providerChoices[0];
-          const tagCloudProvider = selectedProviderChoice?.widget === "gttp://ggg.maestro.ui/widget/tag-cloud" ? selectedProviderChoice : undefined;
-          const providerDiscoveryQueries = discoveryQueries.filter(item => item.id === "facet-provider");
+          const providerDiscoveryQueries = discoveryQueries.filter(item => item.type === "facet-provider-discovery");
           const providerFeatureKey = selectedProviderChoice ? widgetKey + "|" + selectedProviderChoice.key : "";
           const providerEnabled = Boolean(selectedProviderChoice) && providerFeatures[providerFeatureKey] !== false;
           const provider = providerEnabled ? selectedProviderChoice?.uri ?? "" : "";
           const toggleSelectedProvider = () => setProviderFeatures(current=>({...current,[providerFeatureKey]:!providerEnabled}));
           const providerTrigger = selectedProviderChoice ? completeFacetButton(facetButtonFactory(
-            <span className="inline-flex min-w-0 items-center gap-1">
-              <ProviderIcon name={selectedProviderChoice.icon} fallbackName="sliders-horizontal" className="size-3.5 shrink-0"/>
-              <span className="max-w-32 truncate text-xs">{selectedProviderChoice.label}</span>
-            </span>
+            <ProviderIcon name={selectedProviderChoice.icon} fallbackName="sliders-horizontal" className="size-4 shrink-0" aria-hidden="true"/>
           ), {"type":"button", "onMouseEnter":(()=>providerChoices.length>1&&setProviderMenuOpen(widgetKey+"|provider")),
             "onFocus":(()=>providerChoices.length>1&&setProviderMenuOpen(widgetKey+"|provider")),
             "onClick":toggleSelectedProvider,
@@ -242,16 +272,19 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
               </Popover.Portal>
             </Popover.Root> : providerTrigger,
           } : null;
-          const observed=facetDiscovery?.requests?.get(widgetKey);
-          const dataPhase=observed?.scope===facetDiscovery?.queryXml ? observed?.phase : undefined;
-          const waitingForData=dataPhase === "failed" || dataPhase === "cancelled" ? false : widget.loading || Boolean(dataPhase && ["preloading","queued","running"].includes(dataPhase));
           return (
-          <FacetProviderProgress key={widgetKey} activity={facetDiscovery?.activity && { ...facetDiscovery.activity,
-            potential: facetDiscovery.potential?.has(widgetPropertyIri), requirePreflight: true,
-            discovering: facetDiscovery.activity.discovering && !(facetDiscovery.providersResolved && facetDiscovery.providers?.has(widgetPropertyIri)) }}
+          <FacetProviderProgress key={widgetKey} activity={facetDiscovery?.activity && {
+            ...facetDiscovery.activity,
+            potential: facetDiscovery.potential?.has(widgetPropertyIri),
+            requirePreflight: true,
+            discovering: facetDiscovery.activity.discovering && !(facetDiscovery.providersResolved && facetDiscovery.providers?.has(widgetPropertyIri)),
+          }}
             enabled={Boolean(facetDiscovery?.progressEnabled && facetDiscovery.participating?.has(widgetPropertyIri) && !widget.error)}
-            provider={provider} waitingForData={waitingForData} dataPhase={dataPhase??(widget.loading ? "preloading" : widget.error ? "failed" : "ready")}>
+            provider={provider}
+            waitingForData={false}
+            dataPhase={widget.loading ? "preloading" : widget.error ? "failed" : "ready"}>
           <WidgetArticle
+            data-maestro-facet-widget="true"
             id={componentId}
             key={widgetKey}
             ref={(element) => { if (element) personalWidgetCardRefs.current.set(widgetKey, element); else personalWidgetCardRefs.current.delete(widgetKey); }}
@@ -265,8 +298,9 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                   <IncompleteWidgetIndicator source={`personal:${widgetKey}`} />
                   <Tooltip><TooltipTrigger render={<button
                     type="button"
+                    about={widget.uri}
                     className={`inline-flex items-center gap-1 break-words text-left text-sm font-semibold underline-offset-2 hover:underline cursor-pointer ${facetHoverPreview?.kind === "facet" && facetHoverPreview.uri === widget.uri && facetHoverPreview.direction === "forward" ? "text-purple-700 dark:text-purple-300" : "text-inherit"}`}
-                    onMouseEnter={() => beginFacetHoverPreview(widget.uri, "forward", facetPropertyLabel(widget.uri), "personal")}
+                    onMouseEnter={() => beginFacetHoverPreview(widget.uri, "forward", facetHeaderLabel, "personal")}
                     onMouseLeave={clearTutorialPreview}
                     onClick={() => {
                       clearTutorialPreview();
@@ -281,8 +315,8 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     {isGroupByFacet && <UsersRound className="inline size-4 shrink-0" aria-label="Group by" />}
                     {widget.excluded && <CircleSlash className="inline size-3.5 shrink-0" aria-label="Excluded" />}
                     {Boolean(boundNode?.attributes.derive) && <Pickaxe className="inline size-3.5 shrink-0" aria-label="Derived facet" />}
-                    {alias ? widget.label : <OrUidLabel uid={boundNode?.attributes.uid}>{boundNode?.attributes.label || facetPropertyLabel(widget.uri)}</OrUidLabel>}
-                  </button>} /><TooltipContent>{`Navigate to ${widget.excluded ? `Excluded: ${facetPropertyLabel(widget.uri)}` : facetPropertyLabel(widget.uri)} scope`}</TooltipContent></Tooltip>
+                    {alias ? facetHeaderLabel : <OrUidLabel uid={boundNode?.attributes.uid}>{boundNode?.attributes.label || facetHeaderLabel}</OrUidLabel>}
+                  </button>} /><TooltipContent>{`Navigate to ${widget.excluded ? `Excluded: ${facetHeaderLabel}` : facetHeaderLabel} scope`}</TooltipContent></Tooltip>
                   <FacetProviderIndicator />
                   {autoConfiguredFacetKeys.has(`property::${widget.uri}`) && (
                     <Bot className="size-3.5 text-muted-foreground" aria-label="Auto-configured" />
@@ -298,15 +332,35 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     ...(providerToggleAction ? [providerToggleAction] : []),
                      { id: "inspector", label: "Inspect facet query", icon: <Code2 className="size-4"/>, render: <QueryInspectorButton
                       query={inspectorXml}
-                      filename={`facet-${facetPropertyLabel(widget.uri).replace(/[^a-z0-9_-]+/gi, "-")}.xml`}
-                      codeOwner={`Personal facet: ${facetPropertyLabel(widget.uri)}`}
+                      filename={`facet-${facetHeaderLabel.replace(/[^a-z0-9_-]+/gi, "-")}.xml`}
+                      codeOwner={`Personal facet: ${facetHeaderLabel}`}
                       codeDescription="FCT and SPARQL used to retrieve values and provider metadata for this predicate."
                       language="xml"
                       primaryTabLabel="XML"
                       executionScope={{tab:"shared",ribbon:"query"}}
-                      extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql), 
+                      providerComponentUrn={selectedProviderChoice ? `urn:maestro:component:personal-facet-provider:${encodeURIComponent(widgetKey)}:${encodeURIComponent(selectedProviderChoice.uri)}` : undefined}
+                      extraQueries={[...personalFacetInspectorQueries(inspectorXml, widget.valuesQuerySparql),
+                      {id:"datatype-evidence",label:"Datatype evidence",query:"",filename:"personal-facet-datatype-evidence",language:"json" as const,executable:false,
+                        content:<div className="min-h-0 flex-1 overflow-auto rounded-md border">
+                          <div className="border-b px-3 py-2 text-xs text-muted-foreground">RDF term metadata for facet page {widget.page + 1}. Source datatypes are shown unchanged.</div>
+                          <table className="w-full border-collapse text-left text-xs">
+                            <thead className="sticky top-0 bg-muted">
+                              <tr><th className="px-3 py-2 font-semibold">#</th><th className="px-3 py-2 font-semibold">Value</th><th className="px-3 py-2 font-semibold">Term type</th><th className="px-3 py-2 font-semibold">Datatype</th><th className="px-3 py-2 font-semibold">Language</th></tr>
+                            </thead>
+                            <tbody>
+                              {datatypeEvidenceValues.map((item,index)=><tr key={fctTermKey(item.uri, item.datatype, item.lang)} className="border-t align-top">
+                                <td className="px-3 py-2 tabular-nums">{widget.page * workspace.FACET_PAGE_SIZE + index + 1}</td>
+                                <td className="max-w-xl break-all px-3 py-2">{item.title ?? item.label ?? item.uri}</td>
+                                <td className="px-3 py-2">{item.termType ?? "—"}</td>
+                                <td className="break-all px-3 py-2 font-mono">{item.datatype ?? "—"}</td>
+                                <td className="px-3 py-2">{item.lang ?? "—"}</td>
+                              </tr>)}
+                            </tbody>
+                          </table>
+                          {datatypeEvidenceValues.length === 0 && <p className="px-3 py-4 text-sm text-muted-foreground">No result datatype evidence is available on this page.</p>}
+                        </div>},
                       ...(providerDiscoveryQueries.length && facetDiscovery?.queryXml ? [{id:"provider-scope-xml",label:"Provider scope XML",query:facetDiscovery.queryXml,filename:"provider-scope.xml",language:"xml" as const,executable:false}] : []),
-                      ...providerDiscoveryQueries.map(item=>({id:`provider-discovery-${item.id}`,label:item.label,query:item.query,filename:`provider-discovery-${item.id}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}
+                      ...providerDiscoveryQueries.map((item,index)=>({id:`provider-discovery-${index}`,label:item.label,query:item.query,filename:`provider-discovery-${index}.sparql`,language:"sparql" as const,addr:item.addr,personalRead:true,executable:Boolean(item.addr)}))]}
                     /> },
                     { id: "group", label: isGroupByFacet ? "Stop grouping" : "Group results", icon: <UsersRound className="size-4"/>,
                       when: workspaceTab === "browse" && !widget.excluded, disabled: !canGroupByFacet, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<UsersRound className="size-4" aria-hidden="true" />), {"type":"button", "disabled":(!canGroupByFacet), "aria-pressed":(isGroupByFacet), "onClick":(() => {
@@ -317,16 +371,15 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                             setGroupByPropertyUri(groupOptionKey);
                             setCentralTab("groups");
                           }
-                        }), "className":(`disabled:pointer-events-none disabled:opacity-30 ${isGroupByFacet ? "border-sky-300 bg-sky-200 text-sky-800 hover:bg-sky-200 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""}`), "aria-label":(isGroupByFacet ? `Stop grouping by ${facetPropertyLabel(widget.uri)}` : `Group results by ${facetPropertyLabel(widget.uri)}`)})} /><TooltipContent>{isGroupByFacet ? `Stop grouping by ${facetPropertyLabel(widget.uri)}` : canGroupByFacet ? `Group results by ${facetPropertyLabel(widget.uri)}` : "Select this property in the active query before grouping by it"}</TooltipContent></Tooltip> },
+                        }), "className":(`disabled:pointer-events-none disabled:opacity-30 ${isGroupByFacet ? "border-sky-300 bg-sky-200 text-sky-800 hover:bg-sky-200 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""}`), "aria-label":(isGroupByFacet ? `Stop grouping by ${facetHeaderLabel}` : `Group results by ${facetHeaderLabel}`)})} /><TooltipContent>{isGroupByFacet ? `Stop grouping by ${facetHeaderLabel}` : canGroupByFacet ? `Group results by ${facetHeaderLabel}` : "Select this property in the active query before grouping by it"}</TooltipContent></Tooltip> },
                     { id: "regex", label: "Create named regex filter", icon: <Regex className="size-4"/>, when: isStringFacet,
                       render: <NamedRegexCreateButton relationship={boundNode} propertyUri={widget.uri} /> },
                     { id: "derived", label: "Extract approved derived facets", icon: <Braces className="size-4"/>, when: Boolean(boundNode),
                       render: null },
-                    { id: "use-as-label", label: boundNode?.attributes.isLabel === "true" ? "Remove resource label" : "Use as resource label", icon: <Tag className="size-4"/>, when: Boolean(boundNode && predicateDatatypes.some(isStringLiteralDatatype)), render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<span className="relative inline-flex"><Tag className="size-4" aria-hidden="true"/><Plus className="absolute -right-1 -top-1 size-2.5" aria-hidden="true"/></span>), {"type":"button","aria-pressed":(boundNode?.attributes.isLabel === "true"),"onClick":(()=>{if(boundNode)setNodeAttribute(boundNode.id,"isLabel",boundNode.attributes.isLabel === "true" ? null : "true");}),"aria-label":(boundNode?.attributes.isLabel === "true" ? "Stop using this facet as a resource label" : "Use this facet as a resource label"),"className":(boundNode?.attributes.isLabel === "true" ? "border-primary bg-accent text-foreground" : "")})}/><TooltipContent>{boundNode?.attributes.isLabel === "true" ? "Remove this predicate from resource labels" : "Use this predicate as a resource label"}</TooltipContent></Tooltip> },
                     { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>,
                       when: hasFacetDecorationAction(alias?.target.name === "property-of" ? "reverse" : "forward", widget.uri, alias?.id),
                       render: <FacetDecorationControl direction={alias?.target.name === "property-of" ? "reverse" : "forward"} iri={widget.uri} anchorId={alias?.id}/> },
-                    { id: "remove", label: `Remove ${facetPropertyLabel(widget.uri)} facet`, icon: <Trash2 className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Trash2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => {
+                    { id: "remove", label: `Remove ${facetHeaderLabel} facet`, icon: <Trash2 className="size-4"/>, render: <Tooltip><TooltipTrigger render={completeFacetButton(facetButtonFactory(<Trash2 className="size-4" aria-hidden="true" />), {"type":"button", "onClick":(() => {
                         // IDs are normalized at share-URL/query-store ingress. Use
                         // the exact node that generated this widget, not a URI
                         // search or a legacy property-filter-* UI-key prefix.
@@ -334,29 +387,30 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                         // notification reconciles all Personal facet instances.
                         const nodeId = alias?.id ?? boundNode?.id;
                         if (nodeId) guardedDeleteQueryNode(nodeId);
-                      }), "aria-label":(`Remove ${widget.excluded ? `Excluded: ${facetPropertyLabel(widget.uri)}` : facetPropertyLabel(widget.uri)} widget`)})} /><TooltipContent>{`Remove ${facetPropertyLabel(widget.uri)} facet`}</TooltipContent></Tooltip> },
+                      }), "aria-label":(`Remove ${widget.excluded ? `Excluded: ${facetHeaderLabel}` : facetHeaderLabel} widget`)})} /><TooltipContent>{`Remove ${facetHeaderLabel} facet`}</TooltipContent></Tooltip> },
                   ]}/>
                 </div>
                 {widget.error ? <span className="inline-flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 text-xs text-destructive" aria-live="polite">
                   Update failed
-                  <ErrorDetails prefix={`Personal facet ${facetPropertyLabel(widget.uri)}`} error={widget.error}
+                  <ErrorDetails prefix={`Personal facet ${facetHeaderLabel}`} error={widget.error}
                     onRetry={() => retryMaestroComponent(`personal:${widgetKey}`)} />
                 </span> : <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground" aria-live="polite">
                   {widget.loading ? <ElapsedStatus label="Updating…" category="personal" operationClock={facetDiscovery?.requests?.get(widgetKey)?.clock} /> : shortenCount(widget.values.length)}
                 </span>}
             </WidgetHeader>
-              {tagCloudProvider && providerEnabled && (
-                <PersonalTagCloud property={widget.uri} values={widget.values} tree={queryTree}
-                  stylesheet={selectedProviderChoice.stylesheet} providerUri={selectedProviderChoice.uri}
-                  componentUrn={`urn:maestro:component:personal-tag-cloud:${encodeURIComponent(widgetKey)}`}
+              {selectedProviderChoice && providerEnabled && (
+                <PersonalFacetProvider property={widget.uri} values={widget.values} tree={queryTree}
+                  stylesheet={selectedProviderChoice.stylesheet} providerUri={selectedProviderChoice.uri} shapeUri={selectedProviderChoice.shapeUri}
+                  componentUrn={`urn:maestro:component:personal-facet-provider:${encodeURIComponent(widgetKey)}:${encodeURIComponent(selectedProviderChoice.uri)}`}
                   selected={boundNode} busy={widget.loading} error={widget.error}
+                  populationEvidence={widget.populationEvidence}
+                  providerAnnotations={selectedProviderChoice.annotations}
                   foregroundCoordinator={workspace.foregroundCoordinator}
                   foregroundOwner={workspace.foregroundOwner}
                   foregroundGeneration={workspace.foregroundGeneration}
                   foregroundReady={endpointReadyForQuery} />
               )}
-              {(!tagCloudProvider || !providerEnabled) && (
-                <>
+              <div data-maestro-facet-values="true" className={selectedProviderChoice && providerEnabled ? "hidden" : "contents"}>
               {!widget.loading &&
                 !widget.error &&
                 widget.values.length === 0 && (
@@ -436,13 +490,17 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                             {selectedValues.map(value => {
                               const valueIndex = orderedValues.indexOf(value);
                               const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
-                              const valueLabel = value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.uri);
+                              const valueShortform = value.shortform ?? compactFctIri(value.uri);
+                              const existingValueTitle = value.title && value.title !== value.uri && value.title !== valueShortform;
+                              const valueLabel = value.termType === "uri"
+                                ? (existingValueTitle ? value.title! : knownUriLabel(value.uri) ?? value.title ?? toLabel(value.uri, "OBJECT", true))
+                                : value.title || value.uri;
                               const binding = groupValueBinding(value);
                               return <div key={facetValueKey(value)} className="flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-sm">
                                 <input id={valueInputId} type="checkbox" checked disabled={widget.loading}
                                   onChange={() => changeFacetValue({ text: binding.text, datatype: binding.datatype, ...(binding.lang ? { lang: binding.lang } : {}) }, false)}
                                   aria-label={`Unselect ${valueLabel}`} className="size-4 shrink-0 accent-current"/>
-                                <span className="min-w-0 flex-1 break-words">{valueLabel}</span>
+                                <span about={value.termType === "uri" ? value.uri : undefined} className="min-w-0 flex-1 break-words">{valueLabel}</span>
                                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{facetMembershipCount(value) === undefined ? "—" : shortenCount(facetMembershipCount(value)!)}</span>
                               </div>;
                             })}
@@ -467,7 +525,11 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                           const groupedCount = facetMembershipCount(value);
                           const isZeroCount = groupedCount === 0;
                           const valueInputId = `personal-facet-value-${personalWidgets.indexOf(widget)}-${valueIndex}`;
-                          const valueLabel = value.title || (value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.uri);
+                          const valueShortform = value.shortform ?? compactFctIri(value.uri);
+                              const existingValueTitle = value.title && value.title !== value.uri && value.title !== valueShortform;
+                              const valueLabel = value.termType === "uri"
+                                ? (existingValueTitle ? value.title! : knownUriLabel(value.uri) ?? value.title ?? toLabel(value.uri, "OBJECT", true))
+                                : value.title || value.uri;
                           const imageSource = imageFacetSource(value);
                           const imageValue = Boolean(imageSource);
                           return (
@@ -490,7 +552,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                                   event.currentTarget.checked,
                                 );
                               }}
-                              aria-label={`Bind ${facetPropertyLabel(widget.uri)} to ${value.termType === "uri" ? toLabel(value.uri, "OBJECT") : value.title || value.uri}`}
+                              aria-label={`Bind ${facetHeaderLabel} to ${value.termType === "uri" ? toLabel(value.uri, "OBJECT", true) : value.title || value.uri}`}
                               className="size-4 shrink-0 accent-current aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40"
                               aria-invalid={isZeroCount ? true : undefined}
                             />
@@ -499,10 +561,11 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                               <Tooltip><TooltipTrigger render={<button
                                 type="button"
                                 onClick={() => scrollToGroupForFacetValue(value)}
+                                about={value.termType === "uri" ? value.uri : undefined}
                                 className={`min-w-0 flex-1 cursor-pointer break-words text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isZeroCount ? "text-destructive" : ""}`}
                               >{imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}{valueLabel}</button>} /><TooltipContent>{`Scroll to group ${valueLabel}`}</TooltipContent></Tooltip>
                             ) : (
-                              <label htmlFor={valueInputId} className={`min-w-0 flex-1 break-words cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}>
+                              <label about={value.termType === "uri" ? value.uri : undefined} htmlFor={valueInputId} className={`min-w-0 flex-1 break-words cursor-pointer ${isZeroCount ? "text-destructive" : ""}`}>
                                 {imageValue && <img src={imageSource!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} className="mb-1 block h-16 max-w-28 rounded border border-border object-contain" />}
                                 {valueLabel}
                               </label>
@@ -518,8 +581,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     </>
                   );
                 })()}
-                </>
-              )}
+              </div>
           </WidgetArticle>
           </FacetProviderProgress>
           );

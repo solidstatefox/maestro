@@ -1,0 +1,36 @@
+# Declarative URL parameter value builders.
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix maestro: <gttp://ggg.maestro.ecosys/ns/maestro#> .
+@prefix url: <https://w3id.org/maestro/url-builder#> .
+@prefix qudt: <http://qudt.org/schema/qudt/> .
+@prefix unit: <http://qudt.org/vocab/unit/> .
+@prefix icu: <gttp://ggg.maestro.ecosys/ns/icu#> .
+
+url:ParameterValueBuilder a owl:Class ;
+    rdfs:label "URL parameter value builder"@en ;
+    rdfs:comment "Declares the source, target unit and formatter used to construct a URL parameter value."@en .
+
+url:VirtuosoQueryTimeout
+    a url:ParameterValueBuilder ;
+    rdfs:label "Virtuoso query timeout builder"@en ;
+    maestro:source <urn:maestro:component:sheet:timeouts> ;
+    maestro:sourceUnit unit:MilliSEC ;
+    qudt:unit unit:MilliSEC ;
+    rdfs:comment "Passes the Sheet timeout to Virtuoso's timeout URL parameter in milliseconds."@en .
+
+url:WikidataQueryTimeout
+    a url:ParameterValueBuilder ;
+    rdfs:label "Wikidata query timeout builder"@en ;
+    maestro:source <urn:maestro:component:sheet:timeouts> ;
+    maestro:sourceUnit unit:MilliSEC ;
+    qudt:unit unit:SEC ;
+    icu:formatter icu:NumberFormat ;
+    icu:locale "en" ;
+    icu:style "unit" ;
+    icu:unit "second" ;
+    icu:unitDisplay "narrow" ;
+    icu:useGrouping false ;
+    icu:maximumFractionDigits 3 ;
+    rdfs:comment "Formats the numeric Sheet timeout in seconds for the Wikidata timeout URL parameter, producing values such as 23s."@en .
+ 

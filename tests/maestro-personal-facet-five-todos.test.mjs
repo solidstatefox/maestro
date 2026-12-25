@@ -6,13 +6,14 @@ import { GRAPH, resolveGraph } from '../src/constants.ts';
 import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveMatchesQuery } from '../src/lib/personal-perspective-ids.ts';
 const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 
-test('Generic Personal provider discovery accepts direct, nested, and SHACL alternative paths', () => {
+test('Generic Personal provider discovery selects SHACL input shapes and direction-aware paths', () => {
   const source = read('src/lib/client-facet-providers.ts');
   assert.match(source, /\?widget a mui:FacetWidget/);
-  assert.match(source, /\?shape sh:path \?property/);
-  assert.match(source, /sh:property\/sh:path/);
-  assert.match(source, /sh:or\/rdf:rest\*\/rdf:first\/sh:property\/sh:path/);
-  assert.match(source, /FILTER NOT EXISTS \{ \?shape mui:facetDirection \?facetDirection \}/);
+  assert.match(source, /\(mui:accepts\|mui:inputShape\) \?shape/);
+  assert.match(source, /\?propertyShape sh:path \?declaredPath/);
+  assert.match(source, /\(\(sh:or\|sh:and\|sh:xone\)\/rdf:rest\*\/rdf:first\)\*\/sh:property/);
+  assert.match(source, /FILTER \(\(BOUND\(\?declaredPath\) && \?declaredPath = \?property\) \|\| \?applicabilityStage = "xslt"\)/);
+  assert.match(source, /facetDirectionFromQuery/);
 });
 
 test('Personal facet tray restores its previous inter-button spacing', () => {
@@ -49,8 +50,8 @@ test('The /fct response parser is the sole append-only datatype registry writer'
   assert.match(parser, /if \(evidenceStatus === "complete" && datatypeEvidence\.length\) \{[\s\S]*?updatePredicateDatatypeEvidence\(datatypeEvidence\)/);
   assert.match(parser, /await flushPredicateDatatypeEvidenceWrites\(\)/);
   assert.match(client, /await flushPredicateDatatypeEvidenceWrites\(\)/);
-  assert.match(storage, /dateFormats: PredicateDateFormatEvidence\[\]/);
-  assert.match(storage, /nativeFinite: boolean \| null/);
+  assert.match(storage, /type PredicateDatatypeEvidence =/);
+  assert.doesNotMatch(storage, /dateFormats|nativeFinite|numericLexical/);
   assert.match(storage, /Only \/fct response parsing may write the predicate datatype registry/);
   assert.match(storage, /The predicate datatype registry can only be removed by clearing the entire Maestro IndexedDB/);
   assert.match(storage, /const protectedKeys = keys\.filter\(key => key !== PREDICATE_DATATYPE_REGISTRY_KEY\)/);
@@ -110,13 +111,18 @@ test('Browse live XML Update and Cancel share the Back to Query toolbar row', ()
   assert.doesNotMatch(source, /liveQueryXmlEditing && <div className="mb-2 flex items-center gap-2"/);
 });
 
-test('Personal facet inspector scopes provider tabs and exposes Tag Cloud co-occurrence SPARQL', () => {
+test('Personal facet Code Block exposes exactly Validation and Discovery query tabs', () => {
   const personal = read('src/canvas/left/personal-widget-cards.tsx');
-  const cloud = read('src/canvas/left/personal-tag-cloud.tsx');
-  assert.match(personal, /providerDiscoveryQueries = discoveryQueries\.filter/);
-  assert.match(personal, /tag-cloud-cooccurring-sparql/);
-  assert.match(personal, /onInspectorQuery=\{/);
-  assert.match(cloud, /compileFctXmlToSparql\(projectionXml\)/);
+  const categories = read('src/canvas/left/filter-pane.tsx');
+  assert.match(personal, /facetValidationQueries = discoveryQueries\.filter/);
+  assert.match(personal, /primaryTabLabel="Validation"/);
+  assert.match(personal, /label:"Discovery"/);
+  assert.match(personal, /FacetValidationIndicator/);
+  assert.match(categories, /categoryValidationQueries = classPresentation\.discoveryQueries\.filter/);
+  assert.match(categories, /primaryTabLabel="Validation"/);
+  assert.match(categories, /label:"Discovery"/);
+  assert.match(categories, /FacetValidationIndicator/);
+  assert.doesNotMatch(personal, /provider-scope-xml|personalFacetInspectorQueries/);
 });
 
 test('Tensor authoring expands declared CURIEs before registry function lookup', () => {
@@ -190,8 +196,15 @@ test('SHACL provider discovery expands query-local CURIEs before SPARQL VALUES a
   const perspective = read('src/lib/personal-perspective-ids.ts');
   assert.ok(iri.includes('export function fctQueryIriContext(queryXml: string)'));
   assert.ok(providers.includes('fctQueryIriContext(namespaceQueryXml)'));
-  assert.ok(providers.includes('const values = properties.map'));
-  assert.ok(providers.includes('FILTER NOT EXISTS { ?shape mui:facetDirection ?facetDirection }'));
+  assert.ok(providers.includes('(mui:accepts|mui:inputShape) ?shape'));
+  assert.ok(providers.includes('?shape a mui:InputShape, sh:NodeShape'));
+  assert.ok(providers.includes('?propertyShape sh:path ?declaredPath'));
+  assert.ok(providers.includes('(sh:or|sh:and|sh:xone)'));
+  assert.ok(!providers.includes('?shape sh:path ?property'));
+  assert.ok(providers.includes('FILTER (!BOUND(?facetDirection))'));
+  assert.ok(providers.includes('readFacetShaclEvidence'));
+  assert.ok(providers.includes('validateClientShaclRows'));
+  assert.ok(!providers.includes('evidenceBased'));
   assert.ok(reads.includes('classes.map(value => iriContext.expand(value.trim()))'));
   assert.ok(scope.includes('iriContext.expand((node.getAttribute("iri") ?? "").trim())'));
   assert.ok(perspective.includes('const personalBase = addressGraph.slice(0, graphFragment)'));
@@ -216,13 +229,19 @@ test('Categories and Personal facets use the same Selected, pagination, and resu
   assert.doesNotMatch(cards, /TemporalFacetContent|NumericFacetContent/);
 });
 
-test('Numeric and Date Personal facet provider paths are retired', () => {
+test('Generic provider discovery keeps the manifest-backed numeric SHACL provider without bespoke renderers', () => {
   assert.equal(fs.existsSync(new URL('../graph/numeric/provider.ttl', import.meta.url)), false);
   assert.equal(fs.existsSync(new URL('../src/canvas/left/personal-numeric-facet.tsx', import.meta.url)), false);
   const manifest = JSON.parse(read('graph/manifest.json'));
-  assert.equal(manifest['numeric/provider.ttl'], undefined);
+  assert.ok(manifest['shacl-policies/numeric/provider.ttl']);
+  const numeric = read('graph/shacl-policies/numeric/provider.ttl');
+  assert.match(numeric, /mui:inputShape/);
+  assert.match(numeric, /mui:applicabilityStage "xslt"/);
+  assert.match(numeric, /sh:path mui:finiteNumericPopulation/);
   const discovery = read('src/lib/client-facet-providers.ts');
   assert.match(discovery, /\?widget a mui:FacetWidget/);
+  assert.match(discovery, /\(mui:accepts\|mui:inputShape\) \?shape/);
+  assert.match(discovery, /applicabilityStage === "xslt"/);
   assert.doesNotMatch(discovery, /NumericRangeFacetWidget|DateRangeFacetWidget/);
 });
 

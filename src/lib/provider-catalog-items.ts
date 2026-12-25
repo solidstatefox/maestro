@@ -3,7 +3,7 @@
 import { fctProjectPage, type Projection } from "./fct-client";
 import type { ProviderKind, ProviderCatalogItem } from "@/lib/provider-catalog-xslt";
 import { toLabel } from "@/lib/uri-labels";
-import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
+import { readClientPolicyApprovals, readClientProviderScriptPermissions } from "@/lib/client-policy-approvals";
 
 const mui = "gttp://ggg.maestro.ecosys/ns/ui#";
 const rdf = "http://www.w3.org/2000/01/rdf-schema#";
@@ -38,10 +38,12 @@ export async function providerItemsFromFct(
   // client-policy metadata: a listed provider is effectively Approved only
   // while a current curator is Approved for its implementation digest.
   let approvals = new Map<string,"Approved" | "Pending" | null>();
+  let scriptPermissions = new Map<string,boolean>();
   if (bookmarked && uris.length) {
     try {
       const entries = await readClientPolicyApprovals(uris.slice(0,500), signal, "ProviderApprovalLookup", {tab:"view",ribbon:`providers:${providerKind}`});
       approvals = new Map(entries.map(entry=>[entry.uri,entry.status]));
+      if(providerKind!=="policies"&&providerKind!=="curators") scriptPermissions=await readClientProviderScriptPermissions(uris.slice(0,500),signal,{tab:"view",ribbon:`providers:${providerKind}`});
     } catch (error) {
       if (signal?.aborted) throw error;
       // A missing/invalid approval policy only disables approval actions. It
@@ -61,6 +63,7 @@ export async function providerItemsFromFct(
       target: resolvedTarget,
       detail,
       activation: activation(providerKind, resolvedTarget),
+      ...(providerKind!=="policies"&&providerKind!=="curators"&&bookmarked?{scriptPermission:String(scriptPermissions.get(record.uri)===true)}:{}),
       ...(bookmarked ? {
         bookmarked: "true", status,
         triggeredBy: "", lastRequestedBy: "", lastRequestDate: "",

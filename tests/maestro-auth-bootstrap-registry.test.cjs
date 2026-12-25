@@ -1,16 +1,15 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');
 const read=p=>fs.readFileSync(p,'utf8');
-const mapping=JSON.parse(read('graph/graph-registry.json'));
 const manifest=JSON.parse(read('graph/manifest.json'));
-test('one file-backed graph registry is authoritative for all seed destinations',()=>{
-  assert.equal(mapping['state-machines'],'{base}/state-machines');
-  assert.equal(mapping.status,'{base}/status');
+const constants=read('src/constants.ts');
+test('TypeScript constants are authoritative for all core named graphs',()=>{
+  for(const iri of ['{base}/state-machines','{base}/status','{base}/shacl/policies','{base}/graph/servers','{base}/tensor','{base}/builder'])
+    assert.ok(constants.includes(JSON.stringify(iri)),`missing TypeScript graph IRI: ${iri}`);
   assert.equal(manifest['maestro-status-machines.ttl'],'state-machines');
-  for(const [file,key] of Object.entries(manifest))
-    assert.ok(mapping[key],`${file} references missing graph key ${key}`);
-  assert.equal(mapping.tensor,'{base}/tensor');
+  for(const key of Object.values(manifest)) assert.ok(new RegExp(`\\b\\w+: "\${key}"`).test(constants),`missing graph key ${key}`);
+  assert.equal(fs.existsSync('graph/graph-registry.json'),false);
   assert.deepEqual([...new Set(Object.values(manifest))].sort(),
-    ['graphs','ontology-cache','otc-transcoders','shacl-policies','state-machines','tensor'].sort());
+    ['builder','graphs','ontology-cache','otc-transcoders','shacl-policies','state-machines','tensor'].sort());
   const tensorManifest=Object.entries(manifest).filter(([file,key])=>key==='tensor');
   assert.ok(tensorManifest.length>0);
   for(const [file] of tensorManifest) assert.ok(file.startsWith('tensor/'),file);

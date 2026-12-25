@@ -107,3 +107,10 @@ test('genuine HTTP 400 is saved as degraded RDF evidence and remains amber for i
  assert.equal(f.updates[0].type,'recordGraphServerStatusBatch');assert.equal(f.updates[0].observations[0].state,'degraded');assert.equal(f.updates[0].observations[0].status,400);
  assert.equal(f.events.length,2);assert.equal(f.api.graphStatusDaily([{created:new Date(at).toISOString(),state:'degraded',status:400},{created:new Date(at+1).toISOString(),state:'ok',status:200}])[0].value,2);
 });
+
+test('graph-server software enrichment preserves state identity when metadata is unchanged',()=>{
+  const w=source('src/canvas/utils/workspace-controller.tsx');
+  const effect=w.slice(w.indexOf('const viewSoftwareKey ='),w.indexOf('useEffect(() => {',w.indexOf('const viewSoftwareKey =')+1));
+  assert.match(effect,/existing\?\.product === value\.product && existing\.version === value\.version/);
+  assert.match(effect,/return next \?\? current/);
+});

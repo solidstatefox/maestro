@@ -20,19 +20,20 @@ const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 const iri = (value: string) => `<${value.replace(/[<>"{}|^`\\\s]/g, "")}>`;
 
-let loadedSessionKey = "";
 let loadedEntries: {id:string;pattern:string}[] = [];
-export function currentSessionKinds(){return loadedEntries;}
-export function restoreSessionKinds(addr:string,base:string,entries:{id:string;pattern:string}[]):void{
-  hydrateMaestroKinds(entries);loadedEntries=entries;loadedSessionKey=`${addr}\u0000${base}`;
+let loadedVerified=false;
+export function currentSessionKinds(){return loadedVerified?loadedEntries:[];}
+export function restoreSessionKinds(addr:string,base:string,entries:{id:string;pattern:string}[],verified=true):void{
+  loadedEntries=entries;loadedVerified=verified;
+  if(verified)hydrateMaestroKinds(entries);else clearMaestroKinds();
 }
 let generation = 0;
-const inFlight = new Map<string, Promise<void>>();
+const inFlight = new Map<string, Promise<{id:string;pattern:string}[]>>();
 
-export async function loadMaestroKinds(signal?: AbortSignal, authority: PersonalTransportAuthority = "view"): Promise<void> {
+export async function loadMaestroKinds(signal?: AbortSignal, authority: PersonalTransportAuthority = "view", options:{apply?:boolean}={}): Promise<{id:string;pattern:string}[]> {
   if (authority === "personal-initialization" && !signal) throw new Error("Kinds initialization requires its XState signal.");
   const ctx = await personalContext();
-  const key = `${ctx.addr}\u0000${ctx.base}`;
+  const key = JSON.stringify([ctx.addr,ctx.base]);
   // Always re-read the authoritative provider list during seeding. The
   // saved session snapshot is a comparison baseline, never freshness proof.
   const existing = inFlight.get(key);
@@ -51,7 +52,7 @@ export async function loadMaestroKinds(signal?: AbortSignal, authority: Personal
       }
     } ORDER BY ?provider ?kind ?pattern`;
     const rows = await selectPersonal(query, ctx, signal,"client-kinds:loadMaestroKinds",authority,{tab:"personal",ribbon:"session"});
-    if (signal?.aborted || currentGeneration !== generation) return;
+    if (signal?.aborted || currentGeneration !== generation) return [];
     const entries = rows.flatMap((row) => {
       if (row.provider?.type !== "uri" || row.kind?.type !== "uri") return [];
       const kindUri = row.kind.value;
@@ -60,17 +61,18 @@ export async function loadMaestroKinds(signal?: AbortSignal, authority: Personal
       const kindId = kindUri.slice(Math.max(kindUri.lastIndexOf("/"), kindUri.lastIndexOf("#")) + 1);
       return [{ id: kindId, pattern }];
     });
-    restoreSessionKinds(ctx.addr,ctx.base,entries);
+    if(options.apply!==false)restoreSessionKinds(ctx.addr,ctx.base,entries);
+    return entries;
   })();
   inFlight.set(key, task);
-  try { await task; }
+  try { return await task; }
   finally { if (inFlight.get(key) === task) inFlight.delete(key); }
 }
 
 export function resetMaestroKinds(): void {
   generation++;
-  loadedSessionKey = "";
   loadedEntries=[];
+  loadedVerified=false;
   inFlight.clear();
   clearMaestroKinds();
 }

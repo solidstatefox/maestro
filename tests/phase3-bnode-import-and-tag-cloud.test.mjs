@@ -30,3 +30,29 @@ test('Blank-node XState gate permits same-key reload after failure or a prior ca
   assert.doesNotMatch(lifecycle, /ambiguous:\s*\{/);
   assert.match(lifecycle, /termType === "bnode"/);
 });
+
+test('Tag Cloud delegates co-occurrence query construction to the shared FCT query API', () => {
+  const provider = source('graph/shacl-policies/tag-cloud/provider.ttl');
+  const queryApi = source('src/lib/fct-query-api.ts');
+  const bridge = source('src/lib/maestro-provider-dom.ts');
+  const derived = source('src/lib/fct-query-derived.ts');
+  assert.match(provider, /api\.createCooccurringQuery\(queryText, root\.dataset\.property \|\| "", root\.dataset\.nodeId \|\| "", signal\)/);
+  assert.doesNotMatch(provider, /<xsl:template match="\/tag-cloud-query">/);
+  assert.doesNotMatch(provider, /encode-for-uri\(\$property\)|tag-cloud-projection-|query-copy/);
+  assert.match(queryApi, /createCooccurringPropertyWidgetQuery/);
+  assert.match(bridge, /createCooccurringQuery: \(queryXml, propertyUri, selectedNodeId, signal\)/);
+  assert.match(bridge, /parseFctAuthoringTree\(queryXml\)/);
+  assert.match(bridge, /createCooccurringPropertyWidgetQuery\(sourceTree, propertyUri, selectedNodeId\)/);
+  assert.match(derived, /const projectionIdentity = nextFctQueryId\(data\)/);
+  assert.match(derived, /id: projectionIdentity\.id/);
+  assert.match(derived, /ctr: projectionIdentity\.ctr/);
+});
+
+test('Calendar date validation and normalization emit balanced SPARQL grouping', () => {
+  const calendar = source('graph/shacl-policies/calendar/provider.ttl');
+  assert.match(calendar, /BIND \(isLiteral\(<\/xsl:text>/);
+  const usExpression = calendar.match(/<xsl:variable name="us-expression">([\s\S]*?)<\/xsl:variable>/)?.[1] ?? '';
+  assert.match(usExpression, /"\$3-\$1-\$2"\)\)\)<\/xsl:text>/);
+  assert.doesNotMatch(usExpression, /"\$3-\$1-\$2"\)\)\)\)<\/xsl:text>/);
+  assert.match(calendar, /SUBSTR\(<\/xsl:text>[\s\S]*?1, 10\)\)\)\)\<\/xsl:text>/);
+});

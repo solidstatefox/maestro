@@ -28,6 +28,40 @@ export function initialDigestRecord(identity:DigestSessionIdentity, challenge:st
   if(!client.hasAuth || client.digest.scheme.toLowerCase()!=="digest")return null;
   return parseDigestSession({...identity,...client.digest,nc:Number(client.digest.nc)});
 }
+/** Safe metadata for the Authorization header generated for one upstream request. */
+export function digestAuthorizationDiagnostics(authorization:string|null,record:DigestSessionRecord|null,endpoint:string):{
+  present:boolean;scheme:string|null;usernameMatchesSession:boolean|null;realm:string|null;algorithm:string|null;
+  qop:string|null;uri:string|null;noncePresent:boolean;cnoncePresent:boolean;opaquePresent:boolean;
+  responsePresent:boolean;nc:string|null;ncMatchesRecord:boolean|null;endpointMatchesSession:boolean;
+  recordRealm:string|null;recordAlgorithm:string|null;recordQop:string|null;recordNc:number|null;
+  recordHa1Valid:boolean;recordNoncePresent:boolean;recordCnoncePresent:boolean
+} {
+  const read=(name:string)=>authorization?DigestClient.parse(authorization,name)??null:null;
+  const username=read("username"),nc=read("nc");
+  return {
+    present:Boolean(authorization),
+    scheme:authorization?.match(/^\s*([A-Za-z][A-Za-z0-9_-]*)/)?.[1]??null,
+    usernameMatchesSession:record&&username!==null?username===record.username:null,
+    realm:read("realm"),algorithm:read("algorithm"),qop:read("qop"),uri:read("uri"),
+    noncePresent:Boolean(read("nonce")),cnoncePresent:Boolean(read("cnonce")),
+    opaquePresent:Boolean(read("opaque")),responsePresent:Boolean(read("response")),nc,
+    ncMatchesRecord:record&&nc!==null?parseInt(nc,16)===record.nc:null,
+    endpointMatchesSession:Boolean(record&&digestEndpoint(record)===endpoint),
+    recordRealm:record?.realm??null,recordAlgorithm:record?.algorithm??null,recordQop:record?.qop??null,
+    recordNc:record?.nc??null,recordHa1Valid:Boolean(record&&/^[a-f0-9]{32}$/i.test(record.ha1)),
+    recordNoncePresent:Boolean(record?.nonce),recordCnoncePresent:Boolean(record?.cnonce)
+  };
+}
+/** Safe challenge metadata for diagnostics. Never return nonce, opaque, or response values. */
+export function digestChallengeDiagnostics(challenge:string|null):{
+  present:boolean;scheme:string|null;realm:string|null;algorithm:string|null;qop:string|null;stale:boolean|null
+} {
+  if(!challenge)return {present:false,scheme:null,realm:null,algorithm:null,qop:null,stale:null};
+  const scheme=/^\s*([A-Za-z][A-Za-z0-9_-]*)/.exec(challenge)?.[1]??null;
+  const read=(name:string)=>DigestClient.parse(challenge,name)??null;
+  const stale=read("stale");
+  return {present:true,scheme,realm:read("realm"),algorithm:read("algorithm"),qop:read("qop"),stale:stale===null?null:stale.toLowerCase()==="true"};
+}
 export function staleDigestRecord(request:Request,endpoint:string,challenge:string|null):DigestSessionRecord|null {
   const previous=parseDigestSession(decodeDigestCarrier(request));
   if(!previous || digestEndpoint(previous)!==endpoint || !challenge || DigestClient.parse(challenge,"stale")?.toLowerCase()!=="true")return null;

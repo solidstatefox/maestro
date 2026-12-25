@@ -100,12 +100,12 @@ export async function readGraphServerInventory(c:GraphServerInventoryContext,sig
  const published=await readPages(true);
  return incomplete||published.length||!allowDiscovery?published:readPages(false);
 }
-export async function measureGraphServerGraph(c:GraphServerInventoryContext,target:string,signal:AbortSignal,scope:MaestroQueryScope):Promise<Required<GraphStatistics>>{return c.personal?measurePersonalGraph(c.personal,target,signal,scope):parseGraphStatistics(await publicSelect(c.endpoint,publicGraphStatisticsSelect(target),signal,scope));}
+export async function measureGraphServerGraph(c:GraphServerInventoryContext,target:string,signal:AbortSignal,scope:MaestroQueryScope,persistIndex=false):Promise<Required<GraphStatistics>>{return c.personal?measurePersonalGraph(c.personal,target,signal,scope,persistIndex):parseGraphStatistics(await publicSelect(c.endpoint,publicGraphStatisticsSelect(target),signal,scope));}
 
 /** Combined fast path, then at most four independent reads on incomplete
  * aggregates. The caller keeps the row-local diagnostic and cached values. */
-export async function refreshGraphServerStatistics(c:GraphServerInventoryContext,target:string,previous:GraphStatistics,signal:AbortSignal,scope:MaestroQueryScope):Promise<GraphMeasurement>{
- if(c.personal)return refreshPersonalGraphStatistics(c.personal,target,previous,signal,scope);
+export async function refreshGraphServerStatistics(c:GraphServerInventoryContext,target:string,previous:GraphStatistics,signal:AbortSignal,scope:MaestroQueryScope,persistIndex=false):Promise<GraphMeasurement>{
+ if(c.personal)return refreshPersonalGraphStatistics(c.personal,target,previous,signal,scope,persistIndex);
  const pattern=`GRAPH ${iri(target)} { ?s ?p ?o . }`;
  return measureStatisticsWithFallback((q,onIncomplete)=>publicSelect(c.endpoint,q,signal,scope,onIncomplete),pattern,previous,signal);
 }

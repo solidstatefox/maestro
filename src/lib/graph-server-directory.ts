@@ -3,7 +3,8 @@
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageGetPersistent, maestroStorageSet, maestroStorageSetPersistent } from "@/lib/maestro-storage";
 import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, updatePersonal } from "@/lib/client-personal-sparql";
-import type { EndpointOption } from "@/canvas/top/appbar";
+import { browserLog } from "@/lib/maestro-client-logging";
+import type { EndpointOption, EndpointUrlParameters } from "@/canvas/top/appbar";
 
 /** Browser-owned directory: each group owns its servers. Shared is never
  * replaced by a courtesy seed-list refresh, login, or logout. */
@@ -25,6 +26,20 @@ export function validGraphServerUrl(input: string): string | null {
 function sharedEndpoint(url: string): EndpointOption {
   return { id: `shared:${encodeURIComponent(url)}`, label: url, url, group: "Shared" };
 }
+function normalizeUrlParameters(value: unknown): EndpointUrlParameters | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const source = value as Partial<EndpointUrlParameters>;
+  if (typeof source.template !== "string" || !Array.isArray(source.mappings)) return undefined;
+  const mappings = source.mappings.flatMap((item): EndpointUrlParameters["mappings"] =>
+    !!item && typeof item.variable === "string" && /^[A-Za-z][A-Za-z0-9._~-]*$/.test(item.variable) &&
+    typeof item.property === "string" && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(item.property) &&
+    typeof item.required === "boolean"
+      ? [{ variable: item.variable, property: item.property, required: item.required }]
+      : []);
+  if (!mappings.length) return undefined;
+  return { template: source.template, mappings };
+}
+
 export function parseGraphServerDirectory(raw: string | null): GraphServerDirectory {
   if (!raw) return { courtesyDigest: "", groups: { Shared: [] } };
   try {
@@ -40,10 +55,11 @@ export function parseGraphServerDirectory(raw: string | null): GraphServerDirect
         const url = validGraphServerUrl(item.url);
         if (!url || seen.has(url)) continue;
         seen.add(url);
-        if (group === "Shared") groups[group].push(sharedEndpoint(url));
+        const urlParameters = normalizeUrlParameters(item.urlParameters);
+        if (group === "Shared") groups[group].push({ ...sharedEndpoint(url), ...(urlParameters ? { urlParameters } : {}) });
         else groups[group].push({ id: typeof item.id === "string" && item.id ? item.id : `courtesy:${encodeURIComponent(url)}`,
           label: typeof item.label === "string" && item.label ? item.label : url, url, group,
-          schemeInferred: item.schemeInferred === true });
+          schemeInferred: item.schemeInferred === true, ...(urlParameters ? { urlParameters } : {}) });
       }
     }
     return { courtesyDigest: typeof source.courtesyDigest === "string" ? source.courtesyDigest : "", groups };
@@ -84,14 +100,22 @@ export function replaceCourtesyGraphServers(digest: string, entries: readonly En
 const PERSONAL_DIRECTORY_PREDICATE = "urn:maestro:graph-server:directory";
 const PERSONAL_DIRECTORY_DIGEST_PREDICATE = "urn:maestro:graph-server:directoryDigest";
 const PERSONAL_DIRECTORY_SCOPE = { tab: "view", ribbon: "perspectives" } as const;
-function personalDirectorySubject(base: string): string {
-  return resolveGraph(GRAPH.GRAPH_SERVERS, base) + "#courtesy-directory";
+function personalDirectoryNames(base: string): { graph: string; subject: string } {
+  const graph = resolveGraph(GRAPH.GRAPH_SERVERS, base);
+  return { graph, subject: `${graph}#courtesy-directory` };
 }
 function metadataDebug(requestId: string, stage: string, detail: Record<string, unknown>): void {
-  const emit = /(?:failed|invalid)$/.test(stage) ? console.error : console.info;
-  emit("[MAESTRO-GRAPH-METADATA]", { requestId, stage, ...detail });
+  // These diagnostics describe recoverable persistence/hydration fallbacks:
+  // a failed Personal Graph Server write still commits to IndexedDB, and a
+  // failed IndexedDB write can leave the proxy response available in memory.
+  // Keep those on warn so Next.js does not surface expected fallback behavior
+  // as an uncaught Console Error. Invalid metadata remains an error.
+  const level = /invalid$/.test(stage) ? "error" : /failed$/.test(stage) ? "warn" : "info";
+  browserLog[level]("graph.metadata", { requestId, stage, ...detail });
 }
 function directoryForPersonalStore(directory: GraphServerDirectory): GraphServerDirectory {
+  // Hydra definitions are graph-server metadata, not user-local settings.
+  // Keep them with courtesy entries, while Shared URLs remain browser-owned.
   return { courtesyDigest: directory.courtesyDigest,
     groups: Object.fromEntries(Object.entries(directory.groups).filter(([group]) => group !== "Shared")) };
 }
@@ -131,8 +155,7 @@ export async function hydrateGraphServerDirectoryForUi(requestId: string,
   signal?.throwIfAborted();
   try {
     const ctx = await personalContext();
-    const subject = personalDirectorySubject(ctx.base);
-    const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
+    const { graph, subject } = personalDirectoryNames(ctx.base);
     const rows = await selectPersonal(
       `SELECT ?json ?digest WHERE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?json ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?digest . } } LIMIT 2`,
       ctx, signal, "GraphServerDirectory:Read", "view", PERSONAL_DIRECTORY_SCOPE,
@@ -195,8 +218,7 @@ export async function ensureCourtesyDirectoryInPersonalGraphServer(directory: Gr
   try {
     signal?.throwIfAborted();
     const ctx = await personalContext();
-    const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
-    const subject = personalDirectorySubject(ctx.base);
+    const { graph, subject } = personalDirectoryNames(ctx.base);
     const read = () => selectPersonal(
       `SELECT ?json ?digest WHERE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?json ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?digest . } } LIMIT 2`,
       ctx, signal, "GraphServerDirectory:EnsureRead", "view", PERSONAL_DIRECTORY_SCOPE,
@@ -254,8 +276,7 @@ export async function persistCourtesyGraphServers(digest: string, entries: reado
   try {
     signal?.throwIfAborted();
     const ctx = await personalContext();
-    const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
-    const subject = personalDirectorySubject(ctx.base);
+    const { graph, subject } = personalDirectoryNames(ctx.base);
     const update = `DELETE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?oldJson ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?oldDigest . } }
       INSERT { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ${JSON.stringify(json)} ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ${JSON.stringify(digest)} . } }
       WHERE { OPTIONAL { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?oldJson . } }
@@ -313,7 +334,7 @@ export function flattenGraphServerDirectory(directory: GraphServerDirectory): En
     const url = validGraphServerUrl(entry.url);
     if (!url || seen.has(url)) continue;
     seen.add(url);
-    const original = group === "Shared" ? sharedEndpoint(url) : { ...entry, group };
+    const original = group === "Shared" ? { ...sharedEndpoint(url), ...(entry.urlParameters ? { urlParameters: entry.urlParameters } : {}) } : { ...entry, group };
     let id = original.id;
     for (let suffix = 2; ids.has(id); suffix++) id = `${original.id}-${suffix}`;
     ids.add(id);

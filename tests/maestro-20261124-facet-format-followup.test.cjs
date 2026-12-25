@@ -48,7 +48,8 @@ test('Properties named result bindings produce 14 real positive-count predicates
   rows.push(element('row',{},'',[element('column'),column('n','0')]));
   rows.push(element('row',{},'',[column('c1','http://example.org/zero','uri'),column('n','0')]));
   let root=element('facets',{},'',[element('complete',{},'yes'),element('result',{type:'properties'},'',rows)]);
-  const label={toLabel:s=>s};
+  const remembered=[];
+  const label={toLabel:s=>s,rememberShortforms:items=>remembered.push(...items)};
   const parser=readModule('src/canvas/utils/fct-response.ts',{
     '@/lib/upstream-error':readModule('src/lib/upstream-error.ts'),
     '@/lib/fct-node-identity':readModule('src/lib/fct-node-identity.ts',{'../constants':readModule('src/constants.ts')}),
@@ -62,6 +63,33 @@ test('Properties named result bindings produce 14 real positive-count predicates
   assert.deepEqual(response.properties.map(item=>item.uri),expected);
   assert.equal(response.properties[0].count,2);
   assert.ok(response.properties.every(item=>item.count>0));
+  // A facet SAMPLE is an example value, never a resource title. Parsing
+  // Properties and Roles must not run list-result label caching at all.
+  for (const type of ['properties','properties-in']) {
+    root=element('facets',{},'',[element('complete',{},'yes'),element('result',{type},'',[
+      element('row',{},'',[column('c1',expected[0],'uri'),column('n','1'),column('sampleVal','University of Damascus')])])]);
+    const facetResponse=parser.parseFctResponse(type+' fixture');
+    assert.equal(remembered.length,0,type+' SAMPLE must not populate URI labels');
+    const facet=type==='properties'?facetResponse.properties[0]:facetResponse.roles[0];
+    assert.equal(facet.label,expected[0]);
+    assert.equal(facet.example.label,'University of Damascus');
+  }
+  // Even on a list result, an arbitrary literal projection is not a label:
+  // only the compiler-designated c2 binding has that semantic.
+  root=element('facets',{},'',[element('complete',{},'yes'),element('result',{type:'list'},'',[
+    element('row',{},'',[column('c1',expected[0],'uri'),column('sampleVal','University of Damascus')])])]);
+  const listResponse=parser.parseFctResponse('list fixture');
+  assert.equal(listResponse.results[0].title,undefined,'URI identity must not be copied into the optional display title');
+  assert.equal(listResponse.results[0].uri,expected[0]);
+  assert.equal(remembered.length,0);
+  root=element('facets',{},'',[element('complete',{},'yes'),element('result',{type:'list'},'',[
+    element('row',{},'',[column('c1',expected[0],'uri'),column('c2','University label')])])]);
+  const labelledListResponse=parser.parseFctResponse('explicit label fixture');
+  assert.equal(labelledListResponse.results[0].title,'University label');
+  assert.deepEqual(remembered,[{uri:expected[0],label:'University label'}]);
+  root=element('facets',{},'',[element('complete',{},'yes'),element('result',{type:'list'},'',[
+    element('row',{},'',[element('column',{var:'c1',datatype:'uri',label:'Server label'},expected[0]),column('c2','')])])]);
+  assert.equal(parser.parseFctResponse('server label attribute fixture').results[0].title,'Server label');
   root=element('facets',{},'',[element('complete',{},'yes'),element('result',{type:'properties'},'',[
     element('row',{},'',[column('c1',expected[0],'uri')])])]);
   assert.equal(parser.parseFctResponse('count-free fixture').properties[0].count,-1,'count-free recovery does not invent zero');

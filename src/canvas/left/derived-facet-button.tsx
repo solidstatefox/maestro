@@ -188,18 +188,34 @@ const [bifSearch,setBifSearch]=useState("");
 const [bifStage,setBifStage]=useState<DerivedBifStage|null>(null);
 const [refreshingBif,setRefreshingBif]=useState(false);
 const [bifRefreshError,setBifRefreshError]=useState("");
+const [bifProbeRequested,setBifProbeRequested]=useState(false);
 const [bifProgress,setBifProgress]=useState<(BifCatalogProgress & {endpoint:string})|null>(null);
+const bifController=useRef<AbortController|null>(null);
 const activeBifProgress = graphServerUrl && bifProgress?.endpoint === graphServerUrl ? bifProgress : null;
-const bifCatalog: BifFunctionMetadata[] = (activeBifProgress
+const bifCatalog: BifFunctionMetadata[] = !bifProbeRequested ? [] : (activeBifProgress
   ? activeBifProgress.functions
   : graphServer?.metadata?.bif.complete ? graphServer.metadata.bif.functions : [])
   .filter(item=>item.maxArgCount!==0);
 const selectedBif = bifCatalog.find(item => item.canonicalName === bifStage?.canonicalName);
 const matchingBifs = bifCatalog.filter(item => [item.canonicalName,...item.aliases.map(alias=>alias.value),item.returnType?.value ?? ""].join(" ").toLowerCase().includes(bifSearch.trim().toLowerCase()));
 useEffect(() => {
-  if (!open || !graphServerUrl || graphServer?.metadata?.bif.complete) return;
+  bifController.current?.abort();
+  bifController.current = null;
+  setBifProbeRequested(false);
+  setBifProgress(null);
+  setBifRefreshError("");
+  setRefreshingBif(false);
+  return () => bifController.current?.abort();
+}, [graphServerUrl]);
+
+const probeBifs = () => {
+  if (!graphServerUrl || refreshingBif) return;
+  bifController.current?.abort();
   const controller = new AbortController();
+  bifController.current = controller;
+  setBifProbeRequested(true);
   setRefreshingBif(true);
+  setBifProgress(null);
   setBifRefreshError("");
   void loadGraphServerBifCatalog(graphServerUrl, {
     signal: controller.signal,
@@ -217,10 +233,10 @@ useEffect(() => {
   }).catch(error => {
     if (controller.signal.aborted) return;
     setBifRefreshError(error instanceof Error ? error.message : String(error));
+    setBifProbeRequested(false);
     setRefreshingBif(false);
   });
-  return () => controller.abort();
-}, [open,graphServerUrl,graphServer?.metadata?.bif.complete,scope.tab,scope.ribbon]);
+};
 
 useEffect(() => {
   const onProgress = (event: Event) => {
@@ -1368,6 +1384,13 @@ typeof step.length === "string"
     <p className="text-xs text-muted-foreground">
       Functions are enumerated from this Graph Server's Virtuoso BIF registry. The incoming pipeline value is bound to the first argument; remaining arguments are ordered SPARQL expressions.
     </p>
+    {!bifProbeRequested ? <div className="flex flex-col items-start gap-2 rounded border border-dashed p-3">
+      <p className="text-xs text-muted-foreground">Virtuoso BIF registry discovery runs only when requested. It can issue many SPARQL queries.</p>
+      <Button type="button" variant="outline" disabled={!graphServerUrl || refreshingBif} onClick={probeBifs}>
+        {refreshingBif ? "Probing BIFs…" : "Probe BIFs"}
+      </Button>
+      {bifRefreshError && <ErrorDetails prefix="BIF catalog probe" error={bifRefreshError}/>}
+    </div> : <>
     <Input aria-label="Search BIF functions" value={bifSearch} onChange={event=>setBifSearch(event.target.value)} placeholder="Search canonical names and aliases…" />
     <div className="flex items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground">{activeBifProgress ? `${activeBifProgress.completedCount.toLocaleString()} of ${activeBifProgress.functionCount.toLocaleString()} functions loaded` : graphServer?.metadata?.bif.complete ? `${graphServer.metadata.bif.functionCount.toLocaleString()} functions · ${graphServer.metadata.discoveredAt}` : "Catalog not loaded"}</span>
@@ -1437,6 +1460,7 @@ typeof step.length === "string"
         <summary className="cursor-pointer">All server-supplied metadata</summary>
         <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2">{JSON.stringify(selectedBif,null,2)}</pre>
       </details>
+    </>}
     </>}
   </div>
 </TabsContent>}

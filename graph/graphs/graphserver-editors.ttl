@@ -1,0 +1,60 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+@prefix hydra: <http://www.w3.org/ns/hydra/core#> .
+@prefix maestro: <gttp://ggg.maestro.ecosys/ns/maestro#> .
+
+# A Graph Server's editor is distinct from its SPARQL service endpoint.
+# Graph Servers without an explicit maestro:sparqlEditor use schema:url as
+# their editor URL. Only the two WDQS v2 servers need an override.
+maestro:sparqlEditor
+    a rdf:Property ;
+    rdfs:label "SPARQL editor"@en ;
+    rdfs:comment "The interactive SPARQL editor URL associated with a Graph Server."@en ;
+    rdfs:domain schema:EntryPoint ;
+    rdfs:range schema:WebApplication .
+
+maestro:sparqlQuery
+    a rdf:Property ;
+    rdfs:label "SPARQL query text"@en ;
+    rdfs:comment "The SPARQL query text preloaded into an interactive editor."@en .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata>
+    maestro:sparqlEditor <https://query-next.wikidata.org/> .
+
+<https://query-next.wikidata.org/>
+    a schema:WebApplication ;
+    rdfs:label "Wikidata QLever SPARQL editor"@en ;
+    hydra:search <gttp://ggg.maestro.ecosys/ids/dataservers/editors#wikidata> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/editors#wikidata>
+    a hydra:IriTemplate ;
+    hydra:template "https://query-next.wikidata.org/{?query}" ;
+    hydra:mapping <gttp://ggg.maestro.ecosys/ids/dataservers/editors#wikidata-query-mapping> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/editors#wikidata-query-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "query" ;
+    hydra:property maestro:sparqlQuery ;
+    hydra:required true ;
+    rdfs:comment "The WDQS v2 query editor accepts query text in the query URL parameter."@en .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-scholarly>
+    maestro:sparqlEditor <https://query-scholarly-next.wikidata.org/> .
+
+<https://query-scholarly-next.wikidata.org/>
+    a schema:WebApplication ;
+    rdfs:label "Wikidata Scholarly QLever SPARQL editor"@en ;
+    hydra:search <gttp://ggg.maestro.ecosys/ids/dataservers/editors#wikidata-scholarly> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/editors#wikidata-scholarly>
+    a hydra:IriTemplate ;
+    hydra:template "https://query-scholarly-next.wikidata.org/{?query}" ;
+    hydra:mapping <gttp://ggg.maestro.ecosys/ids/dataservers/editors#wikidata-scholarly-query-mapping> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/editors#wikidata-scholarly-query-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "query" ;
+    hydra:property maestro:sparqlQuery ;
+    hydra:required true ;
+    rdfs:comment "The WDQS v2 query editor accepts query text in the query URL parameter."@en .

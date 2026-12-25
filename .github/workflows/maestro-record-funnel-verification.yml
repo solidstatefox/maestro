@@ -1,0 +1,25 @@
+name: Maestro Record funnel query verification
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install exact lockfile dependencies
+        run: npm ci
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+      - name: Verify Record funnel projection
+        run: node --test tests/maestro-record-funnel-query-projection.test.cjs
+      - name: Verify provider script activation
+        run: node --test tests/maestro-calendar-provider-script-activation.test.cjs tests/maestro-facet-provider-stability.test.cjs

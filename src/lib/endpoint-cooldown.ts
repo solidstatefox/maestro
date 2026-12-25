@@ -23,16 +23,29 @@ export function observeEndpointRestriction(url:string,response:Response,now=Date
   cooldowns.set(k,{until,status:response.status,statusText:response.statusText,headers:safeHeaders(response.headers)});
 }
 export function upstreamRequestDiagnostic(response:Response):RequestDiagnostic|undefined{return diagnostics.get(response);}
-export async function restrictedRead(url:string,init:RequestInit,transport:typeof fetch=fetch,endpoint=url):Promise<Response>{
+function requestDiagnostic(url:string,init:RequestInit):Omit<RequestDiagnostic,"dispatched"|"durationMs"> {
+  return {
+    url:sanitizeUpstreamDiagnostic(url,Infinity),
+    method:init.method??"GET",
+    headers:safeHeaders(init.headers),
+    body:typeof init.body==="string"?sanitizeUpstreamDiagnostic(init.body,Infinity):
+      init.body instanceof URLSearchParams?sanitizeUpstreamDiagnostic(init.body.toString(),Infinity):"",
+  };
+}
+
+/** Return a synthetic cooldown response without performing network I/O. */
+export function endpointCooldownResponse(url:string,init:RequestInit,startedAt=Date.now()):Response|undefined {
   init.signal?.throwIfAborted();
-  const start=Date.now(),restriction=endpointRestriction(endpoint,start);
-  const request={url:sanitizeUpstreamDiagnostic(url,Infinity),method:init.method??"GET",headers:safeHeaders(init.headers),body:typeof init.body==="string"?sanitizeUpstreamDiagnostic(init.body,Infinity):init.body instanceof URLSearchParams?sanitizeUpstreamDiagnostic(init.body.toString(),Infinity):""};
-  if(restriction){
-    const seconds=Math.ceil((restriction.until-start)/1000);
-    const response=new Response(`Maestro endpoint cooldown: no upstream request dispatched. Prior HTTP ${restriction.status} ${restriction.statusText}; retry after ${new Date(restriction.until).toISOString()}. Original response headers: ${JSON.stringify(restriction.headers)}`,{status:429,statusText:"Endpoint cooldown",headers:{"content-type":"text/plain; charset=utf-8","retry-after":String(seconds),"x-maestro-endpoint-cooldown":new Date(restriction.until).toISOString(),"x-maestro-cooldown-origin-status":String(restriction.status),"x-maestro-upstream-source":"cooldown"}});
-    diagnostics.set(response,{...request,dispatched:false,durationMs:Date.now()-start});return response;
-  }
-  const response=await transport(url,init);
-  observeEndpointRestriction(endpoint,response);
-  diagnostics.set(response,{...request,dispatched:true,durationMs:Date.now()-start});return response;
+  const restriction=endpointRestriction(url,startedAt);
+  if(!restriction)return undefined;
+  const seconds=Math.ceil((restriction.until-startedAt)/1000);
+  const response=new Response(`Maestro endpoint cooldown: no upstream request dispatched. Prior HTTP ${restriction.status} ${restriction.statusText}; retry after ${new Date(restriction.until).toISOString()}. Original response headers: ${JSON.stringify(restriction.headers)}`,{status:429,statusText:"Endpoint cooldown",headers:{"content-type":"text/plain; charset=utf-8","retry-after":String(seconds),"x-maestro-endpoint-cooldown":new Date(restriction.until).toISOString(),"x-maestro-cooldown-origin-status":String(restriction.status),"x-maestro-upstream-source":"cooldown"}});
+  diagnostics.set(response,{...requestDiagnostic(url,init),dispatched:false,durationMs:Date.now()-startedAt});
+  return response;
+}
+
+/** Record the outcome of a read dispatched by the shared endpoint transaction owner. */
+export function recordEndpointRead(url:string,init:RequestInit,response:Response,startedAt=Date.now()):void {
+  observeEndpointRestriction(url,response);
+  diagnostics.set(response,{...requestDiagnostic(url,init),dispatched:true,durationMs:Date.now()-startedAt});
 }

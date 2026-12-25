@@ -15,6 +15,28 @@ export async function callOpenApiService<T>(service:string,operationId:string,pa
   if(!response.ok)throw new Error(`OpenAPI ${service}/${operationId}: HTTP ${response.status}`);
   return response.json() as Promise<T>;
 }
+
+export type SeedManifestCheck={notModified:boolean;etag:string};
+/** Conditional validation of the build-published seed manifest through the
+ * registered Maestro OpenAPI operation. The service returns 304 without
+ * reading or contacting any personal graph store. */
+export async function checkOpenApiSeedManifest(etag:string|undefined,signal?:AbortSignal):Promise<SeedManifestCheck>{
+  const response=await observeProxyFetch("/proxy/api/service?service=maestroTransport&operationId=seedManifest",{
+    method:"GET",cache:"no-store",credentials:"same-origin",signal,
+    headers:{"x-maestro-debug-source":"urn:maestro:component:SeedManifest","x-maestro-debug-component":"SeedManifest",...(etag?{"If-None-Match":etag}:{})},
+  });
+  const current=response.headers.get("ETag")??"";
+  if(response.status===304){
+    if(!etag)throw new Error("Seed manifest returned 304 without a client validator.");
+    if(current!==etag)throw new Error("Seed manifest 304 did not preserve the requested ETag.");
+    return {notModified:true,etag:current};
+  }
+  if(!response.ok)throw new Error(`OpenAPI maestroTransport/seedManifest: HTTP ${response.status}`);
+  const data=await response.json() as {revision?:unknown};
+  if(typeof data.revision!=="string"||!/^"sha256-[0-9a-f]{64}"$/.test(data.revision)||current!==data.revision)
+    throw new Error("Seed manifest service returned an invalid ETag.");
+  return {notModified:false,etag:current};
+}
 export async function callOpenAiChatCompletions(payload:Record<string,unknown>,signal?:AbortSignal):Promise<Response>{
   const invalid=validateOpenAiChatPayload(payload);if(invalid)throw new Error(invalid);
   const key=await readIteraComputeKey();

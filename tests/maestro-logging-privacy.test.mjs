@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { safeMaestroLogMessage, safeMaestroLogDetails } from "../src/lib/maestro-log-sanitize.ts";
 
 test("a browser diagnostic never contains endpoint IRIs, credentials, or raw SPARQL", () => {
@@ -30,4 +31,10 @@ test("structured details retain safe request metadata and strip graph and auth d
 test("query snapshots and arrays become only bounded counts", () => {
   assert.deepEqual(safeMaestroLogDetails([{ uri: "private" }, { uri: "secret" }]), { itemCount: 2 });
   assert.deepEqual(safeMaestroLogDetails({ previous: [{ uri: "private" }], current: [{ uri: "secret" }], queryRevision: 6 }), { queryRevision: 6 });
+});
+
+test("browser Pino diagnostics serialize as text rather than opaque console objects", () => {
+  const source = readFileSync(new URL("../src/lib/maestro-client-logging.ts", import.meta.url), "utf8");
+  assert.match(source, /browser: \{ asObject: false \}/);
+  assert.doesNotMatch(source, /browser: \{ asObject: true \}/);
 });

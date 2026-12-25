@@ -6,7 +6,8 @@ import { MaestroDebugSettings } from "@/canvas/sheet/debug-settings";
 import { ProviderProperties } from "@/canvas/sheet/provider-properties";
 import { RESULTS_BATCH_SIZE_OPTIONS, LEFT_WIDGET_LIMIT_KEYS, LEFT_WIDGET_LIMIT_OPTIONS, LEFT_WIDGET_LIMIT_LABELS, CENTER_PANEL_LIMIT_STORAGE_KEY, CENTER_GROUP_LIMIT_STORAGE_KEY, RIGHT_PANEL_DESCRIBE_LIMIT_STORAGE_KEY, RIGHT_PANEL_PAGE_LIMIT_STORAGE_KEY, RIGHT_PANEL_DESCRIBE_LIMIT_OPTIONS, RIGHT_PANEL_PAGE_LIMIT_OPTIONS } from "@/canvas/sheet/settings";
 
-import { getLocalStorageUsageBytes, formatStorageBytes } from "@/canvas/sheet/settings";
+import { getLocalStorageUsageBytes, formatStorageBytes, useBrowserLifecycleDetailsSettings, useBrowserTimerSettings, useAskBeforeRunningScriptsSettings } from "@/canvas/sheet/settings";
+import { DEFAULT_TENSOR_EVIDENCE_LIMIT, TENSOR_EVIDENCE_LIMIT_OPTIONS, TENSOR_EVIDENCE_LIMIT_STORAGE_KEY, readTensorEvidenceLimit } from "@/lib/tensor/evidence-limits";
 
 import { FACET_ADD_COUNTS_STORAGE_KEY, FACET_AUTOFILL_STORAGE_KEY, AUTO_CONFIGURED_FACETS_STORAGE_KEY, FACET_EXCLUDE_STORAGE_KEY } from "@/canvas/left/configure";
 
@@ -37,10 +38,11 @@ import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { readBlankNodeRecordLimits, writeBlankNodeRecordLimits, validBlankNodeRecordLimit, type BlankNodeRecordLimits } from "@/lib/bnode/limits";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
-import { loadGraphServerMetadata, type GraphServerMetadata } from "@/lib/server-metadata";
+import { loadGraphServerMetadata, type GraphServerMetadata, type GraphServerIdentityResponse } from "@/lib/server-metadata";
+import { getCachedGraphServerCompilerProfile, getGraphServerCompilerProfileRevision, subscribeGraphServerCompilerProfileCache } from "@/lib/graph-server-compiler-profile-cache";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
@@ -49,6 +51,7 @@ import { selectMaestroCapabilities } from "@/lib/app-lifecycle/access";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
 import { ErrorDetails } from "@/components/ui/error-details";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
 
@@ -56,6 +59,32 @@ const MAESTRO_ALPHABET_LANGUAGES = maestroLanguages;
 const blankNodeLimitDraftFrom = (value: BlankNodeRecordLimits) => ({
   window: String(value.window), rows: String(value.rows), responseMiB: String(value.responseMiB),
 });
+
+/** Download the complete BIF registry diagnostics without expanding the Settings sheet. */
+function downloadBifCatalogDiagnostics(bif: NonNullable<GraphServerMetadata["bif"]>, endpoint: string): void {
+  const summary = bif.registryFunctionCount === undefined
+    ? "BIF catalog could not be fully enumerated; no registry count was available."
+    : `BIF catalog is partial: ${bif.functionCount} of ${bif.registryFunctionCount} registry entries are available.`;
+  const lines = [
+    "Maestro BIF catalog diagnostics",
+    `Graph server: ${endpoint || "Unknown"}`,
+    `Available functions: ${bif.functionCount}`,
+    `Registry entries: ${bif.registryFunctionCount ?? "not reported"}`,
+    "",
+    summary,
+    "Invalid or unreadable entries were excluded; discovered reasoning and Sponger capabilities remain usable.",
+    "",
+    "Issues:",
+    ...(bif.issues ?? []).map(issue => `- ${issue.index >= 0 ? `#${issue.index}: ` : ""}${issue.name || "Registry batch"} — ${issue.reason}`),
+  ];
+  const blob = new Blob([lines.join("\n") + "\n"], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "maestro-bif-catalog-diagnostics.txt";
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 /*
 const sampleResults = [
@@ -113,19 +142,23 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
         graphServerUrlMatches(endpoint.url, liveGraphServerUrl, endpoint.schemeInferred)) ?? null
     : workspace.fctEndpoints.find(endpoint => endpoint.id === workspace.selectedEndpointId) ?? null;
   const graphMetadataEndpoint = liveGraphServerUrl || selectedGraphServer?.url?.trim() || "";
+  const { timersEnabled, setTimersEnabled } = useBrowserTimerSettings();
+  const { lifecycleDetailsEnabled, setLifecycleDetailsEnabled } = useBrowserLifecycleDetailsSettings();
+  const { askBeforeRunningScripts, setAskBeforeRunningScripts } = useAskBeforeRunningScriptsSettings();
   const [discoveredGraphMetadata, setDiscoveredGraphMetadata] = useState<GraphServerMetadata | null>(null);
   const [graphMetadataStatus, setGraphMetadataStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
   const [graphMetadataPhase, setGraphMetadataPhase] = useState("Preparing metadata discovery");
   const [graphMetadataError, setGraphMetadataError] = useState("");
   const [graphMetadataClock, setGraphMetadataClock] = useState<MaestroOperationClock | null>(null);
   const [graphMetadataRetry, setGraphMetadataRetry] = useState(0);
+  const [identityResponseLog, setIdentityResponseLog] = useState<GraphServerIdentityResponse[]>([]);
   const [graphMetadataActor] = useState(() => createMaestroViewDiscoveryController<GraphServerMetadata>("maestro-graph-server-metadata", "graph-server-metadata"));
   const graphMetadataSnapshot = useSyncExternalStore(graphMetadataActor.subscribe, graphMetadataActor.getSnapshot, graphMetadataActor.getSnapshot);
   useEffect(() => { graphMetadataActor.start(); return () => graphMetadataActor.stop(); }, [graphMetadataActor]);
   useEffect(() => {
     const endpoint = graphMetadataEndpoint;
+    setIdentityResponseLog([]);
     if (!endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(null); setGraphMetadataStatus("idle"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
-    if (selectedGraphServer?.metadata?.schemaVersion === 4 && selectedGraphServer?.metadata?.endpoint === endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(selectedGraphServer.metadata); setGraphMetadataStatus("ready"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
     const discoveryKey = endpoint + "#retry:" + graphMetadataRetry;
     const clock = createMaestroOperationClock();
     setDiscoveredGraphMetadata(null); setGraphMetadataStatus("loading"); setGraphMetadataPhase("Checking saved graph-server metadata"); setGraphMetadataError(""); setGraphMetadataClock(clock);
@@ -137,11 +170,12 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
         return maestroQueryFetch(input, { ...init, headers });
       };
       const metadata = await loadGraphServerMetadata(endpoint, signal, transport,
-        software => setGraphMetadataPhase(software.product === "Generic SPARQL Server" ? "Checking generic SPARQL server capabilities" : /graphdb/i.test(software.product) ? "Reading Ontotext GraphDB SYSINFO and capabilities" : `Probing ${software.product} reasoning and Sponger options`),
+        software => setGraphMetadataPhase(software.product === "Generic SPARQL Server" ? "Checking generic SPARQL server capabilities" : /qlever/i.test(software.product) ? "Identified QLever from its QLever-specific result format" : /graphdb/i.test(software.product) ? "Reading Ontotext GraphDB SYSINFO and capabilities" : `Probing ${software.product} reasoning and Sponger options`),
         progress => setGraphMetadataPhase(`Reading BIF catalog: ${progress.completedCount} of ${progress.functionCount} functions`),
         failure => setGraphMetadataPhase(`BIF catalog ${failure.phase} batch ${failure.start}–${failure.end} reported an error`),
         0, { tab: "view", ribbon: "perspectives" },
-        phase => { setGraphMetadataPhase(phase); graphMetadataActor.stage(discoveryKey, phase, signal); });
+        phase => { setGraphMetadataPhase(phase); graphMetadataActor.stage(discoveryKey, phase, signal); },
+        entry => setIdentityResponseLog(previous => [...previous, entry]));
       signal.throwIfAborted(); setDiscoveredGraphMetadata(metadata); setGraphMetadataStatus("ready"); setGraphMetadataPhase("Metadata discovery complete");
       return [metadata];
     });
@@ -157,9 +191,31 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   // Never display capabilities from a different endpoint during selection
   // changes or while an older metadata object is being hydrated.
   const effectiveGraphMetadata =
-    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 4 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint ? selectedGraphServer.metadata : null) ??
+    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 5 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint ? selectedGraphServer.metadata : null) ??
     (discoveredGraphMetadata?.endpoint === graphMetadataEndpoint ? discoveredGraphMetadata : null);
   const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
+  const compilerProfileRevision = useSyncExternalStore(subscribeGraphServerCompilerProfileCache,
+    getGraphServerCompilerProfileRevision, getGraphServerCompilerProfileRevision);
+  const [compilerProfileDelivery, setCompilerProfileDelivery] = useState<{endpointUrl:string;status:string;at:number}|null>(null);
+  useEffect(() => {
+    const onDelivery = (event: Event) => {
+      const detail = (event as CustomEvent<{endpointUrl:string;status:string;at:number}>).detail;
+      if (detail) setCompilerProfileDelivery(detail);
+    };
+    window.addEventListener("maestro-compiler-profile-delivery", onDelivery);
+    return () => window.removeEventListener("maestro-compiler-profile-delivery", onDelivery);
+  }, []);
+  const compilerProfile = useMemo(() => graphMetadataEndpoint
+    ? getCachedGraphServerCompilerProfile(graphMetadataEndpoint) : null,
+    [graphMetadataEndpoint, compilerProfileRevision]);
+  const isVirtuosoProfile = /virtuoso/i.test(effectiveGraphMetadata?.software.product ?? "");
+  const compilerChecks = effectiveGraphMetadata?.compilerCapabilities ?? null;
+  const compilerStatus = (ok: boolean | undefined): "green" | "red" | "amber" =>
+    ok === true ? "green" : ok === false ? "red" : "amber";
+  const compilerStatusClass = (status: "green" | "red" | "amber") =>
+    status === "green" ? "bg-emerald-500" : status === "red" ? "bg-red-500" : "bg-amber-500";
+  const compilerStatusLabel = (status: "green" | "red" | "amber") =>
+    status === "green" ? "Verified" : status === "red" ? "Unavailable" : "Not checked";
   const {
     authSession,
     accessCapabilities, accessController,
@@ -233,6 +289,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     tutorialMode,
     widgetTimeouts,
   } = workspace;
+
   const canClearNow = () => selectMaestroCapabilities(accessController.getSnapshot()).canClearCaches;
   const guardedClear = (action: () => void) => {
     if (!canClearNow()) { toast.add({ title: "Cache clearing unavailable", description: "Finish login and personal graph seeding first.", type: "warning" }); return; }
@@ -294,6 +351,14 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [masterTimeout, setMasterTimeout] = useState(0);
   const [masterLimit, setMasterLimit] = useState("none");
   const [recordDiscoveryLimits, setRecordDiscoveryLimits] = useState(readRecordGraphDiscoveryLimits);
+  const [tensorEvidenceLimit, setTensorEvidenceLimit] = useState(DEFAULT_TENSOR_EVIDENCE_LIMIT);
+  useEffect(() => {
+    let active = true;
+    void initializeMaestroStorage().then(() => {
+      if (active) setTensorEvidenceLimit(readTensorEvidenceLimit(maestroStorageGet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY)));
+    });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     let active = true;
     void initializeMaestroStorage().then(() => {
@@ -362,6 +427,18 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
               <BrowsePaneOrderControl />
               <MaestroDebugSettings active={controlsSheetOpen} />
               <ProviderProperties active={controlsSheetOpen} />
+              <div className="flex items-center justify-between gap-3 rounded-md border p-3">
+                <div className="min-w-0">
+                  <Label htmlFor="maestro-ask-before-running-scripts">Ask before running scripts</Label>
+                  <p className="mt-1 text-xs text-muted-foreground">When enabled, Maestro checks the provider's current implementation permission before running its scripts. When disabled, the script-permission lookup and prompt are bypassed.</p>
+                </div>
+                <Switch
+                  id="maestro-ask-before-running-scripts"
+                  checked={askBeforeRunningScripts}
+                  onCheckedChange={setAskBeforeRunningScripts}
+                  aria-label="Ask before running scripts"
+                />
+              </div>
 
               {workspace.accessCapabilities.canUsePersonalStore && authSession && (
               <div className="flex flex-col gap-3 rounded-md border p-3">
@@ -415,6 +492,20 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     <p className="mt-1 text-xs text-muted-foreground">Send proxy requests, responses and diagnostic errors to the browser Console.</p>
                   </div>
                   <Switch id="maestro-browser-logging" checked={browserLogging} onCheckedChange={setBrowserLogging} aria-label="Browser Console logging" />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <Label htmlFor="maestro-timers-enabled">Timer</Label>
+                    <p className="mt-1 text-xs text-muted-foreground">Show elapsed execution time and query budget.</p>
+                  </div>
+                  <Switch id="maestro-timers-enabled" checked={timersEnabled} onCheckedChange={setTimersEnabled} aria-label="Execution timer" />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <Label htmlFor="maestro-lifecycle-details-enabled">Lifecycle details</Label>
+                    <p className="mt-1 text-xs text-muted-foreground">Show the current execution phase, such as queued or dispatched.</p>
+                  </div>
+                  <Switch id="maestro-lifecycle-details-enabled" checked={lifecycleDetailsEnabled} onCheckedChange={setLifecycleDetailsEnabled} aria-label="Lifecycle details" />
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <Label htmlFor="maestro-browser-log-level">Log level</Label>
@@ -700,6 +791,19 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     </MaestroSelect>
                   </div>
                   <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor="tensor-evidence-limit">Tensor evidence row budget</Label>
+                    <MaestroSelect id="tensor-evidence-limit" aria-label="Tensor evidence row budget" value={tensorEvidenceLimit}
+                      onChange={(event) => {
+                        const limit = Number(event.currentTarget.value);
+                        if (!TENSOR_EVIDENCE_LIMIT_OPTIONS.some(size => size === limit)) return;
+                        setTensorEvidenceLimit(limit);
+                        maestroStorageSet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY, String(limit));
+                      }} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+                      {TENSOR_EVIDENCE_LIMIT_OPTIONS.map(size => <option key={size} value={size}>{size.toLocaleString()}</option>)}
+                    </MaestroSelect>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Maximum complete Tensor evidence rows per Sheet execution. The compiler retrieves one extra row as a truncation witness; exceeding this budget fails closed instead of publishing a partial ranking. Independent of Results pagination. Saved in IndexedDB.</p>
+                  <div className="flex items-center justify-between gap-3">
                     <Label htmlFor="center-group-limit">Groups batch LIMIT</Label>
                     <MaestroSelect id="center-group-limit" aria-label="Center Groups server batch limit" value={pendingGroupsBatchLimit ?? groupBatchSize}
                       onChange={(event) => {
@@ -829,20 +933,71 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   <div className="flex items-center"><ErrorDetails prefix="Graph-server capability discovery" error={graphMetadataError} /></div>
                   <div className="flex items-center gap-2 text-xs"><span className="text-muted-foreground">Capability discovery could not be completed.</span><Button type="button" size="sm" variant="outline" onClick={() => setGraphMetadataRetry(value => value + 1)}>Retry</Button></div>
                 </div>}
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">{identityResponseLog.length} server identity/version response{identityResponseLog.length === 1 ? "" : "s"} captured.</p>
+                  <Button type="button" size="sm" variant="outline" disabled={identityResponseLog.length === 0}
+                    onClick={() => {
+                      const content = identityResponseLog.map((entry, index) =>
+                        [`=== Response ${index + 1}: ${entry.probe} ===`, `Endpoint: ${entry.endpoint}`,
+                          entry.request, entry.response].join("\n\n")).join("\n\n");
+                      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+                      const url = URL.createObjectURL(blob);
+                      const anchor = document.createElement("a");
+                      anchor.href = url; anchor.download = "graph-server-identity-responses.txt";
+                      anchor.click(); URL.revokeObjectURL(url);
+                    }}>Download profiling responses (.txt)</Button>
+                </div>
                 {effectiveGraphMetadata?.software && <p className="text-xs text-muted-foreground">
                   Identified graph server: <strong>{effectiveGraphMetadata.software.product}</strong>
                   {effectiveGraphMetadata.software.version ? ` · version ${effectiveGraphMetadata.software.version}` : " · version not reported"}
                   {effectiveGraphMetadata.software.build ? ` · build ${effectiveGraphMetadata.software.build}` : ""}
                 </p>}
-                {effectiveGraphMetadata?.bif && !effectiveGraphMetadata.bif.complete && <div className="space-y-1 text-xs text-muted-foreground">
-                  <p>{effectiveGraphMetadata.bif.registryFunctionCount === undefined
-                    ? "BIF catalog could not be fully enumerated; no registry count was available. Discovered reasoning and Sponger capabilities remain usable."
-                    : `BIF catalog is partial: ${effectiveGraphMetadata.bif.functionCount} of ${effectiveGraphMetadata.bif.registryFunctionCount} registry entries are available. Invalid or unreadable entries were excluded; discovered reasoning and Sponger capabilities remain usable.`}</p>
-                  {!!effectiveGraphMetadata.bif.issues?.length && <ul className="list-disc space-y-0.5 pl-4">
-                    {effectiveGraphMetadata.bif.issues.map((issue,index)=><li key={`${issue.index}:${issue.name}:${index}`}>
-                      {issue.index >= 0 ? `#${issue.index}: ` : ""}{issue.name ? <code>{issue.name}</code> : "Registry batch"} — {issue.reason}
-                    </li>)}
-                  </ul>}
+                {effectiveGraphMetadata?.software && isVirtuosoProfile && <div className="space-y-2 rounded-md border p-2.5" aria-label="Virtuoso SPARQL compiler readiness">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium">SPARQL compiler readiness</span>
+                    <span className="text-[11px] text-muted-foreground">{compilerProfileDelivery?.endpointUrl === graphMetadataEndpoint
+                      ? compilerProfileDelivery.status === "accepted" ? "Compiler received profile"
+                        : compilerProfileDelivery.status === "endpoint-mismatch" ? "Profile endpoint mismatch"
+                        : compilerProfileDelivery.status === "invalid" ? "Compiler rejected malformed profile"
+                        : "Compiler did not receive profile"
+                      : compilerProfile?.endpoint === graphMetadataEndpoint ? "Profile attached; awaiting compiler acknowledgement" : "Compiler profile not attached"}</span>
+                  </div>
+                  {([
+                    ["Virtuoso identity/version", true],
+                    ["bif:contains full-text matching", compilerChecks?.bifContains],
+                    ["bif:vector", compilerChecks?.bifVector],
+                    ["bif:search_excerpt", compilerChecks?.bifSearchExcerpt],
+                    ["Compiler received profile", compilerProfile?.endpoint === graphMetadataEndpoint
+                      ? compilerProfileDelivery?.endpointUrl === graphMetadataEndpoint
+                        ? compilerProfileDelivery.status === "accepted" : undefined
+                      : false],
+                  ] as const).map(([label, value]) => {
+                    const status = label === "Virtuoso identity/version" ? "green"
+                      : label === "bif:vector" || label === "bif:search_excerpt"
+                        ? value === true ? "green" : "amber"
+                        : compilerStatus(value);
+                    return <div key={label} className="flex items-center justify-between gap-3 text-xs">
+                      <span className="flex min-w-0 items-center gap-2"><span className={`size-2 shrink-0 rounded-full ${compilerStatusClass(status)}`} aria-hidden="true"/>{label}</span>
+                      <span className="shrink-0 text-muted-foreground">{label === "bif:vector" || label === "bif:search_excerpt"
+                        ? (status === "green" ? "Available" : status === "red" ? "Not required for matching" : "Not checked")
+                        : compilerStatusLabel(status)}</span>
+                    </div>;
+                  })}
+                  {compilerChecks?.bifContains === false && <p className="text-xs text-red-600 dark:text-red-400">Virtuoso full-text matching was not verified. Maestro will compile portable SPARQL substring filters.</p>}
+                  {compilerProfileDelivery?.endpointUrl === graphMetadataEndpoint && compilerProfileDelivery.status === "endpoint-mismatch" &&
+                    <p className="text-xs text-red-600 dark:text-red-400">The attached capability profile identifies a different endpoint than the FCT query address. Maestro discarded it and compiled without vendor extensions.</p>}
+                  {compilerProfileDelivery?.endpointUrl === graphMetadataEndpoint && compilerProfileDelivery.status === "invalid" &&
+                    <p className="text-xs text-red-600 dark:text-red-400">The proxy received a compiler-profile header but rejected its structure. Check metadata serialization and capability fields.</p>}
+                  {compilerProfileDelivery?.endpointUrl === graphMetadataEndpoint && compilerProfileDelivery.status === "missing" &&
+                    <p className="text-xs text-red-600 dark:text-red-400">No usable compiler profile reached the FCT compiler. The query used portable SPARQL.</p>}
+                  {compilerChecks?.bifContains === true && compilerProfile?.endpoint !== graphMetadataEndpoint && <p className="text-xs text-red-600 dark:text-red-400">The server supports bif:contains, but the browser has no matching compiler profile to attach to FCT requests.</p>}
+                  {compilerChecks?.bifContains === true && compilerProfile?.endpoint === graphMetadataEndpoint && <p className="text-xs text-muted-foreground">Full-text matching is enabled independently of vector/excerpt support. Missing excerpt capabilities do not disable bif:contains.</p>}
+                </div>}
+                {effectiveGraphMetadata?.bif && !effectiveGraphMetadata.bif.complete && <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span>BIF catalog is partial: {effectiveGraphMetadata.bif.functionCount} of {effectiveGraphMetadata.bif.registryFunctionCount ?? "unknown"} registry entries are available.</span>
+                  {!!effectiveGraphMetadata.bif.issues?.length && <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5" onClick={() => downloadBifCatalogDiagnostics(effectiveGraphMetadata.bif!, graphMetadataEndpoint)}>
+                    <Download className="size-3.5" /> Download diagnostics (.txt)
+                  </Button>}
                 </div>}
                 {!reasoningCapabilities && graphMetadataStatus === "idle" && <p className="text-xs text-muted-foreground">Select a graph server to discover its reasoning and Sponger capabilities.</p>}
                 {reasoningCapabilities?.spongerPermissionDenied && <p className="text-xs text-muted-foreground">Sponger is not available to the current endpoint identity: Virtuoso denied permission to execute DB.DBA.RDF_GRAB. Other reasoning capabilities were probed independently.</p>}

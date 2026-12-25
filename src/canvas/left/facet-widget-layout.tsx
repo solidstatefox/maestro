@@ -25,5 +25,5 @@ export function FacetWidgetPagination({ page, pageCount, label, onPrevious, onNe
 }
 
 export function FacetWidgetResults({ children }: { children: ReactNode }) {
-  return <WidgetItems>{children}</WidgetItems>;
+  return <WidgetItems data-maestro-facet-rows="true">{children}</WidgetItems>;
 }

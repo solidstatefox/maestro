@@ -1,8 +1,10 @@
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ts = require('typescript');
+const {webcrypto,createHash} = require('node:crypto');
 const read = file => fs.readFileSync(file, 'utf8');
 const work = read('src/canvas/utils/workspace-controller.tsx');
 const seedSource = read('src/lib/client-graph-seed.ts');
@@ -14,6 +16,9 @@ function instantiateBrowserSeed(fetchImpl, personalContext = async () => { throw
   new Function("module","exports",ts.transpileModule(fs.readFileSync("src/constants.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(constants,constants.exports);
   const imports = {
     "../constants":constants.exports,
+    '@/constants':constants.exports,
+    '@/lib/graph-seed-tar': {extractGraphTarGzip:()=>[{name:'seed.ttl',path:'seed.ttl',bytes:new Uint8Array([1]),type:'text/turtle'}]},
+    '@/lib/client-rdf-ingest': {parseClientRdf:async()=>[]},
     '@/lib/constants/graphs': {GRAPH:{}, resolveGraph:()=>''},
     '@/lib/client-personal-sparql': {personalContext, selectPersonal:async()=>[], updatePersonal:async()=>{}},
     '@/lib/status-machine-client': {invalidateClientStatusMachines:()=>{}},
@@ -23,43 +28,54 @@ function instantiateBrowserSeed(fetchImpl, personalContext = async () => { throw
     '@/lib/graph-seed-content-digest': {destinationSeedDigest:async()=>''},
   };
   vm.runInNewContext(code, { module, exports:module.exports, TextEncoder, AbortSignal, Promise, Set, Map,
-    fetch: fetchImpl, require:id=>{if(!(id in imports))throw Error('unexpected '+id);return imports[id];}},
+    fetch: fetchImpl, crypto:webcrypto, Uint8Array, TextDecoder, require:id=>{if(!(id in imports))throw Error('unexpected '+id);return imports[id];}},
   {filename:'src/lib/client-graph-seed.ts'});
   return module.exports;
 }
 
-test('[01] browser-local seed assets load on startup before login, and cache is independent of personalContext', async () => {
+test('[01] startup preloads non-Tensor archives; Resemblance loads Tensor on demand', async () => {
   const calls=[];
-  const digest='a'.repeat(64);
-  const entry={file:'eu-data/provider.ttl',asset:`${digest}.json`,destination:'providers'};
-  const asset={file:entry.file,destination:entry.destination,digest:`sha256:${digest}`,triples:[]};
+  const bytes=new Uint8Array([1,2,3]);
+  const digest='sha256:'+createHash('sha256').update(bytes).digest('hex');
+  const constants={exports:{}};
+  new Function("module","exports",ts.transpileModule(read("src/constants.ts"),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(constants,constants.exports);
+  const manifest={version:1,archives:Object.fromEntries(constants.exports.GRAPH_SEED_SINKS.map(sink=>[sink.archive,{graph:sink.graph,file:sink.archive,digest}]))};
   const browser=instantiateBrowserSeed(async url=>{
     calls.push(url);
-    return {ok:true,json:async()=> url.endsWith('manifest.json')?[entry]:asset};
+    if(url==='/graph/manifest.json')return {ok:true,json:async()=>manifest};
+    return {ok:true,arrayBuffer:async()=>bytes.buffer,headers:{get:name=>name==='X-Maestro-Graph-Digest'?digest:null}};
   });
   await browser.initializeBrowserGraphAssets();
   await browser.initializeBrowserGraphAssets();
-  assert.equal(calls.length,2,'manifest and asset fetched exactly once');
-  assert.deepEqual(calls,['/maestro-seed/manifest.json',`/maestro-seed/${digest}.json`]);
+  const expected=['/graph/builder.tar.gz','/graph/graphs.tar.gz','/graph/ontology/cache.tar.gz',
+    '/graph/otc/transcoders.tar.gz','/graph/shacl/policies.tar.gz','/graph/state-machines.tar.gz'];
+  assert.deepEqual(calls.filter(url=>url!=='/graph/manifest.json').sort(),expected.sort());
+  assert.ok(!calls.includes('/graph/tensor.tar.gz'),'startup does not fetch Tensor');
+  await browser.readBrowserSeedTriples('tensor');
+  await browser.readBrowserSeedTriples('tensor');
+  assert.equal(calls.filter(url=>url==='/graph/tensor.tar.gz').length,1,'Tensor archive fetched once on demand');
+  assert.match(seedSource,/GRAPH_SEED_SINKS\.filter\(sink=>sink\.graph!==GRAPH\.TENSOR\)/);
+  assert.match(seedSource,/browserGraphAssets\(sink\)/);
+  assert.match(seedSource,/GRAPH_SEED_DIGEST_HEADER/);
   assert.match(work,/void initializeBrowserGraphAssets\(\)\.catch/);
 });
 
-test('[01] immutable graph-seed fetch timeout is not consumed by CacheStorage lookup',()=>{
-  const loader=seedSource.slice(seedSource.indexOf('async function staticJson'),seedSource.indexOf('\nfunction target'));
-  assert.doesNotMatch(loader,/caches\.open|\.match\(url\)/);
-  assert.match(loader,/fetch\(url,\{cache:immutable\?"force-cache":"no-store",signal\}\)/);
-});
-
-test('[01] browser seed startup failure can retry without poisoning authenticated seed lifecycle', async () => {
+test('[01] graph archive startup failure can retry without poisoning authenticated seed lifecycle', async () => {
   let tries=0;
-  const browser=instantiateBrowserSeed(async()=>{
+  const bytes=new Uint8Array([1,2,3]);
+  const digest='sha256:'+createHash('sha256').update(bytes).digest('hex');
+  const constants={exports:{}};
+  new Function("module","exports",ts.transpileModule(read("src/constants.ts"),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(constants,constants.exports);
+  const manifest={version:1,archives:Object.fromEntries(constants.exports.GRAPH_SEED_SINKS.map(sink=>[sink.archive,{graph:sink.graph,file:sink.archive,digest}]))};
+  const browser=instantiateBrowserSeed(async url=>{
     tries++;
     if(tries===1)throw Error('offline');
-    return {ok:true,json:async()=>[{file:'graphserver-seed.ttl',asset:'a'.repeat(64)+'.json',destination:'SKIP'}]};
+    if(url==='/graph/manifest.json')return {ok:true,json:async()=>manifest};
+    return {ok:true,arrayBuffer:async()=>bytes.buffer,headers:{get:name=>name==='X-Maestro-Graph-Digest'?digest:null}};
   });
   await assert.rejects(browser.initializeBrowserGraphAssets(),/offline/);
   await browser.initializeBrowserGraphAssets();
-  assert.equal(tries,2);
+  assert.equal(tries,8,'a failed manifest request is retried, then only the six non-Tensor archives load');
 });
 
 test('[02] fresh courtesy server registry fetches list without requiring digest handshake or login',()=>{
@@ -83,11 +99,16 @@ test('[07] Record IRI labels use Browse shared source and cache',()=>{
   const controller = read('src/canvas/controllers/record-session-controller.tsx');
   const labels = read('src/lib/uri-labels.ts');
   const results = read('src/canvas/utils/fct-response.ts');
+  const resultView = read('src/canvas/tab/browse/results-view.tsx');
   assert.doesNotMatch(record,/recordUriLabelCacheRef|recordLabelRevision/);
   assert.match(pane,/toLabel\(value\.value\)/);
   assert.match(pane,/subscribeUriLabels/);
   assert.match(controller,/loadSharedUriLabels/);
   assert.match(work,/loadSharedUriLabels/);
+  assert.match(work,/results\.labels\.unavailable/);
+  assert.match(work,/visibleResultsPage\.filter\(item => item\.termType === \"uri\"\)/);
+  assert.match(resultView,/knownUriLabel\(item\.uri\)/);
+  assert.match(resultView,/item\.title && item\.title !== item\.uri/);
   assert.doesNotMatch(work,/recordUriLabelCacheRef|recordLabelRevision/);
   assert.match(labels,/export async function loadSharedUriLabels/);
   assert.match(results,/rememberShortforms\(\[\{ uri: first\.value, label: title \}\]\)/);
@@ -197,4 +218,17 @@ test('[42] transported <a> anchors share the facet ExternalLink icon and inherit
   assert.match(work,/node\.name === "a"\s*\? queryTreeRelationshipIconColor\(queryTreePathIndex\.byId\.get\(node\.attributes\.href \?\? ""\)\)/);
   assert.match(work, /queryTreeRelationshipIconColor = [\s\S]*?child\.name === "view"[\s\S]*?"text-emerald-600 dark:text-emerald-400"[\s\S]*?"text-red-600 dark:text-red-400"/);
   assert.match(work,/Transported \$\{transportedDirection === "reverse" \? "role" : "property"\}/);
+});
+
+test('[01] authenticated graph seed sync relies on browser HTTP revalidation, not a persisted revision ledger',()=>{
+  const provisioning=read('src/lib/ods-briefcase-client.ts');
+  const auth=read('src/canvas/controllers/authentication.ts');
+  const session=read('src/lib/client-digest-session.ts');
+  assert.match(provisioning,/cache:"no-cache"/);
+  assert.match(provisioning,/const response=await observeProxyFetch\(archiveUrl/);
+  assert.ok(provisioning.indexOf('const response=await observeProxyFetch(archiveUrl') < provisioning.indexOf('CLEAR SILENT GRAPH'));
+  assert.doesNotMatch(provisioning,/previousGraphRevisions|manifestEtag|graphRevisions|crypto\.subtle|GRAPH_SEED_DIGEST_HEADER/);
+  assert.match(auth,/provisionGraphSeedSinks\(session,attempt\.signal\)/);
+  assert.doesNotMatch(auth,/seedGraphRevisions|seedManifestEtag|forceSeedRefresh/);
+  assert.doesNotMatch(session,/seedGraphRevisions|seedManifestEtag/);
 });

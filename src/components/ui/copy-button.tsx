@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 
 type CopyButtonProps = {
   text: string;
@@ -7,12 +8,15 @@ type CopyButtonProps = {
   className?: string;
   onCopied?: (text: string) => void;
   onError?: (error: unknown) => void;
+  /** Opt into the shared shadcn Button styling instead of caller-owned native styling. */
+  buttonVariant?: ComponentProps<typeof Button>["variant"];
+  buttonSize?: ComponentProps<typeof Button>["size"];
 };
 
 /**
- * Build an unstyled copy button from its icon pair. The factory owns only
- * clipboard feedback and its reset timer; the caller owns all presentation.
- * Pass the optional label pair for accessible copy/success names.
+ * Build a copy button from its icon pair. The factory owns clipboard feedback
+ * and its reset timer; callers own presentation. When buttonVariant is set,
+ * presentation is delegated to the shared Button component.
  */
 export function createCopyButton(
   copyIcon: ReactNode,
@@ -20,7 +24,15 @@ export function createCopyButton(
   labels?: readonly [copyLabel: string, successLabel: string],
   resetAfterMs = 1800,
 ) {
-  return function CopyButton({ text, disabled = false, className = "", onCopied, onError }: CopyButtonProps) {
+  return function CopyButton({
+    text,
+    disabled = false,
+    className = "",
+    onCopied,
+    onError,
+    buttonVariant,
+    buttonSize = "default",
+  }: CopyButtonProps) {
     const [copied, setCopied] = useState(false);
     const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(() => () => { if (resetTimer.current) clearTimeout(resetTimer.current); }, []);
@@ -39,10 +51,15 @@ export function createCopyButton(
       }
     };
     const accessibleLabel = labels?.[copied ? 1 : 0] ?? (copied ? "Copied" : "Copy");
-    return <button type="button" disabled={disabled} onClick={() => void copy()} className={className}
-      aria-label={accessibleLabel} aria-live="polite">
+    const content = <>
       {copied ? successIcon : copyIcon}
       {labels && <span>{labels[copied ? 1 : 0]}</span>}
-    </button>;
+    </>;
+    const onClick = () => void copy();
+    return buttonVariant
+      ? <Button type="button" variant={buttonVariant} size={buttonSize} disabled={disabled}
+          onClick={onClick} className={className} aria-label={accessibleLabel} aria-live="polite">{content}</Button>
+      : <button type="button" disabled={disabled} onClick={onClick} className={className}
+          aria-label={accessibleLabel} aria-live="polite">{content}</button>;
   };
 }

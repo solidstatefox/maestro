@@ -29,7 +29,7 @@ function personalFixture(makeResponse, indexEnabled=false) {
   const view = async () => ({ marker: "view" });
   const guard=compile("src/lib/personal-update-graph-guard.ts",{"../constants":compile("src/constants.ts",{})});
   const tree=compile("src/lib/personal-graph-tree.ts",{"./rdf-iri":compile("src/lib/rdf-iri.ts",{})});
-  const index=compile("src/lib/personal-graph-index.ts",{"./personal-graph-tree":tree,"./personal-update-graph-guard":guard,"./constants/graphs":{GRAPH:{INDEX:"index"},resolveGraph:(_,base)=>base+"/index"}},{crypto:require("node:crypto").webcrypto,TextEncoder});
+  const index=compile("src/lib/personal-graph-index.ts",{"../constants":compile("src/constants.ts",{}),"./personal-graph-tree":tree,"./personal-update-graph-guard":guard,"./constants/graphs":{GRAPH:{INDEX:"index"},resolveGraph:(_,base)=>base+"/index"}},{crypto:require("node:crypto").webcrypto,TextEncoder});
   const api = compile("src/lib/client-personal-sparql.ts", {
     "@/lib/personal-auth": { graphForPrefix: () => ctx.base, personalWriteEndpoint: () => session.graphStore, loadPersonalAuthSession: async () => session },
     "./app-lifecycle/actor-query-authority": actorAuthority,
@@ -51,40 +51,43 @@ function personalFixture(makeResponse, indexEnabled=false) {
   return { api, ctx, observed, view, fetches };
 }
 
-test("personal initialization owns explicitly abortable graph seed reads and writes, never a foreground view", async () => {
+test("personal initialization owns explicitly abortable personal reads and writes, never a foreground view", async () => {
   const { api, ctx, observed, view, fetches } = personalFixture();
   const signal = new AbortController().signal;
   await initRun(async () => {
-  await api.selectPersonal("SELECT ?s WHERE { ?s ?p ?o } LIMIT 1", ctx, signal, "GraphSeed:CheckDigests", "personal-initialization");
+  await api.selectPersonal("SELECT ?s WHERE { ?s ?p ?o } LIMIT 1", ctx, signal, "client-kinds:loadMaestroKinds", "personal-initialization");
   assert.equal(fetches.at(-1).transport, observed);
   assert.equal(fetches.at(-1).init.signal, signal);
   assert.equal(JSON.parse(fetches.at(-1).init.body).personalRead, true);
-  await api.updatePersonal("INSERT DATA { GRAPH <urn:g> { <urn:s> <urn:p> <urn:o> . } }", signal, undefined, "GraphSeed:Synchronize", ctx.session, "personal-initialization");
+  await api.updatePersonal("INSERT DATA { GRAPH <urn:g> { <urn:s> <urn:p> <urn:o> . } }", signal, undefined, "PersonalInitialization:TransportGuardTest", ctx.session, "personal-initialization");
   assert.equal(fetches.at(-1).transport, observed);
   assert.equal(JSON.parse(fetches.at(-1).init.body).personalWrite, true);
   }, signal);
   await api.selectPersonal("SELECT ?s WHERE { ?s ?p ?o } LIMIT 1", ctx, new AbortController().signal, "RegularFacet");
   assert.equal(fetches.at(-1).transport, view);
-  await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, undefined, "GraphSeed:CheckDigests", "personal-initialization"), /XState cancellation signal/);
-  await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, new AbortController().signal, "GraphSeed:CheckDigests", "personal-initialization"), /live XState invocation/);
+  await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, undefined, "client-kinds:loadMaestroKinds", "personal-initialization"), /XState cancellation signal/);
+  await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, new AbortController().signal, "client-kinds:loadMaestroKinds", "personal-initialization"), /live XState invocation/);
   const canceled = new AbortController(); canceled.abort();
-  await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, canceled.signal, "GraphSeed:CheckDigests", "personal-initialization"), { name: "AbortError" });
+  await assert.rejects(api.selectPersonal("SELECT * WHERE {}", ctx, canceled.signal, "client-kinds:loadMaestroKinds", "personal-initialization"), { name: "AbortError" });
   assert.equal(fetches.length, 3);
 });
 
 test("every login initialization step is actor-owned, while ordinary personal reads stay foreground-gated", () => {
   const auth = readFileSync("src/canvas/controllers/authentication.ts", "utf8");
   const seed = readFileSync("src/lib/client-graph-seed.ts", "utf8");
+  const sinks = readFileSync("src/lib/ods-briefcase-client.ts", "utf8");
   const bootstrap = readFileSync("src/lib/client-auth-bootstrap.ts", "utf8");
   const kinds = readFileSync("src/lib/client-kinds.ts", "utf8");
   const servers = readFileSync("src/lib/client-personal-graph-servers.ts", "utf8");
   const machines = readFileSync("src/lib/status-machine-client.ts", "utf8");
-  assert.match(auth, /seedPersonalGraphs\(attempt\.signal,plan,bindings\)/);
+  assert.match(auth, /await provisionGraphSeedSinks\(session,attempt.signal\)/);
+  assert.doesNotMatch(seed, /updatePersonal\(|INSERT DATA|DELETE DATA|seedPersonalGraphs/);
+  assert.match(sinks, /selectPersonal\([\s\S]*?"personal-initialization"/);
   for (const expression of [
-    /loadMaestroKinds\(attempt\.signal,"personal-initialization"\)/,
+    /loadMaestroKinds\(attempt\.signal,"personal-initialization",\{apply:false\}\)/,
     /listPersonalGraphServers\(attempt\.signal,"personal-initialization"\)/,
   ]) assert.match(auth, expression);
-  for(const source of [seed, kinds, servers, machines])
+  for(const source of [sinks, kinds, servers, machines])
     assert.match(source, /"personal-initialization"/, "Initialization authority is explicitly propagated");
   assert.doesNotMatch(auth, /loadClientStatusMachines\(|invalidateClientStatusMachines\(/);
   assert.match(bootstrap, /machineForTarget\(machines,target\)/);
@@ -103,9 +106,9 @@ test("failed seed read exposes the exact request, proxy response and upstream st
     status:401,statusText:"Unauthorized",headers:{"X-Maestro-Upstream-Status":"401","X-Maestro-Upstream-Source":"network","Content-Type":"application/json","WWW-Authenticate":"Digest nonce=secret-nonce","Set-Cookie":"private-cookie"}
   }));
   const query = "SELECT ?s WHERE { GRAPH <urn:personal/tensor> { ?s ?p ?o } }";
-  await assert.rejects(initRun(signal=>api.selectPersonal(query,ctx,signal,"GraphSeed:CheckDigests","personal-initialization")),error=>{
+  await assert.rejects(initRun(signal=>api.selectPersonal(query,ctx,signal,"client-kinds:loadMaestroKinds","personal-initialization")),error=>{
     assert.ok(error.message.startsWith(denial));
-    for(const expected of ["REQUEST","GraphSeed:CheckDigests","SPARQL SELECT/ASK",ctx.session.graphStore,ctx.base,query,"RESPONSE","HTTP 401 Unauthorized","X-Maestro-Upstream-Status: 401",suffix])assert.ok(error.message.includes(expected),expected);
+    for(const expected of ["REQUEST","client-kinds:loadMaestroKinds","SPARQL SELECT/ASK",ctx.session.graphStore,ctx.base,query,"RESPONSE","HTTP 401 Unauthorized","X-Maestro-Upstream-Status: 401",suffix])assert.ok(error.message.includes(expected),expected);
     assert.doesNotMatch(error.message,/secret-nonce|private-cookie/);
     return true;
   });
@@ -116,7 +119,7 @@ test("failed seed read exposes the exact request, proxy response and upstream st
 test("seed update shows the actual named graph and safely redacts echoed credentials",async()=>{
   const {api,ctx,fetches}=personalFixture(()=>new Response(JSON.stringify({error:'Permission denied; MaestroDigest private-carrier',details:'Digest username="u", nonce="private-nonce", response="private-response"',ha1:'private-ha1',cookie:'private-cookie',upstream:{endpoint:'https://example.org/sparql-auth',requestBody:'INSERT DATA { GRAPH <urn:g> { <urn:s> <urn:p> <urn:o> . } }',requestHeaders:{'Content-Type':'application/sparql-update'},status:401,responseBody:'[REDACTED]'}}),{status:401}));
   const update="INSERT DATA { GRAPH <urn:personal/tensor> { <urn:s> <urn:p> <urn:o> . } }";
-  await assert.rejects(initRun(signal=>api.updatePersonal(update,signal,undefined,"GraphSeed:Synchronize",ctx.session,"personal-initialization")),error=>{
+  await assert.rejects(initRun(signal=>api.updatePersonal(update,signal,undefined,"PersonalInitialization:TransportGuardTest",ctx.session,"personal-initialization")),error=>{
     assert.ok(error.message.includes(update));assert.ok(error.message.includes("SPARQL UPDATE"));
     assert.ok(error.message.includes("application/sparql-update"));assert.ok(error.message.includes("[REDACTED]"));
     assert.doesNotMatch(error.message,/private-(?:carrier|nonce|response|ha1|cookie)/);return true;
@@ -129,7 +132,7 @@ test("ordinary personal errors and proxy-only errors remain distinct",async()=>{
   const {api,ctx,fetches}=personalFixture(()=>new Response(JSON.stringify({error:denial}),{status:401}));
   const signal=new AbortController().signal;
   await assert.rejects(api.selectPersonal("SELECT * WHERE {}",ctx,signal,"OrdinaryFacet"),{message:denial});
-  await assert.rejects(initRun(owned=>api.selectPersonal("SELECT * WHERE {}",ctx,owned,"GraphSeed:CheckDigests","personal-initialization"),signal),error=>{
+  await assert.rejects(initRun(owned=>api.selectPersonal("SELECT * WHERE {}",ctx,owned,"client-kinds:loadMaestroKinds","personal-initialization"),signal),error=>{
     assert.ok(error.message.includes("Maestro proxy HTTP 401"));assert.doesNotMatch(error.message,/X-Maestro-Upstream-Status:/);return true;
   });
   assert.equal(fetches.length,2);
@@ -142,7 +145,7 @@ test("seed error is exposed in the existing account popover and inline toast avo
   assert.match(appbar,/<ErrorDetails error=\{workspace\.accessCapabilities\.policyError \|\| "No initialization error details available\."\} verbatim/);
   assert.match(appbar,/onClick=\{\(\) => void handleRetryPersonalInitialization\(\)\}/);
   assert.ok(toast.includes('item.description.includes("\\n\\nREQUEST\\n")'));
-  assert.match(auth,/Graph seed: \$\{error instanceof Error\?error.message:String\(error\)\}/);
+  assert.match(auth,/RDF Sink provisioning:/);
 });
 
 function schedulerFixture() {
@@ -238,7 +241,7 @@ test("actor priority survives derived signals, expires on cancellation or comple
 
 test("seed incomplete upstream response remains visible, with SQL state and actual response body",async()=>{
  const {api,ctx,fetches}=personalFixture(()=>new Response(JSON.stringify({error:"Incomplete personal SPARQL result.",incomplete:true,upstream:{endpoint:ctx.session.graphStore,method:"POST",requestBody:"query=SELECT",status:400,statusText:"Bad Request",responseHeaders:{"x-sql-state":"S1TAT"},responseBody:"S1TAT: upstream interrupted"}}),{status:502,headers:{"X-Maestro-Upstream-Status":"400","X-Maestro-Incomplete":"true","X-Maestro-Upstream-SQL-State":"S1TAT"}}));
- await assert.rejects(initRun(signal=>api.selectPersonal("SELECT * WHERE {}",ctx,signal,"GraphSeed:ReadDefinitions","personal-initialization")),err=>{
+ await assert.rejects(initRun(signal=>api.selectPersonal("SELECT * WHERE {}",ctx,signal,"client-kinds:loadMaestroKinds","personal-initialization")),err=>{
  assert.match(err.message,/HTTP 400 Bad Request/);assert.match(err.message,/S1TAT: upstream interrupted/);assert.match(err.message,/X-Maestro-Incomplete: true/);assert.match(err.message,/X-Maestro-Upstream-SQL-State: S1TAT/);return true;});
  assert.equal(fetches.length,1);
 });
@@ -288,11 +291,11 @@ test('Graph Manager personal-server ASK requires a complete boolean and exact fo
   const f=personalFixture(undefined,true),max=compile("src/constants.ts",{}).SPARQL_UPDATE_MAX_BYTES;
   for(const verb of ["INSERT","DELETE"]){
     const q=`${verb} DATA { GRAPH <urn:personal/index> { <urn:s> <urn:p> "${"é漢".repeat(42000)}" . } }`;
-    await initRun(signal=>f.api.updatePersonal(q,signal,undefined,"GraphSeed:Synchronize",f.ctx.session,"personal-initialization"));
+    await initRun(signal=>f.api.updatePersonal(q,signal,undefined,"PersonalInitialization:TransportGuardTest",f.ctx.session,"personal-initialization"));
     assert.equal(JSON.parse(f.fetches.at(-1).init.body).update,q);
     const count=f.fetches.length;
     const oversized=q.replace("é漢".repeat(42000),"漢".repeat(Math.ceil(max/3)));
-    await assert.rejects(initRun(signal=>f.api.updatePersonal(oversized,signal,undefined,"GraphSeed:Synchronize",f.ctx.session,"personal-initialization")),/UTF-8 bytes/);
+    await assert.rejects(initRun(signal=>f.api.updatePersonal(oversized,signal,undefined,"PersonalInitialization:TransportGuardTest",f.ctx.session,"personal-initialization")),/UTF-8 bytes/);
     assert.equal(f.fetches.length,count);
   }
  });

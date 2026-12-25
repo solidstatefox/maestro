@@ -7,8 +7,8 @@ This guide documents the executable provider pipeline in Maestro, not XSLT in th
 A provider stylesheet is RDF data stored as a literal in a Turtle file under `graph/`. It is not loaded by the Next.js server as a filesystem template.
 
 1. **Declare the provider in Turtle.** The provider points to an input SHACL shape with `mui:accepts`, and to a widget/template with `mui:widget`. The widget contains the XSLT in `mui:templateContent` (or, for supported resources, `rdf:value`).
-2. **Include the Turtle file in `graph/manifest.json`.** Map it to the `shacl-policies` destination. The graph-seed build turns the RDF into content-addressed assets under `public/maestro-seed/`.
-3. **The browser imports the static seed.** `src/lib/client-graph-seed.ts` reads the generated manifest/assets and performs the authenticated graph import at login. The Next.js host does not read `graph/` at request time and does not seed user graphs.
+2. **Include the RDF file in `graph/manifest.json`.** Map it to the appropriate managed destination. The archive build packages each destination into a deterministic `.tar.gz` beneath `graph/`; the public URLs mirror those archive paths, for example `/graph/shacl/policies.tar.gz` and `/graph/ontology/cache.tar.gz`.
+3. **The browser fetches the archives.** `src/lib/client-graph-seed.ts` requests the public `/graph/...` files with `cache: "no-cache"`. The browser HTTP cache revalidates each archive using its SHA-256 ETag, so unchanged archives return `304 Not Modified` without transferring the gzip body. The browser verifies the archive digest, extracts and parses the RDF, then performs the authenticated graph import at login. The Next.js host serves only the build-generated archive bytes; it does not seed user graphs.
 4. **Discovery reads provider declarations from the SHACL/policies graph.** It matches the provider's SHACL input shape to the current facet or FCT population, then applies the independent provider-approval gate.
 5. **The UI mounts an approved provider.** `MaestroProviderHost` registers a foreground/XState-owned mount and installs `window.MaestroProvider`.
 6. **The browser constructs the XML context and runs SaxonJS.** `transformProviderXslt` builds the common `mctx:context`; `transformWithMaestroSaxon` validates and executes the stylesheet in the browser.
@@ -16,7 +16,7 @@ A provider stylesheet is RDF data stored as a literal in a Turtle file under `gr
 
 The main implementation files are:
 
-- [`src/lib/client-graph-seed.ts`](../src/lib/client-graph-seed.ts) and [`graph/manifest.json`](manifest.json) — static RDF packaging and browser graph import.
+- [`src/lib/client-graph-seed.ts`](../src/lib/client-graph-seed.ts) and [`graph/manifest.json`](manifest.json) — graph archive packaging and browser graph import.
 - [`src/lib/client-facet-providers.ts`](../src/lib/client-facet-providers.ts) — Personal facet SHACL discovery and approval.
 - [`src/lib/personal-sparql-reads.ts`](../src/lib/personal-sparql-reads.ts) — Perspective candidate discovery.
 - [`src/lib/maestro-provider-xslt.ts`](../src/lib/maestro-provider-xslt.ts) — common XSLT input envelope.
@@ -40,7 +40,7 @@ Maestro uses **SaxonJS 2.7**, Saxonica's browser distribution.
 
 The runtime validates stylesheet and source XML before execution. Provider stylesheets are bounded in size, external document/resource access and extension functions are prohibited, and imports/includes/packages and other unsafe XSLT instructions are rejected. Dynamic provider stylesheets are compiled from source by SaxonJS. Verified first-party compiled SEFs can use the build-artifact optimization; dynamic provider source continues through the source-XSLT path.
 
-The provider host deliberately permits provider executable markup after the provider has passed discovery and approval. Scripts parsed from the returned HTML are inert by default, so `mountMaestroProviderHtml` replaces them with connected script elements to execute them. Provider scripts must still use the documented bridge and mount signal; they must not create their own query queue or lifecycle.
+The provider host activates provider-authored scripts directly after the provider has passed discovery and the independent provider-approval gate. There is no separate script-permission lookup or approval round trip. `mountMaestroProviderHtml` replaces parsed script nodes with connected executable script elements. Provider scripts must still use the documented bridge and mount signal; they must not create their own query queue or lifecycle.
 
 ## 3. The XML contract: FCT query and FCT results
 
@@ -136,12 +136,12 @@ The generic Personal facet discovery query in [`client-facet-providers.ts`](../s
 - a resource typed `mui:Provider`;
 - `mui:icon`, `mui:accepts`, and `mui:widget`;
 - a widget typed `mui:FacetWidget` with `mui:templateContent`;
-- an accepted resource typed `mui:InputShape`;
+- an accepted resource typed both `mui:InputShape` and the SHACL Core class `sh:NodeShape`;
 - a SHACL path matching one of the current Personal facet properties.
 
-The accepted shape may express a path directly with `sh:path`, through `sh:property/sh:path`, or through alternatives in an RDF list at `sh:or/rdf:rest*/rdf:first/sh:property/sh:path`. The discovery code expands CURIEs using the FCT query's namespace context before comparing the paths. It then calls the normal policy-approval reader. A matching SHACL path makes a provider applicable; it does **not** approve the provider.
+The accepted input is a SHACL Core `sh:NodeShape` referenced by `mui:accepts`. Its property shapes are found through `sh:property` and the supported `sh:or`, `sh:and`, or `sh:xone` alternatives. For Categories, the shape path is `rdf:type` and its accepted class evidence is `rdfs:Class`. For ordinary Personal facets, the shape uses the shared `mui:facetValue` path and declares accepted RDF datatypes with `sh:datatype` (including datatype alternatives); FCT extrinsic datatype evidence for each exact population occurrence is matched against those declarations. The provider's `mui:accepts` link is the discovery entry point. Nested value shapes such as `sh:node`, `sh:not`, and `sh:qualifiedValueShape` are not mistaken for the facet's own property path. It then calls the normal policy-approval reader. A matching accepted shape makes a provider a candidate; it does **not** approve the provider.
 
-The generic facet discovery excludes shapes declaring `mui:facetDirection`; those belong to direction-specific/specialized discovery. A provider can declare multiple SHACL alternatives with `sh:or`.
+Categories discovery starts from `mui:accepts`: each Sunburst provider points to an input `sh:NodeShape`, and Maestro matches its `rdf:type` property shape against the Categories evidence `rdfs:Class` using `sh:class rdfs:Class`. `mui:requestsClassTree` remains a presentation request consumed after the provider is discovered; it is not a discovery condition. A provider can declare multiple SHACL alternatives with `sh:or`.
 
 ### Personal facet provider input and host
 
@@ -161,11 +161,11 @@ The Tag Cloud demonstrates the intended division of work:
 1. The stylesheet reads the FCT query and FCT result rows from `mctx:context`.
 2. It derives selected RDF values from the exact property node ID supplied in metadata.
 3. It renders the initial values, retaining selected values even when they are absent from the current result page.
-4. When selected values exist, its emitted script obtains the provider mount signal and calls `MaestroProvider.cloneQuery(queryXml, signal, "data")`.
-5. The script wraps that detached clone and calls `MaestroProvider.transformXml(stylesheet, wrapperXml, signal)`. The stylesheet's `/tag-cloud-query` template removes the original view and adds a sibling projection with a `list` view and `COUNT(DISTINCT ?focus)` count expression. Untouched query constraints are copied through.
-6. The script executes the generated FCT query with `MaestroProvider.executeQuery({kind:"fct", queryXml, requireComplete:true}, signal)`.
-7. It combines the original and co-occurrence FCT result XML, calls the same stylesheet again, and lets XSLT deduplicate terms, preserve RDF term identity, calculate weights, choose labels, and render the final buttons.
-8. Each button carries a `mui:action` declaration. The generic provider host dispatches that action to the live FCT query store.
+4. The stylesheet serializes the detached data-plane query and current FCT results into hidden transport fields. The script does not parse, clone, or serialize FCT XML.
+5. When selected values exist, the script passes the query XML inside a small wrapper to `MaestroProvider.transformXml`. The `/tag-cloud-query` template clones and rewrites the query in XSLT, removing the original view and adding the co-occurrence projection. Untouched query constraints are copied through.
+6. The script sends the XSLT-produced FCT query to `MaestroProvider.executeQuery({kind:"fct", queryXml, requireComplete:true}, signal)`. This is the only data operation performed outside XSLT; execution remains owned by Maestro's existing query service.
+7. The script passes the original query, original results, and derived results as opaque XML to the stylesheet. XSLT deduplicates RDF terms, preserves term identity, calculates weights, chooses labels, and renders the final buttons.
+8. JavaScript is retained only for the provider mount lifecycle (cancellation, readiness/error notification), the required derived-query service call, and mounting the returned HTML. It does not inspect or transform FCT XML. Each button carries a `mui:action` declaration, dispatched by the generic provider host to the live FCT query store.
 
 This is the target porting pattern: the adapter transports query/result XML and mounts the provider; the stylesheet owns query projection, result transformation, and presentation; the shared host supplies lifecycle, execution, and action dispatch.
 
@@ -365,18 +365,18 @@ This is the basic structure for a new Perspective. Replace the example IRIs with
 Then:
 
 1. Add `hello/provider.ttl` to `graph/manifest.json` with destination `"shacl-policies"`.
-2. Run the repository's normal graph-seed prebuild so the generated `public/maestro-seed` manifest/assets include it.
+2. Run the repository's normal graph archive build so the generated `/graph/...` gzip includes it.
 3. Import the updated graph seed to the user's graph using the normal browser graph-seed flow.
 4. Ensure the provider is approved in the policy-approval graph.
 5. Run a query whose actual population contains `https://example.org/Person`; discovery will not offer the Perspective merely because its Turtle file exists.
 
 ### Hello World Personal facet variant
 
-For a Personal facet provider, use `a mui:Provider, mui:FacetProvider`, make the widget `a mui:FacetWidget`, and define the input shape with a SHACL path:
+For a Personal facet provider, type it as `mui:FacetProvider`; its `rdfs:subClassOf mui:Provider` declaration supplies the superclass relationship. Make the widget `a mui:FacetWidget`, and define the input shape with a SHACL path:
 
 ```turtle
 <gttp://example.org/maestro/provider/hello-facet>
-  a mui:Provider, mui:FacetProvider ;
+  a mui:FacetProvider ;
   rdfs:label "Hello facet"@en ;
   mui:icon "tags" ;
   mui:accepts <gttp://example.org/maestro/provider/hello-facet-input> ;

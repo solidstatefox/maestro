@@ -19,7 +19,7 @@ const SH = "http://www.w3.org/ns/shacl#";
 
 /** Parse the shipped RDF, not a hand-written duplicate of the transition map. */
 function seededRows(): StatusMachineRow[] {
-  const quads = new Parser().parse(readFileSync("graph/maestro-status-machines.ttl", "utf8"));
+  const quads = new Parser().parse(readFileSync("graph/state-machines/maestro-status-machines.ttl", "utf8"));
   const find = (subject: string, predicate: string) => quads
     .filter(q => q.subject.value === subject && q.predicate.value === predicate).map(q => q.object.value);
   const required = (s: string, p: string) => {

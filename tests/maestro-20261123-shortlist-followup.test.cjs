@@ -73,6 +73,6 @@ test('Every migrated dropdown uses the one shadcn/Radix adapter with value callb
 test('User-facing language calls these state machines without renaming mui:status RDF', () => {
   assert.match(require('node:fs').readFileSync("src/lib/app-lifecycle/access.ts", 'utf8'), /signedOut: \{\}/);
   assert.doesNotMatch(read('src/canvas/controllers/authentication.ts'), /Status machines\./);
-  assert.match(read('graph/maestro-status-machines.ttl'), /visibility state machine/);
+  assert.match(read('graph/state-machines/maestro-status-machines.ttl'), /visibility state machine/);
   assert.match(read('graph/maestro-ui-ontology.ttl'), /mui:status/);
 });

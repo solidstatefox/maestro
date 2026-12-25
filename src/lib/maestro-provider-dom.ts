@@ -1,6 +1,7 @@
 "use client";
+import { mountProviderSlider } from "./maestro-provider-ui";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { executeProviderDerivedQuery, executeProviderEvidenceQuery, sparqlBindingsToXml, type ProviderQueryRequest } from "@/lib/maestro-provider-query-executor";
+import { executeProviderDerivedQuery, executeProviderEvidenceQuery, ProviderFctExecutionError, sparqlBindingsToXml, type ProviderQueryRequest } from "@/lib/maestro-provider-query-executor";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
 import { compileProviderXsltQuery } from "@/lib/provider-xslt-query";
 import { cachedFetchFct } from "@/lib/client-query-cache";
@@ -8,10 +9,12 @@ import { ProviderFurnitureChannel, type ProviderResults, type ProviderResultsPag
 import { ProviderFacetPresentation, type ProviderFacetValues } from "./provider-facet-presentation";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { fctProjectPage } from "@/lib/fct-client";
-import { snapshotFctQueryXml } from "./fct-query-api";
+import { createCooccurringPropertyWidgetQuery, parseFctAuthoringTree, serializeFctQuery, snapshotFctQueryXml } from "./fct-query-api";
+import { parseFctQueryXml } from "@/canvas/utils/query-controller";
 import { mergeValuesQueryClone } from "@/canvas/utils/fct-response";
 import { publishXsltFacetDecorations, resetFacetDecorations, type DecorationFacet } from "@/lib/facet-decoration-contract";
 import { dispatchMaestroQueryAction } from "@/lib/maestro-query-action";
+import { registerProviderInspectorQuery, clearProviderInspectorQueries } from "@/lib/provider-xslt-sparql-registry";
 
 /** The generic provider host resolves URI-addressed furniture; XSLT owns its UI. */
 export function resolveMaestroComponent(urn: string): HTMLElement | null {
@@ -20,18 +23,28 @@ export function resolveMaestroComponent(urn: string): HTMLElement | null {
 
 const providerActionRoots = new WeakSet<HTMLElement>();
 
+/** Detect executable script elements in the transformed provider markup without activating them. */
+export function providerMarkupContainsScripts(html: string, outputFormat: "html" | "xhtml" = "html"): boolean {
+  const parsed = new DOMParser().parseFromString(html, outputFormat === "xhtml" ? "application/xhtml+xml" : "text/html");
+  if (outputFormat === "xhtml") {
+    const root = parsed.documentElement;
+    if (!root || root.localName === "parsererror") throw new Error("Provider returned invalid XHTML.");
+  }
+  return parsed.querySelector("script") !== null;
+}
+
 /** Mount provider-authored HTML. Inline scripts must be replaced by executable
  * nodes because browser HTML parsing deliberately leaves them inert. */
-export function mountMaestroProviderHtml(componentUrn: string, html: string): HTMLElement {
+export function mountMaestroProviderHtml(componentUrn: string, html: string, outputFormat: "html" | "xhtml" = "html"): HTMLElement {
   const target = resolveMaestroComponent(componentUrn);
   if (!target) throw new Error(`Maestro component ${componentUrn} is not mounted.`);
   if (!providerActionRoots.has(target)) {
-    target.addEventListener("click", event => {
+    const dispatchAction = (event: Event) => {
       if (!(event.target instanceof Element)) return;
       let actionElement: Element | null = event.target;
       while (actionElement && actionElement !== target && !actionElement.hasAttribute("mui:action")) actionElement = actionElement.parentElement;
       if (!actionElement || !actionElement.hasAttribute("mui:action")) return;
-      event.preventDefault();
+      if (event.type === "click") event.preventDefault();
       event.stopPropagation();
       try {
         dispatchMaestroQueryAction(actionElement.getAttribute("mui:action") ?? "", actionElement);
@@ -41,26 +54,68 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string): HT
         target.setAttribute("data-maestro-action-error", message);
         target.dispatchEvent(new CustomEvent("maestro:provider-action-error", {detail:{message}}));
       }
-    });
+    };
+    target.addEventListener("click", dispatchAction);
+    target.addEventListener("change", dispatchAction);
     providerActionRoots.add(target);
   }
-  const parsed = new DOMParser().parseFromString(html, "text/html");
+  // Read each source from the exact parsed script node. Script raw-text is
+  // not HTML entity-decoded by the HTML parser, and XML CDATA is exposed via
+  // textContent, so this preserves JavaScript without a fragile second regex
+  // pass whose script indices can drift from the parsed DOM.
+  const parsed = new DOMParser().parseFromString(html, outputFormat === "xhtml" ? "application/xhtml+xml" : "text/html");
   const fragment = document.createDocumentFragment();
-  while (parsed.body.firstChild) fragment.appendChild(parsed.body.firstChild);
-  // DOMParser-created script nodes are inert. Mount the ordinary markup first,
-  // then replace placeholders with freshly created, *connected* script nodes.
-  // This makes document.currentScript and sibling component lookups reliable.
+  if (outputFormat === "xhtml") {
+    const root = parsed.documentElement;
+    if (!root || root.localName === "parsererror" || root.namespaceURI !== "http://www.w3.org/1999/xhtml") {
+      throw new Error("Calendar provider returned invalid XHTML.");
+    }
+    fragment.appendChild(document.importNode(root, true));
+  } else {
+    while (parsed.body.firstChild) fragment.appendChild(parsed.body.firstChild);
+  }
+  // The provider has already passed the independent provider-approval gate.
+  // Activate its stylesheet output directly; do not perform a second script
+  // permission lookup or approval round trip.
   const pending = Array.from(fragment.querySelectorAll("script")).map(script => {
     const marker = document.createComment("provider-script");
+    const raw = script.textContent ?? "";
+    const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(raw);
+    const source = cdata ? cdata[1] : raw;
     script.replaceWith(marker);
-    return { script, marker };
+    return { script, marker, source };
   });
   target.replaceChildren(fragment);
-  for (const { script, marker } of pending) {
-    const executable = document.createElement("script");
-    for (const attr of Array.from(script.attributes)) executable.setAttribute(attr.name, attr.value);
-    executable.textContent = script.textContent;
-    marker.replaceWith(executable);
+  for (const { script, marker, source } of pending) {
+    {
+      const executable = document.createElement("script");
+      for (const attr of Array.from(script.attributes)) executable.setAttribute(attr.name, attr.value);
+      executable.textContent = source;
+      const parent = marker.parentNode;
+      if (parent) {
+        // Inline-script syntax errors are reported as window ErrorEvents rather
+        // than thrown by replaceChild. Capture the synchronous activation error
+        // so the provider host can report its real source location.
+        const activation = { error: null as ErrorEvent | null };
+        const captureActivationError = (event: ErrorEvent) => { activation.error = event; };
+        window.addEventListener("error", captureActivationError, true);
+        try {
+          parent.replaceChild(executable, marker);
+        } finally {
+          window.removeEventListener("error", captureActivationError, true);
+        }
+        if (activation.error) {
+          const detail = {
+            message: activation.error.message || "Provider script could not be parsed.",
+            line: activation.error.lineno || 0,
+            column: activation.error.colno || 0,
+            filename: activation.error.filename || "",
+          };
+          target.dispatchEvent(new CustomEvent("maestro:provider-script-error", { detail }));
+          throw new Error(`Provider script syntax error at ${detail.line}:${detail.column}: ${detail.message}`);
+        }
+      }
+    }
   }
   return target;
 }
@@ -78,6 +133,28 @@ export async function loadMaestroUiLibrary(name: "maplibre-gl") {
 
 const mountedSignals = new Map<string, AbortSignal>();
 const mountScopes = new WeakMap<AbortSignal, MaestroQueryScope>();
+const providerQueryContexts = new WeakMap<AbortSignal, string>();
+const providerStylesheets = new WeakMap<AbortSignal, string>();
+const providerQuerySequences = new WeakMap<AbortSignal, number>();
+function publishProviderInspectorQuery(signal: AbortSignal, kind: "fct" | "sparql", source: string, requestedLabel?: string, addr?: string) {
+  requireMountScope(signal);
+  const componentUrn = [...mountedSignals].find(([, mounted]) => mounted === signal)?.[0];
+  if (!componentUrn || !source.trim()) return;
+  const sequence = (providerQuerySequences.get(signal) ?? 0) + 1;
+  providerQuerySequences.set(signal, sequence);
+  const fallback = kind === "fct" ? `Provider FCT ${sequence}` : `Provider SPARQL ${sequence}`;
+  const label = (requestedLabel?.trim() || fallback).split(/\\s+/).slice(0, 3).join(" ");
+  registerProviderInspectorQuery(componentUrn, {
+    id: "provider-" + sequence, kind, label, query: source, addr, sequence,
+  });
+}
+function publishCompiledProviderSparql(signal: AbortSignal, responseXml: string) {
+  if (!responseXml.trim()) return;
+  const response = new DOMParser().parseFromString(responseXml, "application/xml");
+  if (response.querySelector("parsererror")) return;
+  const sparql = Array.from(response.getElementsByTagName("*")).find(node => node.localName === "sparql")?.textContent?.trim() ?? "";
+  if (sparql) publishProviderInspectorQuery(signal, "sparql", sparql, "Compiled SPARQL");
+}
 type ProviderShareNavigation = {queryXml:string;openShareUrl:(url:string)=>boolean};
 const shareNavigationMounts = new WeakMap<AbortSignal,ProviderShareNavigation>();
 export function registerProviderShareNavigation(signal:AbortSignal,navigation:ProviderShareNavigation){
@@ -114,11 +191,13 @@ function requireFurniture(signal: AbortSignal) {
   furniture.channel.assertOwner(signal);
   return furniture;
 }
-export function registerMaestroProviderMount(urn: string, signal: AbortSignal, scope: MaestroQueryScope): void {
+export function registerMaestroProviderMount(urn: string, signal: AbortSignal, scope: MaestroQueryScope, queryXml: string, stylesheet: string): void {
   const previous = mountedSignals.get(urn);
   if (previous && previous !== signal) unregisterMaestroProviderMount(urn, previous);
   mountedSignals.set(urn, signal);
   mountScopes.set(signal, scope);
+  providerQueryContexts.set(signal, queryXml);
+  providerStylesheets.set(signal, stylesheet);
   facetPresentation.set(signal,new ProviderFacetPresentation(signal));
 }
 function requireMountScope(signal?: AbortSignal): MaestroQueryScope {
@@ -128,8 +207,10 @@ function requireMountScope(signal?: AbortSignal): MaestroQueryScope {
 }
 export function unregisterMaestroProviderMount(urn: string, signal: AbortSignal): void {
   const current = mountedSignals.get(urn) === signal;
-  if (current) mountedSignals.delete(urn);
+  if (current) { mountedSignals.delete(urn); clearProviderInspectorQueries(urn); }
   mountScopes.delete(signal);
+  providerQueryContexts.delete(signal);
+  providerStylesheets.delete(signal);
   shareNavigationMounts.delete(signal);
   facetPresentation.delete(signal);
   const furniture=furnitureMounts.get(signal);
@@ -143,11 +224,20 @@ export function unregisterMaestroProviderMount(urn: string, signal: AbortSignal)
 export type MaestroProviderBrowserApi = {
   getComponent: typeof resolveMaestroComponent;
   getMountSignal: (urn: string) => AbortSignal | undefined;
+  /** Current FCT input supplied to this provider mount, equivalent to a component prop. */
+  getQueryXml: (signal: AbortSignal) => string;
+  /** Approved stylesheet supplied directly by the active provider mount. */
+  getStylesheet: (signal: AbortSignal) => string;
+  /** The facet widget element that hosts this provider mount. */
+  getFacetWidgetContainer: (signal: AbortSignal) => HTMLElement;
+  mountSlider: typeof mountProviderSlider;
   getFacetValues: (signal:AbortSignal)=>ProviderFacetValues;
   subscribeFacetValues: (listener:(values:ProviderFacetValues)=>void,signal:AbortSignal)=>()=>void;
-  executeQuery: (query: ProviderQueryRequest, signal?: AbortSignal) => Promise<string>;
+  executeQuery: (query: ProviderQueryRequest, mountSignal?: AbortSignal, requestSignal?: AbortSignal) => Promise<string>;
   /** Detached, validated FCT clone for provider-owned derived-query construction. */
   cloneQuery: (queryXml: string, signal: AbortSignal, plane?: "exact" | "data") => string;
+  /** Build an isolated Tag Cloud co-occurrence query through the shared FCT query API. */
+  createCooccurringQuery: (queryXml: string, propertyUri: string, selectedNodeId: string, signal: AbortSignal) => string;
   compileQuery: typeof compileProviderXsltQuery;
   transformXml: (stylesheet: string, xml: string, signal?: AbortSignal) => Promise<string>;
   projectPage: typeof fctProjectPage;
@@ -178,26 +268,91 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
   if (!window.MaestroProvider) window.MaestroProvider = {
     getComponent: resolveMaestroComponent,
     getMountSignal: urn => mountedSignals.get(urn),
+    getQueryXml: signal => {
+      requireMountScope(signal);
+      const queryXml = providerQueryContexts.get(signal);
+      if (!queryXml) throw new Error("The current FCT query is unavailable to this provider mount.");
+      return queryXml;
+    },
+    mountSlider: (element, props, signal) => {
+      requireMountScope(signal);
+      return mountProviderSlider(element, props, signal);
+    },
+    getFacetWidgetContainer: signal => {
+      requireMountScope(signal);
+      const urn = [...mountedSignals].find(([, mounted]) => mounted === signal)?.[0];
+      const container = urn ? resolveMaestroComponent(urn)?.closest<HTMLElement>("[data-maestro-facet-widget]") : null;
+      if (!container) throw new Error("This provider mount has no facet widget container.");
+      return container;
+    },
+    getStylesheet: signal => {
+      requireMountScope(signal);
+      const stylesheet = providerStylesheets.get(signal);
+      if (!stylesheet) throw new Error("The current provider stylesheet is unavailable to this mount.");
+      return stylesheet;
+    },
     getFacetValues: signal => requireFacetPresentation(signal).read(),
     subscribeFacetValues: (listener,signal) => requireFacetPresentation(signal).subscribe(listener),
-    executeQuery: (query, signal) => executeProviderDerivedQuery(query, signal, requireMountScope(signal)),
+    executeQuery: async (query, mountSignal, requestSignal) => {
+      // Mount identity authorizes the provider; a derived request signal only
+      // controls cancellation and must never be used as the mount identity.
+      const scope = requireMountScope(mountSignal);
+      const signal = requestSignal ? AbortSignal.any([mountSignal!, requestSignal]) : mountSignal;
+      if (query.kind === "sparql") {
+        publishProviderInspectorQuery(mountSignal!, "sparql", query.sparql, query.label, query.addr);
+        return executeProviderDerivedQuery(query, signal, scope);
+      }
+      publishProviderInspectorQuery(mountSignal!, "fct", query.queryXml);
+      try {
+        const responseXml = await executeProviderDerivedQuery(query, signal, scope);
+        publishCompiledProviderSparql(mountSignal!, responseXml);
+        return responseXml;
+      } catch (error) {
+        if (error instanceof ProviderFctExecutionError) publishCompiledProviderSparql(mountSignal!, error.responseXml);
+        throw error;
+      }
+    },
     cloneQuery: (queryXml, signal, plane = "data") => { requireMountScope(signal); return snapshotFctQueryXml(queryXml, plane); },
-    compileQuery: compileProviderXsltQuery,
+    createCooccurringQuery: (queryXml, propertyUri, selectedNodeId, signal) => {
+      requireMountScope(signal);
+      signal.throwIfAborted();
+      if (!propertyUri.trim() || !selectedNodeId.trim()) throw new Error("Tag Cloud requires a predicate IRI and selected FCT node ID.");
+      const sourceTree = parseFctAuthoringTree(queryXml);
+      const derivedTree = createCooccurringPropertyWidgetQuery(sourceTree, propertyUri, selectedNodeId);
+      signal.throwIfAborted();
+      return serializeFctQuery(derivedTree);
+    },
+    compileQuery: async (queryXml, shapeUri, stylesheet, signal, expectedEvidence) => {
+      const compiled = await compileProviderXsltQuery(queryXml, shapeUri, stylesheet, signal, expectedEvidence);
+      if (signal) {
+        const doc = new DOMParser().parseFromString(queryXml, "application/xml");
+        if (!doc.querySelector("parsererror")) {
+          const label = doc.documentElement.getAttributeNS("gttp://ggg.maestro.ecosys/ns/ui#", "provider-query-label") || undefined;
+          publishProviderInspectorQuery(signal, "fct", queryXml, label);
+        }
+      }
+      return compiled;
+    },
     transformXml: (stylesheet, xml, signal) => transformWithMaestroSaxon(stylesheet, xml, { signal, providerExecutableMarkup: true }),
     projectPage: (xml, resources, columns, signal, bookmarked, fresh) =>
-      fctProjectPage(xml, resources, columns, signal, bookmarked, fresh, requireMountScope(signal)),
+      fctProjectPage(xml, resources, columns, signal, bookmarked, fresh, requireMountScope(signal), undefined, undefined, {
+        onRequest: queryXml => publishProviderInspectorQuery(signal!, "fct", queryXml),
+        onResponse: (_queryXml, responseXml) => publishCompiledProviderSparql(signal!, responseXml),
+      }),
     projectValues: async (queryXml, resources, projections, mountSignal, requestSignal) => {
       const scope = requireMountScope(mountSignal);
       const signal = requestSignal ? AbortSignal.any([mountSignal, requestSignal]) : mountSignal;
       const xml = mergeValuesQueryClone(queryXml,
         projections.map(({property,direction,hops}) => ({property, direction: direction === "reverse" ? "reverse" as const : "forward" as const, ...(hops?.length ? { hops } : {})})),
         resources.map(({type,value}) => ({type: type === "literal" ? "literal" as const : "uri" as const, value})));
+      publishProviderInspectorQuery(mountSignal, "fct", xml);
       const response = await cachedFetchFct("/proxy/api/fct", {
         method: "POST", cache: "no-store", signal,
         headers: {"x-maestro-view-tab": scope.tab, "x-maestro-view-ribbon": scope.ribbon, "Content-Type": "text/xml; charset=utf-8" },
         body: xml,
       });
       const result = await response.text();
+      publishCompiledProviderSparql(mountSignal, result);
       if (!response.ok) throw new Error(`Provider FCT projection failed (HTTP ${response.status}): ${result.slice(0, 250)}`);
       return result;
     },
@@ -220,7 +375,10 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
       if (!furniture.queryXml) throw new Error("No workspace authoring snapshot.");
       return {queryXml:furniture.queryXml,scope};
     },
-    executeEvidenceQuery: (query,signal) => executeProviderEvidenceQuery(query,signal,requireMountScope(signal)),
+    executeEvidenceQuery: (query,signal) => {
+      publishProviderInspectorQuery(signal, "sparql", query.sparql, query.label, query.addr);
+      return executeProviderEvidenceQuery(query,signal,requireMountScope(signal));
+    },
     bindingsToXml: sparqlBindingsToXml,
     mountWorkspaceLibrary: async (name,signal) => {
       if(name==="graph-manager"){

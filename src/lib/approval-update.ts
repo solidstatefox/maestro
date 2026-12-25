@@ -50,6 +50,7 @@ export async function changeApprovals(uris: string[], status: "Approved" | "Pend
       UNION {
         { GRAPH <${shapes}> { ?subject a mui:Provider } }
         UNION { GRAPH <${otc}> { ?subject a mui:Provider } }
+        UNION { GRAPH <${shapes}> { ?subject a mui:FacetProvider } }
         FILTER NOT EXISTS { GRAPH <${shapes}> { ?subject a mui:CurationProvider } }
         FILTER NOT EXISTS { GRAPH <${shapes}> { ?subject a mui:ClassPolicy } }
         BIND("provider" AS ?kind)
@@ -113,4 +114,45 @@ export async function changeApprovals(uris: string[], status: "Approved" | "Pend
     const latest=await readSessionHydration(auth);
     if(latest.snapshot)hydrateAuthBootstrap(auth,latest.snapshot.bindings,latest.snapshot.buttons);
   }
+}
+
+
+/** Script execution consent is independent of provider approval, but bound to
+ * the provider's current implementation digest. Replacing the implementation
+ * invalidates the old consent automatically. */
+export async function changeProviderScriptPermission(
+  uri: string, allowed: boolean, bookmarkedQueryXml: string, signal?: AbortSignal,
+): Promise<void> {
+  if(!validIri(uri)||!bookmarkedQueryXml||bookmarkedQueryXml.length>200000)
+    throw new Error("A valid provider and bookmarked FCT query are required.");
+  const auth=await loadPersonalAuthSession();
+  if(!auth)throw new Error("Personal login required.");
+  const ctx=await personalContext();
+  if(ctx.session!==auth)throw new Error("Personal user session changed.");
+  const shapes=resolveGraph(GRAPH.SHACL_POLICIES,ctx.base);
+  const otc=resolveGraph(GRAPH.OTC_TRANSCODERS,ctx.base);
+  const status=resolveGraph(GRAPH.STATUS,ctx.base);
+  const query=`PREFIX mui: <${STATUS_MUI}>
+    SELECT DISTINCT ?digest WHERE {
+      {
+        GRAPH <${shapes}> { <${uri}> mui:implementationDigest ?digest }
+      } UNION {
+        GRAPH <${otc}> { <${uri}> mui:implementationDigest ?digest }
+      }
+    }`;
+  const rows=await selectPersonal(query,ctx,signal,"approval-update:changeProviderScriptPermission","view",{tab:"personal",ribbon:"session"});
+  const digests=[...new Set(rows.map(row=>row.digest?.value).filter((value):value is string=>!!value))];
+  if(digests.length!==1||!/^sha256:[0-9a-f]{64}$/.test(digests[0]))
+    throw new Error("The provider does not have one current, valid implementation digest.");
+  if((await personalContext()).session!==auth)throw new Error("Personal user session changed.");
+  const subject=iri(uri);
+  const update=allowed
+    ? `DELETE { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed ; <${STATUS_MUI}implementationDigest> ?oldDigest . } }
+       INSERT { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> true ; <${STATUS_MUI}implementationDigest> ${JSON.stringify(digests[0])} . } }
+       WHERE { OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed } }
+         OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}implementationDigest> ?oldDigest } } }`
+    : `DELETE { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed ; <${STATUS_MUI}implementationDigest> ?oldDigest . } }
+       WHERE { OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed } }
+         OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}implementationDigest> ?oldDigest } } }`;
+  await updatePersonal(update,signal,bookmarkedQueryXml,"approval-update:changeProviderScriptPermission",undefined,"view",{tab:"personal",ribbon:"session"});
 }

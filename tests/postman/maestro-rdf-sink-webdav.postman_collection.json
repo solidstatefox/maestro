@@ -1,0 +1,553 @@
+{
+  "info": {
+    "_postman_id": "8f6d0a44-7d5b-4f9d-9c8c-7f0c6e9a4d21",
+    "name": "Maestro RDF Sink WebDAV Tests",
+    "description": "Direct WebDAV protocol probes for Maestro RDF Sink collections. Start with safe discovery/read requests. Mutating requests are explicitly labelled. Credentials are supplied by the paired environment, not committed here. Includes an end-to-end disposable RDF Sink test: MKCOL, PROPPATCH, PUT Turtle, SPARQL verification, and a final PROPFIND; the uploaded .ttl file is intentionally retained for manual inspection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "basic",
+    "basic": [
+      {
+        "key": "username",
+        "value": "{{davUsername}}",
+        "type": "string"
+      },
+      {
+        "key": "password",
+        "value": "{{davPassword}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "01 - Discover",
+      "item": [
+        {
+          "name": "OPTIONS - Discover allowed methods",
+          "request": {
+            "method": "OPTIONS",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "*/*"
+              }
+            ],
+            "url": "{{davOrigin}}{{sinkPath}}",
+            "description": "Safe capability probe. Inspect Allow and DAV response headers."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('OPTIONS returned 2xx', function () { pm.expect(pm.response.code).to.be.within(200, 299); });",
+                  "console.log('Allow:', pm.response.headers.get('Allow'));",
+                  "console.log('DAV:', pm.response.headers.get('DAV'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PROPFIND - Collection properties (Depth 0)",
+          "request": {
+            "method": "PROPFIND",
+            "header": [
+              {
+                "key": "Depth",
+                "value": "0"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/xml, text/xml"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:propfind xmlns:d=\"DAV:\"><d:allprop/></d:propfind>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{davOrigin}}{{sinkPath}}",
+            "description": "Safe read. A normal WebDAV response is 207 Multi-Status."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('PROPFIND returned 207 Multi-Status', function () { pm.expect(pm.response.code).to.eql(207); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PROPFIND - List collection children (Depth 1)",
+          "request": {
+            "method": "PROPFIND",
+            "header": [
+              {
+                "key": "Depth",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/xml, text/xml"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:propfind xmlns:d=\"DAV:\"><d:prop><d:displayname/><d:resourcetype/><d:getcontentlength/><d:getlastmodified/><d:getcontenttype/></d:prop></d:propfind>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{davOrigin}}{{sinkPath}}",
+            "description": "Safe read. Lists direct children and identifies subcollections."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('PROPFIND returned 207 Multi-Status', function () { pm.expect(pm.response.code).to.eql(207); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - RDF Sink property support",
+      "item": [
+        {
+          "name": "PROPFIND - Request RDF Sink properties",
+          "request": {
+            "method": "PROPFIND",
+            "header": [
+              {
+                "key": "Depth",
+                "value": "0"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/xml, text/xml"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:propfind xmlns:d=\"DAV:\" xmlns:virt=\"{{virtNamespace}}\"><d:prop><virt:rdf_graph/><virt:rdf_sponger/></d:prop></d:propfind>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{davOrigin}}{{sinkPath}}",
+            "description": "Tests whether RDF Sink properties are exposed through WebDAV. Replace virtNamespace with the namespace confirmed by server documentation or response XML; do not assume the placeholder."
+          }
+        },
+        {
+          "name": "PROPPATCH - Set RDF Sink properties (MUTATES)",
+          "request": {
+            "method": "PROPPATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/xml, text/xml"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:propertyupdate xmlns:d=\"DAV:\" xmlns:virt=\"{{virtNamespace}}\"><d:set><d:prop><virt:rdf_graph>{{rdfGraphUri}}</virt:rdf_graph><virt:rdf_sponger>off</virt:rdf_sponger></d:prop></d:set></d:propertyupdate>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{davOrigin}}{{sinkPath}}",
+            "description": "Mutates collection properties. Run only after confirming namespace and using a disposable/test RDF Sink collection."
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Resource operations (run in order)",
+      "item": [
+        {
+          "name": "PUT - Upload test resource (MUTATES)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/plain; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{testResourceBody}}"
+            },
+            "url": "{{davOrigin}}{{sinkPath}}{{testResourceName}}",
+            "description": "Creates or replaces only the named probe file."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('PUT succeeded', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201, 204]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET - Download test resource",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "*/*"
+              }
+            ],
+            "url": "{{davOrigin}}{{sinkPath}}{{testResourceName}}",
+            "description": "Reads back the probe uploaded by PUT."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('GET returned uploaded body', function () { pm.response.to.have.status(200); pm.expect(pm.response.text()).to.eql(pm.environment.get('testResourceBody')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE - Remove test resource (MUTATES)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{davOrigin}}{{sinkPath}}{{testResourceName}}",
+            "description": "Deletes only the named probe file."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('DELETE succeeded', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204]); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Disposable collection (optional)",
+      "item": [
+        {
+          "name": "MKCOL - Create disposable test collection (MUTATES)",
+          "request": {
+            "method": "MKCOL",
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/",
+            "description": "Creates a separate disposable collection; does not touch the RDF Sink folders. Common success status: 201."
+          }
+        },
+        {
+          "name": "PROPFIND - Verify disposable collection",
+          "request": {
+            "method": "PROPFIND",
+            "header": [
+              {
+                "key": "Depth",
+                "value": "0"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<d:propfind xmlns:d=\"DAV:\"><d:allprop/></d:propfind>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - End-to-end RDF Sink integration (run in order; destructive only to dedicated test folder)",
+      "description": "Creates a disposable RDF Sink collection, assigns a dedicated graph, uploads Turtle, verifies the triples through SPARQL, and leaves the .ttl resource in the test collection for manual inspection. On the next run, only the known test Turtle file is removed before the collection is reset. Do not change the dedicated test path to a production sink.",
+      "item": [
+        {
+          "name": "DELETE - Remove only the previous test Turtle file (safe preflight)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/maestro-webdav-rdf-sink-test.ttl",
+            "description": "Removes only the known Turtle file from the dedicated test collection so the run can recreate it. Accepts 404 when the file is absent. Does not delete other folder contents."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Previous test Turtle file absent or removed', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204, 404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE - Reset previous empty test collection (safe preflight)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/",
+            "description": "Removes the prior dedicated test collection only after the known test Turtle file has been removed. Accepts 404 when absent. If unrelated resources remain, WebDAV should reject deletion; inspect them rather than deleting unknown contents."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Previous test collection absent or empty and removed', function () { pm.expect(pm.response.code).to.be.oneOf([200, 204, 404]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MKCOL - Create disposable RDF Sink test collection",
+          "request": {
+            "method": "MKCOL",
+            "header": [],
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/"
+          },
+          "description": "Creates the isolated test collection. Expected 201 Created.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Test collection created', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PROPPATCH - Configure RDF Sink graph",
+          "request": {
+            "method": "PROPPATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/xml, text/xml"
+              }
+            ],
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/",
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:propertyupdate xmlns:D=\"DAV:\" xmlns:V=\"http://www.openlinksw.com/virtuoso/webdav/1.0/\">\n  <D:set><D:prop>\n    <V:rdf_graph>{{testGraphUri}}</V:rdf_graph>\n    <V:rdf_sponger>off</V:rdf_sponger>\n  </D:prop></D:set>\n</D:propertyupdate>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            }
+          },
+          "description": "Assigns the dedicated test graph and disables sponging. Uses the Virtuoso WebDAV namespace observed in the server's DAV response.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('RDF Sink properties accepted', function () { pm.response.to.have.status(207); });",
+                  "pm.test('RDF Sink property update has no failed propstat', function () { pm.expect(pm.response.text()).not.to.match(/HTTP\\/1\\.1 4\\d\\d|HTTP\\/1\\.1 5\\d\\d/); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT - Upload Turtle triples to RDF Sink",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/turtle; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "*/*"
+              }
+            ],
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/maestro-webdav-rdf-sink-test.ttl",
+            "body": {
+              "mode": "raw",
+              "raw": "{{testTtlBody}}",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            }
+          },
+          "description": "Uploads a small Turtle document. Virtuoso RDF Sink should load it into testGraphUri.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Turtle resource uploaded', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201, 204]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SPARQL - Verify uploaded triples in target graph",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/sparql-query; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/sparql-results+json"
+              }
+            ],
+            "url": "{{sparqlEndpoint}}",
+            "body": {
+              "mode": "raw",
+              "raw": "SELECT ?s ?p ?o\nWHERE {\n  GRAPH <{{testGraphUri}}> {\n    ?s ?p ?o\n  }\n}\nORDER BY ?s ?p ?o",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            }
+          },
+          "description": "Queries the graph assigned to the RDF Sink and asserts that both known triples from the uploaded Turtle file are present.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('SPARQL query succeeded', function () { pm.response.to.have.status(200); });",
+                  "pm.test('SPARQL returned both uploaded triples', function () {",
+                  "  const json = pm.response.json();",
+                  "  const rows = json.results && json.results.bindings ? json.results.bindings : [];",
+                  "  pm.expect(rows.length).to.be.at.least(2);",
+                  "  const values = rows.map(r => ({s:r.s && r.s.value, p:r.p && r.p.value, o:r.o && r.o.value}));",
+                  "  pm.expect(values.some(v => v.s === 'urn:maestro:postman:webdav-test:subject' && v.p === 'urn:maestro:postman:webdav-test:predicate' && v.o === 'WebDAV RDF Sink integration test')).to.eql(true);",
+                  "  pm.expect(values.some(v => v.s === 'urn:maestro:postman:webdav-test:subject' && v.p === 'urn:maestro:postman:webdav-test:sequence' && v.o === '1')).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PROPFIND - Confirm Turtle file remains for manual inspection",
+          "request": {
+            "method": "PROPFIND",
+            "header": [
+              {
+                "key": "Depth",
+                "value": "1"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/xml; charset=utf-8"
+              },
+              {
+                "key": "Accept",
+                "value": "application/xml, text/xml"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:propfind xmlns:D=\"DAV:\"><D:prop><D:displayname/><D:resourcetype/><D:getcontentlength/><D:getcontenttype/></D:prop></D:propfind>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "url": "{{davOrigin}}/DAV/home/{{davUsername}}/maestro-postman-webdav-test/",
+            "description": "Final verification only. Confirms the uploaded Turtle resource is still listed in the dedicated test collection; the run deliberately does not delete it."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Final collection listing returned 207', function () { pm.response.to.have.status(207); });",
+                  "pm.test('Uploaded Turtle file remains in the collection', function () { pm.expect(pm.response.text()).to.include('maestro-webdav-rdf-sink-test.ttl'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

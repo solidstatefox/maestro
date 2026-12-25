@@ -1,4 +1,5 @@
-import { restrictedRead, retryAfterDeadline } from "./endpoint-cooldown";
+import { retryAfterDeadline } from "./endpoint-cooldown";
+import { executeGraphServerSparql } from "./server-sparql-endpoint";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 /** Read-only SPARQL Protocol checks. A reachable HTML editor is not sufficient
  * evidence of a functioning SPARQL endpoint, and a single unsupported request
@@ -53,27 +54,17 @@ export async function probeSparqlEndpoint(
   ];
   for (const { kind, query } of queries) {
     for (const method of ["GET", "POST"] as const) {
-      const probeUrl = new URL(endpointUrl);
-      if (method === "GET") {
-        probeUrl.searchParams.set("query", query);
-        probeUrl.searchParams.set("format", "application/sparql-results+json");
-      }
       const startedAt = Date.now();
       try {
-        const response = await restrictedRead(probeUrl.toString(), {
-          method,
-          headers: {
-            ...options.headers,
-            Accept: accept,
-            ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" } : {}),
-          },
-          ...(method === "POST" ? { body: new URLSearchParams({ query }).toString() } : {}),
-          redirect: "manual", // do not follow an editor redirect and call it SPARQL health
-          cache: "no-store",
-          signal: AbortSignal.timeout(timeoutMs),
-        }, fetcher, endpointUrl);
+        const upstream = await executeGraphServerSparql({
+          endpoint: endpointUrl, query, method, accept, headers: options.headers,
+          ...(method === "GET" ? { queryParameters: { format: "application/sparql-results+json" } } : {}),
+          timeoutMs, signal: AbortSignal.timeout(timeoutMs), priority: "initialization",
+          fetcher, readResponseBody: false, localTimeout: false, coalesce: false,
+        });
+        const response = upstream.response;
         const diagnostic = {
-          url: endpointUrl, status: response.status, method, query: kind,
+          url: upstream.url, status: response.status, method, query: kind,
           statusText: sanitizeUpstreamDiagnostic(response.statusText),
           contentType: response.headers.get("content-type") ?? undefined,
           responseHeaders: Object.fromEntries([...response.headers].filter(([name]) =>

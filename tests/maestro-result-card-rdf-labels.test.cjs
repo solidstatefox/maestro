@@ -6,6 +6,7 @@ const ts = require('typescript');
 const route = fs.readFileSync('src/app/proxy/api/fct/route.ts', 'utf8');
 const reader = fs.readFileSync('src/canvas/utils/fct-response.ts', 'utf8');
 const renderer = fs.readFileSync('src/canvas/tab/browse/results-view.tsx', 'utf8');
+const browsePage = fs.readFileSync('src/canvas/tab/browse/page.tsx', 'utf8');
 const cache = fs.readFileSync('src/lib/client-query-cache.ts', 'utf8');
 
 function resolverWithMock(response) {
@@ -66,8 +67,18 @@ test('EURIO title is a fallback when rdfs:label is absent, but rdfs:label takes 
 
 test('FCT text result parser and Browse card both honor the resolved c1 label attribute', () => {
   assert.match(reader, /first\.label\s*\|\|\s*labelColumn\?\.value/);
-  assert.match(renderer, /item\.title\s*\|\|\s*\(item\.termType === "uri"/);
+  assert.match(renderer, /const displayTitle = item\.termType === "uri"/);
+  assert.match(renderer, /knownUriLabel\(item\.uri\)/);
   assert.match(route, /fctColumn\(binding\[name\], labelFor\(binding\[name\]\), extraAttrs\)/);
+});
+
+test('Browse Result set loads page URI labels through the shared Wikidata-aware SPARQL builder', () => {
+  assert.match(browsePage, /labelAddr=\{workspace\.queryTree\.attributes\.addr/);
+  assert.match(browsePage, /preferredLanguage=\{workspace\.preferredAlphabetLanguage\}/);
+  assert.match(renderer, /loadSharedUriLabels\(/);
+  assert.match(renderer, /subscribeUriLabels\(/);
+  assert.match(renderer, /knownUriLabel\(item\.uri\)/);
+  assert.match(renderer, /controller\.abort\(\)/);
 });
 
 test('new FCT response version invalidates server cache and browser IndexedDB without deleting user data', () => {

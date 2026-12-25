@@ -90,7 +90,6 @@ test('Stock sport grouping projects distinct counts without inheriting Personal 
   const derivedView = findView(groups.children);
   assert.equal(derivedView.attributes.type, 'list');
   assert.equal(derivedView.attributes.sort, undefined, 'Group By must not use the legacy sort=count policy');
-  assert.equal(derivedView.attributes['count-expr'], 'COUNT(DISTINCT ?b)', 'column 2 remains the distinct focus-resource count');
   assert.equal(derivedView.attributes['sort-desc'], undefined, 'count projection must not imply count ordering');
   assert.equal(derivedView.attributes['sort-asc'], undefined);
   assert.equal(derivedView.attributes.limit, '20');

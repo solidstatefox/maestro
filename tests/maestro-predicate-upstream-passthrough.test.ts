@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { predicateAnalyticsUpstreamFailure, predicateAnalyticsEndpointWithTimeout } from "../src/lib/predicate-analytics-upstream";
+import { predicateAnalyticsUpstreamFailure } from "../src/lib/predicate-analytics-upstream";
+import { readFileSync } from "node:fs";
 
 test("HTTP 206 and complete Virtuoso JSON/body/headers survive the FCT proxy intact", async () => {
   const body = JSON.stringify({head:{vars:["c1"]},results:{bindings:[{c1:{type:"uri",value:"urn:p:test"}}]},
@@ -70,20 +71,16 @@ test("full response diagnostics are not truncated, but secrets are redacted", as
 });
 
 
-test("Predicate Clusters timeout reaches Virtuoso in the URL, preserving endpoint params", () => {
-  assert.equal(predicateAnalyticsEndpointWithTimeout("https://dbpedia.org/sparql",120000),
-    "https://dbpedia.org/sparql?timeout=120000");
-  const original = "https://example.org/sparql?default-graph-uri=urn%3Ag&timeout=10000";
-  const changed = new URL(predicateAnalyticsEndpointWithTimeout(original,240000));
-  assert.equal(changed.searchParams.get("timeout"),"240000");
-  assert.equal(changed.searchParams.get("default-graph-uri"),"urn:g");
-  assert.equal(changed.searchParams.getAll("timeout").length,1);
-  assert.equal(predicateAnalyticsEndpointWithTimeout(original,0),original);
-  assert.equal(predicateAnalyticsEndpointWithTimeout(original,999),original);
+test("Predicate Clusters use the shared RDF-driven endpoint URL builder", () => {
+  const fct = readFileSync("src/app/proxy/api/fct/route.ts", "utf8");
+  const transport = readFileSync("src/lib/server-sparql-endpoint.ts", "utf8");
+  assert.match(fct, /executeGraphServerSparql/);
+  assert.doesNotMatch(fct, /predicateAnalyticsEndpointWithTimeout/);
+  assert.ok(transport.includes("buildGraphServerRequestUrl(input.endpoint, input.urlParameterTimeoutMs, input.urlParameterOverrides)"));
 });
 
 test("Anytime diagnostics preserve the upstream endpoint's requested timeout", async () => {
-  const endpoint = predicateAnalyticsEndpointWithTimeout("https://dbpedia.org/sparql",120000);
+  const endpoint = "https://dbpedia.org/sparql?timeout=120000";
   const response = new Response("{\"head\":{}}", {status:206,headers:{
     "X-SPARQL-Anytime":"timeout=10000; max_timeout=120000", "X-SQL-State":"S1TAT"}});
   const failure = predicateAnalyticsUpstreamFailure({phase:"counts",response,

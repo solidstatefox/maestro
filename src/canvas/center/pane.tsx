@@ -37,10 +37,12 @@ import { formatPagePosition } from "@/canvas/utils/pagination";
 import { maestroStorageSet } from "@/lib/maestro-storage";
 
 import { CenterPaneFrame, CenterPaneBody } from "@/canvas/workspace-pane-shells";
-import { CodeBlock } from "@/components/ui/code-block";
+import { CodeBlock, UrlBuilderPanel } from "@/components/ui/code-block";
+import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
 import { isRibbonQueryFormat, RIBBON_QUERY_FORMATS, PROVIDER_QUERY_KINDS, ribbonQuerySource } from "@/lib/ribbon-query-source";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 import { ValidationNotice } from "@/components/ui/validation-notice";
+import { graphServerUrlMatches } from "@/lib/graph-server-health";
 
 import xmlFormat from "xml-formatter";
 
@@ -143,7 +145,6 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
     alphabetIndex,
     alphabetLabelUris,
     alphabetQueryXml,
-    alphabetSparql,
     analysisColumnWidths,
     analysisError,
     analysisLoading,
@@ -278,6 +279,12 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
     : null;
   const isLiveBrowseQueryXml = workspaceTab === "browse" && centralTab === "view-query" &&
     querySourceFormat === "xml" && !ribbonSource;
+  const urlBuilderAvailable = (() => {
+    const rawAddr = querySourceFormat === "sparql" ? sparqlExecutionAddr : ribbonSource ? ribbonSource.addr : queryTree.attributes.addr;
+    const endpointAddr = typeof rawAddr === "string" && rawAddr.includes("@") ? rawAddr.slice(rawAddr.indexOf("@") + 1) : rawAddr;
+    return workspace.fctEndpoints.some(item => typeof endpointAddr === "string" && graphServerUrlMatches(item.url, endpointAddr, item.schemeInferred) && Boolean(item.urlParameters?.mappings.length));
+  })();
+
   const { renderScopeValueBadge, renderRootBreadcrumb, renderPathBreadcrumb } = createBreadcrumbRenderers(workspace);
   return (
 <CenterPaneFrame defaultSize={workspaceTab === "browse" ? 45 : 75}>
@@ -398,6 +405,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                       {RIBBON_QUERY_FORMATS.map(({ value, label }) => <Toggle key={value} pressed={querySourceFormat === value}
                         onPressedChange={(pressed) => { if (pressed) setQuerySourceFormat(value); }}
                         className="h-auto min-w-0 whitespace-normal rounded-none border-0 px-3 py-1.5 text-xs">{label}</Toggle>)}
+                      {urlBuilderAvailable && <Toggle pressed={querySourceFormat === "url-builder"} onPressedChange={(pressed) => { if (pressed) setQuerySourceFormat("url-builder"); }} className="rounded-none border-0 px-3 py-1.5 text-xs">URL Builder</Toggle>}
                     </ButtonGroup>
                     <button type="button" onClick={() => { setCentralTab(groupByPropertyUri ? "groups" : "results"); setQueryTreeOpen(true); }} className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-accent">Back to Query</button>
                     {isLiveBrowseQueryXml && liveQueryXmlEditing && <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -429,7 +437,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                     {ribbonSource.addr && <p className="break-all">Execution address: {ribbonSource.addr}</p>}
                   </div>}
                   {isLiveBrowseQueryXml && liveQueryXmlEditing && liveQueryXmlError && <p role="alert" className="mb-2 text-xs text-destructive">{liveQueryXmlError}</p>}
-                  <CodeBlock
+                  {querySourceFormat === "url-builder" ? <UrlBuilderPanel /> : <CodeBlock
                     className={`h-full min-h-0 ${isLiveBrowseQueryXml && !liveQueryXmlEditing ? "cursor-pointer" : ""}`}
                     onClick={(event) => {
                       if (!isLiveBrowseQueryXml || liveQueryXmlEditing) return;
@@ -449,7 +457,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                       : querySourceFormat === "list-values-xml" && showResultBadges ? (resultsListValuesXml ? xmlFormat(resultsListValuesXml, { indentation: "  " }) : "<!-- No Merged Values XML source was generated. The page may have no eligible URI/literal terms; inspect browser diagnostics if unexpected. -->")
                       : querySourceFormat === "list-values-sparql" && showResultBadges ? resultsListValuesSparql
                       : querySourceFormat === "response" ? resultsRawResponse
-                      : alphabetSparql}
+                      : querySourceFormat === "alphabet-sparql" ? (() => { try { return compileFctXmlToSparql(alphabetQueryXml).query; } catch (error) { return `# Alphabet compilation failed: ${error instanceof Error ? error.message : String(error)}`; } })() : ""}
                     filename={ribbonSource ? (ribbonInspectorXml && ribbonSource.xml ? ribbonSource.filename.replace(/\.sparql$/, ".xml") : ribbonSource.filename) : querySourceFormat === "xml" ? "fct-query.xml"
                       : querySourceFormat === "sparql" ? "query.sparql"
                       : querySourceFormat === "alphabet-xml" ? "alphabet-query.xml"
@@ -457,7 +465,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                       : querySourceFormat === "list-values-sparql" && showResultBadges ? "results-merge-values.sparql"
                       : querySourceFormat === "response" ? "results-fct-response.xml"
                       : "alphabet-query.sparql"}
-                  />
+                  />}
                 </div>
               )}
               {/* Drag the separator to resize the Results / Query Tree split. */}

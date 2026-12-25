@@ -1,0 +1,123 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+@prefix hydra: <http://www.w3.org/ns/hydra/core#> .
+@prefix maestro: <gttp://ggg.maestro.ecosys/ns/maestro#> .
+@prefix qudt: <http://qudt.org/schema/qudt/> .
+@prefix unit: <http://qudt.org/vocab/unit/> .
+@prefix url: <https://w3id.org/maestro/url-builder#> .
+
+# Virtuoso SPARQL Protocol URL extensions. These are endpoint request
+# parameters; SPARQL protocol parameters such as query, default-graph-uri,
+# and named-graph-uri are intentionally not duplicated as extensions.
+<gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-timeout>
+    a rdf:Property ;
+    rdfs:label "timeout" ;
+    rdfs:comment "Virtuoso Anytime query timeout in milliseconds. Values below 1000 are ignored; a timed-out query may return HTTP 206 with partial results." .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-maxrows>
+    a rdf:Property ;
+    rdfs:label "maxrows" ;
+    rdfs:comment "Virtuoso-specific cap on the number of result rows returned." .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-debug>
+    a rdf:Property ;
+    rdfs:label "debug" ;
+    rdfs:comment "Virtuoso-specific compiler diagnostic option; when enabled, checks that query variables are declared." .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-format>
+    a rdf:Property ;
+    rdfs:label "format" ;
+    rdfs:comment "Virtuoso-specific result serialization selector. Maestro normally negotiates result formats using the HTTP Accept header." .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-qtxt>
+    a rdf:Property ;
+    rdfs:label "qtxt" ;
+    rdfs:comment "Virtuoso-specific query-text request parameter." .
+
+# These are not URL parameters. Maestro's FCT compiler emits the corresponding
+# Virtuoso DEFINE input:* pragmas into the SPARQL query itself.
+<gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-input-inference>
+    a rdf:Property ;
+    rdfs:label "input:inference" ;
+    rdfs:comment "Virtuoso query pragma populated from the FCT query inference attribute." .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-input-same-as>
+    a rdf:Property ;
+    rdfs:label "input:same-as" ;
+    rdfs:comment "Virtuoso query pragma populated from the FCT query same-as attribute." .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-input-ifp>
+    a rdf:Property ;
+    rdfs:label "input:ifp" ;
+    rdfs:comment "Virtuoso query pragma populated from the FCT query ifp attribute." .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-input-grab-all>
+    a rdf:Property ;
+    rdfs:label "input:grab-all" ;
+    rdfs:comment "Virtuoso Sponger query pragma emitted by Maestro when the FCT sponger scope enables all-resource sponging." .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-input-grab-seealso>
+    a rdf:Property ;
+    rdfs:label "input:grab-seealso" ;
+    rdfs:comment "Virtuoso Sponger query pragma emitted by Maestro for seeAlso resource retrieval." .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#uriburner-search>
+    a hydra:IriTemplate ;
+    hydra:template "https://linkeddata.uriburner.com/sparql{?timeout}" ;
+    hydra:mapping <gttp://ggg.maestro.ecosys/ids/dataservers/featured#uriburner-timeout-mapping> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#uriburner-timeout-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "timeout" ;
+    hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-timeout> ;
+    hydra:required false ;
+    maestro:urlParameterBuilder url:VirtuosoQueryTimeout .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric>
+    a schema:EntryPoint ;
+    rdfs:label "ISRIC Virtuoso" ;
+    schema:url <https://virtuoso.isric.org/sparql> ;
+    hydra:search <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-search> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-search>
+    a hydra:IriTemplate ;
+    hydra:template "https://virtuoso.isric.org/sparql{?timeout,maxrows,debug,format,qtxt}" ;
+    hydra:mapping
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-timeout-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-maxrows-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-debug-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-format-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-qtxt-mapping> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-timeout-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "timeout" ;
+    hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-timeout> ;
+    hydra:required false ;
+    maestro:source <urn:maestro:component:sheet:timeouts> ;
+    qudt:unit unit:MilliSEC .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-maxrows-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "maxrows" ;
+    hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-maxrows> ;
+    hydra:required false .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-debug-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "debug" ;
+    hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-debug> ;
+    hydra:required false .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-format-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "format" ;
+    hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-format> ;
+    hydra:required false .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-qtxt-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "qtxt" ;
+    hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-qtxt> ;
+    hydra:required false .

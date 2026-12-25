@@ -35,7 +35,19 @@ const query = loadTs("src/lib/uri-autocomplete-query.ts", {
   "@/lib/uri-autocomplete-settings": { readUriAutocompleteSettings: () => ({ limit: 10, timeoutSeconds: 5 }) },
   "@/lib/virtuoso-full-text": loadTs("src/lib/virtuoso-full-text.ts"),
   "@/lib/graph-server-compiler-profile-cache": { getCachedGraphServerCompilerProfile: endpoint => endpoint === virtuosoProfile.endpoint ? virtuosoProfile : null },
-  "@/lib/sparql-fragment-factories": loadTs("src/lib/sparql-fragment-factories.ts"),
+  "@/lib/sparql-builder": {
+    createSparqlBuilder: profile => ({
+      brand: profile?.software?.product === "Virtuoso" ? "virtuoso" : "unknown",
+      buildTextSearch: (text, value) => {
+        const tokens = text.match(/[\\p{L}\\p{N}_]+/gu) ?? [];
+        const virtuoso = Boolean(profile?.capabilities?.bifContains && profile?.capabilities?.bifVector && profile?.capabilities?.bifSearchExcerpt);
+        return virtuoso
+          ? { kind: "virtuoso", searchText: text, tokens, excerpt: { kind: "virtuoso-search-excerpt", value } }
+          : { kind: "portable", tokens, excerpt: { kind: "plain-string", value } };
+      },
+      buildResourceRank: () => ({ kind: profile?.capabilities?.iriRank ? "virtuoso-long-iri-rank" : "lexical-string" }),
+    }),
+  },
 });
 const addr = "http://example.net/people@https://example.net/sparql";
 const q = query.createRootUriAutocompleteQuery("York", addr, {limit: 10,timeoutSeconds:5});
@@ -62,7 +74,7 @@ for (const draft of ["Ford", "Tim"]) {
   assert.ok(dbpedia.length <= 4000);
 }
 assert.ok(q.length <= 4000, "Merged autocomplete must satisfy bounded priority limit");
-assert.match(q, /^SELECT \?uri \?label \?type WHERE \{/i);
+assert.match(q, /^(?:PREFIX\s+[^\n]+\n)*SELECT \?uri \?label \?type WHERE \{/i);
 // Resource ranking/limit MUST appear before optional type/class enrichment.
 assert.ok(q.indexOf('LIMIT 10') < q.indexOf('OPTIONAL'));
 assert.match(q, /\?matchedPredicate IN \(\<http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#label\>\)/);

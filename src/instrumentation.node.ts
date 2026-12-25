@@ -3,7 +3,7 @@
  *
  * Maestro no longer seeds anything at server startup: the personal graph server, its
  * credentials and the user's graph only exist once a user logs in. The ./graph
- * documents are loaded at login (Maestro graph-seed service) into
+ * documents are loaded by the browser's graph seeding flow into
  * <graphPrefix>/query + the fragment from graph/manifest.json.
  */
 import { registerMaestroTlsTrust } from "@/lib/maestro-tls-trust";

@@ -28,7 +28,7 @@ const uri=(id:string,value:string,children:FctQueryNode[]=[])=>lit(id,value,"uri
 const prop=(id:string,iri:string,children:FctQueryNode[],attrs:Record<string,string>={})=>n(id,"property",{iri,rid:id,...attrs},children);
 const fixture=():FctQueryTree=>ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[n("b","class",{iri:"urn:University"}),prop("d","urn:school",[prop("e","urn:enrollment",[lit("f","25000"),n("aa","axis",{},[n("ab","weight",{feature:"f"},[],"5")])]),prop("g","urn:endowment",[lit("h","100"),n("ac","axis",{},[n("ad","weight",{feature:"h"},[],"5")])])]),prop("i","urn:country",[uri("j","urn:country"),n("ak","axis")]),view]});
 const get=(tree:FctQueryTree,id:string):FctQueryNode=>{const walk=(xs:FctQueryNode[]):FctQueryNode|undefined=>xs.find(x=>x.id===id)??xs.map(x=>walk(x.children)).find(Boolean);return walk(tree.children)!;};
-const projection:TensorEvidenceProjection={rootColumn:"tensorRoot",countColumn:"tensorCount",paths:[["d","e"],["d","g"],["i"]],columns:[{branchId:"d",column:"tensorV1"},{branchId:"e",column:"tensorV2"},{branchId:"g",column:"tensorV3"},{branchId:"i",column:"tensorV4"}]};
+const projection:TensorEvidenceProjection={rootColumn:"tensorRoot",countColumn:"tensorCount",maxRows:10000,paths:[["d","e"],["d","g"],["i"]],columns:[{branchId:"d",column:"tensorV1"},{branchId:"e",column:"tensorV2"},{branchId:"g",column:"tensorV3"},{branchId:"i",column:"tensorV4"}]};
 const U=(value:string)=>({type:"uri",value});const B=(value:string)=>({type:"bnode",value});const L=(value:string)=>({type:"literal",value,datatype:"http://www.w3.org/2001/XMLSchema#integer"});
 const rawReply=(bindings:Record<string,unknown>[],count=bindings.length,scope="response1",p=projection)=>({status:200,partial:false,scope,payload:{head:{vars:[p.rootColumn,p.countColumn,...p.columns.map(c=>c.column)]},results:{bindings:bindings.map(b=>({...b,[p.countColumn]:L(String(count))}))}}});
 // Convert the old independent wide fixtures to the exact path relation. This
@@ -279,7 +279,7 @@ test("SPARQL execution plan retains graph scope and hard variables, mandatory de
  const {compileTensorExecutionPlan,compileTensorExecutionPlanFromXml}=await import("../src/lib/tensor/execution-plan");
  const tree=fixture();get(tree,"d").children.push(prop("l","urn:schoolCountry",[uri("m","urn:country"),n("al","axis")]));
  const plan=compileTensorExecutionPlan(tree,registry),query=plan.sparql;
- assert.match(query,/COUNT\(\*\) AS \?tensorCount/);assert.match(query,/GRAPH ns\d+:g/);assert.doesNotMatch(query,/\bLIMIT\s+\d+/i);assert.doesNotMatch(query,/OFFSET 22|urn:exemplar|25000/);
+ assert.match(query,/COUNT\(\*\) AS \?tensorCount/);assert.match(query,/GRAPH ns\d+:g/);assert.equal([...query.matchAll(/\bLIMIT\s+10001\b/gi)].length,2);assert.doesNotMatch(query,/OFFSET 22|urn:exemplar|25000/);
   const school=/\?a ns\d+:school (\?d) \./.exec(query);assert.ok(school);const variable=school![1];
   assert.match(query,new RegExp(`${variable.replace("?","\\?")} ns\\d+:schoolCountry`));assert.match(query,new RegExp(`${variable.replace("?","\\?")} ns\\d+:enrollment`));assert.ok(query.includes(`${variable} AS ?tensorV1`));
  assert.ok(query.includes(`${variable} AS ?tensorV1`));
@@ -299,6 +299,17 @@ test("SPARQL execution plan retains graph scope and hard variables, mandatory de
  assert.equal(compileTensorExecutionPlanFromXml(serializeFctQuery(tree),registry).sparql,query);
  if(process.env.MAESTRO_TENSOR_TEST_QUERY_FILE){const {writeFileSync}=await import("node:fs");writeFileSync(process.env.MAESTRO_TENSOR_TEST_QUERY_FILE,query);}
 });
+test("Sheet evidence budget applies one shared N+1 bound and rejects its truncation witness",async()=>{
+ const plan=compileTensorExecutionPlan(fixture(),registry,37);
+ assert.equal(plan.projection.maxRows,37);
+ assert.equal([...plan.sparql.matchAll(/\bLIMIT\s+38\b/gi)].length,2);
+ const bindings=Array.from({length:38},(_,i)=>({tensorRoot:U("urn:over-budget:"+i),tensorV1:B("school"+i)}));
+ const response=rawReply(bindings,38,"over-budget",plan.projection);
+ assert.throws(()=>decodeTensorEvidence(plan.authoring,plan.projection,response),/exceeds the configured 37-row Sheet limit; truncation witness found/);
+ assert.throws(()=>compileTensorExecutionPlan(fixture(),registry,0),/row limit/);
+ assert.throws(()=>compileTensorExecutionPlan(fixture(),registry,50001),/row limit/);
+});
+
 test("compiled and materialized Stage 3 evidence flows into exact Stage 4 root ranking",async()=>{
  const {compileTensorExecutionPlan,materializeTensorExecutionPlan}=await import("../src/lib/tensor/execution-plan");
  const {executeTensorPlan}=await import("../src/lib/tensor/executor");
@@ -434,7 +445,7 @@ test("party prototype compiles country, colour and founder birthplace as separat
  const plan=compileTensorExecutionPlanFromXml(xml,registry);
  assert.deepEqual(plan.projection.paths,[["b8","ba"],["b8","bc"],["b8","be","bf"]]);
  assert.match(plan.authoring.populationXml,/birthPlace/);assert.match(plan.authoring.populationXml,/<property\b/);
- assert.doesNotMatch(plan.sparql,/\bLIMIT\s+\d+/i);assert.match(plan.sparql,/UNION/);
+ assert.equal([...plan.sparql.matchAll(/\bLIMIT\s+10001\b/gi)].length,2);assert.match(plan.sparql,/UNION/);
  assert.doesNotMatch(plan.sparql,/Social_Credit_Party_of_Canada|Kippen, Ontario, Canada/);
 });
 
@@ -575,7 +586,7 @@ test("literal parent candidate expands derived RGB evidence into a recursive can
  ]);
  const tree=ensureFctQueryIds({name:"query",attributes:{id:"a",addr:"urn:g@https://example.org/sparql"},children:[shapeType,parent,view]});
  const authoring=compileTensorAuthoring(tree,registry);
- const projection:TensorEvidenceProjection={rootColumn:"root",countColumn:"count",paths:[["z0"],["b","d"],["b","j"],["b","p"]],columns:[
+ const projection:TensorEvidenceProjection={rootColumn:"root",countColumn:"count",maxRows:10000,paths:[["z0"],["b","d"],["b","j"],["b","p"]],columns:[
    {branchId:"z0",column:"shapeType"},{branchId:"b",column:"fillColor"},{branchId:"d",column:"red"},{branchId:"j",column:"green"},{branchId:"p",column:"blue"},
  ]};
  const str=(value:string)=>({type:"literal",value,datatype:"http://www.w3.org/2001/XMLSchema#string"});

@@ -1,0 +1,401 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<gttp://ggg.maestro.ui/provider/numeric-range> a mui:Provider, mui:FacetProvider ;
+  rdfs:label "Numeric range"@en ;
+  mui:icon "sliders-horizontal" ;
+  mui:accepts <gttp://ggg.maestro.ui/provider/numeric-range-input> ;
+  mui:widget <gttp://ggg.maestro.ui/widget/numeric-range> ;
+  mui:numericCoercion "finite-lexical-v1" ;
+  mui:numericPattern "^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$" ;
+  mui:applicabilityStage "xslt" .
+
+<gttp://ggg.maestro.ui/provider/numeric-range-input>
+    a mui:InputShape;
+  sh:property [
+    sh:or (
+      [ sh:datatype xsd:integer ] [ sh:datatype xsd:int ] [ sh:datatype xsd:long ]
+      [ sh:datatype xsd:short ] [ sh:datatype xsd:byte ] [ sh:datatype xsd:decimal ]
+      [ sh:datatype xsd:float ] [ sh:datatype xsd:double ]
+      [ sh:datatype xsd:positiveInteger ] [ sh:datatype xsd:nonNegativeInteger ]
+      [ sh:datatype xsd:nonPositiveInteger ] [ sh:datatype xsd:negativeInteger ]
+      [ sh:datatype xsd:unsignedLong ] [ sh:datatype xsd:unsignedInt ]
+      [ sh:datatype xsd:unsignedShort ] [ sh:datatype xsd:unsignedByte ]
+      [ sh:datatype mui:numericalLexical ]
+    )
+  ] .
+
+<gttp://ggg.maestro.ui/widget/numeric-range> a mui:NumericRangeFacetWidget, mui:FacetWidget ;
+  rdfs:label "Numeric range slider"@en ;
+  mui:templateContent """<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="3.0"
+ xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+ xmlns:xs="http://www.w3.org/2001/XMLSchema"
+ xmlns:mctx="gttp://ggg.maestro.ui/context"
+ xmlns:fct="http://openlinksw.com/services/facets/1.0"
+ xmlns:s="http://www.w3.org/2005/sparql-results#"
+ xmlns:mui="gttp://ggg.maestro.ecosys/ns/ui#"
+ exclude-result-prefixes="xs mctx fct s mui">
+ <xsl:output method="html" html-version="5" omit-xml-declaration="yes"/>
+ <xsl:mode name="domain-copy" on-no-match="shallow-copy"/>
+ <xsl:variable name="numeric-pattern" as="xs:string"
+   select="'^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$'"/>
+
+ <!-- Stage 1: produce a detached FCT query with only this occurrence's
+      existing range removed. The remaining live population constraints stay. -->
+ <xsl:template match="/numeric-domain-query">
+  <xsl:apply-templates select="fct:query" mode="domain-copy">
+   <xsl:with-param name="node-id" select="string(@node-id)" tunnel="yes"/>
+  </xsl:apply-templates>
+ </xsl:template>
+ <xsl:template match="fct:query" mode="domain-copy">
+  <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
+  <xsl:variable name="view" select="(.//fct:view)[1]"/>
+  <xsl:copy>
+   <xsl:copy-of select="@*"/>
+   <xsl:attribute name="mui:facet-node-id" namespace="gttp://ggg.maestro.ecosys/ns/ui#" select="$node-id"/>
+   <xsl:apply-templates select="node()[not(self::fct:view)]" mode="domain-copy">
+    <xsl:with-param name="view" select="$view" tunnel="yes"/>
+   </xsl:apply-templates>
+  </xsl:copy>
+ </xsl:template>
+ <xsl:template match="fct:property | fct:property-of" mode="domain-copy">
+  <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
+  <xsl:param name="view" tunnel="yes"/>
+  <xsl:copy>
+   <xsl:copy-of select="@*[not(local-name() = 'exclude' and ../@id = $node-id)]"/>
+   <xsl:apply-templates select="node()" mode="domain-copy"/>
+   <xsl:if test="@id = $node-id and exists($view)">
+    <fct:view>
+     <xsl:copy-of select="$view/@*[not(local-name() = ('type','offset'))]"/>
+     <xsl:attribute name="type">list</xsl:attribute>
+     <xsl:attribute name="offset">0</xsl:attribute>
+     <xsl:copy-of select="$view/node()"/>
+    </fct:view>
+   </xsl:if>
+  </xsl:copy>
+ </xsl:template>
+ <xsl:template match="fct:view" mode="domain-copy"/>
+ <xsl:template match="fct:value[@rangeStart or @rangeEnd]" mode="domain-copy">
+  <xsl:param name="node-id" as="xs:string" tunnel="yes"/>
+  <xsl:if test="not(parent::*[@id = $node-id])">
+   <xsl:next-match/>
+  </xsl:if>
+ </xsl:template>
+
+ <!-- Stage 2: generic compileQuery() supplies the FCT focus WHERE and SHACL
+      closure. This provider stylesheet adds only its numeric projection. -->
+ <xsl:template match="/mctx:context[mctx:compiled]" priority="3">
+  <xsl:variable name="query" select="mctx:query/fct:query"/>
+  <xsl:variable name="node-id" select="string(($query/@mui:facet-node-id, mctx:population-evidence/@node-id)[1])"/>
+  <xsl:variable name="node" select="$query//*[(@id = $node-id) and (self::fct:property or self::fct:property-of)][1]"/>
+  <xsl:variable name="value" select="string(mctx:compiled/@target)"/>
+  <xsl:variable name="where" select="string(mctx:compiled/mctx:where)"/>
+  <xsl:variable name="binding">
+   <xsl:text>BIND (IF(isLiteral(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>) and STRLEN(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>))) &lt;= 80 and REGEX(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>)), "</xsl:text><xsl:value-of select="$numeric-pattern"/>
+   <xsl:text>"), bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>)), "0") AS ?safeLexical)&#10;</xsl:text>
+   <xsl:text>BIND (IF(isNumeric(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>), </xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>, &lt;http://www.w3.org/2001/XMLSchema#double&gt;(?safeLexical)) AS ?facetNumber)&#10;</xsl:text>
+   <xsl:text>BIND (((isNumeric(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>) and bif:isfinitenumeric(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>) = 1) or (isLiteral(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>) and !isNumeric(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>) and STRLEN(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/><xsl:text>))) &lt;= 80 and REGEX(bif:trim(STR(</xsl:text><xsl:value-of select="$value"/>
+   <xsl:text>)), "</xsl:text><xsl:value-of select="$numeric-pattern"/>
+   <xsl:text>") and bif:isfinitenumeric(?facetNumber) = 1)) AS ?facetEligible)</xsl:text>
+  </xsl:variable>
+  <query-request timeout="{mctx:compiled/@timeout}" valid="{exists($node) and $where != ''}">
+   <sparql>
+    <xsl:value-of select="mctx:compiled/mctx:prefix"/>
+    <xsl:text>SELECT (MIN(?facetNumber) AS ?__maestro_min) (MAX(?facetNumber) AS ?__maestro_max) (COUNT(*) AS ?__maestro_total) (SUM(IF(?facetEligible, 1, 0)) AS ?__maestro_eligible) (SUM(IF(isNumeric(</xsl:text><xsl:value-of select="$value"/><xsl:text>), 0, 1)) AS ?__maestro_lexical) WHERE {&#10;</xsl:text>
+    <xsl:value-of select="$where"/><xsl:text>&#10;</xsl:text>
+    <xsl:value-of select="$binding"/>
+    <xsl:text>&#10;}</xsl:text>
+   </sparql>
+  </query-request>
+ </xsl:template>
+
+ <!-- Applicability is decided by the same complete-population query used by
+      the live widget. Only XSLT interprets the numeric eligibility aggregates. -->
+ <xsl:template match="/mctx:provider-results">
+  <xsl:variable name="bindings" select="mctx:sparql-results/s:sparql/s:results/s:result/s:binding"/>
+  <xsl:variable name="total" select="number($bindings[@name='__maestro_total']/*)"/>
+  <xsl:variable name="eligible" select="number($bindings[@name='__maestro_eligible']/*)"/>
+  <xsl:variable name="lexical" select="number($bindings[@name='__maestro_lexical']/*)"/>
+  <provider-evidence applicable="{exists($bindings) and $total gt 0 and $eligible = $total}">
+   <xsl:if test="$total gt 0 and $eligible = $total">
+    <xsl:if test="$lexical gt 0"><mctx:annotation name="numericalLexical" value="true"/></xsl:if>
+   </xsl:if>
+  </provider-evidence>
+ </xsl:template>
+
+ <!-- Stage 3: initial and final UI render. The widget is provider-authored;
+      Maestro supplies only the generic context, bridge and live FCT actions. -->
+ <xsl:template match="/mctx:context">
+  <xsl:variable name="property" select="string(mctx:metadata/mctx:entry[@name='property'])"/>
+  <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'])"/>
+  <xsl:variable name="shape-uri" select="string(mctx:metadata/mctx:entry[@name='shapeUri'])"/>
+  <xsl:variable name="selected" select="(mctx:query//*[(@id = $node-id) and (local-name()='property' or local-name()='property-of')]/*[local-name()='value'][@rangeStart or @rangeEnd])[1]"/>
+  <section class="relative min-w-0" data-maestro-numeric="true" data-component-urn="{mctx:component/@uri}"
+    data-node-id="{$node-id}" data-shape-uri="{$shape-uri}" data-property="{$property}" data-provider-phase="loading" aria-busy="true">
+   <div data-numeric-loading="true" class="flex h-56 w-[104px] shrink-0 flex-col items-center justify-center gap-3 overflow-hidden border-r pr-2" aria-label="Loading numeric facet domain">
+    <svg class="size-4 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/><path d="m19 14 1.2 2.8L23 18l-2.8 1.2L19 22l-1.2-2.8L15 18l2.8 1.2L19 14z"/></svg>
+   </div>
+   <div data-numeric-error="true" role="alert" hidden="hidden" class="w-[104px] break-words px-1 py-2 text-center text-[10px] text-destructive"/>
+   <div data-numeric-controls="true" hidden="hidden">
+   <div data-numeric-range-ui="true" class="flex h-56 w-[104px] shrink-0 flex-col items-center gap-1 border-r pr-2 text-[10px] tabular-nums">
+   <div class="w-full text-center leading-tight" aria-label="Numeric domain maximum and selected upper bound">
+    <div class="text-muted-foreground" data-numeric-max="true">Max —</div>
+    <button type="button" data-upper-label="true" class="w-full rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">To —</button>
+    <input data-upper-edit="true" type="text" inputmode="decimal" hidden="hidden"
+      class="w-full rounded border border-input bg-background px-0.5 text-center text-[10px]" aria-label="Edit selected upper bound"/>
+   </div>
+   <div class="min-h-0 flex-1 py-1" data-slider="true">
+   </div>
+   <div class="w-full text-center leading-tight" aria-label="Selected lower bound and numeric domain minimum">
+    <button type="button" data-lower-label="true" class="w-full rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">From —</button>
+    <input data-lower-edit="true" type="text" inputmode="decimal" hidden="hidden"
+      class="w-full rounded border border-input bg-background px-0.5 text-center text-[10px]" aria-label="Edit selected lower bound"/>
+    <div class="text-muted-foreground" data-numeric-min="true">Min —</div>
+   </div>
+   <button type="button" data-reset="true" class="rounded px-1 text-muted-foreground underline hover:text-foreground">Reset</button>
+   </div>
+   <div data-numeric-constant="true" hidden="hidden" class="flex h-56 w-[104px] shrink-0 flex-col items-center justify-center gap-2 border-r pr-2 text-xs text-muted-foreground" aria-label="Constant numeric domain">
+    <span data-numeric-constant-value="true"/>
+    <button type="button" data-numeric-constant-reset="true" class="rounded px-1 underline hover:text-foreground">Reset</button>
+   </div>
+   </div>
+   <button type="button" hidden="hidden" data-add-action="true"
+     mui:action="fctQueryTreeApi.addProperty(undefined, event.currentTarget.dataset.property)"/>
+   <button type="button" hidden="hidden" data-range-action="true"
+     mui:action="fctQueryTreeApi.setPropertyRange(undefined, event.currentTarget.dataset.nodeId, event.currentTarget.dataset.start, event.currentTarget.dataset.end, &quot;decimal&quot;, &quot;&quot;, &quot;&quot;, &quot;numeric&quot;)"/>
+   <textarea hidden="hidden" data-provider-field="queryXml"><xsl:value-of select="mctx:query-text"/></textarea>
+   <script type="text/javascript"><![CDATA[
+(async function () {
+  const script = document.currentScript;
+  const root = script && script.closest('[data-maestro-numeric]');
+  const api = window.MaestroProvider;
+  if (!root || !api) return;
+  const urn = root.dataset.componentUrn;
+  const signal = api.getMountSignal(urn);
+  if (!signal || signal.aborted) return;
+  // The stylesheet composes its own layout inside the facet widget: slider beside the values.
+  const panel = document.createElement('div');
+  panel.dataset.maestroNumericPanel = 'true';
+  panel.className = 'shrink-0';
+  const find = selector => panel.querySelector(selector) || root.querySelector(selector);
+  try {
+    const container = api.getFacetWidgetContainer(signal);
+    // Action buttons stay in the provider mount, where mui:action is dispatched.
+    root.append(root.querySelector('[data-add-action]'), root.querySelector('[data-range-action]'));
+    panel.append(...['loading', 'error', 'controls'].map(name => root.querySelector('[data-numeric-' + name + ']')));
+    root.hidden = true;
+    const values = container.querySelector('[data-maestro-facet-values]');
+    const rows = container.querySelector('[data-maestro-facet-rows]');
+    const row = rows || container;
+    const layout = rows ? ['flex', 'min-w-0', 'items-start', 'gap-2'] : [];
+    row.classList.add(...layout);
+    if (rows) rows.prepend(panel); else container.appendChild(panel);
+    values.classList.replace('hidden', 'contents');
+    signal.addEventListener('abort', () => {
+      panel.remove();
+      row.classList.remove(...layout);
+      values.classList.replace('contents', 'hidden');
+    }, { once: true });
+  } catch (error) {
+    root.dispatchEvent(new CustomEvent('maestro:provider-error', { bubbles: true, detail: { message: error.message } }));
+  }
+  const field = name => find('[data-provider-field="' + name + '"]')?.value || '';
+  const lowerEdit = find('[data-lower-edit]');
+  const upperEdit = find('[data-upper-edit]');
+  const lowerLabel = find('[data-lower-label]');
+  const upperLabel = find('[data-upper-label]');
+  const action = find('[data-range-action]');
+  const queryXml = field('queryXml');
+  const nodeId = root.dataset.nodeId;
+  const shapeUri = root.dataset.shapeUri;
+  const parse = source => {
+    const doc = new DOMParser().parseFromString(source, 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('Invalid numeric provider XML.');
+    return doc;
+  };
+  const value = (doc, name) => {
+    const binding = Array.from(doc.getElementsByTagName('*')).find(node =>
+      node.localName === 'binding' && node.getAttribute('name') === name);
+    return binding?.firstElementChild?.textContent ?? '';
+  };
+  const format = number => Number(number.toPrecision(10)).toString();
+  const display = number => new Intl.NumberFormat(navigator.language || 'en-US', {
+    notation: 'compact', maximumSignificantDigits: 5
+  }).format(number);
+  const number = source => {
+    if (source == null || !String(source).trim()) return null;
+    const parsed = Number(source);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const renderReady = () => root.dispatchEvent(new CustomEvent('maestro:provider-rendered', {
+    bubbles: true, detail: { componentUrn: urn }
+  }));
+  const fail = (message, request) => {
+    const loading = find('[data-numeric-loading]');
+    const controls = find('[data-numeric-controls]');
+    const errorNode = find('[data-numeric-error]');
+    root.dataset.providerPhase = 'failed';
+    if (loading) loading.hidden = true;
+    if (controls) controls.hidden = true;
+    if (errorNode) { errorNode.hidden = false; errorNode.textContent = message; }
+    root.removeAttribute('aria-busy');
+    root.dispatchEvent(new CustomEvent('maestro:provider-error', {
+      bubbles: true, detail: { message: message + (request ? '\\n\\n' + request : '') }
+    }));
+    renderReady();
+  };
+  const commit = (start, end) => {
+    let target = nodeId;
+    if (!target) {
+      if (start == null && end == null) return;
+      const add = find('[data-add-action]');
+      add.dataset.property = root.dataset.property;
+      add.click();
+      target = 'property-filter-' + encodeURIComponent(root.dataset.property);
+    }
+    action.dataset.nodeId = target;
+    action.dataset.start = start == null ? '' : format(start);
+    action.dataset.end = end == null ? '' : format(end);
+    action.click();
+  };
+  const showEdit = (button, input, currentValue) => {
+    button.hidden = true;
+    input.hidden = false;
+    input.value = currentValue;
+    input.focus();
+    input.select();
+  };
+  let requestDiagnostic = "";
+  try {
+    signal.throwIfAborted();
+    const stylesheet = api.getStylesheet(signal);
+    const source = parse(queryXml);
+    const envelope = parse('<numeric-domain-query/>');
+    envelope.documentElement.setAttribute('node-id', nodeId || 'numericProbe');
+    const population = envelope.importNode(source.documentElement, true);
+    envelope.documentElement.appendChild(population);
+    if (!nodeId) {
+      const view = population.getElementsByTagNameNS('*', 'view')[0];
+      if (!view) throw new Error('The current FCT query has no view.');
+      const probe = envelope.createElementNS(view.namespaceURI, 'property');
+      probe.setAttribute('iri', root.dataset.property);
+      probe.setAttribute('id', 'numericProbe');
+      view.parentNode.appendChild(probe);
+    }
+    const domainQueryXml = await api.transformXml(stylesheet, new XMLSerializer().serializeToString(envelope), signal);
+    signal.throwIfAborted();
+    const compiled = await api.compileQuery(domainQueryXml, shapeUri, stylesheet, signal);
+    const addr = source.documentElement.getAttribute('addr') || '';
+    if (!addr) throw new Error('The current FCT query has no graph address.');
+    requestDiagnostic = 'Address: ' + addr + '\\n\\nNumeric domain SPARQL:\\n' + compiled.sparql;
+    const evidence = await api.executeEvidenceQuery({
+      addr, sparql: compiled.sparql, timeoutMs: compiled.timeoutMs,
+      maxResponseBytes: 4000000, allowPartial: true
+    }, signal);
+    signal.throwIfAborted();
+    const payload = JSON.parse(new TextDecoder().decode(evidence.bytes));
+    const response = parse(api.bindingsToXml(payload));
+    if (evidence.status < 200 || evidence.status >= 300) throw new Error('Numeric domain HTTP ' + evidence.status + '.');
+    if (evidence.partial) root.dispatchEvent(new CustomEvent('maestro:provider-incomplete', {
+      bubbles:true, detail:{componentUrn:urn,incomplete:true,message:evidence.message || 'Virtuoso returned incomplete numeric domain evidence.'}
+    }));
+    const min = number(value(response, '__maestro_min'));
+    const max = number(value(response, '__maestro_max'));
+    if (evidence.partial && (min === null || max === null)) {
+      find('[data-numeric-loading]').hidden = true;
+      root.dataset.providerPhase = 'incomplete';
+      root.removeAttribute('aria-busy');
+      renderReady();
+      return;
+    }
+    if (min === null || max === null || min > max) throw new Error('The current facet population has no complete finite numeric domain.');
+    if (min === max) {
+      find('[data-numeric-range-ui]').hidden = true;
+      find('[data-numeric-constant-value]').textContent = display(min);
+      find('[data-numeric-constant]').hidden = false;
+      find('[data-numeric-constant-reset]').addEventListener('click', () => commit(null, null));
+      find('[data-numeric-loading]').hidden = true;
+      find('[data-numeric-error]').hidden = true;
+      find('[data-numeric-controls]').hidden = false;
+      root.dataset.providerPhase = 'ready';
+      root.removeAttribute('aria-busy');
+      renderReady();
+      return;
+    }
+    const rangeValues = Array.from(source.getElementsByTagName('*')).filter(node =>
+      node.localName === 'value' && (node.hasAttribute('rangeStart') || node.hasAttribute('rangeEnd')) &&
+      node.parentElement?.getAttribute('id') === nodeId);
+    const start = number(rangeValues[0]?.getAttribute('rangeStart')) ?? min;
+    const end = number(rangeValues[0]?.getAttribute('rangeEnd')) ?? max;
+    const lower = Math.max(min, Math.min(max, start));
+    const upper = Math.max(lower, Math.min(max, end));
+    const step = Number.isInteger(min) && Number.isInteger(max) ? 1 : (max - min) / 1000;
+    let selection = [lower, upper];
+    const current = () => selection;
+    const updateLabels = () => {
+      const [lo, hi] = current();
+      lowerLabel.textContent = 'From ' + display(lo);
+      upperLabel.textContent = 'To ' + display(hi);
+      lowerEdit.value = format(lo);
+      upperEdit.value = format(hi);
+    };
+    find('[data-numeric-min]').textContent = 'Min ' + display(min);
+    find('[data-numeric-max]').textContent = 'Max ' + display(max);
+    updateLabels();
+    const slider = api.mountSlider(find('[data-slider]'), {
+      orientation: 'vertical', min, max, step, value: selection,
+      'aria-label': 'Numeric range for ' + root.dataset.property,
+      onValueChange: values => { selection = values; updateLabels(); },
+      onValueCommit: values => commit(values[0] ?? min, values[1] ?? max)
+    }, signal);
+    const editBound = (button, input, bound) => {
+      button.addEventListener('click', () => showEdit(button, input, input.value));
+      input.addEventListener('keydown', event => {
+        if (event.key === 'Enter') input.blur();
+        if (event.key === 'Escape') { input.hidden = true; button.hidden = false; updateLabels(); }
+      });
+      input.addEventListener('blur', () => {
+        if (input.hidden) return;
+        const parsed = number(input.value);
+        input.hidden = true; button.hidden = false;
+        if (parsed === null) { updateLabels(); return; }
+        const [lo, hi] = current();
+        const nextLo = bound === 'lower' ? Math.max(min, Math.min(hi, parsed)) : lo;
+        const nextHi = bound === 'upper' ? Math.min(max, Math.max(nextLo, parsed)) : hi;
+        selection = [nextLo, nextHi];
+        slider.setValue(selection);
+        updateLabels(); commit(nextLo, nextHi);
+      });
+    };
+    editBound(lowerLabel, lowerEdit, 'lower');
+    editBound(upperLabel, upperEdit, 'upper');
+    find('[data-reset]').addEventListener('click', () => commit(null, null));
+    find('[data-numeric-loading]').hidden = true;
+    find('[data-numeric-error]').hidden = true;
+    find('[data-numeric-controls]').hidden = false;
+    root.dataset.providerPhase = 'ready';
+    root.removeAttribute('aria-busy');
+    renderReady();
+  } catch (error) {
+    if (signal.aborted) return;
+    fail(error instanceof Error ? error.message : 'Numeric range failed.', requestDiagnostic);
+  }
+})();
+]]></script>
+  </section>
+
+ </xsl:template>
+</xsl:stylesheet>
+""" .

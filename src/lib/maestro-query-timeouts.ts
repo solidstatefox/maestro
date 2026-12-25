@@ -3,6 +3,8 @@ import { maestroStorageGet, maestroStorageSet } from "./maestro-storage";
 import { XMLParser } from "fast-xml-parser";
 import { parseFctViewTimeout } from "./fct-view-types";
 
+export const MAESTRO_OTHER_TIMEOUT_LABEL = "Breadcrumb previews and other queries";
+
 export const MAESTRO_TIMEOUT_CATEGORIES = [
   { key: "results", label: "Results" },
   { key: "counts", label: "Results and facet counts" },
@@ -23,7 +25,7 @@ export const MAESTRO_TIMEOUT_CATEGORIES = [
   { key: "providerFacets", label: "View > Providers > Facets" },
   { key: "providerTranscoders", label: "View > Providers > Transcoders" },
   { key: "providerCurators", label: "View > Providers > Curators" },
-  { key: "other", label: "Breadcrumb previews and other queries" },
+  { key: "other", label: MAESTRO_OTHER_TIMEOUT_LABEL },
 ] as const;
 export type MaestroTimeoutCategory = (typeof MAESTRO_TIMEOUT_CATEGORIES)[number]["key"];
 export type MaestroWidgetTimeouts = Record<MaestroTimeoutCategory, number>;
@@ -96,28 +98,28 @@ function findView(value: unknown): Record<string, unknown> | undefined {
 
 /** Resolve once, before dispatch and cache-key calculation. Only wire XML
  * is rewritten. Explicit view timeouts outrank the Sheet, even Set all. */
-export function resolveFctRequestTimeout(source: string, body: string): { body: string; timeoutMs?: number } {
+export function resolveFctRequestTimeout(source: string, body: string): { body: string; timeoutMs?: number; urlParameterTimeoutMs: number } {
   try {
     const json = body.trimStart().startsWith("{") ? JSON.parse(body) as Record<string, unknown> : undefined;
     const xml = json ? json.queryXml : body;
-    if (typeof xml !== "string") return { body };
+    if (typeof xml !== "string") return { body, urlParameterTimeoutMs: 0 };
     const document = timeoutParser.parse(xml) as Record<string, unknown>;
-    if (!document.query || typeof document.query !== "object") return { body };
+    if (!document.query || typeof document.query !== "object") return { body, urlParameterTimeoutMs: 0 };
     const raw = findView(document.query)?.["@_timeout"];
     const explicit = parseFctViewTimeout(raw === undefined ? undefined : String(raw));
-    if (explicit !== undefined) return { body, timeoutMs: explicit };
+    if (explicit !== undefined) return { body, timeoutMs: explicit, urlParameterTimeoutMs: explicit };
     const timeoutMs = configuredTimeoutMs(source);
-    if (!timeoutMs) return { body };
+    if (!timeoutMs) return { body, urlParameterTimeoutMs: 0 };
     const nextXml = xml.replace(/<query\b([^>]*?)>/i, (_whole, attrs: string) => {
       const next = /\btimeout\s*=\s*["'][^"']*["']/i.test(attrs)
         ? attrs.replace(/\btimeout\s*=\s*["'][^"']*["']/i, `timeout="${timeoutMs}"`)
         : `${attrs} timeout="${timeoutMs}"`;
       return `<query${next}>`;
     });
-    return { body: json ? JSON.stringify({ ...json, queryXml: nextXml }) : nextXml, timeoutMs };
+    return { body: json ? JSON.stringify({ ...json, queryXml: nextXml }) : nextXml, timeoutMs, urlParameterTimeoutMs: timeoutMs };
   } catch {
     // Leave malformed XML/JSON and invalid explicit timeouts intact so the
     // FCT route can report the actual validation error, not mask it with Sheet.
-    return { body };
+    return { body, urlParameterTimeoutMs: 0 };
   }
 }

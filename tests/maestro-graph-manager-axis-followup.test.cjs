@@ -20,7 +20,7 @@ test('graph tree preserves URI and URN separators, empty graphs and exact rollup
  for(const iri of [base+'evil/tensor/r/a','https://store.example/ods/home/bob/query/tensor/r/x',base+'/bad>'])assert.equal(graph.isPersonalGraph(base,iri),false);
 });
 const guard=load('src/lib/personal-update-graph-guard.ts',{'../constants':load('src/constants.ts')});
-const registry=load('src/lib/constants/graphs.ts',{'../../../graph/graph-registry.json':{default:JSON.parse(read('graph/graph-registry.json'))}});
+const registry=load('src/lib/constants/graphs.ts',{'../../constants':load('src/constants.ts')});
 const index=load('src/lib/personal-graph-index.ts',{'./personal-graph-tree':graph,'./personal-update-graph-guard':guard,'./constants/graphs':registry});
 const lit=value=>({type:'literal',value:String(value)}),uri=value=>({type:'uri',value});
 function bindings(data,boot=true){
@@ -48,9 +48,9 @@ test('ordinary inventory reads only the bound SD/VoID index using independent wi
  assert.equal(graph.personalGraphTree(base,data).total,null);
 });
 test('one-time bootstrap checks only fixed known graphs and preserves existing entries',async()=>{
- const f=fixture([],(x)=>x,{boot:false,known:[base+'#history']});const result=await f.api.readPersonalGraphs(ctx,new AbortController().signal,scope);
- assert.deepEqual(result,[{iri:base+'/index',count:55},{iri:base+'#history',count:null}]);assert.equal(f.calls.length,7);assert.equal(f.writes.length,2);assert.match(f.writes[0],/sparql-service-description#namedGraph/);assert.match(f.writes[1],/prov#Activity/);
- await f.api.readPersonalGraphs(ctx,new AbortController().signal,scope);assert.equal(f.calls.length,10);assert.equal(f.writes.length,2);
+ const pending=base+'/tensor/new',f=fixture([],(x)=>x,{boot:false,known:[base+'#history',pending]});const result=await f.api.bootstrapPersonalGraphIndex(ctx,new AbortController().signal,scope,undefined,[pending]);
+ assert.deepEqual(result,[{iri:base+'/index',count:55},{iri:base+'#history',count:null},{iri:pending,count:null}]);assert.ok(f.calls[3].includes(`<${pending}>`));assert.equal(f.calls.length,7);assert.equal(f.writes.length,2);assert.match(f.writes[0],/sparql-service-description#namedGraph/);assert.match(f.writes[1],/prov#Activity/);
+ await f.api.bootstrapPersonalGraphIndex(ctx,new AbortController().signal,scope,undefined,[pending]);assert.equal(f.calls.length,14);assert.equal(f.writes.length,3);
 });
 test('Graph Manager clear/delete use explicit graph targets; bulk drop only indexed tensor/r/',async()=>{
  const f=fixture(),a=new AbortController();await f.api.mutatePersonalGraph(ctx,base+'/tensor','clear',a.signal,scope);await f.api.mutatePersonalGraph(ctx,base+'#history','delete',a.signal,scope);
@@ -70,7 +70,7 @@ test('malformed, foreign, duplicate, truncated or incomplete index responses blo
 });
 test('plus registers only a valid suffix, checks exact graph count and rejects duplicates or traversal',async()=>{
  const f=fixture(),s=new AbortController().signal;
- assert.equal(await f.api.addPersonalSubgraph(ctx,base+'/tensor','child',s,scope),base+'/tensor/child');assert.equal(f.calls.length,4);assert.equal(f.writes.length,1);assert.match(f.calls[3],/GRAPH <[^>]+\/tensor\/child>/);assert.match(f.writes[0],/void#triples> 0/);
+ assert.equal(await f.api.addPersonalSubgraph(ctx,base+'/tensor','child',s,scope),base+'/tensor/child');assert.equal(f.calls.length,4);assert.equal(f.writes.length,0);assert.match(f.calls[3],/GRAPH <[^>]+\/tensor\/child>/);
  for(const suffix of ['','..','.','x/y','#x','urn:x','%2e%2e','x>','x\n'])assert.throws(()=>index.subgraphIri(base,base,suffix),/suffix/);
  await assert.rejects(f.api.addPersonalSubgraph(ctx,base,'tensor',s,scope),/already registered/);
  assert.throws(()=>index.subgraphIri(base,base+'/index','x'),/reserved/);
@@ -269,6 +269,9 @@ test('authenticated personal fallback displays incomplete statistics without per
  const result=await f.api.refreshPersonalGraphStatistics(ctx,target,{count:null,subjects:3},signal,scope);
  assert.deepEqual(result.statistics,{count:10,subjects:3,predicates:2,objects:6});assert.equal(f.calls.length,5);assert.equal(f.writes.length,0);assert.equal(result.incomplete,true);
  const bad=fixture(rows,x=>x,{statistics:()=>{throw Error('Personal SPARQL query returned an incomplete result.');}});assert.equal((await bad.api.refreshPersonalGraphStatistics(ctx,target,{count:null},signal,scope)).errors.length,5);assert.equal(bad.writes.length,0);
+ const complete=fixture(rows,x=>x,{statistics:()=>[{n:lit(10),ns:lit(6),np:lit(2),no:lit(8)}]});
+ await complete.api.refreshPersonalGraphStatistics(ctx,target,{count:null},signal,scope);assert.equal(complete.writes.length,0);
+ await complete.api.refreshPersonalGraphStatistics(ctx,target,{count:null},signal,scope,true);assert.equal(complete.writes.length,1);assert.match(complete.writes[0],/void#triples> 10/);
 });
 
 test('Graph Manager refresh glyph and header follow shared Maestro styling; Sheet preferences precede panel mount',()=>{
@@ -281,4 +284,24 @@ test('Anytime refresh keeps returned zero and numbers without persisting incompl
  const result=await m.measureStatisticsWithFallback(async(q,report)=>{report('Anytime incomplete result');if(q.includes('AS ?n) (COUNT'))return [{n:lit(0),ns:lit(2),np:lit(1),no:lit(3)}];return [];},'GRAPH <urn:g> { ?s ?p ?o }',{count:99,subjects:30,predicates:3,objects:40},signal);
  assert.deepEqual(result.statistics,{count:0,subjects:2,predicates:1,objects:3});assert.equal(result.incomplete,true);
  const ui=read('src/canvas/tab/view/personal-graph-manager.tsx');assert.match(ui,/IncompleteWidgetIndicator source="GraphManager"[^\n]*\/>Graph/);assert.doesNotMatch(ui,/~\$\{countText/);
+});
+
+
+test('personal graph index reads are deferred to the approved Graph Manager perspective mount',()=>{
+ const bridge=read('src/lib/maestro-provider-dom.ts');
+ const manager=read('src/canvas/tab/view/personal-graph-manager.tsx');
+ const inventory=read('src/lib/client-graph-server-inventory.ts');
+ assert.match(bridge,/scope\.tab!=="view"\|\|scope\.ribbon!=="perspectives:gttp:\/\/ggg\.maestro\.ui\/provider\/graph-manager"/);
+ assert.match(bridge,/import\("@\/canvas\/tab\/view\/personal-graph-manager"\)/);
+ assert.match(manager,/useEffect\(\(\)=>\{void refresh\(\);\},\[signal\]\)/);
+ assert.match(inventory,/if\(c\.personal\)return readPersonalGraphs\(c\.personal,signal,scope,onIncomplete\)/);
+});
+
+test('personal Tensor registry is read by Resemblance, not Analyze property synset',()=>{
+ const analyze=read('src/canvas/tab/analyze/property-synset.tsx');
+ const registry=read('src/lib/tensor/provider-registry.ts');
+ const resemblance=read('src/canvas/tab/view/resemblance-provider.tsx');
+ assert.doesNotMatch(analyze,/loadTensorRegistry|providerTensorRegistry/);
+ assert.match(registry,/loadTensorRegistry\(signal/);
+ assert.match(resemblance,/providerTensorRegistry\(api,signal/);
 });

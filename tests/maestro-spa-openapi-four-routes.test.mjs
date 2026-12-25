@@ -35,11 +35,18 @@ test('URI observation collection has no browser queue or service operation',()=>
   assert.doesNotMatch(read('src/app/proxy/api/service/route.ts'),/recordUriObservations|processUriObservationBatch/);
   assert.match(read('src/app/proxy/api/fct/route.ts'),/recordFctUriObservations/);
 });
-test('three deliberate transport routes with local OpenAPI telemetry; no legacy server operations',()=>{
+test('three authenticated API routes remain; graph archives use the public file route',()=>{
   const target=['fct','service','sparql'].sort();
   const routes=readdirSync(join(root,'src/app/proxy/api'),{withFileTypes:true})
     .filter(entry=>entry.isDirectory()&&existsSync(join(root,'src/app/proxy/api',entry.name,'route.ts'))).map(entry=>entry.name).sort();
   assert.deepEqual(routes,target);
+  assert.equal(existsSync(join(root,'src/app/graph/[...path]/route.ts')),true);
+  const archiveRoute=read('src/app/graph/[...path]/route.ts');
+  assert.match(archiveRoute,/GRAPH_SEED_SINKS/);
+  assert.match(archiveRoute,/if-none-match/);
+  assert.match(archiveRoute,/application\\/gzip/);
+  assert.match(archiveRoute,/createHash\\(["']sha256["']\\)/);
+  assert.match(archiveRoute,/public, no-cache, must-revalidate/);
   assert.equal(existsSync(join(root,'src/app/proxy/api/service/operations.ts')),false);
 });
 test('browser-side providers and OTC workflows no longer invoke Maestro RPC',()=>{

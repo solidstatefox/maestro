@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 const root=process.cwd();
 const host=readFileSync(join(root,'src/canvas/left/facet-presentation.tsx'),'utf8');
-for (const file of ['graph/sunburst/provider.ttl','graph/sunburst-chartkit/provider.ttl']) {
+for (const file of ['graph/shacl-policies/sunburst/provider.ttl','graph/shacl-policies/sunburst-chartkit/provider.ttl']) {
   const body=readFileSync(join(root,file),'utf8');
   test(`${file} retains full category names and projects ancestry for hover`,()=>{
     assert.match(body,/data-facet-lineage="\{\$lineage\}"/);

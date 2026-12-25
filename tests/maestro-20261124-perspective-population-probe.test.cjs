@@ -27,6 +27,7 @@ function fixture(fetch, overrides={}) {
   '@/lib/sparql-read-guard':guard,
   '@/lib/maestro-client-logging':{browserLog:{warn:(...args)=>logs.push(args)}},
   '@/lib/query-identity':{canonicalQueryIdentityXml:xml=>xml},
+  '@/lib/perspective-discovery-cache':{getOrLoadPerspectiveDiscovery:(_key,_ttl,loader,signal)=>loader(signal)},
   '@/lib/client-personal-sparql':{personalContext:async()=>({base:'http://example.org/personal',addr})},
   '@/lib/shacl-prepared-cache':{personalShaclCacheScope:()=> 'test-session'},
   ...overrides,
@@ -42,7 +43,7 @@ test('runtime probe preserves scope and WHERE, avoids full sorted result retriev
  assert.equal(url,'/proxy/api/sparql');assert.equal(body.addr,addr);
  assert.equal(typeof body.query,'string');assert.equal(body.resultsQuery,undefined);
  assert.match(query,/^DEFINE input:same-as "yes"\nPREFIX geo: <urn:geo:>\nSELECT \(1 AS \?c1\) WHERE/);
- assert.equal(guard.isBoundedReadOnlySparql(query,100000),true);
+ assert.equal(f.guard.isBoundedReadOnlySparql(query,100000),true);
  assert.match(query,/GRAPH <http:\/\/example.org\/catalog>/);
  assert.match(query,/<https:\/\/www.w3.org\/TR\/sparql11-protocol\/>/);
  assert.match(query,/\?s <urn:lat> \?lat ; <urn:lng> \?lng/);

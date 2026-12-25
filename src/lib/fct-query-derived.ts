@@ -7,6 +7,7 @@ import { isBlankNodeTerm } from "./bnode";
 import { attachViewToPropertyInQueryTree } from "./fct-query";
 import { fctQueryTreeApi, cloneFctQueryNode } from "./fct-query-api";
 import type { FctQueryNode, FctQueryTree } from "./fct-query";
+import { nextFctQueryId } from "./fct-node-identity";
 
 export type QueryResultValue = {
   uri: string;
@@ -127,6 +128,7 @@ export function createCooccurringPropertyWidgetQuery(tree: FctQueryTree, propert
   const countCarrierId = "id" in focus ? focus.id : focus.attributes.id ?? "";
   if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Co-occurring tag counts require a canonical focus node ID.");
   const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
+  const projectionIdentity = nextFctQueryId(data);
   const stripView = (nodes: FctQueryNode[]): FctQueryNode[] => nodes
     .filter(node => node.name !== "view")
     .map(node => ({ ...node, attributes: { ...node.attributes }, children: stripView(node.children) }));
@@ -137,15 +139,15 @@ export function createCooccurringPropertyWidgetQuery(tree: FctQueryTree, propert
     if (!inserted && nodes.some(node => node.id === selectedId && node.name === "property" && node.attributes.iri === propertyUri)) {
       inserted = true;
       const legacyAttributes = Object.fromEntries(Object.entries(view.attributes)
-        .filter(([key]) => !["count-expr", "sort-asc", "sort-desc", "countAncestor", "kind", "kindFilter", "kind-property", "kindFilter-property", "kind-role", "kindFilter-role"].includes(key)));
-      children.push({ id: `tag-cloud-projection-${encodeURIComponent(propertyUri)}`, name: "property",
+        .filter(([key]) => !["sort-asc", "sort-desc", "countAncestor", "kind", "kindFilter", "kind-property", "kindFilter-property", "kind-role", "kindFilter-role"].includes(key)));
+      children.push({ id: projectionIdentity.id, name: "property",
         attributes: { iri: propertyUri }, children: [{ ...view, attributes: { ...legacyAttributes, type: FCT_VIEW_TYPES.LIST,
-          "sort-desc": countExpression, "count-expr": countExpression, offset: "0", limit: "300" }, children: [] }] });
+          "sort-desc": countExpression, offset: "0", limit: "300" }, children: [] }] });
     }
     return children;
   };
   const projected = withProjection(stripView(data.children));
-  return inserted ? { ...data, children: projected } : createPersonalFacetValuesQuery(data, propertyUri, "forward", {limit: 300, offset: 0});
+  return inserted ? { ...data, attributes: { ...data.attributes, ctr: projectionIdentity.ctr }, children: projected } : createPersonalFacetValuesQuery(data, propertyUri, "forward", {limit: 300, offset: 0});
 }
 
 /** Relocate the one cloned view to an exact existing relationship. No new edge,
@@ -309,12 +311,8 @@ function findQueryView(nodes: FctQueryNode[]): FctQueryNode | null {
  * Each group's members are then built by createGroupMemberQuery, which clones
  * the source query, binds the heading value to the property and keeps the view
  * on the result resources. */
-/** Personal Properties/Roles and Group By use the explicit count projection.
- * Their ordering is independent: only a supplied sort-asc/sort-desc expression
- * may add ORDER BY. */
-/** @deprecated Retained for the existing Personal Properties/Roles and Group By
- * value-list contract. Do not remove or alter its count/order semantics until a
- * replacement projection is designed and verified across all consumers. */
+/** Personal facet and Group By LIST views receive their membership-count
+ * projection from the FCT compiler; producers do not declare count expressions. */
 export function createPersonalFacetValuesQuery(
   sourceTree: FctQueryTree,
   propertyUri: string,
@@ -333,13 +331,9 @@ export function createPersonalFacetValuesQuery(
   const values = !href && direction === "reverse" && selected?.name === "property-of"
     ? createPersonalRoleValuesQuery(clean, selected)
     : createPropertyWidgetQuery(clean, propertyUri, direction, nodeId, true, href);
-  const countCarrierId = findViewCarrierId(clean);
-  if (!/^[a-z][a-z0-9]*$/.test(countCarrierId)) throw new Error("Personal facet count requires a canonical focus node ID.");
-  const countExpression = `COUNT(DISTINCT ?${countCarrierId})`;
   return setQueryViewAttributes(values, {
     type: FCT_VIEW_TYPES.LIST,
-    "sort-asc": null, "sort-desc": countExpression,
-    "count-expr": countExpression,
+    "sort-asc": null, "sort-desc": null,
     limit: String(paging.limit), offset: String(paging.offset),
   });
 }
@@ -369,7 +363,8 @@ export function createGroupValuesQuery(
   }
   const values = createPersonalFacetValuesQuery(sourceTree, option.uri, option.direction, paging,
     option.nodeId, option.anchorId ? option.nodeId : undefined);
-  // Group By consumes the Personal facet count column but has no implicit sort permission.
+  // The compiler supplies the distinct carrier-resource count. Group By
+  // values remain unordered unless an explicit sort is requested.
   return setQueryViewAttributes(values, { "sort-asc": null, "sort-desc": null });
 }
 

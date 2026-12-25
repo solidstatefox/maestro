@@ -172,6 +172,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     setRecordKindFilterState(kind);
     if(typeof window!=="undefined")try{window.localStorage.setItem("maestro:kind:record",kind);}catch{}
   };
+  const { recordFacetsOnly, setRecordFacetsOnly } = workspace;
   const [xsltPortals, setXsltPortals] = useState<ReturnType<typeof getMaestroComponentPortals>>([]);
   const [recordExportOpen, setRecordExportOpen] = useState(false);
   const [recordExportFormat, setRecordExportFormat] = useState<RecordExportFormat>("turtle");
@@ -314,13 +315,20 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
     const containsView = (nodes: typeof queryTree.children): boolean => nodes.some(node => node.name === "view" || containsView(node.children));
     const visit = (nodes: typeof queryTree.children) => {
       for (const node of nodes) {
-        if (node.name === "property" && node.attributes.iri && !containsView(node.children)) active.add(node.attributes.iri);
+        if ((node.name === "property" || node.name === "property-of") &&
+            node.attributes.iri && !containsView(node.children)) {
+          active.add(`${node.name}\u0000${node.attributes.iri}`);
+        }
         visit(node.children);
       }
     };
     visit(queryTree.children);
     return active;
   }, [queryTree]);
+  // The funnel is applied by the Record SELECT projection. Do not filter
+  // the returned Record rows again in the browser.
+  const displayedProperties = visibleProperties;
+  const displayedRoles = visibleRoles;
   const [inlineWands, setInlineWands] = useState<InlineWandItem[]>([]);
   const wandPortalsRef = useRef<InlineWandItem[]>([]);
   const formattedRef = fullscreenPane ? fullscreenFormattedRef : formattedRecordContainerRef;
@@ -587,6 +595,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                           { id: "common-record-population-fct", label: "Population FCT query", query: recordDebug.commonPopulationXml || "# Common-value population FCT query is not available yet.", filename: "common-record-population.xml", language: "xml" as const, executable: false },
                           { id: "common-record-values", label: "Shared predicate/value intersections", query: recordDebug.commonValuesSparql || "# Common-value intersection query is not available yet.", filename: "common-record-values.sparql", language: "sparql" as const, executable: Boolean(recordDebug.commonValuesSparql) },
                         ] : []),
+                        ...(recordFacetsOnly && selectedRecordTermType === "uri" ? [{ id: "record-funnel-sparql", label: "Faceted SPARQL", query: recordDebug.sparql || "# Funnel-filtered Record SELECT has not executed yet.", filename: "record-faceted.sparql", language: "sparql" as const, executable: Boolean(recordDebug.sparql) }] : []),
                         { id: "record-kinds-xml", label: "Kinds XML", query: recordKindsScopeXml, filename: "record-kinds-scope.xml", language: "xml" },
                         { id: "record-kinds-sparql", label: "Kinds SPARQL", query: recordKindsDiagnosticSparql, filename: "record-kinds-preview.sparql", language: "sparql" },
                         ...(selectedRecordTermType === "bnode" ? [{ id: "record-compiled-sparql", label: "SPARQL", query: recordDebug.compiledSparql || "# Blank-node compiler output unavailable.", filename: "record-compiled.sparql", language: "sparql" as const, executable: Boolean(recordDebug.compiledSparql) }, { id: "record-describe-sparql", label: "Executed Record SELECT", query: recordDebug.sparql || "# Record SELECT has not executed.", filename: "record-select.sparql", language: "sparql" as const, executable: Boolean(recordDebug.sparql) }, { id: "record-select-diagnostics", label: "SELECT diagnostics", query: recordDebug.diagnostic || "# No blank-node SELECT failure diagnostics.", filename: "record-select-diagnostics.json", language: "json" as const, executable: false }] : []),
@@ -696,6 +705,17 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                       <ExternalLink className="size-4" aria-hidden="true" />
                     </button>} />
                     <TooltipContent>{includeLinkedData ? "Linked Data import enabled" : "Import Linked Data into your Personal Graph Server"}</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger render={<button type="button"
+                      aria-label={recordFacetsOnly ? "Show all Record properties" : "Show only faceted Record properties"}
+                      aria-pressed={recordFacetsOnly}
+                      title={recordFacetsOnly ? "Show all properties and values" : "Show only properties and values that are facets"}
+                      onClick={() => setRecordFacetsOnly(value => !value)}
+                      className={`inline-flex size-7 shrink-0 items-center justify-center rounded border border-input bg-background ${recordFacetsOnly ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>
+                      <Funnel className="size-4" aria-hidden="true" />
+                    </button>} />
+                    <TooltipContent>{recordFacetsOnly ? "Showing only active query facets" : "Show only active query facets"}</TooltipContent>
                   </Tooltip>
                   {linkedDataImportError && <ErrorDetails prefix="Linked Data import" error={linkedDataImportError} />}
                   {sessionIndex === 0 && workspace.accessCapabilities.canShowRecordStatusActions && recordStatus.enabled && selectedRecordTermType !== "bnode" && <RecordStatusButtons statuses={recordStatus} />}
@@ -877,7 +897,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                     </Tabs>
                   </div>
                 )}
-                {visibleProperties.length > 0 && <section>
+                {displayedProperties.length > 0 && <section>
                   <h3 className="mb-2 text-sm font-semibold">Properties</h3>
                   <table className={DEFAULT_RECORD_TABLE} about={selectedUri} data-maestro-record-subject="true">
                     <thead>
@@ -887,13 +907,13 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                       </tr>
                     </thead>
                     <tbody>
-                      {visibleProperties.map((item) => (
+                      {displayedProperties.map((item) => (
                         <tr key={`${item.property}`} data-maestro-predicate={item.property} data-maestro-direction={item.direction} className={DEFAULT_RECORD_ROW}>
                           <td className={DEFAULT_RECORD_PROPERTY_CELL}>
                             <button type="button" className={DEFAULT_RECORD_PROPERTY_BUTTON}
                               data-maestro-property-label="true" data-maestro-predicate={item.property} data-maestro-direction={item.direction}
                               title={`Add ${item.property} as a facet`}
-                              onClick={() => { if (!fullscreenPane) addRecordPropertyFacet(item.property); }}>{toLabel(item.property)}<span className="ml-1 inline-flex size-3.5 shrink-0 items-center justify-center">{activeRecordFacetUris.has(item.property) && <Funnel className="size-3.5 text-muted-foreground" aria-label="Active query facet" />}</span></button>
+                              onClick={() => { if (!fullscreenPane) addRecordPropertyFacet(item.property); }}>{toLabel(item.property)}<span className="ml-1 inline-flex size-3.5 shrink-0 items-center justify-center">{activeRecordFacetUris.has(`${item.direction}\u0000${item.property}`) && <Funnel className="size-3.5 text-muted-foreground" aria-label="Active query facet" />}</span></button>
                           </td>
                           <td className={DEFAULT_RECORD_VALUE_CELL}>
                             <RecordValuePages pageSize={5} id={`${item.property}-values`}>
@@ -962,7 +982,7 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                     </tbody>
                   </table>
                 </section>}
-                {visibleRoles.length > 0 && <section className="mt-6">
+                {displayedRoles.length > 0 && <section className="mt-6">
                   <h3 className="mb-2 text-sm font-semibold">Roles</h3>
                   <table className={DEFAULT_RECORD_TABLE} about={selectedUri} data-maestro-record-subject="true">
                     <thead>
@@ -972,13 +992,13 @@ export function RightCanvasPanel({ workspace, sessionIndex = 0, fullscreenPane =
                       </tr>
                     </thead>
                     <tbody>
-                      {visibleRoles.map((item) => (
+                      {displayedRoles.map((item) => (
                         <tr key={`${item.property}-of`} data-maestro-predicate={item.property} data-maestro-direction={item.direction} className={DEFAULT_RECORD_ROW}>
                           <td className={DEFAULT_RECORD_PROPERTY_CELL}>
                             <button type="button" className={DEFAULT_RECORD_PROPERTY_BUTTON}
                               data-maestro-property-label="true" data-maestro-predicate={item.property} data-maestro-direction={item.direction}
                               title={`Add ${item.property} as a facet`}
-                              onClick={() => { if (!fullscreenPane) addRecordPropertyFacet(item.property); }}>{toLabel(item.property)} of<span className="ml-1 inline-flex size-3.5 shrink-0 items-center justify-center">{activeRecordFacetUris.has(item.property) && <Funnel className="size-3.5 text-muted-foreground" aria-label="Active query facet" />}</span></button>
+                              onClick={() => { if (!fullscreenPane) addRecordPropertyFacet(item.property); }}>{toLabel(item.property)} of<span className="ml-1 inline-flex size-3.5 shrink-0 items-center justify-center">{activeRecordFacetUris.has(`${item.direction}\u0000${item.property}`) && <Funnel className="size-3.5 text-muted-foreground" aria-label="Active query facet" />}</span></button>
                           </td>
                           <td className={DEFAULT_RECORD_VALUE_CELL}>
                             <RecordValuePages pageSize={5} id={`${item.property}-of-values`}>

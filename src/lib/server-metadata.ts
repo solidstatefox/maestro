@@ -531,52 +531,75 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   onBifBatchError?: (failure: BifCatalogBatchError) => void,
   requestTimeoutMs = 0,
   onPhase?: (phase: string) => void,
-  onCheckpoint?: (metadata: GraphServerMetadata) => Promise<void>): Promise<GraphServerMetadata> {
+  onCheckpoint?: (metadata: GraphServerMetadata) => Promise<void>,
+  includeBifCatalog = false,
+  baseMetadata?: GraphServerMetadata): Promise<GraphServerMetadata> {
   const discoveredAt = new Date().toISOString();
-  // One digest identifies this discovery run. Every incremental snapshot keeps
-  // this value; the contents stored at any particular moment do not redefine it.
   const metadataDigest = await digestText(endpoint + "\n" + discoveredAt);
-  // Implemented recognizers follow the supplied priority: Virtuoso (#1), QLever (#9), GraphDB (#12).
-  // Products without probes remain gaps; Blazegraph (#11) lacks a qualifying unauthenticated version response.
-  let software: GraphServerSoftware = { product: "Generic SPARQL Server", version: null, buildDate: "" };
-  let identityResponseDigest = "";
-  onPhase?.("Identifying graph-server software and version");
-  // No error-message fingerprinting: non-matches are opaque.
-  const virtuoso = await tryVirtuosoSoftware(endpoint, signal, transport, requestTimeoutMs);
-  if (virtuoso) software = virtuoso;
-  if (!/virtuoso/i.test(software.product)) {
-    const qlever = await qleverSoftware(endpoint, signal, transport, requestTimeoutMs).catch(() => null);
-    if (qlever) { software = qlever.software; identityResponseDigest = qlever.responseDigest; }
-  }
-  if (!/^(?:virtuoso|qlever)$/i.test(software.product)) {
-    let graphDb: GraphDbSoftwareEvidence | null = null;
-    graphDb = await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs).catch(() => null);
-    if (graphDb) { software = graphDb.software; identityResponseDigest = graphDb.responseDigest; }
-  }
-  if (!/virtuoso/i.test(software.product)) {
+  let software: GraphServerSoftware = baseMetadata?.software ??
+    { product: "Generic SPARQL Server", version: null, buildDate: "" };
+  let identityResponseDigest = baseMetadata?.responseDigest ?? "";
+  let reasoning: GraphServerReasoningCapabilities = baseMetadata?.reasoning ?? EMPTY_REASONING_CAPABILITIES;
+  let compilerCapabilities: GraphServerCompilerCapabilities = baseMetadata?.compilerCapabilities ?? EMPTY_COMPILER_CAPABILITIES;
+
+  if (!baseMetadata) {
+    // Implemented recognizers follow the supplied priority: Virtuoso (#1), QLever (#9), GraphDB (#12).
+    // Products without probes remain gaps; Blazegraph (#11) lacks a qualifying unauthenticated version response.
+    onPhase?.("Identifying graph-server software and version");
+    const virtuoso = await tryVirtuosoSoftware(endpoint, signal, transport, requestTimeoutMs);
+    if (virtuoso) software = virtuoso;
+    if (!/virtuoso/i.test(software.product)) {
+      const qlever = await qleverSoftware(endpoint, signal, transport, requestTimeoutMs).catch(() => null);
+      if (qlever) { software = qlever.software; identityResponseDigest = qlever.responseDigest; }
+    }
+    if (!/^(?:virtuoso|qlever)$/i.test(software.product)) {
+      const graphDb = await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs).catch(() => null);
+      if (graphDb) { software = graphDb.software; identityResponseDigest = graphDb.responseDigest; }
+    }
     onSoftware?.(software);
-    const wikibaseLabelService = /qlever/i.test(software.product)
-      ? await discoverWikibaseLabelServiceCapability(endpoint, signal, transport, requestTimeoutMs)
-      : false;
-    const compilerCapabilities = { ...EMPTY_COMPILER_CAPABILITIES, wikibaseLabelService };
-    const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning: EMPTY_REASONING_CAPABILITIES, compilerCapabilities,
-      bif: { complete: true, functionCount: 0, registryFunctionCount: 0, registryEntries: [] as BifRegistryEntry[], functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
-      responseDigest: await digestText([identityResponseDigest, JSON.stringify(software), String(wikibaseLabelService)].join("\n")) };
-    const metadata = { ...payload, metadataDigest }; await onCheckpoint?.(metadata); return metadata;
+    if (!/virtuoso/i.test(software.product)) {
+      const wikibaseLabelService = /qlever/i.test(software.product)
+        ? await discoverWikibaseLabelServiceCapability(endpoint, signal, transport, requestTimeoutMs)
+        : false;
+      compilerCapabilities = { ...EMPTY_COMPILER_CAPABILITIES, wikibaseLabelService };
+      const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
+        bif: { complete: true, functionCount: 0, registryFunctionCount: 0, registryEntries: [] as BifRegistryEntry[],
+          functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
+        responseDigest: await digestText([identityResponseDigest, JSON.stringify(software), String(wikibaseLabelService)].join("\n")) };
+      const metadata = { ...payload, metadataDigest };
+      await onCheckpoint?.(metadata);
+      return metadata;
+    }
+    onPhase?.("Probing inference, Same As, IFP and Sponger options");
+    reasoning = await discoverGraphServerReasoningCapabilities(endpoint, signal, transport, requestTimeoutMs);
+    onPhase?.("Probing optional SPARQL compiler capabilities");
+    compilerCapabilities = {
+      ...await discoverGraphServerCompilerCapabilities(endpoint, signal, transport, requestTimeoutMs),
+      inferenceRuleSets: reasoning.inferenceRuleSets,
+      sameAsValues: reasoning.sameAsValues,
+      ifpValues: reasoning.ifpValues,
+      spongerModes: reasoning.spongerModes,
+      spongerOnModes: reasoning.spongerOnModes,
+      customInferenceRuleSets: reasoning.customInferenceRuleSets,
+    };
+  } else {
+    onSoftware?.(software);
   }
-  onSoftware?.(software);
-  onPhase?.("Probing inference, Same As, IFP and Sponger options");
-  const reasoning = await discoverGraphServerReasoningCapabilities(endpoint, signal, transport, requestTimeoutMs);
-  onPhase?.("Probing optional SPARQL compiler capabilities");
-  const compilerCapabilities = {
-    ...await discoverGraphServerCompilerCapabilities(endpoint, signal, transport, requestTimeoutMs),
-    inferenceRuleSets: reasoning.inferenceRuleSets,
-    sameAsValues: reasoning.sameAsValues,
-    ifpValues: reasoning.ifpValues,
-    spongerModes: reasoning.spongerModes,
-    spongerOnModes: reasoning.spongerOnModes,
-    customInferenceRuleSets: reasoning.customInferenceRuleSets,
-  };
+  if (!/virtuoso/i.test(software.product)) {
+    const metadata = { ...baseMetadata!, discoveredAt, metadataDigest };
+    await onCheckpoint?.(metadata);
+    return metadata;
+  }
+  if (!includeBifCatalog) {
+    const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
+      bif: { complete: false, functionCount: 0, registryEntries: [] as BifRegistryEntry[],
+        functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
+      responseDigest: await digestText([identityResponseDigest, JSON.stringify(software),
+        JSON.stringify(reasoning), JSON.stringify(compilerCapabilities)].join("\n")) };
+    const metadata = { ...payload, metadataDigest };
+    await onCheckpoint?.(metadata);
+    return metadata;
+  }
   onPhase?.("Enumerating the Virtuoso BIF catalog");
   const partialBifResult = async (error: unknown, responseDigest = ""): Promise<GraphServerMetadata> => {
     if (signal?.aborted) throw error;
@@ -618,7 +641,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   const BIF_ENUMERATION_BATCH_SIZE = 32;
   const rows: BifRow[] = [];
   const bifIssues: {index:number;name:string;reason:string}[] = [];
-  const responseDigests = [countResult.__responseDigest ?? ""];
+  const responseDigests = [identityResponseDigest, countResult.__responseDigest ?? ""].filter(Boolean);
   const registryEntries: BifRegistryEntry[] = [];
   const persistCheckpoint = async (functions: BifFunctionMetadata[]) => {
     const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
@@ -948,7 +971,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
     try {
       discovered = await introspectGraphServerMetadata(key, requestSignal, transport,
         onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs, onPhase,
-        checkpoint => storeGraphServerMetadata(checkpoint, requestSignal, scope, true));
+        checkpoint => storeGraphServerMetadata(checkpoint, requestSignal, scope, true), false);
     } catch (error) {
       browserLog.error("graph.metadata.discovery-failed", {
         aborted: requestSignal.aborted, error,
@@ -1161,6 +1184,14 @@ export async function loadGraphServerBifCatalog(endpoint: string, options: {
     options.transport ?? attributedSparqlFetch, options.onSoftware, options.onProgress,
     options.onBatchError, options.requestTimeoutMs ?? 0,
     options.scope ?? {tab:"view",ribbon:"perspectives"});
+  if (!metadata.bif.complete && metadata.bif.registryFunctionCount === undefined) {
+    const signal = options.signal ?? new AbortController().signal;
+    const scope = options.scope ?? {tab:"view" as const,ribbon:"perspectives" as const};
+    metadata = await introspectGraphServerMetadata(endpoint, signal,
+      options.transport ?? attributedSparqlFetch, options.onSoftware, options.onProgress, options.onBatchError,
+      options.requestTimeoutMs ?? 0, undefined,
+      checkpoint => storeGraphServerMetadata(checkpoint, signal, scope, true), true, metadata);
+  }
   if (!metadata.bif.complete && metadata.bif.registryFunctionCount !== undefined) {
     metadata = await hydrateMissingBifEntries(metadata, options);
   }
@@ -1179,7 +1210,8 @@ export function refreshGraphServerMetadata(endpoint: string, signal: AbortSignal
   onBifProgress?: (progress: BifCatalogProgress) => void,
   onBifBatchError?: (failure: BifCatalogBatchError) => void,
   requestTimeoutMs = 0,
-  scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"}): Promise<GraphServerMetadata> {
+  scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"},
+  includeBifCatalog = false): Promise<GraphServerMetadata> {
   const key = endpoint.trim();
   const current = graphServerMetadataLoads.get(key);
   if (current) return current;
@@ -1190,7 +1222,7 @@ export function refreshGraphServerMetadata(endpoint: string, signal: AbortSignal
     signal.throwIfAborted();
     const refreshed = await introspectGraphServerMetadata(key, signal, transport,
       onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs, undefined,
-      checkpoint => storeGraphServerMetadata(checkpoint, signal, scope, true));
+      checkpoint => storeGraphServerMetadata(checkpoint, signal, scope, true), includeBifCatalog);
     signal.throwIfAborted();
     const previous=graphServerMetadataCache.get(key);
     if(previous?.responseDigest===refreshed.responseDigest){

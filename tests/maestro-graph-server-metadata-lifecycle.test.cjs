@@ -14,6 +14,18 @@ const cache = fs.readFileSync("src/lib/client-query-cache.ts", "utf8");
 const sparqlRoute = fs.readFileSync("src/app/proxy/api/sparql/route.ts", "utf8");
 const workspace = fs.readFileSync("src/canvas/utils/workspace-controller.tsx", "utf8");
 
+test("Virtuoso BIF registry discovery is opt-in and starts only from the Probe BIFs control", () => {
+  const derived = fs.readFileSync("src/canvas/left/derived-facet-button.tsx", "utf8");
+  assert.match(metadata, /checkpoint => storeGraphServerMetadata\(checkpoint, requestSignal, scope, true\), false\)/);
+  assert.match(metadata, /if \(!includeBifCatalog\)\s*\{/);
+  assert.match(metadata, /true, metadata\)/);
+  assert.ok(metadata.includes("let reasoning: GraphServerReasoningCapabilities = baseMetadata?.reasoning"));
+  assert.ok(metadata.includes("let compilerCapabilities: GraphServerCompilerCapabilities = baseMetadata?.compilerCapabilities"));
+  assert.ok(derived.includes('setBifProbeRequested(true)'));
+  assert.ok(derived.includes('>Probe BIFs</Button>'));
+  assert.doesNotMatch(derived, /if \(!open \|\| !graphServerUrl \|\| graphServer\?\.metadata\?\.bif\.complete\) return/);
+});
+
 test("Settings metadata discovery runs inside an independent XState actor with explicit workspace identity", () => {
   assert.ok(sheet.includes('createMaestroViewDiscoveryController<GraphServerMetadata>("maestro-graph-server-metadata", "graph-server-metadata")'));
   assert.ok(sheet.includes("graphMetadataActor.discover(discoveryKey, async signal"));

@@ -89,7 +89,7 @@ const specifications: Record<string, OpenApiDocument> = {
                     endpointId: {type: "string", description: "Maestro courtesy endpoint identifier."},
                     graphServerUrl: {type: "string", description: "Permitted SPARQL endpoint URL to probe; supports the live query address."}
                   },
-                  anyOf: [{required: ["endpointId"]}, {required: ["graphServerUrl"]}],
+                  anyOf: [{type: "object", required: ["endpointId"]}, {type: "object", required: ["graphServerUrl"]}],
                   additionalProperties: false
                 }
               }

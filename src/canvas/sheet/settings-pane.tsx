@@ -159,7 +159,6 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     const endpoint = graphMetadataEndpoint;
     setIdentityResponseLog([]);
     if (!endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(null); setGraphMetadataStatus("idle"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
-    if (selectedGraphServer?.metadata?.schemaVersion === 5 && selectedGraphServer?.metadata?.endpoint === endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(selectedGraphServer.metadata); setGraphMetadataStatus("ready"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
     const discoveryKey = endpoint + "#retry:" + graphMetadataRetry;
     const clock = createMaestroOperationClock();
     setDiscoveredGraphMetadata(null); setGraphMetadataStatus("loading"); setGraphMetadataPhase("Checking saved graph-server metadata"); setGraphMetadataError(""); setGraphMetadataClock(clock);

@@ -537,6 +537,19 @@ export async function discoverWikibaseLabelServiceCapability(endpoint: string, s
   }
 }
 
+/** Re-run only the vendor identity/version probes when metadata is served from cache.
+ * This populates the diagnostic response log without repeating capability discovery. */
+async function captureCachedGraphServerIdentityResponses(
+  endpoint: string, signal: AbortSignal, transport: SparqlTransport,
+  requestTimeoutMs: number, onIdentityResponse?: (entry: GraphServerIdentityResponse) => void,
+): Promise<void> {
+  const virtuoso = await tryVirtuosoSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse);
+  if (virtuoso) return;
+  const qlever = await qleverSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse).catch(() => null);
+  if (qlever) return;
+  await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse).catch(() => null);
+}
+
 export async function introspectGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   onSoftware?: (software: GraphServerSoftware) => void,
@@ -910,12 +923,17 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   if (current) return current;
   const cached = getCachedGraphServerMetadata(key);
   if (cached) {
-    onSoftware?.(cached.software);
-    onBifProgress?.({functions:cached.bif.functions,
-      functionCount:cached.bif.registryFunctionCount ?? cached.bif.functionCount,
-      completedCount:cached.bif.functions.length});
-    onPhase?.("Using validated in-memory Graph Server metadata");
-    return Promise.resolve(cached);
+    const notifyCached = () => {
+      onSoftware?.(cached.software);
+      onBifProgress?.({functions:cached.bif.functions,
+        functionCount:cached.bif.registryFunctionCount ?? cached.bif.functionCount,
+        completedCount:cached.bif.functions.length});
+      onPhase?.("Using validated in-memory Graph Server metadata");
+      return cached;
+    };
+    return onIdentityResponse
+      ? captureCachedGraphServerIdentityResponses(key, signal ?? new AbortController().signal, transport, requestTimeoutMs, onIdentityResponse).then(notifyCached)
+      : Promise.resolve(notifyCached());
   }
   const requestSignal = signal ?? new AbortController().signal;
   const pending = (async () => {
@@ -943,6 +961,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
         });
         if (valid) {
           requestSignal.throwIfAborted();
+          if (onIdentityResponse) await captureCachedGraphServerIdentityResponses(key, requestSignal, transport, requestTimeoutMs, onIdentityResponse);
           rememberGraphServerMetadata(parsed);
           onSoftware?.(parsed.software);
           onBifProgress?.({functions:parsed.bif.functions,
@@ -961,6 +980,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
       const personal = await retryMetadataOperation(() => readPersistedGraphServerMetadata(key, requestSignal, scope), requestSignal);
       if (personal && await validateGraphServerMetadata(personal, key)) {
         requestSignal.throwIfAborted();
+        if (onIdentityResponse) await captureCachedGraphServerIdentityResponses(key, requestSignal, transport, requestTimeoutMs, onIdentityResponse);
         try {
           await retryMetadataOperation(() =>
             maestroStorageSetPersistent(graphServerMetadataStorageKey(key), encodePersistedMetadata(personal), true), requestSignal);

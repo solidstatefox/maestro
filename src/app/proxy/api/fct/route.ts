@@ -31,10 +31,9 @@ import { compileFctXmlToSparql as compileFctXmlBase, annotateLiveQuerySparql, ty
 import { normalizeCompiledFctBindings } from "@/lib/fct-protocol-bindings";
 import { validMaestroLanguage } from "@/lib/maestro-language";
 import { getQueryCache, queryCacheKey, setQueryCache } from "@/lib/query-cache";
-import { getConfiguredFctEndpoints, getPersonalSession, personalSparqlUrl, normalizeGraphServerUri } from "@/lib/personal-sparql";
-import { permittedGraphServerTarget, checkGraphServerDestination } from "@/lib/graph-server-target";
+import { getPersonalSession, personalSparqlUrl, normalizeGraphServerUri } from "@/lib/personal-sparql";
+import { permittedGraphServerTarget } from "@/lib/graph-server-target";
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
-import { probeSparqlEndpoint } from "@/lib/sparql-health-probe";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic, withUpstreamTransport, UpstreamTransportError } from "@/lib/upstream-error";
 import { updateFctExecutionAddress } from "@/lib/fct-execution-address";
 import { proxyLog } from "@/lib/maestro-logger";
@@ -833,53 +832,7 @@ function parseDescribeRdfXml(source: string): Record<string, SparqlBindingTerm>[
 
 export async function GET(request: Request) {
   logProxyCaller(request, "fct.GET");
-  const url = new URL(request.url);
-  if (url.searchParams.get("health") !== "1")
-    return NextResponse.json({ error: "Use the courtesyGraphServers OpenAPI operation under /proxy/api/service." }, { status: 405 });
-
-  const endpointId = url.searchParams.get("endpointId") ?? "";
-  const preferredUrl = url.searchParams.get("graphServerUrl")?.trim() ?? "";
-  // An explicit URL needs no courtesy-registry lookup. Health is optional
-  // telemetry and must never block address selection or query execution.
-  let endpoint: Awaited<ReturnType<typeof getConfiguredFctEndpoints>>[number] | undefined;
-  if (preferredUrl) {
-    if (!permittedGraphServerTarget(preferredUrl))
-      return NextResponse.json({ error: "Invalid graph server health-check URL." }, { status: 400 });
-    endpoint = { id: endpointId || `shared:${encodeURIComponent(preferredUrl)}`,
-      url: preferredUrl, label: preferredUrl, group: "Shared" };
-  } else {
-    try { endpoint = (await getConfiguredFctEndpoints()).find(item => item.id === endpointId); }
-    catch (error) { return NextResponse.json({ error: `Courtesy list unavailable: ${describeUpstreamError(error)}` }, { status: 503 }); }
-  }
-  if (!endpoint) return NextResponse.json({ error: "Invalid graph server health-check address." }, { status: 400 });
-
-  // The live FCT addr is authoritative. A host-only registered server may
-  // explicitly be addressed over HTTP although the registry infers HTTPS.
-  // Validate the preferred URL against that entry: this route is not an
-  // arbitrary URL-fetching health proxy.
-  if (preferredUrl && !permittedGraphServerTarget(preferredUrl)) {
-    return NextResponse.json({ error: "Invalid graph server health-check URL." }, { status: 400 });
-  }
-  const candidates = preferredUrl ? [preferredUrl] : [endpoint.url];
-  if (!preferredUrl && endpoint.schemeInferred && endpoint.url.startsWith("https://")) {
-    candidates.push(endpoint.url.replace(/^https:\/\//, "http://"));
-  }
-
-  let lastCheck: Awaited<ReturnType<typeof probeSparqlEndpoint>> | undefined;
-  const attempts: NonNullable<typeof lastCheck>["attempts"] = [];
-  for (const candidate of candidates) {
-    // Never silently downgrade an inferred HTTPS endpoint on an authentication
-    // error, timeout or protocol-format failure; the original HTTP fallback
-    // is permitted only after HTTPS really returned 404. An explicit HTTP
-    // live-query addr is checked over HTTP without any fallback.
-    if (candidate !== candidates[0] && lastCheck?.status !== 404) break;
-    await checkGraphServerDestination(candidate);
-    const check = await probeSparqlEndpoint(candidate);
-    attempts.push(...check.attempts);
-    if (check.state === "ok") return NextResponse.json({ check: { id: endpoint.id, ...check, attempts } });
-    lastCheck = check;
-  }
-  return NextResponse.json({ check: { id: endpoint.id, ...lastCheck, attempts } });
+  return NextResponse.json({error:"FCT query transport requires POST."},{status:405});
 }
 
 async function handlePost(request: Request) {

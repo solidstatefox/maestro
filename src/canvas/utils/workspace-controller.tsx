@@ -2172,10 +2172,14 @@ useEffect(() => {
     operationClock?.start();
     let status: EndpointStatus;
     try {
-      const response = await observeProxyFetch(
-        `/proxy/api/fct?health=1&endpointId=${encodeURIComponent(endpoint.id)}${endpoint.schemeInferred && endpoint.url.startsWith("https://") && testedUrl === endpoint.url ? "" : `&graphServerUrl=${encodeURIComponent(testedUrl)}`}`,
-        { cache: "no-store", headers: { ...(operationClock ? {"X-Maestro-Operation-Clock":operationClock.id} : {}), ...proxyDebugHeaders("endpoint-health", `EndpointHealth:${endpoint.id}`) } },
-      );
+      const response = await observeProxyFetch("/proxy/api/service", {
+        method:"POST", cache:"no-store",
+        headers:{"Content-Type":"application/json", ...(operationClock ? {"X-Maestro-Operation-Clock":operationClock.id} : {}),
+          ...proxyDebugHeaders("endpoint-health", `EndpointHealth:${endpoint.id}`)},
+        body:JSON.stringify({service:"maestroTransport",operationId:"health",
+          payload:{endpointId:endpoint.id,
+            ...(endpoint.schemeInferred && endpoint.url.startsWith("https://") && testedUrl===endpoint.url ? {} : {graphServerUrl:testedUrl})}}),
+      });
       const body = await response.text();
       let data: { check?: EndpointStatus; error?: string; details?: string } | null = null;
       try { data = JSON.parse(body) as { check?: EndpointStatus; error?: string; details?: string }; }

@@ -5,7 +5,9 @@ import { digestEndpoint } from "@/lib/digest-session-record";
 import { NextResponse } from "next/server";
 import { resolveOpenApiOperation } from "@/lib/openapi-registry";
 import { validateOpenAiChatPayload } from "@/lib/openai-chat-completions";
-import { getCourtesyGraphServerDigest, getCourtesyGraphServerSnapshot } from "@/lib/personal-sparql";
+import { getConfiguredFctEndpoints, getCourtesyGraphServerDigest, getCourtesyGraphServerSnapshot } from "@/lib/personal-sparql";
+import { permittedGraphServerTarget, checkGraphServerDestination } from "@/lib/graph-server-target";
+import { probeSparqlEndpoint } from "@/lib/sparql-health-probe";
 import { openProxyQueryTelemetry } from "@/lib/proxy-query-telemetry";
 import { proxyLog } from "@/lib/maestro-logger";
 
@@ -207,6 +209,51 @@ export async function POST(request: Request): Promise<Response> {
       if (operation.operationId === "subscribeQueryEvents") {
         const id = (params as Record<string,string>).id ?? "";
         return openProxyQueryTelemetry(request, id);
+      }
+      if (operation.operationId === "health") {
+        const value = body.payload;
+        if (!value || typeof value !== "object" || Array.isArray(value))
+          return NextResponse.json({error:"Invalid graph-server health request."},{status:400});
+        if (Buffer.byteLength(JSON.stringify(value),"utf8") > (operation.maxRequestBytes ?? 4096))
+          return NextResponse.json({error:"Graph-server health request too large."},{status:413});
+        const input = value as {endpointId?:unknown;graphServerUrl?:unknown};
+        if (Object.keys(value).some(key=>key!=="endpointId"&&key!=="graphServerUrl") ||
+            (input.endpointId!==undefined && (typeof input.endpointId!=="string" || !input.endpointId.trim() || input.endpointId.length>250 || /[\x00-\x1f]/.test(input.endpointId))) ||
+            (input.graphServerUrl!==undefined && (typeof input.graphServerUrl!=="string" || !input.graphServerUrl.trim() || input.graphServerUrl.length>2048 || /[\x00-\x1f]/.test(input.graphServerUrl))) ||
+            (input.endpointId===undefined && input.graphServerUrl===undefined))
+          return NextResponse.json({error:"Provide a valid endpointId or graphServerUrl."},{status:400});
+        const endpointId = typeof input.endpointId==="string" ? input.endpointId.trim() : "";
+        const preferredUrl = typeof input.graphServerUrl==="string" ? input.graphServerUrl.trim() : "";
+        let endpoint: Awaited<ReturnType<typeof getConfiguredFctEndpoints>>[number] | undefined;
+        if (preferredUrl) {
+          if (!permittedGraphServerTarget(preferredUrl))
+            return NextResponse.json({error:"Invalid graph server health-check URL."},{status:400});
+          endpoint = {id:endpointId || `shared:${encodeURIComponent(preferredUrl)}`,
+            url:preferredUrl,label:preferredUrl,group:"Shared"};
+        } else {
+          try { endpoint = (await getConfiguredFctEndpoints()).find(item=>item.id===endpointId); }
+          catch (error) {
+            return NextResponse.json({error:`Courtesy list unavailable: ${describeUpstreamError(error)}`},{status:503});
+          }
+        }
+        if (!endpoint)
+          return NextResponse.json({error:"Invalid graph server health-check address."},{status:400});
+        const candidates = preferredUrl ? [preferredUrl] : [endpoint.url];
+        if (!preferredUrl && endpoint.schemeInferred && endpoint.url.startsWith("https://"))
+          candidates.push(endpoint.url.replace(/^https:\/\//,"http://"));
+        let lastCheck: Awaited<ReturnType<typeof probeSparqlEndpoint>> | undefined;
+        const attempts: NonNullable<typeof lastCheck>["attempts"] = [];
+        for (const candidate of candidates) {
+          // Only retry an inferred HTTPS endpoint over HTTP after an actual 404.
+          if (candidate!==candidates[0] && lastCheck?.status!==404) break;
+          await checkGraphServerDestination(candidate);
+          const check = await probeSparqlEndpoint(candidate);
+          attempts.push(...check.attempts);
+          if (check.state==="ok")
+            return NextResponse.json({check:{id:endpoint.id,...check,attempts}},{headers:{"Cache-Control":"no-store"}});
+          lastCheck=check;
+        }
+        return NextResponse.json({check:{id:endpoint.id,...lastCheck,attempts}},{headers:{"Cache-Control":"no-store"}});
       }
       if (operation.operationId === "courtesyGraphServers") {
         const value = body.payload;

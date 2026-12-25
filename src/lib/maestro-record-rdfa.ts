@@ -36,7 +36,7 @@ export function annotateMaestroRecordRdfa(
     const distinct = new Map(rows.map(row => [`${row.type}\0${row.value}\0${row.datatype}\0${row.lang}`,row]));
     return distinct.size === 1 ? [...distinct.values()][0] : undefined;
   };
-  for (const dd of Array.from(formatted.querySelectorAll("#maestro-record-viewer dd"))) {
+  for (const [fieldIndex, dd] of Array.from(formatted.querySelectorAll("#maestro-record-viewer dd")).entries()) {
     const preceding = dd.previousElementSibling;
     const dt = preceding?.tagName === "DT" ? preceding : dd.parentElement?.querySelector(":scope > dt");
     let predicate = dd.getAttribute("data-maestro-predicate") || dt?.getAttribute("data-maestro-predicate") || dt?.getAttribute("about") || "";
@@ -51,6 +51,9 @@ export function annotateMaestroRecordRdfa(
     if (dt && !dt.querySelector(":scope > [data-maestro-facet-indicator-slot]")) {
       const slot = formatted.createElement("span");
       slot.setAttribute("data-maestro-facet-indicator-slot", "true");
+      // The Record viewer requires a unique id on every element, including these additions.
+      const slotId = `${dt.id || "record-field"}-facet-indicator-${fieldIndex}`;
+      slot.setAttribute("id", slotId);
       slot.setAttribute("class", "ml-1 inline-flex size-3.5 shrink-0 items-center justify-center");
       if (activeFacetUris.has(predicate)) {
         const icon = formatted.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -59,8 +62,9 @@ export function annotateMaestroRecordRdfa(
         icon.setAttribute("stroke-linecap", "round"); icon.setAttribute("stroke-linejoin", "round");
         icon.setAttribute("aria-label", "Active query facet"); icon.setAttribute("data-maestro-active-facet", "true");
         icon.setAttribute("class", "size-3.5 text-muted-foreground");
+        icon.setAttribute("id", `${slotId}-icon`);
         const path = formatted.createElementNS("http://www.w3.org/2000/svg", "path");
-        path.setAttribute("d", "M22 3H2l8 9.46V19l4 2v-8.54L22 3z"); icon.appendChild(path);
+        path.setAttribute("d", "M22 3H2l8 9.46V19l4 2v-8.54L22 3z"); path.setAttribute("id", `${slotId}-path`); icon.appendChild(path);
         slot.appendChild(icon);
       }
       dt.appendChild(slot);

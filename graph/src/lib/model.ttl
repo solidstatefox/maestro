@@ -3,20 +3,20 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix maestro: <https://maestro.openlinksw.com/ontology/source#> .
 
-<https://maestro.openlinksw.com/source/directory/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c/lib> a prov:Collection, schema:DataCatalog ;
+<https://maestro.openlinksw.com/source/directory/42790bc8dc6fb521d15dad63aedf06e1640f3a2f/lib> a prov:Collection, schema:DataCatalog ;
   maestro:sourceDirectory "src/lib" ;
-  maestro:modelDocument <https://maestro.openlinksw.com/source/model/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c/lib> ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c> .
+  maestro:modelDocument <https://maestro.openlinksw.com/source/model/42790bc8dc6fb521d15dad63aedf06e1640f3a2f/lib> ;
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/42790bc8dc6fb521d15dad63aedf06e1640f3a2f> .
 
-<https://maestro.openlinksw.com/source/file/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c/src/lib/graph-seed-archive.ts> a schema:SoftwareSourceCode ;
-  schema:name "graph-seed-archive.ts" ;
-  maestro:sourcePath "src/lib/graph-seed-archive.ts" ;
+<https://maestro.openlinksw.com/source/file/42790bc8dc6fb521d15dad63aedf06e1640f3a2f/src/lib/client-graph-seed-sync.ts> a schema:SoftwareSourceCode ;
+  schema:name "client-graph-seed-sync.ts" ;
+  maestro:sourcePath "src/lib/client-graph-seed-sync.ts" ;
   maestro:sourceStatus "present" ;
   schema:programmingLanguage "TypeScript" ;
-  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c> ;
-  maestro:sha256 "e8f324cb183be1c1d8600c0c92d2e5336458987a05563517c2f64d326744f379" ;
-  maestro:byteLength "4975"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  maestro:lineCount "91"^^<http://www.w3.org/2001/XMLSchema#integer> ;
-  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c/lib> .
+  prov:wasDerivedFrom <https://github.com/solidstatefox/maestro/commit/42790bc8dc6fb521d15dad63aedf06e1640f3a2f> ;
+  maestro:sha256 "2fab874c6649d36ae5bffd09591d91dc6fbf9773a892c4eb5bd2ba834e1e3616" ;
+  maestro:byteLength "15992"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  maestro:lineCount "254"^^<http://www.w3.org/2001/XMLSchema#integer> ;
+  prov:wasMemberOf <https://maestro.openlinksw.com/source/directory/42790bc8dc6fb521d15dad63aedf06e1640f3a2f/lib> .
 
-<https://maestro.openlinksw.com/source/directory/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/13c36c09a2ea19a1bafdc9d7b6eadb7c0f93cf3c/src/lib/graph-seed-archive.ts> .
+<https://maestro.openlinksw.com/source/directory/42790bc8dc6fb521d15dad63aedf06e1640f3a2f/lib> prov:hadMember <https://maestro.openlinksw.com/source/file/42790bc8dc6fb521d15dad63aedf06e1640f3a2f/src/lib/client-graph-seed-sync.ts> .

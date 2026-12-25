@@ -284,6 +284,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             waitingForData={false}
             dataPhase={widget.loading ? "preloading" : widget.error ? "failed" : "ready"}>
           <WidgetArticle
+            data-maestro-facet-widget="true"
             id={componentId}
             key={widgetKey}
             ref={(element) => { if (element) personalWidgetCardRefs.current.set(widgetKey, element); else personalWidgetCardRefs.current.delete(widgetKey); }}
@@ -409,8 +410,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                   foregroundGeneration={workspace.foregroundGeneration}
                   foregroundReady={endpointReadyForQuery} />
               )}
-              {(!selectedProviderChoice || !providerEnabled) && (
-                <>
+              <div data-maestro-facet-values="true" className={selectedProviderChoice && providerEnabled ? "hidden" : "contents"}>
               {!widget.loading &&
                 !widget.error &&
                 widget.values.length === 0 && (
@@ -581,8 +581,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                     </>
                   );
                 })()}
-                </>
-              )}
+              </div>
           </WidgetArticle>
           </FacetProviderProgress>
           );

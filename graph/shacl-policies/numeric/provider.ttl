@@ -156,18 +156,7 @@
     <input data-upper-edit="true" type="text" inputmode="decimal" hidden="hidden"
       class="w-full rounded border border-input bg-background px-0.5 text-center text-[10px]" aria-label="Edit selected upper bound"/>
    </div>
-   <div class="min-h-0 flex-1 py-1">
-    <span data-slot="slider" data-orientation="vertical" data-range-track="true" dir="ltr" aria-label="Numeric range for {$property}" class="relative flex w-full touch-none select-none items-center data-[orientation=vertical]:h-full data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col">
-     <span data-slot="slider-track" data-orientation="vertical" class="relative h-1.5 w-full grow overflow-hidden rounded-full bg-secondary data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5">
-      <span data-slot="slider-range" data-orientation="vertical" data-range-fill="true" class="absolute bg-primary data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full"/>
-     </span>
-     <span data-slot="slider-thumb" data-orientation="vertical" data-lower-thumb="true" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Numeric range for {$property}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
-       class="block size-3.5 rounded-full border border-primary/50 bg-background shadow-sm ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50" style="position:absolute;left:50%;bottom:0%;transform:translate(-50%,50%)"/>
-     <span data-slot="slider-thumb" data-orientation="vertical" data-upper-thumb="true" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Numeric range for {$property}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"
-       class="block size-3.5 rounded-full border border-primary/50 bg-background shadow-sm ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50" style="position:absolute;left:50%;bottom:100%;transform:translate(-50%,50%)"/>
-    </span>
-    <input type="hidden" data-lower-range="true" value="0"/>
-    <input type="hidden" data-upper-range="true" value="10000"/>
+   <div class="min-h-0 flex-1 py-1" data-slider="true">
    </div>
    <div class="w-full text-center leading-tight" aria-label="Selected lower bound and numeric domain minimum">
     <button type="button" data-lower-label="true" class="w-full rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">From —</button>
@@ -196,22 +185,41 @@
   const urn = root.dataset.componentUrn;
   const signal = api.getMountSignal(urn);
   if (!signal || signal.aborted) return;
-  const field = name => root.querySelector('[data-provider-field="' + name + '"]')?.value || '';
-  const lowerRange = root.querySelector('[data-lower-range]');
-  const upperRange = root.querySelector('[data-upper-range]');
-  const rangeTrack = root.querySelector('[data-range-track]');
-  const rangeFill = root.querySelector('[data-range-fill]');
-  const lowerThumb = root.querySelector('[data-lower-thumb]');
-  const upperThumb = root.querySelector('[data-upper-thumb]');
-  const lowerEdit = root.querySelector('[data-lower-edit]');
-  const upperEdit = root.querySelector('[data-upper-edit]');
-  const lowerLabel = root.querySelector('[data-lower-label]');
-  const upperLabel = root.querySelector('[data-upper-label]');
-  const action = root.querySelector('[data-range-action]');
+  // The stylesheet composes its own layout inside the facet widget: slider beside the values.
+  const panel = document.createElement('div');
+  panel.dataset.maestroNumericPanel = 'true';
+  panel.className = 'shrink-0';
+  const find = selector => panel.querySelector(selector) || root.querySelector(selector);
+  try {
+    const container = api.getFacetWidgetContainer(signal);
+    // Action buttons stay in the provider mount, where mui:action is dispatched.
+    root.append(root.querySelector('[data-add-action]'), root.querySelector('[data-range-action]'));
+    panel.append(...['loading', 'error', 'controls'].map(name => root.querySelector('[data-numeric-' + name + ']')));
+    root.hidden = true;
+    const values = container.querySelector('[data-maestro-facet-values]');
+    const rows = container.querySelector('[data-maestro-facet-rows]');
+    const row = rows || container;
+    const layout = rows ? ['flex', 'min-w-0', 'items-start', 'gap-2'] : [];
+    row.classList.add(...layout);
+    if (rows) rows.prepend(panel); else container.appendChild(panel);
+    values.classList.replace('hidden', 'contents');
+    signal.addEventListener('abort', () => {
+      panel.remove();
+      row.classList.remove(...layout);
+      values.classList.replace('contents', 'hidden');
+    }, { once: true });
+  } catch (error) {
+    root.dispatchEvent(new CustomEvent('maestro:provider-error', { bubbles: true, detail: { message: error.message } }));
+  }
+  const field = name => find('[data-provider-field="' + name + '"]')?.value || '';
+  const lowerEdit = find('[data-lower-edit]');
+  const upperEdit = find('[data-upper-edit]');
+  const lowerLabel = find('[data-lower-label]');
+  const upperLabel = find('[data-upper-label]');
+  const action = find('[data-range-action]');
   const queryXml = field('queryXml');
   const nodeId = root.dataset.nodeId;
   const shapeUri = root.dataset.shapeUri;
-  const track = root.querySelector("[data-slot=slider-track]");
   const parse = source => {
     const doc = new DOMParser().parseFromString(source, 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('Invalid numeric provider XML.');
@@ -235,9 +243,9 @@
     bubbles: true, detail: { componentUrn: urn }
   }));
   const fail = (message, request) => {
-    const loading = root.querySelector('[data-numeric-loading]');
-    const controls = root.querySelector('[data-numeric-controls]');
-    const errorNode = root.querySelector('[data-numeric-error]');
+    const loading = find('[data-numeric-loading]');
+    const controls = find('[data-numeric-controls]');
+    const errorNode = find('[data-numeric-error]');
     root.dataset.providerPhase = 'failed';
     if (loading) loading.hidden = true;
     if (controls) controls.hidden = true;
@@ -252,7 +260,7 @@
     let target = nodeId;
     if (!target) {
       if (start == null && end == null) return;
-      const add = root.querySelector('[data-add-action]');
+      const add = find('[data-add-action]');
       add.dataset.property = root.dataset.property;
       add.click();
       target = 'property-filter-' + encodeURIComponent(root.dataset.property);
@@ -306,7 +314,7 @@
     const min = number(value(response, '__maestro_min'));
     const max = number(value(response, '__maestro_max'));
     if (evidence.partial && (min === null || max === null)) {
-      root.querySelector('[data-numeric-loading]').hidden = true;
+      find('[data-numeric-loading]').hidden = true;
       root.dataset.providerPhase = 'incomplete';
       root.removeAttribute('aria-busy');
       renderReady();
@@ -314,13 +322,13 @@
     }
     if (min === null || max === null || min > max) throw new Error('The current facet population has no complete finite numeric domain.');
     if (min === max) {
-      root.querySelector('[data-numeric-range-ui]').hidden = true;
-      root.querySelector('[data-numeric-constant-value]').textContent = display(min);
-      root.querySelector('[data-numeric-constant]').hidden = false;
-      root.querySelector('[data-numeric-constant-reset]').addEventListener('click', () => commit(null, null));
-      root.querySelector('[data-numeric-loading]').hidden = true;
-      root.querySelector('[data-numeric-error]').hidden = true;
-      root.querySelector('[data-numeric-controls]').hidden = false;
+      find('[data-numeric-range-ui]').hidden = true;
+      find('[data-numeric-constant-value]').textContent = display(min);
+      find('[data-numeric-constant]').hidden = false;
+      find('[data-numeric-constant-reset]').addEventListener('click', () => commit(null, null));
+      find('[data-numeric-loading]').hidden = true;
+      find('[data-numeric-error]').hidden = true;
+      find('[data-numeric-controls]').hidden = false;
       root.dataset.providerPhase = 'ready';
       root.removeAttribute('aria-busy');
       renderReady();
@@ -333,108 +341,25 @@
     const end = number(rangeValues[0]?.getAttribute('rangeEnd')) ?? max;
     const lower = Math.max(min, Math.min(max, start));
     const upper = Math.max(lower, Math.min(max, end));
-    const toUnit = v => max === min ? 0 : (v - min) / (max - min) * 10000;
-    const fromUnit = v => min + (Number(v) / 10000) * (max - min);
     const step = Number.isInteger(min) && Number.isInteger(max) ? 1 : (max - min) / 1000;
-    const snap = candidate => Math.max(min, Math.min(max, min + Math.round((candidate - min) / step) * step));
-    const current = () => {
-      const lo = Math.max(min, Math.min(max, fromUnit(lowerRange.value)));
-      const hi = Math.max(lo, Math.min(max, fromUnit(upperRange.value)));
-      return [lo, hi];
-    };
-    const updateSlider = () => {
-      const lo = Number(lowerRange.value) / 10000, hi = Number(upperRange.value) / 10000;
-      lowerThumb.style.bottom = (lo * 100) + '%';
-      upperThumb.style.bottom = (hi * 100) + '%';
-      rangeFill.style.bottom = (lo * 100) + '%';
-      rangeFill.style.height = Math.max(0, (hi - lo) * 100) + '%';
-      const [lowerValue, upperValue] = current();
-      lowerThumb.setAttribute('aria-valuemin',format(min));
-      lowerThumb.setAttribute('aria-valuemax',format(upperValue));
-      lowerThumb.setAttribute('aria-valuenow',format(lowerValue));
-      upperThumb.setAttribute('aria-valuemin',format(lowerValue));
-      upperThumb.setAttribute('aria-valuemax',format(max));
-      upperThumb.setAttribute('aria-valuenow',format(upperValue));
-      const disabled = max === min;
-      [lowerThumb,upperThumb].forEach(thumb => {
-        thumb.setAttribute('aria-disabled',String(disabled));
-        thumb.tabIndex = disabled ? -1 : 0;
-      });
-    };
+    let selection = [lower, upper];
+    const current = () => selection;
     const updateLabels = () => {
       const [lo, hi] = current();
       lowerLabel.textContent = 'From ' + display(lo);
       upperLabel.textContent = 'To ' + display(hi);
       lowerEdit.value = format(lo);
       upperEdit.value = format(hi);
-      updateSlider();
     };
-    lowerRange.value = String(toUnit(lower)); upperRange.value = String(toUnit(upper));
-    updateSlider();
-    root.querySelector('[data-numeric-min]').textContent = 'Min ' + display(min);
-    root.querySelector('[data-numeric-max]').textContent = 'Max ' + display(max);
+    find('[data-numeric-min]').textContent = 'Min ' + display(min);
+    find('[data-numeric-max]').textContent = 'Max ' + display(max);
     updateLabels();
-    const commitDraft = () => {
-      const [lo, hi] = current();
-      lowerRange.value = String(toUnit(lo)); upperRange.value = String(toUnit(hi));
-      updateLabels(); commit(lo, hi);
-    };
-    const moveThumb = (thumb, bound) => {
-      let move = null, finish = null;
-      thumb.addEventListener('pointerdown', event => {
-        if (thumb.getAttribute('aria-disabled') === 'true') return;
-        event.preventDefault();
-        thumb.setPointerCapture(event.pointerId);
-        move = nextEvent => {
-          const rect = rangeTrack.getBoundingClientRect();
-          const ratio = Math.max(0,Math.min(1,(rect.bottom-nextEvent.clientY)/Math.max(1,rect.height)));
-          const [lo,hi] = current();
-          const proposed = snap(min + ratio*(max-min));
-          const nextLo = bound === 'lower' ? Math.min(hi,Math.max(min,proposed)) : lo;
-          const nextHi = bound === 'upper' ? Math.max(nextLo,Math.min(max,proposed)) : hi;
-          lowerRange.value=String(toUnit(nextLo));upperRange.value=String(toUnit(nextHi));
-          updateLabels();
-        };
-        finish = () => {
-          thumb.removeEventListener('pointermove',move);
-          thumb.removeEventListener('pointerup',finish);
-          thumb.removeEventListener('pointercancel',finish);
-          const [lo,hi]=current();commit(lo,hi);
-        };
-        thumb.addEventListener('pointermove',move);
-        thumb.addEventListener('pointerup',finish,{once:true});
-        thumb.addEventListener('pointercancel',finish,{once:true});
-      });
-      thumb.addEventListener('keydown',event=>{
-        const [lo,hi]=current();
-        let proposed=bound==='lower'?lo:hi;
-        if(event.key==='ArrowUp'||event.key==='ArrowRight')proposed+=step;
-        else if(event.key==='ArrowDown'||event.key==='ArrowLeft')proposed-=step;
-        else if(event.key==='PageUp')proposed+=step*10;
-        else if(event.key==='PageDown')proposed-=step*10;
-        else if(event.key==='Home')proposed=min;
-        else if(event.key==='End')proposed=max;
-        else return;
-        event.preventDefault();proposed=snap(proposed);
-        const nextLo=bound==='lower'?Math.max(min,Math.min(hi,proposed)):lo;
-        const nextHi=bound==='upper'?Math.min(max,Math.max(nextLo,proposed)):hi;
-        lowerRange.value=String(toUnit(nextLo));upperRange.value=String(toUnit(nextHi));
-        updateLabels();commit(nextLo,nextHi);
-      });
-    };
-    moveThumb(lowerThumb,'lower');moveThumb(upperThumb,'upper');
-    track.addEventListener('pointerdown',event=>{
-      if(event.target.closest('[data-slot="slider-thumb"]'))return;
-      event.preventDefault();
-      const rect=track.getBoundingClientRect();
-      const ratio=Math.max(0,Math.min(1,(rect.bottom-event.clientY)/Math.max(1,rect.height)));
-      const proposed=snap(min+ratio*(max-min)),[lo,hi]=current();
-      const bound=Math.abs(proposed-lo)<=Math.abs(proposed-hi)?'lower':'upper';
-      const nextLo=bound==='lower'?Math.min(hi,Math.max(min,proposed)):lo;
-      const nextHi=bound==='upper'?Math.max(nextLo,Math.min(max,proposed)):hi;
-      lowerRange.value=String(toUnit(nextLo));upperRange.value=String(toUnit(nextHi));
-      updateLabels();commit(nextLo,nextHi);
-    });
+    const slider = api.mountSlider(find('[data-slider]'), {
+      orientation: 'vertical', min, max, step, value: selection,
+      'aria-label': 'Numeric range for ' + root.dataset.property,
+      onValueChange: values => { selection = values; updateLabels(); },
+      onValueCommit: values => commit(values[0] ?? min, values[1] ?? max)
+    }, signal);
     const editBound = (button, input, bound) => {
       button.addEventListener('click', () => showEdit(button, input, input.value));
       input.addEventListener('keydown', event => {
@@ -449,16 +374,17 @@
         const [lo, hi] = current();
         const nextLo = bound === 'lower' ? Math.max(min, Math.min(hi, parsed)) : lo;
         const nextHi = bound === 'upper' ? Math.min(max, Math.max(nextLo, parsed)) : hi;
-        lowerRange.value = String(toUnit(nextLo)); upperRange.value = String(toUnit(nextHi));
+        selection = [nextLo, nextHi];
+        slider.setValue(selection);
         updateLabels(); commit(nextLo, nextHi);
       });
     };
     editBound(lowerLabel, lowerEdit, 'lower');
     editBound(upperLabel, upperEdit, 'upper');
-    root.querySelector('[data-reset]').addEventListener('click', () => commit(null, null));
-    root.querySelector('[data-numeric-loading]').hidden = true;
-    root.querySelector('[data-numeric-error]').hidden = true;
-    root.querySelector('[data-numeric-controls]').hidden = false;
+    find('[data-reset]').addEventListener('click', () => commit(null, null));
+    find('[data-numeric-loading]').hidden = true;
+    find('[data-numeric-error]').hidden = true;
+    find('[data-numeric-controls]').hidden = false;
     root.dataset.providerPhase = 'ready';
     root.removeAttribute('aria-busy');
     renderReady();

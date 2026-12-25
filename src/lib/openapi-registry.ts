@@ -73,28 +73,80 @@ const specifications: Record<string, OpenApiDocument> = {
         "x-maestro-max-request-bytes":4096}},
       "/query-events":{get:{operationId:"subscribeQueryEvents",parameters:[param("id")],
         responses:{"200":{description:"Tab-shared SSE stream multiplexing request-scoped query queue telemetry"}}}},
-      "/health":{post:{operationId:"health",summary:"Check a graph server's SPARQL protocol health",
-        description:"Runs bounded, read-only ASK and SELECT probes against a registered endpoint or an explicitly supplied permitted graph-server URL.",
-        requestBody:{required:true,description:"Supply endpointId, graphServerUrl, or both. The URL is checked against Maestro's graph-server destination policy.",
-          content:{"application/json":{schema:{type:"object",properties:{
-            endpointId:{type:"string",description:"Maestro courtesy endpoint identifier."},
-            graphServerUrl:{type:"string",description:"Permitted SPARQL endpoint URL to probe; supports the live query address."}
-          },anyOf:[{required:["endpointId"]},{required:["graphServerUrl"]}],additionalProperties:false}}}},
-        responses:{"200":{description:"Health assessment. A completed remote probe failure is returned in check.state, not as a proxy error.",
-          content:{"application/json":{schema:{type:"object",properties:{check:{type:"object",properties:{
-            id:{type:"string"},status:{type:["integer","null"]},
-            state:{type:"string",enum:["ok","server-error","http-error","timeout","unreachable","probe-error"]},
-            testedUrl:{type:"string"},diagnostic:{type:"string"},
-            attempts:{type:"array",items:{type:"object",properties:{
-              url:{type:"string"},status:{type:["integer","null"]},
-              state:{type:"string",enum:["ok","server-error","http-error","timeout","unreachable","probe-error"]},
-              method:{type:"string",enum:["GET","POST"]},query:{type:"string",enum:["ASK","SELECT"]},
-              statusText:{type:"string"},contentType:{type:"string"},responseUrl:{type:"string"},
-              location:{type:"string"},responseBody:{type:"string"},responseHeaders:{type:"object"},
-              error:{type:"string"},errorName:{type:"string"},durationMs:{type:"integer"}
-            },required:["url","status","state","method","query"]}}
-          },required:["id","status","state","testedUrl","attempts"]}},required:["check"]}}}},
-        "x-maestro-max-request-bytes":4096}},
+      "/health": {
+        post: {
+          operationId: "health",
+          summary: "Check a graph server's SPARQL protocol health",
+          description: "Runs bounded, read-only ASK and SELECT probes against a registered endpoint or an explicitly supplied permitted graph-server URL.",
+          requestBody: {
+            required: true,
+            description: "Supply endpointId, graphServerUrl, or both. The URL is checked against Maestro's graph-server destination policy.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    endpointId: {type: "string", description: "Maestro courtesy endpoint identifier."},
+                    graphServerUrl: {type: "string", description: "Permitted SPARQL endpoint URL to probe; supports the live query address."}
+                  },
+                  anyOf: [{required: ["endpointId"]}, {required: ["graphServerUrl"]}],
+                  additionalProperties: false
+                }
+              }
+            }
+          },
+          responses: {
+            "200": {
+              description: "Health assessment. A completed remote probe failure is returned in check.state, not as a proxy error.",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      check: {
+                        type: "object",
+                        properties: {
+                          id: {type: "string"},
+                          status: {type: ["integer", "null"]},
+                          state: {type: "string", enum: ["ok", "server-error", "http-error", "timeout", "unreachable", "probe-error"]},
+                          testedUrl: {type: "string"},
+                          diagnostic: {type: "string"},
+                          attempts: {
+                            type: "array",
+                            items: {
+                              type: "object",
+                              properties: {
+                                url: {type: "string"},
+                                status: {type: ["integer", "null"]},
+                                state: {type: "string", enum: ["ok", "server-error", "http-error", "timeout", "unreachable", "probe-error"]},
+                                method: {type: "string", enum: ["GET", "POST"]},
+                                query: {type: "string", enum: ["ASK", "SELECT"]},
+                                statusText: {type: "string"},
+                                contentType: {type: "string"},
+                                responseUrl: {type: "string"},
+                                location: {type: "string"},
+                                responseBody: {type: "string"},
+                                responseHeaders: {type: "object"},
+                                error: {type: "string"},
+                                errorName: {type: "string"},
+                                durationMs: {type: "integer"}
+                              },
+                              required: ["url", "status", "state", "method", "query"]
+                            }
+                          }
+                        },
+                        required: ["id", "status", "state", "testedUrl", "attempts"]
+                      }
+                    },
+                    required: ["check"]
+                  }
+                }
+              }
+            }
+          },
+          "x-maestro-max-request-bytes": 4096
+        }
+      },
     },
   },
   odsBriefcase: {

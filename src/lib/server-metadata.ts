@@ -60,6 +60,17 @@ function hasUpstreamSparqlResponse(error: unknown): boolean {
     /X-Maestro-Upstream-Status:\s*\d{3}/i.test(message);
 }
 
+/** A blocked Virtuoso BIF identity function is still positive vendor evidence.
+ * Require an upstream SP031 response naming bif:sys_stat so unrelated query
+ * failures cannot classify a generic endpoint as Virtuoso. */
+function isVirtuosoSysStatSecurityError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return hasUpstreamSparqlResponse(error) &&
+    /SPARQL HTTP (?:400|500|501)\b/i.test(message) &&
+    /SP031/i.test(message) &&
+    /(?:www\.openlinksw\.com\/schemas\/bif#|bif:)sys_stat/i.test(message);
+}
+
 export function isUnsupportedVirtuosoCapabilityError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return hasUpstreamSparqlResponse(error) &&
@@ -251,7 +262,13 @@ async function tryVirtuosoSoftware(
   requestTimeoutMs = 0,
 ): Promise<GraphServerSoftware | null> {
   try { return await graphServerSoftware(endpoint, signal, transport, requestTimeoutMs); }
-  catch { return null; }
+  catch (error) {
+    if (isVirtuosoSysStatSecurityError(error)) {
+      // Vendor is known, but sys_stat metadata is inaccessible to this identity.
+      return { product: "Virtuoso", version: null, buildDate: "" };
+    }
+    return null;
+  }
 }
 
 /** Identify GraphDB through its documented Ontotext SYSINFO DESCRIBE result.

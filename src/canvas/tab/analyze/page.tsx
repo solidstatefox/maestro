@@ -192,6 +192,8 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                       sortNodeId: col.kind === "result" ? analysisSortCarrierId
                         : analyzeTableHeaderNodes.some((node) => node.id === col.nodeId && (node.name === "property" || node.name === "property-of")) ? col.nodeId : undefined,
                       label: col.label,
+                      visible: (() => { const header = analyzeTableHeaderNodes.find(node => node.id === col.nodeId); return header ? !["no", "false", "0"].includes((header.attributes.isVisible ?? "true").trim().toLowerCase()) : true; })(),
+                      onToggleVisibility: col.kind === "result" ? undefined : () => { const header = analyzeTableHeaderNodes.find(node => node.id === col.nodeId); if (!header) return; const visible = !["no", "false", "0"].includes((header.attributes.isVisible ?? "true").trim().toLowerCase()); workspace.setNodeAttribute(header.id, "isVisible", visible ? "false" : null); },
                       width: analysisColumnWidths[col.nodeId || `${col.kind}:${col.label}`] ?? (i === 0 ? 240 : 190),
                       headerStyle: col.headerStyle,
                       heading: col.kind === "result"

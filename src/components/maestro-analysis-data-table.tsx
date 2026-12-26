@@ -3,14 +3,14 @@
 import {useCallback,useEffect,useMemo,useState,useSyncExternalStore,isValidElement,type ReactNode,type CSSProperties} from "react";
 import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item,type Theme} from "@glideapps/glide-data-grid";
 import { useMaestroVisualTheme } from "@/components/theme-provider";
-import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar, Letters, Numbers, CalendarClock, Calendar, Clock, Link, Image, HatGlasses } from "lucide-react";
+import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar, Letters, Numbers, CalendarClock, Calendar, Clock, Link, Image, HatGlasses, Eye, EyeClosed } from "lucide-react";
 import { MAESTRO_DATATYPE_ICONS, MONOSPACE_FONT_FAMILY } from "@/constants";
 import { analysisHeaderButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import type { FctSortKind } from "@/lib/fct-sort-kind";
 import {getActiveSparqlBuilderCatalogue,subscribeSparqlBuilderCatalogue} from "@/lib/sparql-builder-catalogue-store";
 
 export type MaestroDataKind="text"|"numeric"|"datetime"|"date"|"time"|"uri"|"image"|"bnode";
-export type MaestroDataColumn={id:string;sortNodeId?:string;sortKind?:FctSortKind;datatypeKind?:MaestroDataKind;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
+export type MaestroDataColumn={id:string;sortNodeId?:string;sortKind?:FctSortKind;datatypeKind?:MaestroDataKind;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties;visible?:boolean;onToggleVisibility?:()=>void};
 export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void;align?:"left"|"center"|"right";termType?:"uri"|"literal"|"bnode";datatype?:string;lang?:string;literal?:boolean};
 export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];cellValues?:MaestroDataCell[];rowStyle?:CSSProperties};
 const SORT_ICON_COMPONENTS:Record<string,typeof ArrowDownAZ>={
@@ -149,10 +149,11 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
     // sort/dropdown trigger, inter-item gaps, and horizontal padding.
     const datatypeWidth=14;
     const breadcrumbActionWidth=column.heading?28:0;
+    const visibilityActionWidth=column.onToggleVisibility?28:0;
     const sortActionWidth=column.sortNodeId&&onSortChange?28:0;
     const contentGaps=column.heading?12:8;
     const horizontalPadding=12;
-    width=measuredTextWidth(column.label)+datatypeWidth+breadcrumbActionWidth+sortActionWidth+contentGaps+horizontalPadding+2;
+    width=measuredTextWidth(column.label)+datatypeWidth+breadcrumbActionWidth+visibilityActionWidth+sortActionWidth+contentGaps+horizontalPadding+2;
    }else{
     // Expand mode fits the longest displayed cell value in this column.
     const sourceIndex=sourceColumnIndices[index]??index;
@@ -228,6 +229,14 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
        <div className="min-w-0 flex-1 whitespace-nowrap">{column.label}</div>
        {column.heading && <div className="inline-flex min-w-0 shrink-0 items-center gap-1">{column.heading}</div>}
       </div>
+      {column.onToggleVisibility&&<Tooltip><TooltipTrigger render={<button type="button"
+       aria-label={`${column.visible===false?"Show":"Hide"} ${column.label} column`}
+       title={`${column.visible===false?"Show":"Hide"} ${column.label} column`}
+       className="group/visibility flex h-full w-7 shrink-0 items-center justify-center border-l border-border text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+       onClick={event=>{event.stopPropagation();column.onToggleVisibility?.();}}
+       onDragStart={event=>event.preventDefault()}>
+       {column.visible===false?<><EyeClosed className="size-4 group-hover/visibility:hidden"/><Eye className="hidden size-4 group-hover/visibility:inline"/></>:<><Eye className="size-4 group-hover/visibility:hidden"/><EyeClosed className="hidden size-4 group-hover/visibility:inline"/></>}
+      </button>}/><TooltipContent>{column.visible===false?"Show this column":"Hide this column"}</TooltipContent></Tooltip>}
       {column.sortNodeId&&onSortChange&&<div className="group/sort relative flex h-full shrink-0 items-center">
        {completeFacetButton(analysisHeaderButtonFactory(activeChoice?<activeChoice.Icon className="size-4" aria-hidden="true"/>:<CableCar className="size-4" aria-hidden="true"/>),{
         "aria-label":active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort",

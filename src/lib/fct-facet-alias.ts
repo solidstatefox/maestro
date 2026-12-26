@@ -124,5 +124,6 @@ export function activeTransportedFacets(tree: FctQueryTree): TransportedFacet[] 
   const carrier = activeCarrier(tree);
   if (!carrier) return [];
   const id = "id" in carrier ? carrier.id : carrier.attributes.id;
-  return resolveTransportedFacets(tree).filter(alias => alias.parentId === id);
+  return resolveTransportedFacets(tree).filter(alias => alias.parentId === id &&
+    !["no", "false", "0"].includes((alias.target.attributes.isVisible ?? "true").trim().toLowerCase()));
 }

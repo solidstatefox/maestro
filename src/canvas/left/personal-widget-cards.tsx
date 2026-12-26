@@ -190,7 +190,10 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             setPropertyValue(activeLeafId, widget.uri, binding, checked, boundNode?.id);
           const componentId = alias ? dynamicUiComponentUrn("property", alias.id)
             : boundNode ? dynamicUiComponentUrn("property", boundNode.id) : undefined;
-          const predicateDatatypeEvidence = getPredicateDatatypeEvidenceSync(widget.uri);
+          // The datatype registry is keyed by expanded RDF predicate IRIs,
+          // while FCT widget URIs may still be compact CURIEs (including transported aliases).
+          const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
+          const predicateDatatypeEvidence = getPredicateDatatypeEvidenceSync(widgetPropertyIri);
           const predicateDatatypes = [...predicateDatatypeEvidence.original, ...predicateDatatypeEvidence.discovered];
           const isStringFacet = (boundNode?.children ?? []).some(node => node.name === "value" && node.attributes.op === "regex") ||
             predicateDatatypes.some(isStringLiteralDatatype);
@@ -214,7 +217,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const isGroupByFacet = workspaceTab === "browse" && workspace.groupByPropertyUri === groupOptionKey;
           const canGroupByFacet = workspaceTab === "browse" && groupByOptions.some((option) => option.key === groupOptionKey);
           // Provider registries use RDF IRIs; keep widget.uri unchanged for FCT writes.
-          const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
           // Keep the exact SPARQL emitted by provider discovery visible even
           // when this facet is no longer marked participating by the progress
           // lifecycle. The query is the primary diagnostic for an empty provider list.

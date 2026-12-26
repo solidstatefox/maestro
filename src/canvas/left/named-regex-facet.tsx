@@ -2,13 +2,14 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { CodeBlock } from "@/components/ui/code-block";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Regex, X } from "lucide-react";
 import { Dialog, DialogFooter, DialogContent } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useFctQuery, type FctQueryNode, type FctQueryTree } from "@/lib/fct-query";
 import { spawnRegexDerivedFacets, type DerivedRegexField } from "@/lib/fct-derived-facets";
+import type { FctResult } from "@/canvas/utils/fct-response";
 
 function updateRegex(tree:FctQueryTree,relationshipId:string,action:{type:"add";name:string;pattern:string}|{type:"toggle";id:string;enabled:boolean}):FctQueryTree {
   let modified=false;
@@ -46,12 +47,27 @@ function regexCaptureGroupNumbers(pattern:string):number[] {
   }
   return Array.from({length:count},(_,i)=>i+1);
 }
-export function NamedRegexCreateButton({relationship,propertyUri}:{relationship?:FctQueryNode;propertyUri:string}) {
+export function NamedRegexCreateButton({relationship,propertyUri,sampleValues}:{relationship?:FctQueryNode;propertyUri:string;sampleValues:readonly FctResult[]}) {
   const {tree,replaceTree}=useFctQuery();
   const [open,setOpen]=useState(false),[tab,setTab]=useState<"match"|"derived">("match");
   const [name,setName]=useState(""),[matchPattern,setMatchPattern]=useState(""),[derivedPattern,setDerivedPattern]=useState("");
   const [captureNames,setCaptureNames]=useState<Record<number,string>>({}),[error,setError]=useState("");
   const captureGroups=useMemo(()=>regexCaptureGroupNumbers(derivedPattern),[derivedPattern]);
+  const previewPattern=tab==="match"?matchPattern:derivedPattern;
+  const preview=useMemo(()=>{
+    if(!previewPattern.trim())return {error:"Enter a pattern to preview.",rows:[] as Array<{source:string;matched:boolean;captures:string[]}>};
+    try{
+      const expression=new RegExp(previewPattern);
+      return {error:"",rows:sampleValues.slice(0,8).map(value=>{
+        const source=value.title??value.uri;
+        const match=expression.exec(source);
+        expression.lastIndex=0;
+        return {source,matched:Boolean(match),captures:match?match.slice(1).map(capture=>capture??""):[]};
+      })};
+    }catch(problem){
+      return {error:problem instanceof Error?problem.message:"Invalid regular expression.",rows:[] as Array<{source:string;matched:boolean;captures:string[]}>};
+    }
+  },[previewPattern,sampleValues]);
   const close=()=>{setOpen(false);setError("");};
   const applyMatch=()=>{
     if(!name.trim()||!matchPattern.trim()){setError("Enter a name and a regular expression.");return;}
@@ -83,12 +99,28 @@ export function NamedRegexCreateButton({relationship,propertyUri}:{relationship?
         <TabsContent value="match" className="space-y-3">
           <label className="block space-y-1 text-sm">Name<input className="w-full rounded border bg-background px-2 py-1.5" value={name} onChange={e=>setName(e.target.value)} maxLength={120} placeholder="e.g. University domains"/></label>
           <div className="space-y-1 text-sm"><label>Regex pattern</label><CodeBlock code={matchPattern} language="regex" filename="match.regex" editable onChange={setMatchPattern} className="h-36 w-full"/></div>
+          <section className="space-y-2 rounded-md border p-3" aria-label="Match preview">
+            <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold">Preview from facet values</h3><span className="text-xs text-muted-foreground">Sample of {Math.min(sampleValues.length,8)} / {sampleValues.length}</span></div>
+            {preview.error?<p className="text-xs text-muted-foreground">{preview.error}</p>:preview.rows.length===0?<p className="text-xs text-muted-foreground">No facet values are available to preview.</p>:
+              <ul className="space-y-1">{preview.rows.map((row,index)=><li key={index} className="flex min-w-0 items-start gap-2 text-xs">
+                <span className={row.matched?"text-emerald-600 dark:text-emerald-400":"text-muted-foreground"}>{row.matched?"Match":"No match"}</span>
+                <code className="min-w-0 break-all">{row.source}</code>
+              </li>)}</ul>}
+          </section>
           <p className="text-xs text-muted-foreground">New filters are saved unchecked. Check one in the facet list to apply it; multiple checked patterns use AND.</p>
         </TabsContent>
         <TabsContent value="derived" className="space-y-3">
           <div className="space-y-1 text-sm"><label>Regex pattern with capture groups</label><CodeBlock code={derivedPattern} language="regex" filename="derived.regex" editable onChange={value=>{setDerivedPattern(value);setError("");}} className="h-36 w-full"/></div>
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>{captureGroups.length} capture group{captureGroups.length===1?"":"s"} detected</span><span>Groups 1–9 supported</span></div>
           {captureGroups.map(group=><label key={group} className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2 text-sm"><span className="font-mono text-xs text-muted-foreground">Group {group}</span><input className="min-w-0 rounded border bg-background px-2 py-1.5" value={captureNames[group]??""} onChange={e=>setCaptureNames(current=>({...current,[group]:e.target.value}))} maxLength={120} placeholder={group===1?"e.g. First name":"e.g. Last name"}/></label>)}
+          <section className="space-y-2 rounded-md border p-3" aria-label="Derived capture preview">
+            <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold">Preview from facet values</h3><span className="text-xs text-muted-foreground">Sample of {Math.min(sampleValues.length,8)} / {sampleValues.length}</span></div>
+            {preview.error?<p className="text-xs text-muted-foreground">{preview.error}</p>:preview.rows.length===0?<p className="text-xs text-muted-foreground">No facet values are available to preview.</p>:
+              <ul className="space-y-2">{preview.rows.map((row,index)=><li key={index} className="min-w-0 space-y-1 text-xs">
+                <code className="block break-all">{row.source}</code>
+                {row.matched?<div className="grid grid-cols-[minmax(4rem,auto)_minmax(0,1fr)] gap-x-2 gap-y-1 pl-3">{captureGroups.map((group,captureIndex)=><Fragment key={group}><span className="text-muted-foreground">{captureNames[group]?.trim()||`Group ${group}`}</span><code className="break-all">{row.captures[captureIndex]||"—"}</code></Fragment>)}</div>:<span className="pl-3 text-muted-foreground">No match</span>}
+              </li>)}</ul>}
+          </section>
           {!relationship&&<p className="text-xs text-muted-foreground">Select a property or role to create derived facets.</p>}
           <p className="text-xs text-muted-foreground">Each named capture becomes a separate derived facet; the source facet remains unchanged.</p>
         </TabsContent>

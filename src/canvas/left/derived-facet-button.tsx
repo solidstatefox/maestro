@@ -1644,11 +1644,9 @@ export function PersonalFacetButtonTray({
   actions,
   approvalRevision,
   sessionKey,
-  sessionActive,
   coordinator,
   scope,
   generation,
-  foregroundReady,
   fctEndpoints,
 }: DiscoveryAuthority & {
   source?: FctQueryNode;
@@ -1685,6 +1683,5 @@ export function PersonalFacetButtonTray({
   } : action);
   return <>
     <LeftWidgetButtonTray actions={available} alwaysVisible />
-    {approvedForScope && approval.error && <ErrorDetails prefix="Derived facet provider discovery" error={approval.error} />}
   </>;
 }

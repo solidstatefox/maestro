@@ -1644,9 +1644,11 @@ export function PersonalFacetButtonTray({
   actions,
   approvalRevision,
   sessionKey,
+  sessionActive,
   coordinator,
   scope,
   generation,
+  foregroundReady,
   fctEndpoints,
 }: DiscoveryAuthority & {
   source?: FctQueryNode;
@@ -1657,6 +1659,31 @@ export function PersonalFacetButtonTray({
   foregroundReady: boolean;
   fctEndpoints: EndpointOption[];
 }) {
+  const property = source?.attributes.iri ?? "";
+  const [regexProviderEnabled, setRegexProviderEnabled] = useState<Record<string, boolean>>({});
+  const [approval, setApproval] = useState<{
+    property: string; revision: number; sessionKey: string; generation: number; fields: DerivedRegexField[]; error: string;
+  } | null>(null);
+  useEffect(() => {
+    // XState signedIn is authoritative. A stale facet can remain mounted for a
+    // render after logout; it may not contact the personal provider store.
+    if (!sessionActive || !sessionKey || !foregroundReady || !property || !source) { setApproval(null); return; }
+    const controller = new AbortController();
+    coordinator.execute(scope, signal => discoverApprovedRegexDerivations(property, signal, scope), controller.signal, generation,
+      {personalSessionKey:sessionKey,dedupeKey:JSON.stringify(["derived-facet-discovery",approvalRevision,property])})
+      .then(fields => { if (!controller.signal.aborted && coordinator.isPersonalForegroundScope(scope,generation,sessionKey)) setApproval({property,revision:approvalRevision,sessionKey,generation,fields,error:""}); })
+      .catch(error => { if (!controller.signal.aborted && !isCancelled(error) && coordinator.isPersonalForegroundScope(scope,generation,sessionKey)) setApproval({property,revision:approvalRevision,sessionKey,generation,fields:[],
+        error: error instanceof Error ? error.message : String(error) }); });
+    return () => controller.abort();
+  }, [property, source?.id, approvalRevision, sessionKey, sessionActive, coordinator, scope.tab, scope.ribbon, generation, foregroundReady]);
+  const approvedForScope = sessionActive && !!sessionKey && approval?.property === property &&
+    approval.revision === approvalRevision && approval.sessionKey === sessionKey && approval.generation === generation && foregroundReady;
+  const fields = approvedForScope ? approval.fields : [];
+  const regexProviders = useMemo(() => [...new Map(fields.filter(field => field.providerUri).map(field => [field.providerUri!, {
+    uri:field.providerUri!, label:field.providerLabel || field.label, icon:field.providerIcon || "mail",
+  }] as const)).values()], [fields]);
+  const enabledRegexProviderUris = useMemo(() => regexProviders.filter(provider => regexProviderEnabled[provider.uri] !== false).map(provider => provider.uri), [regexProviders, regexProviderEnabled]);
+  const enabledRegexFields = useMemo(() => fields.filter(field => enabledRegexProviderUris.includes(field.providerUri ?? "")), [fields, enabledRegexProviderUris]);
   const {tree}=useFctQuery();
   function byRid(nodes:FctQueryNode[],rid:string):FctQueryNode|undefined{for(const n of nodes){if(n.attributes.rid===rid)return n;const found=byRid(n.children,rid);if(found)return found;}}
   const editSource=source&&["inline","function"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
@@ -1676,12 +1703,19 @@ export function PersonalFacetButtonTray({
   const available = [
     inlineDeriveAction,
     ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
+    ...regexProviders.map((provider,index) => {
+      const enabled = regexProviderEnabled[provider.uri] !== false;
+      return {id:`regex-provider-${index}`,label:`${enabled ? "Disable" : "Enable"} ${provider.label}`,
+        icon:<ProviderIcon name={provider.icon} fallbackName="mail" className="size-4" aria-hidden="true"/>,
+        pressed:enabled,onSelect:()=>setRegexProviderEnabled(current=>({...current,[provider.uri]:!enabled}))};
+    }),
     ...actions,
   ].map(action => action.id === "derived" ? {
-    ...action, when: Boolean(source),
-    render: source ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} /> : undefined,
+    ...action, when: Boolean(source && enabledRegexFields.length),
+    render: source && enabledRegexFields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} enabledProviderUris={enabledRegexProviderUris} /> : undefined,
   } : action);
   return <>
     <LeftWidgetButtonTray actions={available} alwaysVisible />
+    {approvedForScope && approval.error && <ErrorDetails prefix="Derived facet provider discovery" error={approval.error} />}
   </>;
 }

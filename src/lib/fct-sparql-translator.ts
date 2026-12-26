@@ -2201,12 +2201,19 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const nativeFiniteExpression = "isNumeric(" + evidenceTarget + ") && bif:isfinitenumeric(" + evidenceTarget + ") = 1";
     const lexicalExpression = numericLexicalEligible(evidenceTarget) + " && bif:isfinitenumeric(" +
       safeLexicalNumericCast(evidenceTarget) + ") = 1";
+    // Virtuoso may omit the datatype for language-tagged literals in its
+    // datatype aggregate. Normalize those terms explicitly from LANG() so
+    // language-tagged values are recorded as rdf:langString evidence.
+    const literalDatatype: SparqlExpression = { kind: "function", name: "IF", args: [
+      binary("!=", { kind: "function", name: "LANG", args: [termExpr(target)] }, termExpr(literalTerm(""))),
+      termExpr(iriTerm("http://www.w3.org/1999/02/22-rdf-syntax-ns#langString")),
+      { kind: "function", name: "DATATYPE", args: [termExpr(target)] },
+    ] };
     const inferred: SparqlExpression = { kind: "function", name: "IF", args: [
-      isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] },
-      termExpr(iriTermMarker),
+      isLiteralValue, literalDatatype, termExpr(iriTermMarker),
     ] };
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
-      isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] }, termExpr(iriTermMarker),
+      isLiteralValue, literalDatatype, termExpr(iriTermMarker),
     ] };
     const ownRangeValueIds = new Set(viewParent.children
       .filter(child => child.name === "value" && (child.attributes.rangeStart !== undefined || child.attributes.rangeEnd !== undefined))

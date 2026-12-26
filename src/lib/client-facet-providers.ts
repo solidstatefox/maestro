@@ -34,8 +34,9 @@ type FacetProviderCandidate = {
   stylesheet: string; requestsClassTree: boolean;
 };
 
-/** Provider eligibility is declared by mui:accepts and its SHACL shape:
- * either the facet's sh:path or a datatype present in the facet results.
+/** Provider eligibility is declared by mui:accepts and its input shape:
+ * the same property shape must match the current sh:path and an observed
+ * datatype through either mui:datatype or sh:datatype.
  * No second population-evaluation query is performed.
  */
 function providerDiscoveryQuery(graph: string, property: string, datatypeEvidence: string[]): string {
@@ -46,10 +47,13 @@ function providerDiscoveryQuery(graph: string, property: string, datatypeEvidenc
     "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
     "  GRAPH <"+graph+"> {\n" +
     "    ?provider mui:accepts ?shape .\n" +
-    "    FILTER (\n" +
-    "      EXISTS { ?shape "+propertyShapePath+" ?propertyShape . ?propertyShape sh:path "+iri(property)+" }\n" +
-    (datatypeValues ? "      || EXISTS { ?shape "+propertyShapePath+" ?propertyShape . { ?propertyShape sh:datatype ?datatypeEvidence } UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/sh:datatype ?datatypeEvidence } VALUES ?datatypeEvidence { "+datatypeValues+" } }\n" : "") +
-    "    )\n" +
+    (datatypeValues ? "    FILTER EXISTS {\n" +
+    "      ?shape "+propertyShapePath+" ?propertyShape .\n" +
+    "      ?propertyShape sh:path "+iri(property)+" .\n" +
+    "      { ?propertyShape (mui:datatype|sh:datatype) ?datatypeEvidence }\n" +
+    "      UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/(mui:datatype|sh:datatype) ?datatypeEvidence }\n" +
+    "      VALUES ?datatypeEvidence { "+datatypeValues+" }\n" +
+    "    }\n" : "    FILTER EXISTS { ?shape "+propertyShapePath+" ?propertyShape . ?propertyShape sh:path "+iri(property)+" }\n") +
     "    OPTIONAL { ?provider mui:icon ?icon }\n" +
     "    OPTIONAL { ?provider mui:widget ?widget }\n" +
     "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\n" +

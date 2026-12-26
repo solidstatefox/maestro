@@ -17,6 +17,8 @@ test('population evidence is provider-neutral; Numeric and Calendar prove eligib
   const calendar = read('graph/shacl-policies/calendar/provider.ttl');
   assert.match(compiler, /datatypeEvidenceQuery = buildStatusSelect/);
   assert.match(compiler, /groupBy: \[termExpr\(predicateTerm\), inferred, original, termKind\]/);
+  assert.match(compiler, /name: "LANG"/);
+  assert.match(compiler, /http:\/\/www\.w3\.org\/1999\/02\/22-rdf-syntax-ns#langString/);
   assert.doesNotMatch(compiler, /nativeFinite|numericLexical|dateFormat|CALENDAR_DATE_FORMATS/);
   assert.match(route, /compiled\.datatypeEvidenceQuery/);
   assert.doesNotMatch(route, /nativeFinite|numericLexical|dateFormat/);

@@ -1182,7 +1182,7 @@ async function handlePost(request: Request) {
       [FCT_VIEW_TYPES.PROPERTIES_RANK, FCT_VIEW_TYPES.PROPERTIES_CLUSTER, FCT_VIEW_TYPES.CLUSTERS].some(kind => kind === compiled.view) ? "fct-response-predicate-query-trace-v1" :
       compiled.graphOnly ? "fct-response-graphs-v2" : "fct-response-page-labels-v3-anytime-v1-counted-population-v3-provider-neutral-datatype",
       endpoint.url,
-      JSON.stringify([queryXml, view ?? null, graphOnly, countOnly, valueColumns, labelAcceptLanguage ?? "", orderResults, evidenceRequestedForView ?? null]),
+      JSON.stringify([queryXml, compiled.query, view ?? null, graphOnly, countOnly, valueColumns, labelAcceptLanguage ?? "", orderResults, evidenceRequestedForView ?? null]),
     );
     // An already-selected resource page is expressed by root <value> terms
     // in the XML query itself. No parallel JSON resource list or projection

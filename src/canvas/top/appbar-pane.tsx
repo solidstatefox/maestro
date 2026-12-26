@@ -1337,9 +1337,10 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                           onClick={() => setLoginShowPassword((shown) => !shown)}
                           aria-label={loginShowPassword ? "Hide password" : "Show password"}
                           aria-pressed={loginShowPassword}
-                          className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                          className="group/visibility absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                          title={loginShowPassword ? "Hide password" : "Show password"}
                         >
-                          {loginShowPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                          {loginShowPassword ? <><Eye className="size-4 group-hover/visibility:hidden" aria-hidden="true" /><EyeOff className="hidden size-4 group-hover/visibility:inline" aria-hidden="true" /></> : <><EyeOff className="size-4 group-hover/visibility:hidden" aria-hidden="true" /><Eye className="hidden size-4 group-hover/visibility:inline" aria-hidden="true" /></>}
                         </button>
                       </div>
                     </div>

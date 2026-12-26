@@ -135,10 +135,10 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  },[visualTheme]);
  const orderedSorts=sorts??(sort?[sort]:[]);
  const orderedColumns=useMemo(()=>{
-  const byId=new Map(columns.map(column=>[column.id,column]));
+  const byId=new Map(columns.filter(column=>column.visible!==false).map(column=>[column.id,column]));
   const ordered=columnOrder.flatMap(id=>{const column=byId.get(id);return column?[column]:[];});
   const present=new Set(ordered.map(column=>column.id));
-  return [...ordered,...columns.filter(column=>!present.has(column.id))];
+  return [...ordered,...columns.filter(column=>column.visible!==false&&!present.has(column.id))];
  },[columns,columnOrder]);
  const sourceColumnIndices=useMemo(()=>orderedColumns.map(column=>columns.findIndex(item=>item.id===column.id)),[orderedColumns,columns]);
  const measuredColumnWidths=useMemo(()=> {

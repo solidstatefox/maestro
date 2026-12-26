@@ -1,4 +1,4 @@
-import { compileFctDerivedColumnObservation } from "@/lib/fct-sparql-translator";
+import { compileFctDerivedColumnObservation, compileFctReferenceColumnObservation } from "@/lib/fct-sparql-translator";
 import { isBlankNodeTerm } from "@/lib/bnode";
 import { normalizeMaestroConcurrency } from "@/lib/maestro-concurrency";
 import { clientFromRequest, newProxyClientId, MAESTRO_CLIENT_COOKIE, saveProxyClientPreferences } from "@/lib/maestro-proxy-client-preferences";
@@ -532,7 +532,7 @@ function validProjectionIri(value: string): boolean {
 /** Validate projection facets already compiled from self-contained FCT XML.
  * Their order determines the returned value-column order. */
 type FctValueColumn = { id: string; property: string; direction: "forward" | "reverse"; path?: string[];
-  hops?: Array<{ id: string; iri: string; direction: "forward" | "reverse" }>; boundValues?: SparqlBindingTerm[] };
+  hops?: Array<{ id: string; iri: string; direction: "forward" | "reverse" }>; boundValues?: SparqlBindingTerm[] ; ref?: string};
 function readListValueProjections(input: unknown): FctValueColumn[] {
   if (input === undefined) return [];
   if (!Array.isArray(input) || input.length > 24) throw new Error("list-values projections must be an array of at most 24 columns.");
@@ -568,6 +568,7 @@ function readListValueProjections(input: unknown): FctValueColumn[] {
     return { id: item.id, property: item.property as string, direction: item.direction as "forward" | "reverse",
       ...(path !== undefined ? { path: path as string[] } : {}),
       ...(hops !== undefined ? { hops: hops as FctValueColumn["hops"] } : {}),
+      ...(typeof item.ref === "string" && /^[A-Za-z][A-Za-z0-9_%.-]{0,255}$/.test(item.ref) ? { ref: item.ref as string } : {}),
       ...(rawBoundValues?.length ? { boundValues: rawBoundValues as SparqlBindingTerm[] } : {}) };
   });
 }
@@ -603,6 +604,7 @@ async function expandListValues(args: {
   columns: FctValueColumn[];
   graph: string;
   projectionScope?: string;
+  scopeXml: string;
   projectionAddress: string;
   preferredLanguage: string;
   timeoutMs: number;
@@ -626,7 +628,7 @@ async function expandListValues(args: {
   // JDBC-backed Virtuoso views). Bind the exact graph in each branch.
   const groups = new Map<string, string[]>();
   for (const [index, column] of columns.entries()) {
-    if (column.property.startsWith("urn:maestro:derived:")) continue;
+    if (column.property.startsWith("urn:maestro:derived:") || column.ref) continue;
     const path = column.path?.length ? column.path : [column.property];
     if (path.some(predicate => !validIri(predicate))) throw new Error("Invalid FCT list-values predicate path.");
     const isStatus = path.length === 1 && column.property === MUI_STATUS;
@@ -679,6 +681,27 @@ async function expandListValues(args: {
       if (existing.length >= 3) continue;
       if (existing.some(term => term.value === value.value && term.type === value.type && term.datatype === value.datatype && term["xml:lang"] === value["xml:lang"])) continue;
       existing.push(value);
+    }
+  }
+  // Non-descendant references read the target node's binding inside the full query.
+  for (const [index, column] of columns.entries()) {
+    if (!column.ref) continue;
+    const pageTerms=args.page.flatMap(row=>row.c1 && (row.c1.type==="uri"||row.c1.type==="literal") && serializeProjectionResource(row.c1) ? [row.c1] : []);
+    for (let offset=0; offset<pageTerms.length; offset+=100) {
+      args.request.signal.throwIfAborted();
+      const query=compileFctReferenceColumnObservation(args.scopeXml,column.ref,pageTerms.slice(offset,offset+100),args.projectionAddress,args.preferredLanguage);
+      queries.push(query);
+      const result=await executeSparql(args.endpoint,query,undefined,args.timeoutMs,args.request.signal,false,restoredViewPriority(args.request),args.request);
+      const payload=parseResults(result.text);
+      if (!result.response.ok || !payload) throw new Error(`Reference column returned HTTP ${result.response.status}.`);
+      complete &&= result.response.status===200 && !isVirtuosoAnytime(result.response,result.text);
+      for(const row of payload.results?.bindings ?? []){
+        const resource=row.obsItem?.value,value=row.obsValue;
+        if(!resource || !values.includes(resource) || !value)continue;
+        const key=`${resource}\u0000${index}`,existing=rows[key]??(rows[key]=[]);
+        if(existing.length<3 && !existing.some(term=>term.value===value.value && term.type===value.type && term.datatype===value.datatype && term["xml:lang"]===value["xml:lang"]))existing.push(value);
+      }
+      upstream=fctUpstreamMetadata(result.response,result.text);
     }
   }
   // Derived values are virtual: evaluate their canonical BINDs in the original
@@ -1532,6 +1555,7 @@ async function handlePost(request: Request) {
         columns: valueColumns,
         graph,
         projectionScope: compiled.projectionScope ?? queryXml, projectionAddress: address, preferredLanguage: effectiveLanguage,
+        scopeXml: compiled.projectionScope || queryXml,
         timeoutMs: compiled.timeoutMs, request,
       });
       const xml = listValuesXml({

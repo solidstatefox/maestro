@@ -45,7 +45,7 @@ export function BookmarkCharts({ queryXml, providerUri, stylesheet, onBrowse, fo
   // substitution. No additional work occurs when there is no active <a>.
   const aliases = useMemo(() => {
     const tree = parseFctQueryXml(queryXml);
-    return tree ? activeTransportedFacets(tree).map(alias => ({
+    return tree ? activeTransportedFacets(tree).filter(alias => alias.descendant).map(alias => ({
       id: alias.id, parentId: alias.parentId, targetId: alias.href,
       uri: alias.target.attributes.iri || "",
       direction: alias.target.name === "property-of" ? "reverse" as const : "forward" as const,

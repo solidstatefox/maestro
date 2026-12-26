@@ -1,7 +1,7 @@
 "use client";
 
 import type { FctQueryTree, FctQueryNode } from "./fct-query-api";
-import { getPath, indexFctPaths } from "./fct-get-path";
+import { getReferencePath, indexFctPaths, type FctPathHop } from "./fct-get-path";
 
 export type TransportedFacet = {
   /** Stable identity of this <a>, independent of repeated predicate IRIs. */
@@ -11,8 +11,10 @@ export type TransportedFacet = {
   /** The selected strict ancestor owning <a>, including the query root. */
   parentId: string;
   target: FctQueryNode;
-  /** The original getPath relationship chain, not a new synthetic predicate. */
-  path: Array<{ id: string; iri: string; direction: "forward" | "reverse" }>;
+  /** False for ancestor, sibling and cousin references. */
+  descendant: boolean;
+  /** The relationship chain travelled from owner to target, not a new synthetic predicate. */
+  path: FctPathHop[];
 };
 
 /** Compare stable anchor identity, never freshly allocated getPath hop objects. */
@@ -42,23 +44,36 @@ function activeCarrier(tree: FctQueryTree): FctQueryTree | FctQueryNode | null {
   return find(tree);
 }
 
-/** A valid preview runs only from a strict ancestor to the live focus.
- * Ancestor and focus IDs come from getPath, so the Query Tree and breadcrumb
- * highlight precisely the same path even with repeated predicate IRIs. */
-export function transportedAnchorPath(tree: FctQueryTree, ancestorId: string):
-  { ids: string[]; path: TransportedFacet["path"] } | null {
+export type TransportedTone = "focus" | "up" | "down";
+
+export const transportedToneClass: Record<TransportedTone, string> = {
+  focus: "!bg-emerald-100/80 !text-emerald-900 dark:!bg-emerald-950/55 dark:!text-emerald-100",
+  up: "!bg-red-100/80 !text-red-900 dark:!bg-red-950/55 dark:!text-red-100",
+  down: "!bg-violet-100/80 !text-violet-900 dark:!bg-violet-950/55 dark:!text-violet-100",
+};
+
+/** Preview from the live focus to any node that can own an <a>. Climbing nodes
+ * are "up" (red), descending nodes "down" (violet), and the focus stays green. */
+export function transportedAnchorPath(tree: FctQueryTree, ownerId: string):
+  { ids: string[]; path: TransportedFacet["path"]; tones: Map<string, TransportedTone> } | null {
   const focus = activeCarrier(tree);
   if (!focus || focus === tree || !isRelationship(focus as FctQueryNode)) return null;
   const index = indexFctPaths<FctQueryTree | FctQueryNode>(tree);
-  const ancestor = ancestorId === tree.attributes.id ? tree : index.byId.get(ancestorId);
-  if (!ancestor || ancestor === focus || (ancestor !== tree && !isRelationship(ancestor as FctQueryNode))) return null;
-  const resolved = getPath(index, ancestor, (focus as FctQueryNode).id);
-  if (!resolved) return null;
-  return { ids: [ancestorId, ...resolved.path.map(step => step.id)], path: resolved.path };
+  const owner = ownerId === tree.attributes.id ? tree : index.byId.get(ownerId);
+  if (!owner || (owner !== tree && !isRelationship(owner as FctQueryNode))) return null;
+  const focusId = (focus as FctQueryNode).id;
+  const travel = getReferencePath(index, focus, ownerId === tree.attributes.id ? tree.attributes.id ?? "" : ownerId);
+  if (!travel) return null;
+  const idOf = (node: FctQueryTree | FctQueryNode) => "id" in node ? node.id : node.attributes.id ?? "";
+  const tones = new Map<string, TransportedTone>([[focusId, "focus"]]);
+  for (const node of travel.up) tones.set(idOf(node), "up");
+  for (const node of travel.down) tones.set(idOf(node), "down");
+  const stored = getReferencePath(index, owner, focusId);
+  return stored ? { ids: [...tones.keys()], path: stored.path, tones } : null;
 }
 
-/** An alias is a viewer-plane <a> child of the selected *ancestor*, with href
- * pointing to the *descendant focus*. Legacy sibling anchors are readable. */
+/** An alias is a viewer-plane <a> child of its owner, with href naming any
+ * other relationship node. Legacy sibling anchors are readable. */
 export function resolveTransportedFacets(tree: FctQueryTree): TransportedFacet[] {
   const index = indexFctPaths<FctQueryTree | FctQueryNode>(tree);
   const results: TransportedFacet[] = [];
@@ -66,15 +81,14 @@ export function resolveTransportedFacets(tree: FctQueryTree): TransportedFacet[]
     for (const child of parent.children) {
       if (child.name === "a") {
         const href = child.attributes.href;
-        if (!href) continue;
         const parentId = "id" in parent ? parent.id : parent.attributes.id;
-        // A transported facet is attached to an ancestor *scope*, not to
-        // whichever descendant happens to carry <view> at this moment.
-        // Resolve it regardless of the active focus so Return, History,
-        // Perspectives, Analyze and query restoration share one identity.
-        const resolved = getPath(index, parent, href);
-        if (resolved && isRelationship(resolved.target as FctQueryNode))
-          results.push({ id: child.id, href, parentId, target: resolved.target as FctQueryNode, path: resolved.path });
+        if (!href || href === parentId) continue;
+        const resolved = getReferencePath(index, parent, href);
+        if (resolved && isRelationship(resolved.target as FctQueryNode)) {
+          const descendant = resolved.up.length === 0;
+          results.push({ id: child.id, href, parentId, descendant, target: resolved.target as FctQueryNode,
+            path: descendant ? resolved.path : resolved.path.map(hop => ({ ...hop, ref: href })) });
+        }
       } else if (isRelationship(child)) visit(child);
     }
   };
@@ -82,7 +96,7 @@ export function resolveTransportedFacets(tree: FctQueryTree): TransportedFacet[]
   return results;
 }
 
-/** Toggle exactly this ancestor's alias, not a same-IRI neighbor. */
+/** Toggle exactly this owner's alias, not a same-IRI neighbor. */
 export function toggleTransportedAnchor(tree: FctQueryTree, ancestorId: string): FctQueryTree {
   if (!transportedAnchorPath(tree, ancestorId)) return tree;
   const focus = activeCarrier(tree) as FctQueryNode;

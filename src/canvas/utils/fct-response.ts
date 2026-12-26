@@ -70,7 +70,7 @@ export type FctResult = {
 };
 
 export type ListValueProjection = { property: string; direction: "forward" | "reverse"; path?: string[];
-  hops?: Array<{ iri: string; direction: "forward" | "reverse" }> };
+  hops?: Array<{ iri: string; direction: "forward" | "reverse"; ref?: string }> };
 export type ListValueResource = { type: "uri" | "literal"; value: string; datatype?: string; lang?: string };
 const FCT_XML_NS = "http://openlinksw.com/services/facets/1.0";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
@@ -105,7 +105,7 @@ export function mergeValuesQueryClone(xml: string, columns: readonly ListValuePr
   let counter = mergeFctNodeCounters(root.getAttribute("ctr") ?? undefined, undefined, root.getAttribute("version") ?? undefined);
   const alloc = () => { const next = allocateLetterLeadingFctId(counter,"base36",used); counter=next.counter; used.add(next.id); return next.id; };
   const hasDerivedColumn = columns.some(column=> (column.hops?.at(-1)?.iri ?? column.path?.at(-1) ?? column.property).startsWith("urn:maestro:derived:"));
-  if (hasDerivedColumn) root.setAttribute("projectionScope", new XMLSerializer().serializeToString(document));
+  if (hasDerivedColumn || columns.some(column => column.hops?.some(hop => hop.ref))) root.setAttribute("projectionScope", new XMLSerializer().serializeToString(document));
   if (resources) {
     if (!resources.length || resources.length > 100) throw new Error("merge-values resource pages require 1–100 terms.");
     root.replaceChildren();
@@ -131,6 +131,17 @@ export function mergeValuesQueryClone(xml: string, columns: readonly ListValuePr
       iri, direction: index === 0 ? column.direction : "forward" as const,
     }));
     if (!hops.length || hops.length > 16) throw new Error("Invalid merge-values projection path length.");
+    const ref = column.hops?.find(hop => hop.ref)?.ref;
+    if (ref) {
+      const reference = document.createElementNS(FCT_XML_NS, "a");
+      reference.setAttribute("id", alloc());
+      reference.setAttribute("ref", ref);
+      reference.setAttribute("iri", hops[hops.length - 1].iri);
+      reference.setAttribute("direction", hops[0].direction);
+      carrier.appendChild(reference);
+      projectionIds?.push(reference.getAttribute("id")!);
+      continue;
+    }
     const original = findExisting(hops);
     let current: Element = carrier;
     for (const [index, hop] of hops.entries()) {

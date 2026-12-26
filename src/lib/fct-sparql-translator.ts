@@ -5,7 +5,7 @@ import { normalizeFctValue } from "./fct-value-policy";
 import { guardedNumericRangeFilter, numericLexicalEligible, safeLexicalNumericCast } from "./virtuoso-numeric-coercion";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { ALL_GRAPHS } from "./graph-address-mode";
-import { getPath, indexFctPaths, type FctPathHop } from "./fct-get-path";
+import { getPath, getReferencePath, indexFctPaths, type FctPathHop } from "./fct-get-path";
 import { inspectFctValueReferences, type ReferenceNode } from "./fct-value-references";
 import { effectiveMaestroLanguage, validMaestroLanguage } from "./maestro-language";
 import type { TensorEvidenceBranch } from "./tensor/compiler";
@@ -75,7 +75,7 @@ export type CompiledFctQuery = {
   describeMaxTriples?: number;
   badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse" }>;
   /** XML projection columns identified by query-tree IDs (anchor IDs for multihop). */
-  listValueProjections?: Array<{ id: string; property: string; direction: "forward" | "reverse"; path?: string[]; hops?: FctPathHop[]; boundValues?: SparqlBindingTerm[] }>;
+  listValueProjections?: Array<{ id: string; property: string; direction: "forward" | "reverse"; path?: string[]; hops?: FctPathHop[]; boundValues?: SparqlBindingTerm[]; ref?: string }>;
   /** Explicit resource page order; merge-values cannot reorder or omit it. */
   resourcePage?: SparqlBindingTerm[];
   projectionScope?: string;
@@ -1376,7 +1376,7 @@ export type FctFederationContext = {
   providerOtcGraph?: string;
 };
 
-export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false, observation?: {facetId:string; page:readonly SparqlBindingTerm[]; previewExpression?:string; previewInputExpression?:string; allowedBifFunctions?:readonly string[]}, _orderResults = false, serverProfile?: GraphServerCompilerProfile, classTreeOverride?: boolean): CompiledFctQuery {
+export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false, observation?: { reference?: boolean; facetId:string; page:readonly SparqlBindingTerm[]; previewExpression?:string; previewInputExpression?:string; allowedBifFunctions?:readonly string[]}, _orderResults = false, serverProfile?: GraphServerCompilerProfile, classTreeOverride?: boolean): CompiledFctQuery {
   if (!xml.trim()) throw new Error("The FCT query XML is empty.");
   const validation = XMLValidator.validate(xml);
   if (validation !== true) {
@@ -1491,7 +1491,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
         ...(bound.datatype?.kind === "iri" ? { datatype: bound.datatype.value } : {}) }];
       return [];
     });
-    const addColumn = (id: string, hops: FctPathHop[], target: XmlNode) => {
+    const addColumn = (id: string, hops: FctPathHop[], target: XmlNode, ref?: string) => {
       if (["no","false","0"].includes((target.attributes.isVisible ?? "true").trim().toLowerCase())) return;
       if (!id || listValueProjections.some(column => column.id === id))
         throw new Error(`FCT projected column ID is missing or duplicated: ${id}`);
@@ -1500,7 +1500,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
       const boundValues = boundTerms(target);
       listValueProjections.push({ id, property: hops[hops.length - 1].iri, direction: hops[0].direction,
         path: hops.map(hop => hop.iri), hops,
-        ...(boundValues.length ? { boundValues } : {}) });
+        ...(ref ? { ref } : boundValues.length ? { boundValues } : {}) });
       if (listValueProjections.length > 24) throw new Error("FCT value views support at most 24 columns.");
     };
     // Single-hop columns need no anchor. A descendant is addressed explicitly
@@ -1518,12 +1518,23 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     const projectAnchors = (parent: XmlNode): void => {
       for (const child of parent.children) {
         if (child.name === "a") {
+          // Detached merge-values copies name the target with `ref`, evaluated in projectionScope.
+          if (child.attributes.ref && parent === viewParent) {
+            addColumn(child.attributes.id ?? "", [{ id: "", iri: child.attributes.iri ?? "",
+              direction: child.attributes.direction === "reverse" ? "reverse" : "forward" }], child, child.attributes.ref);
+            continue;
+          }
           const href = child.attributes.href ?? "";
-          if (parent !== viewParent && (parent.name !== "property" && parent.name !== "property-of" || parent.attributes.id !== href))
-            throw new Error(`Invalid nested FCT anchor ${child.attributes.id ?? ""}: anchor must belong to its target relationship.`);
-          const resolved = getPath(index, viewParent, href);
-          if (!resolved) throw new Error(`Invalid FCT projection anchor ${child.attributes.id ?? ""}: target must descend from view focus.`);
-          addColumn(child.attributes.id ?? "", resolved.path, resolved.target);
+          const descendant = getPath(index, viewParent, href);
+          const selfAnchor = parent.attributes.id === href;
+          // An anchor held elsewhere belongs to that owner's context, not to this view.
+          if (parent !== viewParent && !selfAnchor) continue;
+          if (descendant) addColumn(child.attributes.id ?? "", descendant.path, descendant.target);
+          else {
+            const reference = getReferencePath(index, viewParent, href);
+            if (!reference) throw new Error(`Invalid FCT projection anchor ${child.attributes.id ?? ""}: target is not a relationship node.`);
+            addColumn(child.attributes.id ?? "", reference.path, reference.target, href);
+          }
         } else if (child.name === "property" || child.name === "property-of") {
           projectAnchors(child);
         }
@@ -1931,7 +1942,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const selected=find(root);
     if (!selected || !["property","property-of"].includes(selected.node.name) || selected.node.attributes.exclude)
       throw new Error("Selected Analysis axis is not a value-bearing property or role in the FCT Query Tree.");
-    const related=selected.node.attributes.rid ? state.relationBindings.get(selected.node.attributes.rid) : null;
+    const related=selected.node.attributes.rid ? state.relationBindings.get(selected.node.attributes.rid)
+      : observation.reference ? variable(observation.facetId) : null;
     if (!related || related.kind!=="variable")throw new Error("Selected Analysis axis is unavailable in the active view scope.");
     const owner=variable(selected.parent===root ? rootId : selected.parent.attributes.id || rootId);
     const actualSubject=selected.node.name==="property-of" && !selected.node.attributes.derive ? related : owner;
@@ -3131,6 +3143,19 @@ export function compileFctAnalysisObservations(xml:string, facetId:string, page:
  * The detached source is XML, not a caller-provided SPARQL fragment. Refuse
  * cross-address, nonderived, nested projection, and status-bearing sources
  * rather than silently broadening their authority. */
+/** Read a referenced node's existing binding, with every query constraint, for
+ * the current page of focus resources. */
+export function compileFctReferenceColumnObservation(xml:string, targetId:string, page:readonly SparqlBindingTerm[], address:string, preferredLanguage=effectiveMaestroLanguage()):string {
+  if (!xml || xml.length>250_000 || XMLValidator.validate(xml)!==true) throw new Error("Missing or invalid reference projection scope.");
+  const parsed=parser.parse(xml) as Record<string,unknown>;
+  if(!parsed.query || typeof parsed.query!=="object" || Array.isArray(parsed.query))throw new Error("Reference projection requires one FCT query root.");
+  const root=toNode("query",parsed.query);
+  if(root.attributes.addr!==address || root.attributes.projectionScope)throw new Error("Reference projection source address or nesting is invalid.");
+  const compiled=compileFctXmlToSparql(xml,"list",false,false,false,false,undefined,preferredLanguage,undefined,undefined,undefined,true,false,{reference:true,facetId:targetId,page});
+  if(compiled.statusBindings.length)throw new Error("Reference column observation requires status-aware scope resolution.");
+  return compiled.query;
+}
+
 export function compileFctDerivedColumnObservation(xml:string, property:string, page:readonly SparqlBindingTerm[], address:string, preferredLanguage=effectiveMaestroLanguage()):string {
   if (!xml || xml.length>250_000 || XMLValidator.validate(xml)!==true) throw new Error("Missing or invalid derived projection scope.");
   const parsed=parser.parse(xml) as Record<string,unknown>;

@@ -24,7 +24,7 @@ export function recordFacetProjectionFromQuery(queryXml: string): RecordFacetPro
     (node.name === "property" || node.name === "property-of") && node.attributes.iri
       ? [{ path: [{ iri: node.attributes.iri, direction: node.name === "property" ? "forward" as const : "reverse" as const }] }]
       : []);
-  const aliases = activeTransportedFacets(tree).map(alias => ({
+  const aliases = activeTransportedFacets(tree).filter(alias => alias.descendant).map(alias => ({
     path: alias.path.map(step => ({ iri: step.iri, direction: step.direction })),
   }));
   const unique = new Map<string, RecordFacetProjectionPath>();

@@ -138,7 +138,7 @@ import { decodeFctFacetGroupRows, decodeSparqlAggregateGroupRows } from "@/lib/g
 import { FCT_VIEW_TYPES, type FctViewType } from "@/lib/fct-view-types";
 import { findGroupCarrier, groupKeyFromCarrier, markFctGroup, markTransportedGroup, ungroupForMembers } from "@/lib/fct-groups-carrier";
 import { snapshotFctQueryXml } from "@/lib/fct-query-api";
-import { activeTransportedFacets, resolveTransportedFacets, transportedAnchorPath, toggleTransportedAnchor, sameTransportedFacetIdentity } from "@/lib/fct-facet-alias";
+import { activeTransportedFacets, resolveTransportedFacets, transportedAnchorPath, transportedToneClass, toggleTransportedAnchor, sameTransportedFacetIdentity } from "@/lib/fct-facet-alias";
 import { getPath, indexFctPaths } from "@/lib/fct-get-path";
 import { propertyUsageNavigation, type PropertyUsageDirection } from "@/lib/property-usage-query";
 import type { FctValue } from "@/lib/fct-query-api";
@@ -3300,7 +3300,7 @@ useEffect(() => {
       if (typeof uri !== "string" || !uri || node.attributes.exclude?.trim().toLowerCase() === "yes") return [];
       return [{ key: `reverse:${uri}`, uri, direction: "reverse" as const, label: `${toLabel(uri, "Role")} of`, nodeId: node.id }];
     }).filter((option, index, all) => all.findIndex((candidate) => candidate.key === option.key) === index),
-    ...activeTransportedFacets(queryTree).map(alias => ({
+    ...activeTransportedFacets(queryTree).filter(alias => alias.descendant).map(alias => ({
       key: `alias:${alias.id}`, uri: alias.target.attributes.iri,
       direction: alias.target.name === "property-of" ? "reverse" as const : "forward" as const,
       label: alias.path.map(hop => `${toLabel(hop.iri, hop.direction === "reverse" ? "Role" : "Property")}${hop.direction === "reverse" ? " of" : ""}`).join(" › "),
@@ -7620,6 +7620,7 @@ const activeBreadcrumbIndex = activePropertyPath.length - 1;
 const transportedPreview = shiftKeyDown && hoveredTransportedTargetId
   ? transportedAnchorPath(queryTree, hoveredTransportedTargetId) : null;
 const transportedPreviewIds = new Set(transportedPreview?.ids ?? []);
+const transportedPreviewTone = (id: string) => transportedPreview?.tones.get(id);
 const transportedFocusAtRoot = Boolean(transportedPreview && hoveredTransportedTargetId === queryTree.attributes.id);
 const hoveredTransportedAnchor = (targetId: string) => {
   // Track the pointer independent of Shift. Pressing or releasing Shift while
@@ -9947,7 +9948,7 @@ useEffect(() => {
             {node.name === "property" || node.name === "property-of" ? (
               <Tooltip><TooltipTrigger render={<button
                 type="button"
-                className={`min-w-0 break-words rounded-sm px-1 text-left underline-offset-2 hover:underline cursor-pointer ${inTransportedPreview ? "!bg-emerald-100/80 !text-emerald-900 dark:!bg-emerald-950/55 dark:!text-emerald-100" : ""}`}
+                className={`min-w-0 break-words rounded-sm px-1 text-left underline-offset-2 hover:underline cursor-pointer ${inTransportedPreview ? transportedToneClass[transportedPreviewTone(node.id) ?? "up"] : ""}`}
                 onMouseEnter={() => hoveredTransportedAnchor(node.id)}
                 onMouseLeave={() => setHoveredTransportedTargetId(current => current === node.id ? null : current)}
                 data-maestro-anchor-preview={inTransportedPreview ? "true" : undefined}
@@ -10268,11 +10269,11 @@ useEffect(() => {
       .filter((node) => (node.name === "property" || node.name === "property-of") && Boolean(node.attributes.iri))
       .map((node) => ({ id: node.id, uri: node.attributes.iri || "", name: node.name,
         label: toLabel(node.attributes.iri || "", "Property"),
-        hops: undefined as undefined | Array<{ iri: string; direction: "forward" | "reverse" }> })),
+        hops: undefined as undefined | Array<{ iri: string; direction: "forward" | "reverse"; ref?: string }> })),
     ...activeTransportedFacets(queryTree).map(alias => ({
       id: alias.id, uri: alias.target.attributes.iri || "", name: "a",
       label: alias.path.map(hop => `${toLabel(hop.iri, hop.direction === "reverse" ? "Role" : "Property")}${hop.direction === "reverse" ? " of" : ""}`).join(" › "),
-      hops: alias.path.map(hop => ({ iri: hop.iri, direction: hop.direction })),
+      hops: alias.path.map(hop => ({ iri: hop.iri, direction: hop.direction, ref: hop.ref })),
     })),
   ];
   const analyzeTableHeadersKey = [tableSlot?.id ?? "query-root", ...analyzeTableHeaderNodes.map((node) => `${node.id}:${node.name}:${node.uri}:${JSON.stringify(node.hops)}`)].join("\u0000");
@@ -10680,7 +10681,7 @@ useEffect(() => {
                 if (option.anchorId && !alias) throw new Error("Kanban transported facet is no longer in the active scope.");
                 const projectionXml = mergeValuesQueryClone(queryXml,
                   [{ property: option.uri, direction: alias?.path[0]?.direction ?? option.direction,
-                    ...(alias ? { hops: alias.path.map(hop => ({ iri: hop.iri, direction: hop.direction })) } : {}) }], resources);
+                    ...(alias ? { hops: alias.path.map(hop => ({ iri: hop.iri, direction: hop.direction, ref: hop.ref })) } : {}) }], resources);
                 const response = await cachedFetchFct("/proxy/api/fct", {
                   method: "POST", cache: "no-store", headers: {...activeViewQueryHeaders, ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}), "Content-Type": "text/xml; charset=utf-8" },
                   body: projectionXml, signal: renderSignal,
@@ -10938,7 +10939,7 @@ useEffect(() => {
             const alias = activeTransportedFacets(queryTree).find(item => item.id === key.slice(6));
             if (!alias) throw new Error(`The transported Analyze facet ${key} is no longer in the focus.`);
             return { property: alias.target.attributes.iri || "", direction: alias.path[0].direction,
-              hops: alias.path.map(step => ({ iri: step.iri, direction: step.direction })) };
+              hops: alias.path.map(step => ({ iri: step.iri, direction: step.direction, ref: step.ref })) };
           }
           const separator = key.indexOf("|");
           return { direction: key.slice(0, separator) === "reverse" ? "reverse" as const : "forward" as const,
@@ -11761,6 +11762,7 @@ useEffect(() => {
     toggleClass,
     tutorialBreadcrumbPath,
     transportedPreviewIds,
+    transportedPreviewTone,
     transportedFocusAtRoot,
     hoveredTransportedAnchor,
     setHoveredTransportedTargetId,

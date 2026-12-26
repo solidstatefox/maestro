@@ -54,7 +54,7 @@ function isStringLiteralDatatype(datatype: string): boolean {
   const value = datatype.toLowerCase();
   const xsd = "http://www.w3.org/2001/XMLSchema#";
   return value === "string" ||
-    value === "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString" ||
+    value === "http://www.w3.org/1999/02/22-rdf-syntax-ns#langstring" ||
     value === "http://www.openlinksw.com/schemas/facets/dtp/plainstring" ||
     (value.startsWith(xsd) && ["string","normalizedstring","token","language","name","ncname","nmtoken"].includes(value.slice(xsd.length)));
 }

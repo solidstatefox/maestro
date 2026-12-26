@@ -3092,33 +3092,6 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   };
 }
 
-/** Attach the complete target-a compiler decision record as a SPARQL comment. */
-export function annotateLiveQuerySparql(query: string, target: string, languageFilterTrace?: string): string {
-  if (target !== "?a") return query;
-  const source = query.trimEnd();
-  let diagnostic: string;
-  if (languageFilterTrace) {
-    try {
-      const trace = JSON.parse(languageFilterTrace) as Record<string, unknown>;
-      diagnostic = `# MAESTRO-FCT-DIAGNOSTIC ${JSON.stringify({
-        ...trace,
-        finalGeneratedSparqlBeforeDiagnostic: source,
-      })}`;
-    } catch (error) {
-      diagnostic = `# MAESTRO-FCT-DIAGNOSTIC-ERROR ${JSON.stringify({
-        error: String(error), rawTrace: languageFilterTrace, finalGeneratedSparqlBeforeDiagnostic: source,
-      })}`;
-    }
-  } else {
-    diagnostic = `# MAESTRO-FCT-DIAGNOSTIC-MISSING ${JSON.stringify({
-      diagnosticSchema: "maestro-fct-root-language-v3",
-      reason: "The live route received target ?a but the compiler returned no languageFilterTrace.",
-      target, finalGeneratedSparqlBeforeDiagnostic: source,
-    })}`;
-  }
-  return `${source}\n${diagnostic}`;
-}
-
 export type SparqlBindingTerm = { type: string; value: string; datatype?: string; "xml:lang"?: string };
 export type SparqlJsonResults = { head?: { vars?: string[] }; results?: { bindings?: Record<string, SparqlBindingTerm>[] } };
 /** Consumers that extract and extend the WHERE body must retain every

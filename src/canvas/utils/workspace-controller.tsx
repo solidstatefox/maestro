@@ -139,7 +139,7 @@ import { FCT_VIEW_TYPES, type FctViewType } from "@/lib/fct-view-types";
 import { findGroupCarrier, groupKeyFromCarrier, markFctGroup, markTransportedGroup, ungroupForMembers } from "@/lib/fct-groups-carrier";
 import { snapshotFctQueryXml } from "@/lib/fct-query-api";
 import { activeTransportedFacets, resolveTransportedFacets, transportedAnchorPath, transportedToneClass, toggleTransportedAnchor, sameTransportedFacetIdentity } from "@/lib/fct-facet-alias";
-import { getPath, indexFctPaths } from "@/lib/fct-get-path";
+import { getReferencePath, indexFctPaths } from "@/lib/fct-get-path";
 import { propertyUsageNavigation, type PropertyUsageDirection } from "@/lib/property-usage-query";
 import type { FctValue } from "@/lib/fct-query-api";
 import { validMaestroLanguage } from "@/lib/maestro-language";
@@ -9812,7 +9812,7 @@ useEffect(() => {
   const getTransportedQueryTreePath = (anchorId: string, href: string) => {
     const anchor = queryTreePathIndex.byId.get(anchorId);
     const owner = anchor ? queryTreePathIndex.parents.get(anchor) : null;
-    return owner ? getPath(queryTreePathIndex, owner, href) : null;
+    return owner ? getReferencePath(queryTreePathIndex, owner, href) : null;
   };
   const queryTreeRelationshipIconColor = (node: FctQueryTree | FctQueryNode | undefined) =>
     node?.children.some(child => child.name === "view")

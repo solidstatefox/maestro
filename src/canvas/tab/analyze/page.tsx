@@ -191,7 +191,14 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                       sortKind: col.kind === "result" ? "text" : analysisSortKinds.get(col.nodeId) ?? "text",
                       datatypeKind: col.kind === "result" ? "uri" : analysisDatatypeKinds.get(col.nodeId) ?? "text",
                       sortNodeId: col.kind === "result" ? analysisSortCarrierId
-                        : analyzeTableHeaderNodes.some((node) => node.id === col.nodeId && (node.name === "property" || node.name === "property-of")) ? col.nodeId : undefined,
+                        : (() => {
+                          const header = analyzeTableHeaderNodes.find(node => node.id === col.nodeId);
+                          if (!header) return undefined;
+                          // <a> IDs identify the transported column, not its SPARQL binding.
+                          // Sort through the referenced terminal FCT node, as native Table does.
+                          if (header.name === "a") return header.hops?.find(hop => hop.ref)?.ref;
+                          return header.name === "property" || header.name === "property-of" ? header.id : undefined;
+                        })(),
                       label: col.label,
                       visible: (() => { const header = col.nodeId ? findQueryNode(workspace.queryTree.children, col.nodeId) : undefined; return header ? !["no", "false", "0"].includes((header.attributes.isVisible ?? "true").trim().toLowerCase()) : true; })(),
                       onToggleVisibility: col.kind === "result" ? undefined : () => { const header = col.nodeId ? findQueryNode(workspace.queryTree.children, col.nodeId) : undefined; if (!header) return; const visible = !["no", "false", "0"].includes((header.attributes.isVisible ?? "true").trim().toLowerCase()); workspace.setNodeAttribute(header.id, "isVisible", visible ? "false" : null); },

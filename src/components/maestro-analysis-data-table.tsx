@@ -6,7 +6,8 @@ import { useMaestroVisualTheme } from "@/components/theme-provider";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar, Letters, Numbers, CalendarClock, Calendar, Clock, Link, Image, HatGlasses, Eye, EyeClosed } from "lucide-react";
 import { MAESTRO_DATATYPE_ICONS, MONOSPACE_FONT_FAMILY } from "@/constants";
-import { analysisHeaderButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
+import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import type { FctSortKind } from "@/lib/fct-sort-kind";
 import {getActiveSparqlBuilderCatalogue,subscribeSparqlBuilderCatalogue} from "@/lib/sparql-builder-catalogue-store";
 
@@ -230,24 +231,27 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
        <div className="min-w-0 flex-1 whitespace-nowrap">{column.label}</div>
        {column.heading && <div className="inline-flex min-w-0 shrink-0 items-center gap-1">{column.heading}</div>}
       </div>
-      {column.onToggleVisibility&&<Tooltip><TooltipTrigger render={<button type="button"
-       aria-label={`${column.visible===false?"Show":"Hide"} ${column.label} column`}
-       title={`${column.visible===false?"Show":"Hide"} ${column.label} column`}
-       className="group/visibility flex h-full w-7 shrink-0 items-center justify-center border-l border-border text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-       onClick={event=>{event.stopPropagation();column.onToggleVisibility?.();}}
-       onDragStart={event=>event.preventDefault()}>
-       {column.visible===false?<><EyeClosed className="size-4 group-hover/visibility:hidden"/><Eye className="hidden size-4 group-hover/visibility:inline"/></>:<><Eye className="size-4 group-hover/visibility:hidden"/><EyeClosed className="hidden size-4 group-hover/visibility:inline"/></>}
-      </button>}/><TooltipContent>{column.visible===false?"Show this column":"Hide this column"}</TooltipContent></Tooltip>}
-      {column.sortNodeId&&onSortChange&&<div className="group/sort relative flex h-full shrink-0 items-center">
-       {completeFacetButton(analysisHeaderButtonFactory(activeChoice?<activeChoice.Icon className="size-4" aria-hidden="true"/>:<CableCar className="size-4" aria-hidden="true"/>),{
-        "aria-label":active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort",
-        title:active?`Priority ${priority+1} · ${activeChoice?.label}`:"No sort",
-        "aria-haspopup":true,
-        "aria-expanded":openSortColumnId===column.id,
-        className:"border-l border-border",
-        onClick:event=>{event.stopPropagation();setOpenSortColumnId(current=>current===column.id?null:column.id);},
-       })}
-       <div role="group" aria-label={`Sort options for ${column.label}`}
+      {(column.onToggleVisibility || (column.sortNodeId&&onSortChange))&&<div className="group/sort relative flex h-full shrink-0 items-center">
+       <ButtonGroup className="h-7">
+        {column.onToggleVisibility&&<Tooltip><TooltipTrigger render={<Button type="button" variant="outline" size="icon-sm"
+         aria-label={`${column.visible===false?"Show":"Hide"} ${column.label} column`}
+         title={`${column.visible===false?"Show":"Hide"} ${column.label} column`}
+         aria-pressed={column.visible!==false}
+         className="group/visibility"
+         onClick={event=>{event.stopPropagation();column.onToggleVisibility?.();}}
+         onDragStart={event=>event.preventDefault()}>
+         {column.visible===false?<><EyeClosed className="size-4 group-hover/visibility:hidden"/><Eye className="hidden size-4 group-hover/visibility:inline"/></>:<><Eye className="size-4 group-hover/visibility:hidden"/><EyeClosed className="hidden size-4 group-hover/visibility:inline"/></>}
+        </Button>}/><TooltipContent>{column.visible===false?"Show this column":"Hide this column"}</TooltipContent></Tooltip>}
+        {column.sortNodeId&&onSortChange&&<Button type="button" variant="outline" size="icon-sm"
+         aria-label={active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort"}
+         title={active?`Priority ${priority+1} · ${activeChoice?.label}`:"No sort"}
+         aria-haspopup="true"
+         aria-expanded={openSortColumnId===column.id}
+         onClick={event=>{event.stopPropagation();setOpenSortColumnId(current=>current===column.id?null:column.id);}}>
+         {activeChoice?<activeChoice.Icon className="size-4" aria-hidden="true"/>:<CableCar className="size-4" aria-hidden="true"/>}
+        </Button>}
+       </ButtonGroup>
+       {column.sortNodeId&&onSortChange&&<div role="group" aria-label={`Sort options for ${column.label}`}
         className={`absolute right-0 top-full z-50 min-w-40 flex-col gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg ${openSortColumnId===column.id?"flex":"hidden group-hover/sort:flex group-focus-within/sort:flex"}`}>
         <button type="button" aria-pressed={!active}
          className="flex items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent"
@@ -260,7 +264,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
          onClick={event=>{event.stopPropagation();onSortChange(column.sortNodeId!,desc,kind,event.shiftKey,true);setOpenSortColumnId(null);}}>
          <Icon className="size-4" aria-hidden="true"/>{choiceLabel}
         </button>)}
-       </div>
+       </div>}
       </div>}
       {!compactColumns&&<div role="separator" aria-orientation="vertical" aria-label={`Resize ${column.label} column`}
        className="absolute right-0 top-0 z-40 h-full w-1.5 cursor-col-resize touch-none hover:bg-primary/40"

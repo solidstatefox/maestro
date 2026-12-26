@@ -375,7 +375,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                           }
                         }), "className":(`disabled:pointer-events-none disabled:opacity-30 ${isGroupByFacet ? "border-sky-300 bg-sky-200 text-sky-800 hover:bg-sky-200 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""}`), "aria-label":(isGroupByFacet ? `Stop grouping by ${facetHeaderLabel}` : `Group results by ${facetHeaderLabel}`)})} /><TooltipContent>{isGroupByFacet ? `Stop grouping by ${facetHeaderLabel}` : canGroupByFacet ? `Group results by ${facetHeaderLabel}` : "Select this property in the active query before grouping by it"}</TooltipContent></Tooltip> },
                     { id: "regex", label: "Create named regex filter", icon: <Regex className="size-4"/>, when: isStringFacet,
-                      render: <NamedRegexCreateButton relationship={boundNode} propertyUri={widget.uri} /> },
+                      render: <NamedRegexCreateButton relationship={boundNode} propertyUri={widget.uri} sampleValues={widget.values} /> },
                     { id: "derived", label: "Extract approved derived facets", icon: <Braces className="size-4"/>, when: Boolean(boundNode),
                       render: null },
                     { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>,

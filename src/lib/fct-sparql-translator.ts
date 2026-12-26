@@ -961,7 +961,7 @@ function compileConstraints(
         const related = variable(state.variableOverrides?.get(nodeId) ?? nodeId);
         const lexical: SparqlExpression = { kind: "function", name: "STR", args: [termExpr(sourceLexical)] };
         patterns.push({kind: "filter", expression: {kind: "function", name: "REGEX", args: [lexical, termExpr(literalTerm(pattern))]}});
-        patterns.push({kind: "bind", expression: {kind: "function", name: "REPLACE", args: [lexical, termExpr(literalTerm(pattern)), termExpr(literalTerm(`${capture}`))]}, as: related});
+        patterns.push({kind: "bind", expression: {kind: "function", name: "REPLACE", args: [lexical, termExpr(literalTerm(pattern)), termExpr(literalTerm(`$${capture}`))]}, as: related});
         if (state.variableOverrides?.has(nodeId)) patterns.push({kind:"bind",expression:termExpr(related),as:variable(nodeId)});
         if (node.attributes.rid) state.relationBindings.set(node.attributes.rid, related);
         if (node.children.some(child => child.name === "view")) {

@@ -27,7 +27,7 @@ import { LIST_VALUES_MAX_RESOURCES } from "@/lib/list-values-transport";
 import { logProxyCaller } from "@/lib/proxy-debug-server";
 import { NextResponse } from "next/server";
 import { XMLParser } from "fast-xml-parser";
-import { compileFctXmlToSparql as compileFctXmlBase, annotateLiveQuerySparql, type SparqlJsonResults, type SparqlBindingTerm } from "@/lib/fct-sparql-translator";
+import { compileFctXmlToSparql as compileFctXmlBase, type SparqlJsonResults, type SparqlBindingTerm } from "@/lib/fct-sparql-translator";
 import { normalizeCompiledFctBindings } from "@/lib/fct-protocol-bindings";
 import { validMaestroLanguage } from "@/lib/maestro-language";
 import { getQueryCache, queryCacheKey, setQueryCache } from "@/lib/query-cache";
@@ -1167,9 +1167,6 @@ async function handlePost(request: Request) {
         providerOtcGraph: graphForFile("otc-transcoders.rdf",request),
       });
     }
-    // This annotation belongs to the primary live request only; compiler
-    // side-queries, previews, observations and diagnostic projections stay clean.
-    compiled = { ...compiled, query: annotateLiveQuerySparql(compiled.query, compiled.target, compiled.languageFilterTrace) };
     diagnosticSparql = compiled.query;
     const isDescribe = compiled.view === FCT_VIEW_TYPES.DESCRIBE;
     const datatypeEvidenceRequest = body?.datatypeEvidence && typeof body.datatypeEvidence === "object" && !Array.isArray(body.datatypeEvidence)
@@ -1193,11 +1190,7 @@ async function handlePost(request: Request) {
     // Personal-status selections can change without changing the live FCT XML.
     // Never serve an old state-constrained response from the proxy cache.
     const componentRetry = request.headers.get("x-maestro-component-retry") === "1";
-    // Target ?a carries a one-shot, source-complete compiler diagnostic in the
-    // upstream SPARQL comment. Never let an older cached response bypass that
-    // diagnostic or mask the current compiler output.
-    const rootLanguageDiagnostic = compiled.target === "?a";
-    const cachedResponse = (hasStatusConstraints || isValidate || componentRetry || rootLanguageDiagnostic ||
+    const cachedResponse = (hasStatusConstraints || isValidate || componentRetry
       compiled.view === FCT_VIEW_TYPES.PROPERTIES_SYNSET) ? null : getQueryCache<{ body: string; contentType: string; status: number }>(responseCacheKey);
     if (cachedResponse) {
       return new Response(cachedResponse.body, {

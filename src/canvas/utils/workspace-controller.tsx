@@ -9506,7 +9506,9 @@ useEffect(() => {
       // Keep the full IRI in the query tree; use a concise label only for display.
       // Literal bindings are not wired into the UI yet, but display them if present
       // in the query model/XML (e.g. iri="...date" literal="5/23/92").
-      const propertyLabel = node.attributes.label || (iri ? toLabel(iri, "Property") : "Property");
+      const propertyLabel = node.attributes.derive && node.attributes.label?.trim()
+        ? node.attributes.label.trim()
+        : node.attributes.label || (iri ? toLabel(iri, "Property") : "Property");
       const literal = node.attributes.literal ?? node.attributes.value;
       return literal !== undefined && literal !== ""
         ? `${propertyLabel} = ${literal}`
@@ -9972,7 +9974,7 @@ useEffect(() => {
                 : <span className="min-w-0 break-words">
                     {node.name === "value" && <span className="mr-1 inline-flex align-middle">{renderValueOperator(node)}</span>}
                     {transportedAnchorLabel ?? ((node.uiKey === "query-view" || node.id === "query-view") ? "Results view" : facetHoverPreview?.kind === "record" && node.id === rootPreviewNodeId ? facetHoverPreview.label : queryNodeLabel(node))}{classLabelsForQueryNode(node).length > 0 ? ` (${classLabelsForQueryNode(node).join(", ")})` : ""}
-                  </span>} /><TooltipContent>{node.name === "a" ? `Transported ${transportedDirection === "reverse" ? "role" : "property"}: ${transportedAnchorLabel ?? node.attributes.href ?? node.id}` : isRoot ? "Go to this node" : node.attributes.iri ?? node.name}</TooltipContent></Tooltip>
+                  </span>} /><TooltipContent>{node.name === "a" ? `Transported ${transportedDirection === "reverse" ? "role" : "property"}: ${transportedAnchorLabel ?? node.attributes.href ?? node.id}` : isRoot ? "Go to this node"  : node.attributes.derive ? queryNodeLabel(node) : node.attributes.iri ?? node.name}</TooltipContent></Tooltip>
             )}
             {inlineValues.map((value, index) => (
               <span key={value.id} className="ml-1 inline-flex max-w-full items-baseline gap-1 align-baseline">
@@ -10278,7 +10280,9 @@ useEffect(() => {
     ...(tableFocusNode?.children ?? [])
       .filter((node) => (node.name === "property" || node.name === "property-of") && Boolean(node.attributes.iri))
       .map((node) => ({ id: node.id, uri: node.attributes.iri || "", name: node.name,
-        label: toLabel(node.attributes.iri || "", "Property"),
+        label: node.attributes.derive && node.attributes.label?.trim()
+          ? node.attributes.label.trim()
+          : node.attributes.label || toLabel(node.attributes.iri || "", node.name === "property-of" ? "Role" : "Property"),
         hops: undefined as undefined | Array<{ iri: string; direction: "forward" | "reverse"; ref?: string }> })),
     ...activeTransportedFacets(queryTree).map(alias => ({
       id: alias.id, uri: alias.target.attributes.iri || "", name: "a",
@@ -10286,7 +10290,7 @@ useEffect(() => {
       hops: alias.path.map(hop => ({ iri: hop.iri, direction: hop.direction, ref: hop.ref })),
     })),
   ];
-  const analyzeTableHeadersKey = [tableSlot?.id ?? "query-root", ...analyzeTableHeaderNodes.map((node) => `${node.id}:${node.name}:${node.uri}:${JSON.stringify(node.hops)}`)].join("\u0000");
+  const analyzeTableHeadersKey = [tableSlot?.id ?? "query-root", ...analyzeTableHeaderNodes.map((node) => `${node.id}:${node.name}:${node.uri}:${node.label}:${JSON.stringify(node.hops)}`)].join("\u0000");
   // Compare Table retains its facet picker and independent value projection.
   // The regular Table only asks for the relationships represented by its headers.
   // Compare can select only relationships explicitly present at this focus

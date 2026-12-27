@@ -284,7 +284,9 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
           const breadcrumbClasses = classBreadcrumbLabels(crumb.id);
           const breadcrumbNode = findQueryNode(queryTree.children, crumb.id);
           const breadcrumbIsRole = roleOverride ?? crumb.name === "property-of";
-          const rawBreadcrumbLabel = labelOverride || breadcrumbNode?.attributes.label || toLabel(crumb.uri, breadcrumbIsRole ? "Role" : "Property");
+          const rawBreadcrumbLabel = breadcrumbNode?.attributes.derive && breadcrumbNode.attributes.label?.trim()
+            ? breadcrumbNode.attributes.label.trim()
+            : labelOverride || breadcrumbNode?.attributes.label || toLabel(crumb.uri, breadcrumbIsRole ? "Role" : "Property");
           const breadcrumbBaseLabel = rawBreadcrumbLabel + (breadcrumbIsRole && !rawBreadcrumbLabel.trimEnd().endsWith(" of") ? " of" : "");
           const breadcrumbExcluded = ["true","yes","1"].includes((breadcrumbNode?.attributes.exclude ?? "").trim().toLowerCase());
           const breadcrumbOptional = ["true","yes","1"].includes((breadcrumbNode?.attributes.isOptional ?? "").trim().toLowerCase());
@@ -449,7 +451,9 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
     const node = findQueryNode(queryTree.children, crumb.id);
     const boundValues = boundValueNodes(node);
     const topBoundValue = boundValues[boundValues.length - 1];
-    const label = crumb.label || node?.attributes.label || toLabel(crumb.uri,
+    const label = node?.attributes.derive && node.attributes.label?.trim()
+      ? node.attributes.label.trim()
+      : crumb.label || node?.attributes.label || toLabel(crumb.uri,
       crumb.name === "property-of" || (crumb.name === "a" && crumb.hops?.at(-1)?.direction === "reverse") ? "Role" : "Property");
     return <span key={crumb.id} data-maestro-column-node={crumb.id} data-maestro-column-node-index={index}
       className="inline-flex min-w-0 shrink-0 items-center gap-1">

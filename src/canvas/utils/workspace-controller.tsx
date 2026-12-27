@@ -9485,7 +9485,7 @@ useEffect(() => {
 
   function queryNodeLabel(node: FctQueryNode): string {
     const iri = node.attributes.iri;
-    if (node.attributes.derive && node.attributes.label?.trim()) return node.attributes.label.trim();
+    if ((node.attributes.derive || iri?.startsWith("urn:maestro:derived:")) && node.attributes.label?.trim()) return node.attributes.label.trim();
     if (node.name === "query") return "query";
     if ((node.uiKey === "query-everything" || node.id === "query-everything")) return "Everything";
     if (node.name === "text" || (node.uiKey === "query-text" || node.id === "query-text"))

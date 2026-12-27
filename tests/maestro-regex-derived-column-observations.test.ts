@@ -44,7 +44,7 @@ test("Reference-column VALUES serialize resource IRIs as full IRIREF terms", () 
   for (const iri of resources) {
     assert.ok(query.includes(`<${iri}>`), `Expected full IRIREF for ${iri}`);
   }
-  assert.doesNotMatch(query, /VALUES \\?[^\\s]+ \\{[^}]*\\bns[0-9]+:/s,
+  assert.doesNotMatch(query, /VALUES \\?[^\\s]+ \\{[^}]*ns[0-9]+:/s,
     "Resource VALUES must not use escaped generated CURIE local names");
 });
 

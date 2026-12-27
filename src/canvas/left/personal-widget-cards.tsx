@@ -177,14 +177,10 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const widgetKey = widget.key ?? widget.uri;
           const alias = widget.anchor;
           const boundNode = alias?.target ?? activePropertyFilters.find(node => node.id === widgetKey) ?? activePropertyFilters.find(node => node.name === "property" && node.attributes.iri === widget.uri);
-          const derivedFacetLabel = boundNode?.attributes.iri?.startsWith("urn:maestro:derived:")
-            ? boundNode.attributes.label?.trim()
-            : undefined;
           const cachedFacetLabel = knownUriLabel(widget.uri);
-          const facetHeaderLabel = derivedFacetLabel || (alias
-            ? widget.label
-            : boundNode?.attributes.label?.trim() || widget.label?.trim() ||
-              (cachedFacetLabel ? toLabel(widget.uri, "Property", true) : toLabel(widget.uri, "Property", true)));
+          const facetHeaderLabel = cachedFacetLabel
+            ? toLabel(widget.uri, "Property", true)
+            : alias ? widget.label : boundNode?.attributes.label || toLabel(widget.uri, "Property", true);
           const valueRelationship = {
             direction: boundNode?.name === "property-of" ? "reverse" as const : "forward" as const,
             nodeId: boundNode?.id,

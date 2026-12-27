@@ -461,7 +461,7 @@ function serializePattern(pattern: SparqlPattern, depth = 0, iriContext: FctIriC
     case "bind": return `${indent}BIND(${serializeExpression(pattern.expression, iriContext)} AS ${serializeTerm(pattern.as, iriContext)})`;
     case "full-text": return `${indent}${serializeTerm(pattern.value, iriContext)} bif:contains ${serializeTerm(pattern.search, iriContext)} .`;
     case "filter": return `${indent}FILTER ${serializeExpression(pattern.expression, iriContext)}`;
-    case "values": return `${indent}VALUES ${serializeTerm(pattern.variable, iriContext)} { ${pattern.values.map(term => serializeTerm(term, iriContext)).join(" ")} }`;
+    case "values": return `${indent}VALUES ${serializeTerm(pattern.variable, iriContext)} { ${pattern.values.map(term => term.kind === "iri" ? `<${term.value}>` : serializeTerm(term, iriContext)).join(" ")} }`;
     case "group": return `${indent}{\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
     case "union": return pattern.branches.map((branch) => `${indent}{\n${serializePatterns(branch, depth + 1, iriContext)}\n${indent}}`).join("\n" + indent + "UNION\n");
     case "exists": return `${indent}FILTER EXISTS {\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;

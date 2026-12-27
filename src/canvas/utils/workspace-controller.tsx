@@ -107,6 +107,7 @@ import { clearUrlBuilderRequest, publishUrlBuilderRequest } from "@/lib/client-u
 import { mergeValuesQueryClone, parseListValuesXml, escapeXmlText, parseFctResponse, readFctResponse, presentServerError, facetLoadErrorMessage, groupValueKey, fctTermKey, facetValueKey, groupValueBinding, type EnrichedTerm, type ScopeValue, type FctResponseColumn, type FctMatch, type FctResult, type ParsedFctResponse, type ListValueProjection, type ListValueResource, type RelationshipDirection } from "@/canvas/utils/fct-response";
 import { DistinctCount, distinctCountQueryFor, personalFacetInspectorQueries, PersonalWidgetQueryListener, PersonalRoleWidget, getActiveViewPropertyFilters, getActiveViewRoleFilters, getPersonalRoleFacetNodes, treeHasPropertyFilter, compareGroupValues, type PersonalWidget, type ScopeRelationship, type GroupByOption, type GroupMembersState, type RoleWidgetStatus } from "@/canvas/left/filter";
 import { findQueryNode, queryTreeHasStatuses, querySourceAttribute, ellipsize, RDF_TYPE_URI, GROUP_BY_FACET_HIGHLIGHT_CLASSES, readGraphServerFromQueryXml, readShareableUiState, parseFctQueryXml, workbenchQueryTreeApi, type ShareableUiState, APPBAR_TAB_NUMBER, VIEW_RIBBON_TAB_NUMBER, copyRibbonUrlParams, setMainBrowseViewType } from "@/canvas/utils/query-controller";
+import { rememberShortforms } from "@/lib/uri-labels";
 import { decodeShareQueryParameter, encodeShareQueryParameter } from "@/lib/share-query-url";
 
 
@@ -2958,6 +2959,23 @@ useEffect(() => {
       // A present but malformed q is not equivalent to a missing q. Reject it
       // visibly instead of silently discarding the user's saved filters.
       if (!parsed) throw new Error("The supplied q is not a well-formed FCT query.");
+
+      // Register labels authored on derived facets once, from the arrival URL.
+      // parseFctQueryXml has already expanded each property @iri using the
+      // namespace declarations on its XML element, so these are canonical IRIs.
+      if (supplied?.trim()) {
+        const derivedFacetLabels: Array<{ uri: string; label: string }> = [];
+        const collectDerivedFacetLabels = (nodes: typeof parsed.children) => {
+          for (const node of nodes) {
+            const uri = node.attributes.iri?.trim() ?? "";
+            const label = node.attributes.label?.trim() ?? "";
+            if (node.attributes.derive && uri && label) derivedFacetLabels.push({ uri, label });
+            collectDerivedFacetLabels(node.children);
+          }
+        };
+        collectDerivedFacetLabels(parsed.children);
+        if (derivedFacetLabels.length) rememberShortforms(derivedFacetLabels);
+      }
 
       const rawAddr = (parsed.attributes.addr ?? "").trim();
       const at = rawAddr.indexOf("@");

@@ -177,7 +177,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const widgetKey = widget.key ?? widget.uri;
           const alias = widget.anchor;
           const boundNode = alias?.target ?? activePropertyFilters.find(node => node.id === widgetKey) ?? activePropertyFilters.find(node => node.name === "property" && node.attributes.iri === widget.uri);
-          const derivedFacetLabel = boundNode?.attributes.derive
+          const derivedFacetLabel = boundNode?.attributes.iri?.startsWith("urn:maestro:derived:")
             ? boundNode.attributes.label?.trim()
             : undefined;
           const cachedFacetLabel = knownUriLabel(widget.uri);

@@ -284,7 +284,7 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
           const breadcrumbClasses = classBreadcrumbLabels(crumb.id);
           const breadcrumbNode = findQueryNode(queryTree.children, crumb.id);
           const breadcrumbIsRole = roleOverride ?? crumb.name === "property-of";
-          const rawBreadcrumbLabel = (breadcrumbNode?.attributes.derive || breadcrumbNode?.attributes.iri?.startsWith("urn:maestro:derived:")) && breadcrumbNode.attributes.label?.trim()
+          const rawBreadcrumbLabel = breadcrumbNode?.attributes.derive && breadcrumbNode.attributes.label?.trim()
             ? breadcrumbNode.attributes.label.trim()
             : labelOverride || breadcrumbNode?.attributes.label || toLabel(crumb.uri, breadcrumbIsRole ? "Role" : "Property");
           const breadcrumbBaseLabel = rawBreadcrumbLabel + (breadcrumbIsRole && !rawBreadcrumbLabel.trimEnd().endsWith(" of") ? " of" : "");
@@ -451,7 +451,7 @@ function renderPathBreadcrumb(crumb: WorkspaceController["tutorialBreadcrumbPath
     const node = findQueryNode(queryTree.children, crumb.id);
     const boundValues = boundValueNodes(node);
     const topBoundValue = boundValues[boundValues.length - 1];
-    const label = (node?.attributes.derive || node?.attributes.iri?.startsWith("urn:maestro:derived:")) && node.attributes.label?.trim()
+    const label = node?.attributes.derive && node.attributes.label?.trim()
       ? node.attributes.label.trim()
       : crumb.label || node?.attributes.label || toLabel(crumb.uri,
       crumb.name === "property-of" || (crumb.name === "a" && crumb.hops?.at(-1)?.direction === "reverse") ? "Role" : "Property");

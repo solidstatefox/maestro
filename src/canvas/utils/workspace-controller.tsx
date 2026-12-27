@@ -9485,6 +9485,7 @@ useEffect(() => {
 
   function queryNodeLabel(node: FctQueryNode): string {
     const iri = node.attributes.iri;
+    if (node.attributes.derive && node.attributes.label?.trim()) return node.attributes.label.trim();
     if (node.name === "query") return "query";
     if ((node.uiKey === "query-everything" || node.id === "query-everything")) return "Everything";
     if (node.name === "text" || (node.uiKey === "query-text" || node.id === "query-text"))
@@ -11045,10 +11046,13 @@ useEffect(() => {
         // New headers inherit XSLT presentation-only styles from an existing
         // breadcrumb column. The interaction comes from the shared renderer.
         const stylesheetColumn = previous.columns.find((column) => column.kind === "breadcrumb");
-        const columns = [resultColumn, ...analyzeTableHeaderNodes.map((node) => existing.get(node.id) ?? {
-          kind: "breadcrumb", nodeId: node.id, label: node.label,
-          breadcrumbStyle: stylesheetColumn?.breadcrumbStyle ?? {},
-          headerStyle: stylesheetColumn?.headerStyle ?? {},
+        const columns = [resultColumn, ...analyzeTableHeaderNodes.map((node) => {
+          const previousColumn = existing.get(node.id);
+          return previousColumn ? { ...previousColumn, label: node.label } : {
+            kind: "breadcrumb", nodeId: node.id, label: node.label,
+            breadcrumbStyle: stylesheetColumn?.breadcrumbStyle ?? {},
+            headerStyle: stylesheetColumn?.headerStyle ?? {},
+          };
         })];
         if (columns.length === previous.columns.length && columns.every((column, index) => column === previous.columns[index])) return previous;
         const oldCellByNode = new Map(previous.columns.slice(1).map((column, index) => [column.nodeId, index]));

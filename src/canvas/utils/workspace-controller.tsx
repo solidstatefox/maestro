@@ -2324,10 +2324,8 @@ useEffect(() => {
           .filter((child) => child.name === "value" && Boolean(child.text))
           .map((child) => fctTermKey(child.text ?? "", child.attributes.datatype, child.attributes["xml:lang"]));
         const excluded = node.attributes.exclude?.trim().toLowerCase() === "yes";
-        const baseLabel = node.attributes.label || toLabel(uri, "Property");
-        const label = anchor
-          ? anchor.path.map(hop => `${toLabel(hop.iri, hop.direction === "reverse" ? "Role" : "Property")}${hop.direction === "reverse" ? " of" : ""}`).join(" › ")
-          : baseLabel;
+        const baseLabel = relationshipNodeTitle(node);
+        const label = anchor ? transportedPathLabel(anchor.path) : baseLabel;
         const existing = existingByKey.get(key);
         if (existing) {
           const sameAnchor = sameTransportedFacetIdentity(anchor, existing.anchor);
@@ -3307,7 +3305,7 @@ useEffect(() => {
     ...groupPropertyCandidates.flatMap((node) => {
       const uri = node.attributes.iri;
       if (typeof uri !== "string" || !uri || uri === RDF_TYPE_URI || node.attributes.exclude?.trim().toLowerCase() === "yes") return [];
-      return [{ key: `forward:${uri}`, uri, direction: "forward" as const, label: toLabel(uri, "Property"), nodeId: node.id }];
+      return [{ key: `forward:${uri}`, uri, direction: "forward" as const, label: relationshipNodeTitle(node), nodeId: node.id }];
     }),
     // Only reverse-role nodes explicitly selected in Focus belong in Group By.
     // A <property-of> ancestor that merely contains the active <view> is a
@@ -3315,12 +3313,12 @@ useEffect(() => {
     ...groupRoleCandidates.flatMap((node) => {
       const uri = node.attributes.iri;
       if (typeof uri !== "string" || !uri || node.attributes.exclude?.trim().toLowerCase() === "yes") return [];
-      return [{ key: `reverse:${uri}`, uri, direction: "reverse" as const, label: `${toLabel(uri, "Role")} of`, nodeId: node.id }];
+      return [{ key: `reverse:${uri}`, uri, direction: "reverse" as const, label: `${relationshipNodeTitle(node)} of`, nodeId: node.id }];
     }).filter((option, index, all) => all.findIndex((candidate) => candidate.key === option.key) === index),
     ...activeTransportedFacets(queryTree).filter(alias => alias.descendant).map(alias => ({
       key: `alias:${alias.id}`, uri: alias.target.attributes.iri,
       direction: alias.target.name === "property-of" ? "reverse" as const : "forward" as const,
-      label: alias.path.map(hop => `${toLabel(hop.iri, hop.direction === "reverse" ? "Role" : "Property")}${hop.direction === "reverse" ? " of" : ""}`).join(" › "),
+      label: transportedPathLabel(alias.path),
       nodeId: alias.href, anchorId: alias.id, parentId: alias.parentId,
     })),
   ];
@@ -9827,8 +9825,21 @@ useEffect(() => {
   // When an anchor's old focus is no longer active, keep its Query Tree label
   // readable by resolving the full chain from the query root.
   const queryTreePathIndex = indexFctPaths<FctQueryTree | FctQueryNode>(queryTree);
-  const pathLabel = (path: { iri: string; direction: "forward" | "reverse" }[]) =>
-    path.map(step => `${toLabel(step.iri, step.direction === "reverse" ? "Role" : "Property")}${step.direction === "reverse" ? " of" : ""}`).join(" › ");
+  function relationshipNodeTitle(node: FctQueryNode): string {
+    const authoredLabel = node.attributes.label?.trim();
+    if (authoredLabel) return authoredLabel;
+    const iri = node.attributes.iri ?? node.attributes.property ?? node.attributes.role ?? "";
+    return iri ? toLabel(iri, node.name === "property-of" ? "Role" : "Property") : "Property";
+  }
+  function transportedPathLabel(path: { id: string; iri: string; direction: "forward" | "reverse" }[]): string {
+    return path.map(hop => {
+      const relationship = findQueryNode(queryTree.children, hop.id);
+      const title = relationship ? relationshipNodeTitle(relationship) : toLabel(hop.iri, hop.direction === "reverse" ? "Role" : "Property");
+      return `${title}${hop.direction === "reverse" ? " of" : ""}`;
+    }).join(" › ");
+  }
+  const pathLabel = (path: { id: string; iri: string; direction: "forward" | "reverse" }[]) =>
+    transportedPathLabel(path);
   const getTransportedQueryTreePath = (anchorId: string, href: string) => {
     const anchor = queryTreePathIndex.byId.get(anchorId);
     const owner = anchor ? queryTreePathIndex.parents.get(anchor) : null;
@@ -10304,7 +10315,7 @@ useEffect(() => {
         hops: undefined as undefined | Array<{ iri: string; direction: "forward" | "reverse"; ref?: string }> })),
     ...activeTransportedFacets(queryTree).map(alias => ({
       id: alias.id, uri: alias.target.attributes.iri || "", name: "a",
-      label: alias.path.map(hop => `${toLabel(hop.iri, hop.direction === "reverse" ? "Role" : "Property")}${hop.direction === "reverse" ? " of" : ""}`).join(" › "),
+      label: transportedPathLabel(alias.path),
       hops: alias.path.map(hop => ({ iri: hop.iri, direction: hop.direction, ref: hop.ref })),
     })),
   ];

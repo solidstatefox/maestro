@@ -10,7 +10,7 @@ type Ledger = { statuses: Record<string, EndpointStatus>; lastTransportFailure: 
 const statusFor=(id:string,endpointUrl:string,status:number|null,diagnostic?:string):EndpointStatus=>({id,testedUrl:endpointUrl,status,state:status===null?"degraded":status>=500?"server-error":status>=400?"degraded":status>=200&&status<300?"ok":"http-error",diagnostic});
 const preserveCooldown=(next:EndpointStatus,previous:EndpointStatus|undefined,now=Date.now()):EndpointStatus=>{
   if(!previous?.cooldownUntil||previous.cooldownUntil<=now)return next;
-  return {...next,cooldownUntil:previous.cooldownUntil,cooldownOriginStatus:previous.cooldownOriginStatus,
+  return {...next,cooldownUntil:previous.cooldownUntil,cooldownStartedAt:previous.cooldownStartedAt??now,cooldownOriginStatus:previous.cooldownOriginStatus,
     cooldownRemainingSeconds:Math.max(1,Math.ceil((previous.cooldownUntil-now)/1000))};
 };
 const reportedStatus=(event:Extract<HealthEvent,{type:"QUERY_REPORTED"}>,previous:EndpointStatus|undefined):EndpointStatus=>{
@@ -18,7 +18,8 @@ const reportedStatus=(event:Extract<HealthEvent,{type:"QUERY_REPORTED"}>,previou
   let next=preserveCooldown(statusFor(event.id,event.endpointUrl,event.status,event.diagnostic),previous,at);
   if(event.cooldownUntil&&event.cooldownUntil>at){
     const until=Math.max(event.cooldownUntil,previous?.cooldownUntil&&previous.cooldownUntil>at?previous.cooldownUntil:0);
-    next={...next,cooldownUntil:until,cooldownOriginStatus:event.cooldownOriginStatus??previous?.cooldownOriginStatus,
+    next={...next,cooldownUntil:until,cooldownStartedAt:previous?.cooldownUntil&&previous.cooldownUntil>at?previous.cooldownStartedAt??at:at,
+      cooldownOriginStatus:event.cooldownOriginStatus??previous?.cooldownOriginStatus,
       cooldownRemainingSeconds:Math.max(1,Math.ceil((until-at)/1000))};
   }
   return next;
@@ -28,7 +29,7 @@ const tickCooldowns=(statuses:Record<string,EndpointStatus>,now=Date.now()):Reco
   for(const [id,status] of Object.entries(statuses)){
     if(!status.cooldownUntil)continue;
     if(status.cooldownUntil<=now){
-      const cleared={...status};delete cleared.cooldownUntil;delete cleared.cooldownOriginStatus;delete cleared.cooldownRemainingSeconds;
+      const cleared={...status};delete cleared.cooldownUntil;delete cleared.cooldownStartedAt;delete cleared.cooldownOriginStatus;delete cleared.cooldownRemainingSeconds;
       next[id]=cleared;changed=true;
     }else{
       const remaining=Math.max(1,Math.ceil((status.cooldownUntil-now)/1000));
@@ -37,7 +38,7 @@ const tickCooldowns=(statuses:Record<string,EndpointStatus>,now=Date.now()):Reco
   }
   return changed?next:statuses;
 };
-const sameOutcome=(a:EndpointStatus|undefined,b:EndpointStatus)=>a!==undefined&&a.status===b.status&&a.state===b.state&&a.testedUrl===b.testedUrl&&a.cooldownUntil===b.cooldownUntil&&a.cooldownRemainingSeconds===b.cooldownRemainingSeconds;
+const sameOutcome=(a:EndpointStatus|undefined,b:EndpointStatus)=>a!==undefined&&a.status===b.status&&a.state===b.state&&a.testedUrl===b.testedUrl&&a.cooldownUntil===b.cooldownUntil&&a.cooldownStartedAt===b.cooldownStartedAt&&a.cooldownRemainingSeconds===b.cooldownRemainingSeconds;
 type HealthEvent =
   | { type: "RESTORE"; statuses: Record<string, EndpointStatus>; lastTransportFailure: Record<string, number>; lastHttpAt: Record<string,number> }
   | { type: "QUERY_REPORTED"; id:string; endpointUrl:string; operation:string; sequence:number; scope:number; status:number|null; timeout?:boolean; diagnostic?:string; at?:number; cooldownUntil?:number; cooldownOriginStatus?:number }

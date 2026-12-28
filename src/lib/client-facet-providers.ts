@@ -35,25 +35,26 @@ type FacetProviderCandidate = {
 };
 
 /** Provider eligibility is declared by mui:accepts and its input shape:
- * the same property shape must match the current sh:path and an observed
- * datatype through either mui:datatype or sh:datatype.
- * No second population-evaluation query is performed.
+ * a matching sh:path OR an observed datatype (mui:datatype or sh:datatype)
+ * independently qualifies the provider. No second population-evaluation query
+ * is performed.
  */
 function providerDiscoveryQuery(graph: string, property: string, datatypeEvidence: string[]): string {
   const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
   const datatypeValues = datatypeEvidence.map(iri).join(" ");
   const propertyShapePath = "(sh:property|sh:or/rdf:rest*/rdf:first)*";
+  const pathMatch = "EXISTS { ?shape "+propertyShapePath+" ?pathShape . ?pathShape sh:path "+iri(property)+" }";
+  const datatypeMatch = datatypeValues
+    ? "EXISTS { ?shape "+propertyShapePath+" ?propertyShape . " +
+      "{ ?propertyShape (mui:datatype|sh:datatype) ?datatypeEvidence } " +
+      "UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/(mui:datatype|sh:datatype) ?datatypeEvidence } " +
+      "VALUES ?datatypeEvidence { "+datatypeValues+" } }"
+    : "false";
   return "PREFIX mui: <"+MUI+">\nPREFIX sh: <"+SH+">\nPREFIX rdf: <"+RDF+">\nPREFIX rdfs: <"+RDFS+">\n\n" +
     "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
     "  GRAPH <"+graph+"> {\n" +
     "    ?provider mui:accepts ?shape .\n" +
-    (datatypeValues ? "    FILTER EXISTS {\n" +
-    "      ?shape "+propertyShapePath+" ?propertyShape .\n" +
-    "      ?propertyShape sh:path "+iri(property)+" .\n" +
-    "      { ?propertyShape (mui:datatype|sh:datatype) ?datatypeEvidence }\n" +
-    "      UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/(mui:datatype|sh:datatype) ?datatypeEvidence }\n" +
-    "      VALUES ?datatypeEvidence { "+datatypeValues+" }\n" +
-    "    }\n" : "    FILTER EXISTS { ?shape "+propertyShapePath+" ?propertyShape . ?propertyShape sh:path "+iri(property)+" }\n") +
+    "    FILTER ("+pathMatch+" || "+datatypeMatch+")\n" +
     "    OPTIONAL { ?provider mui:icon ?icon }\n" +
     "    OPTIONAL { ?provider mui:widget ?widget }\n" +
     "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\n" +

@@ -85,5 +85,6 @@
   "tensor/vocabulary.ttl": "tensor",
   "shacl-policies/bookmarks-perspective/provider.ttl": "shacl-policies",
   "shacl-policies/history-perspective/provider.ttl": "shacl-policies",
-  "shacl-policies/calendar/provider.ttl": "shacl-policies"
+  "shacl-policies/calendar/provider.ttl": "shacl-policies",
+  "shacl-policies/picture-gallery/provider.ttl": "shacl-policies"
 }

@@ -1,0 +1,73 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix dbo: <http://dbpedia.org/ontology/> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+
+<gttp://ggg.maestro.ecosys/shacl/provider/picture-gallery> a mui:FacetProvider ;
+  rdfs:label "Picture gallery"@en ;
+  mui:icon "image" ;
+  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/picture-gallery-input> ;
+  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#PictureGallery> .
+
+<gttp://ggg.maestro.ecosys/shacl/provider/picture-gallery-input>
+  a mui:InputShape ;
+  sh:or (
+    [ sh:property [ sh:path dbo:logo ] ]
+    [ sh:property [ sh:path foaf:logo ] ]
+    [ sh:property [ sh:path <https://schema.org/logo> ] ]
+    [ sh:property [ sh:path <http://schema.org/logo> ] ]
+    [ sh:property [ sh:path dbo:thumbnail ] ]
+    [ sh:property [ sh:path foaf:depiction ] ]
+    [ sh:property [ sh:path <https://schema.org/image> ] ]
+    [ sh:property [ sh:path <http://schema.org/image> ] ]
+    [ sh:property [ mui:datatype <urn:maestro:datatype:image> ] ]
+  ) .
+
+<gttp://ggg.maestro.ecosys/shacl/widget#PictureGallery> a mui:FacetWidget ;
+  rdfs:label "Picture gallery"@en ;
+  mui:templateContent """<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="3.0"
+  xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+  xmlns:mctx="gttp://ggg.maestro.ui/context"
+  xmlns:fct="http://openlinksw.com/services/facets/1.0">
+  <xsl:output method="html" omit-xml-declaration="yes"/>
+  <xsl:template match="/mctx:context">
+    <xsl:variable name="property" select="string(mctx:metadata/mctx:entry[@name='property'][1])"/>
+    <xsl:variable name="known-path" select="$property = (
+      'http://dbpedia.org/ontology/logo',
+      'http://xmlns.com/foaf/0.1/logo',
+      'https://schema.org/logo',
+      'http://schema.org/logo',
+      'http://dbpedia.org/ontology/thumbnail',
+      'http://xmlns.com/foaf/0.1/depiction',
+      'https://schema.org/image',
+      'http://schema.org/image'
+    )"/>
+    <xsl:variable name="images" select="mctx:results//fct:row/fct:column[
+      normalize-space(.) != '' and
+      (matches(normalize-space(.), '^https?://', 'i') or matches(normalize-space(.), '^data:image/', 'i')) and
+      ($known-path or starts-with(lower-case(@datatype), 'image/') or
+        matches(normalize-space(.), '[.](apng|avif|bmp|gif|jpe?g|png|svg|tiff?|webp)([?#].*)?$', 'i') or
+        matches(normalize-space(.), '^data:image/[a-z0-9.+-]+(;[^,]*)?,', 'i'))
+    ]"/>
+    <section class="flex min-w-0 flex-col gap-3 p-2" aria-label="Picture gallery">
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <xsl:for-each select="$images">
+          <figure class="group min-w-0 overflow-hidden rounded-lg border bg-card">
+            <a href="{normalize-space(.)}" target="_blank" rel="noopener noreferrer" class="block">
+              <img src="{normalize-space(.)}" alt="{if (@label) then string(@label) else 'Image'}"
+                loading="lazy" class="aspect-square w-full bg-muted object-contain transition-transform group-hover:scale-[1.02]"/>
+            </a>
+            <figcaption class="truncate border-t px-2 py-1.5 text-xs text-muted-foreground">
+              <xsl:value-of select="if (@label) then @label else normalize-space(.)"/>
+            </figcaption>
+          </figure>
+        </xsl:for-each>
+      </div>
+      <xsl:if test="empty($images)">
+        <p class="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">No image values were returned for this facet.</p>
+      </xsl:if>
+    </section>
+  </xsl:template>
+</xsl:stylesheet>""" .

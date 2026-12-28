@@ -2201,6 +2201,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const nativeFiniteExpression = "isNumeric(" + evidenceTarget + ") && bif:isfinitenumeric(" + evidenceTarget + ") = 1";
     const lexicalExpression = numericLexicalEligible(evidenceTarget) + " && bif:isfinitenumeric(" +
       safeLexicalNumericCast(evidenceTarget) + ") = 1";
+    const imageExpression =
+      "REGEX(STR(" + evidenceTarget + "), \"[.](apng|avif|bmp|gif|jpe?g|png|svg|tiff?|webp)([?#].*)?$\", \"i\") || " +
+      "REGEX(STR(" + evidenceTarget + "), \"^data:image/[a-z0-9.+-]+(;[^,]*)?,\", \"i\") || " +
+      "(isLiteral(" + evidenceTarget + ") && REGEX(STR(DATATYPE(" + evidenceTarget + ")), \"^image/\", \"i\"))";
     // Virtuoso may omit the datatype for language-tagged literals in its
     // datatype aggregate. Normalize those terms explicitly from LANG() so
     // language-tagged values are recorded as rdf:langString evidence.
@@ -2240,6 +2244,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: termExpr({ kind: "raw-term", value: "*" }) }, as: outputVariable("ct") },
         sumEvidence(nativeFiniteExpression, "nativeFiniteCount"),
         sumEvidence(lexicalExpression, "numericLexicalCount"),
+        sumEvidence(imageExpression, "imageCount"),
 
       ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:evidenceScope}] : evidenceScope,
       groupBy: [termExpr(predicateTerm), inferred, original, termKind] });

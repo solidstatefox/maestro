@@ -13,6 +13,7 @@ import { AnalyzeHistogram, type AnalysisTable } from "@/canvas/tab/analyze/analy
 import { BookmarkCharts, isBookmarkAnalysis } from "@/canvas/tab/analyze/bookmark-charts";
 
 import { toLabel } from "@/lib/uri-labels";
+import { isImageDatatypeEvidence, isImageUrl } from "@/lib/image-datatype";
 
 import { MaestroAnalysisDataTable, type MaestroDataCell, type MaestroDataColumn, type MaestroDataRow } from "@/components/maestro-analysis-data-table";
 
@@ -51,7 +52,12 @@ function exportAnalysisTable(table:AnalysisTable,format:"csv"|"html",compare:boo
   mime="text/csv;charset=utf-8";
  }else{
   const escape=(value:string)=>String(value).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
-  body="<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>"+escape(compare?"Compare Table":"Analyze Table")+"</title><style>body{font:14px system-ui,sans-serif;margin:2rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:.45rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{position:sticky;top:0;background:#eee}</style></head><body><h1>"+escape(compare?"Compare Table":"Analyze Table")+"</h1><table><thead><tr>"+headings.map(value=>"<th>"+escape(value)+"</th>").join("")+"</tr></thead><tbody>"+records.map(record=>"<tr>"+record.map(value=>"<td>"+escape(value)+"</td>").join("")+"</tr>").join("")+"</tbody></table></body></html>";
+  const htmlRecords = compare
+   ? records.map(record=>record.map(escape))
+   : table.rows.map(row=>[escape(row.uri),escape(row.label),...row.cells.map(cell=>cell.values.map(value=>isImageUrl(value)
+      ? '<a href="'+escape(value)+'" target="_blank" rel="noopener noreferrer"><img src="'+escape(value)+'" alt="Image" loading="lazy" style="max-width:180px;max-height:120px;object-fit:contain;vertical-align:middle"></a>'
+      : escape(value)).join(" "))]);
+  body="<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>"+escape(compare?"Compare Table":"Analyze Table")+"</title><style>body{font:14px system-ui,sans-serif;margin:2rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:.45rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{position:sticky;top:0;background:#eee}</style></head><body><h1>"+escape(compare?"Compare Table":"Analyze Table")+"</h1><table><thead><tr>"+headings.map(value=>"<th>"+escape(value)+"</th>").join("")+"</tr></thead><tbody>"+htmlRecords.map(record=>"<tr>"+record.map(value=>"<td>"+value+"</td>").join("")+"</tr>").join("")+"</tbody></table></body></html>";
   mime="text/html;charset=utf-8";
  }
  const url=URL.createObjectURL(new Blob([body],{type:mime}));
@@ -99,10 +105,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
   const predicateDatatypes = [...predicateEvidence.original, ...predicateEvidence.discovered].map(value=>value.toLowerCase());
   let kind:MaestroDataKind="text";
   if(kinds.length && kinds.every(term=>term.type==="bnode")) kind="bnode";
-  else if(predicateDatatypes.some(value=>value.startsWith("image/")) || kinds.some(term=>{
-   const value=String(term.value ?? "").toLowerCase().split("?")[0].split("#")[0];
-   return ["apng","avif","bmp","gif","jpeg","jpg","png","svg","tif","tiff","webp"].some(extension=>value.endsWith("."+extension));
-  })) kind="image";
+  else if(predicateDatatypes.some(isImageDatatypeEvidence) || kinds.some(term=>isImageUrl(String(term.value ?? "")))) kind="image";
   else if(kinds.some(term=>term.type==="uri")) kind="uri";
   else if(predicateDatatypes.some(value=>/dateTime|dateTimeStamp/i.test(value))) kind="datetime";
   else if(predicateDatatypes.some(value=>/time$/i.test(value))) kind="time";
@@ -230,6 +233,7 @@ export function AnalyzeTabCanvas({ workspace }: { workspace: WorkspaceController
                           const values = scope?.values.filter((value) => value.value && value.value !== "-") ?? [];
                           return values.length && scope ? {
                             display: values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value).join(" "),
+                            images: values.every(value => isImageUrl(value.value) || (analysisDatatypeKinds.get(header.id) === "image" && /^https?:\/\//i.test(value.value))) ? values.map(value => value.value) : undefined,
                             bubbles: values.every(value => value.type !== "literal") ? values.map(value => value.type === "uri" ? toLabel(value.value, "OBJECT") : value.value) : undefined,
                             literal: values.every(value => value.type === "literal"),
                             copy: values.map(value => value.value + (value.lang ? " @" + value.lang : "") + (value.datatype ? "^^" + value.datatype : "")).join(" | "),

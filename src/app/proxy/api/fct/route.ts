@@ -1602,7 +1602,9 @@ async function handlePost(request: Request) {
         if (!evidence) throw new Error("Facet datatype evidence probe returned invalid SPARQL Results JSON.");
         if (!hasStatusConstraints && !isValidate && !componentRetry && evidenceResult.response.status === 200)
           setQueryCache(evidenceResult.key, evidenceResult.text);
-        datatypeEvidence = (evidence.results?.bindings ?? []).flatMap<(typeof datatypeEvidence)[number]>(row => {
+        const evidenceRows = evidence.results?.bindings ?? [];
+        let malformedEvidenceRow = false;
+        datatypeEvidence = evidenceRows.flatMap<(typeof datatypeEvidence)[number]>(row => {
           const evidenceValue = (name:string) => row[name]?.value ?? row[Object.keys(compiled.bindingAliases ?? {}).find(key=>compiled.bindingAliases?.[key]===name) ?? ""]?.value;
           const predicate = evidenceValue("predicate");
           const datatype = evidenceValue("datatype");
@@ -1611,15 +1613,20 @@ async function handlePost(request: Request) {
           const count = Number(evidenceValue("ct") ?? "0");
           const nativeFiniteCount = Number(evidenceValue("nativeFiniteCount") ?? "0");
           const numericLexicalCount = Number(evidenceValue("numericLexicalCount") ?? "0");
-          if (typeof predicate !== "string" || !validProjectionIri(predicate) || !Number.isFinite(count) || count <= 0) return [];
-          if (termKind === "iri" && datatype === "urn:maestro:rdf-term-kind:iri") return [{ predicate, termKind: "iri" as const, count }];
-          if (termKind === "literal" && typeof datatype === "string" && validProjectionIri(datatype))
-            return [{ predicate, termKind: "literal" as const, datatype,
+          const imageCount = Number(evidenceValue("imageCount") ?? "0");
+          if (typeof predicate !== "string" || !validProjectionIri(predicate) || !Number.isFinite(count) || count <= 0 ||
+              !Number.isFinite(imageCount) || imageCount < 0) { malformedEvidenceRow = true; return []; }
+          const rows: (typeof datatypeEvidence)[number][] = [];
+          if (termKind === "iri" && datatype === "urn:maestro:rdf-term-kind:iri") rows.push({ predicate, termKind: "iri", count });
+          else if (termKind === "literal" && typeof datatype === "string" && validProjectionIri(datatype))
+            rows.push({ predicate, termKind: "literal", datatype,
               originalDatatype: originalDatatype && validProjectionIri(originalDatatype) ? originalDatatype : undefined, count,
-              nativeFinite: nativeFiniteCount === count, numericLexical: numericLexicalCount === count }];
-          return [];
+              nativeFinite: nativeFiniteCount === count, numericLexical: numericLexicalCount === count });
+          else { malformedEvidenceRow = true; return []; }
+          if (imageCount > 0) rows.push({ predicate, termKind: "literal", datatype: "urn:maestro:datatype:image", count: imageCount });
+          return rows;
         });
-        if(datatypeEvidence.length !== (evidence.results?.bindings ?? []).length) throw new Error("Malformed datatype evidence row.");
+        if(malformedEvidenceRow) throw new Error("Malformed datatype evidence row.");
       } catch (error) {
         datatypeEvidence = [];
         request.signal.throwIfAborted();

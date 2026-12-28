@@ -13,7 +13,7 @@ import {getActiveSparqlBuilderCatalogue,subscribeSparqlBuilderCatalogue} from "@
 
 export type MaestroDataKind="text"|"numeric"|"datetime"|"date"|"time"|"uri"|"image"|"bnode";
 export type MaestroDataColumn={id:string;sortNodeId?:string;sortKind?:FctSortKind;datatypeKind?:MaestroDataKind;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties;visible?:boolean;onToggleVisibility?:()=>void};
-export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void;align?:"left"|"center"|"right";termType?:"uri"|"literal"|"bnode";datatype?:string;lang?:string;literal?:boolean};
+export type MaestroDataCell={display:string;copy:string;bubbles?:string[];images?:string[];activate?:()=>void;align?:"left"|"center"|"right";termType?:"uri"|"literal"|"bnode";datatype?:string;lang?:string;literal?:boolean};
 export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];cellValues?:MaestroDataCell[];rowStyle?:CSSProperties};
 const SORT_ICON_COMPONENTS:Record<string,typeof ArrowDownAZ>={
  "arrow-down-a-z":ArrowDownAZ,"arrow-down-z-a":ArrowDownZA,
@@ -181,6 +181,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   const sourceIndex=sourceColumnIndices[column]??column;
   const row=rows[rowIndex],cell=row?.cells[sourceIndex];
   const source=row?.cellValues?.[sourceIndex],text=source?.display??nodeText(cell),present=isValidElement(cell)&&(cell.props as {["aria-label"]?:string})["aria-label"]==="Present";
+  if(source?.images?.length)return {kind:GridCellKind.Image,data:source.images,displayData:source.images,allowOverlay:false,allowAdd:false,copyData:source.copy};
   if(source?.bubbles?.length && !source.literal)return {kind:GridCellKind.Bubble,data:source.bubbles,allowOverlay:false,copyData:source.copy};
   const displayData=present?"●":source?source.display:text||"—";
   const data=source?.copy??(sourceIndex===0&&row?.uri?row.uri:(nodeTitle(cell)??text)||"");
@@ -271,7 +272,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
    width="100%" height="100%" theme={theme} columns={gridColumns} rows={rows.length} getCellContent={getCellContent}
    gridSelection={gridSelection} onGridSelectionChange={handleSelection}
    rowMarkers="both" rowMarkerStartIndex={rowMarkerStartIndex} rowSelectionMode="multi" rowMarkerWidth={44}
-   headerHeight={44} rowHeight={42} minColumnWidth={88} maxColumnWidth={900} verticalBorder={true}
+   headerHeight={44} rowHeight={columns.some(column=>column.datatypeKind==="image")?112:42} minColumnWidth={88} maxColumnWidth={900} verticalBorder={true}
    onVisibleRegionChanged={(_range,tx)=>setHeaderScrollOffset(tx)}
    onHeaderClicked={()=>{}}
    onColumnMoved={(startIndex,endIndex)=>{const next=orderedColumns.map(column=>column.id);const [moved]=next.splice(startIndex,1);if(!moved)return;next.splice(endIndex,0,moved);setColumnOrder(next);}}

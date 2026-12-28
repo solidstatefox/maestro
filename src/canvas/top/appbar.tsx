@@ -10,6 +10,7 @@ export type EndpointStatus = {
   testedUrl?: string;
   diagnostic?: string;
   cooldownUntil?: number;
+  cooldownStartedAt?: number;
   cooldownOriginStatus?: number;
   cooldownRemainingSeconds?: number;
   attempts?: Array<{ url: string; status: number | null; state: string; method?: string; query?: string;
@@ -38,10 +39,22 @@ export type EndpointUrlParameterMapping = { variable: string; property: string; 
 export type EndpointUrlParameters = { template: string; mappings: EndpointUrlParameterMapping[] };
 export type EndpointOption = { id: string; label: string; url: string; group: string; isPersonal?: boolean; schemeInferred?: boolean; metadata?: GraphServerMetadata; software?: GraphServerSoftware; metadataStatus?: "loading" | "ready" | "failed" | "cancelled"; metadataError?: string; urlParameters?: EndpointUrlParameters };
 
+/** Interpolate the endpoint cooldown from red at its start to blue at expiry. */
+export function endpointCooldownColor(status?: EndpointStatus, now = Date.now()): string {
+  const start = status?.cooldownStartedAt;
+  const until = status?.cooldownUntil;
+  if (!start || !until || until <= start) return "#3b82f6";
+  const progress = Math.min(1, Math.max(0, (now - start) / (until - start)));
+  const from = [239, 68, 68]; // red-500
+  const to = [59, 130, 246]; // blue-500
+  const rgb = from.map((channel, index) => Math.round(channel + (to[index] - channel) * progress));
+  return `rgb(${rgb[0]} ${rgb[1]} ${rgb[2]})`;
+}
+
 export function EndpointStatusIcon({ status }: { status?: EndpointStatus }) {
   // Cooldown is endpoint-level state and takes precedence over the last HTTP health result.
   if (status?.cooldownUntil && status.cooldownUntil>Date.now() && (status.cooldownRemainingSeconds??0)>0)
-    return <AirVent aria-label="Graph server endpoint cooldown" className="size-4 shrink-0 text-amber-500" />;
+    return <AirVent aria-label="Graph server endpoint cooldown" className="size-4 shrink-0" style={{ color: endpointCooldownColor(status) }} />;
   // Distinguish "not yet polled" from a completed probe without an HTTP response.
   if (!status) return <BadgeQuestionMark aria-label="Not yet polled" className="size-4 shrink-0 text-muted-foreground" />;
   const httpStatus = status.status;

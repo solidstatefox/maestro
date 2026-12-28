@@ -753,9 +753,9 @@ export function useWorkspaceController() {
   // a newer successful query response (a source of amber/green flicker).
   useEffect(()=>{
     const onQuery=(event:Event)=>{
-      const detail=(event as CustomEvent<{endpointUrl:string;operation:string;sequence:number;scope:number;status:number|null;timeout?:boolean;diagnostic?:string}>).detail;
+      const detail=(event as CustomEvent<{endpointUrl:string;operation:string;sequence:number;scope:number;status:number|null;timeout?:boolean;diagnostic?:string;cooldownUntil?:number;cooldownOriginStatus?:number}>).detail;
       const endpoint=fctEndpoints.find(item=>graphServerUrlMatches(item.url,detail.endpointUrl,item.schemeInferred));
-      if(endpoint)reportGraphQuery(endpoint.id,detail.endpointUrl,detail.operation,detail.sequence,detail.scope,detail.status,detail.timeout,detail.diagnostic);
+      if(endpoint)reportGraphQuery(endpoint.id,detail.endpointUrl,detail.operation,detail.sequence,detail.scope,detail.status,detail.timeout,detail.diagnostic,detail.cooldownUntil,detail.cooldownOriginStatus);
     };
     window.addEventListener(MAESTRO_GRAPH_SERVER_QUERY_OUTCOME,onQuery);
     return ()=>window.removeEventListener(MAESTRO_GRAPH_SERVER_QUERY_OUTCOME,onQuery);

@@ -1415,14 +1415,13 @@ useEffect(() => {
       const target = event.target;
       if (target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
       event.preventDefault();
-      setSearch(`${search}${event.key}`);
+      setSearch(event.key);
       rootKeyboardUnfurlRef.current = true;
       rootBreadcrumb.send({ type: "KEYBOARD_ACTIVATE" });
-      setHoveredBreadcrumbBadgeId("query-root");
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [rootSearchExpanded, rootBreadcrumb, setSearch, setHoveredBreadcrumbBadgeId]);
+  }, [rootSearchExpanded, rootBreadcrumb, setSearch]);
   useEffect(() => {
     if (!rootSearchExpanded || !rootKeyboardUnfurlRef.current) return;
     rootKeyboardUnfurlRef.current = false;

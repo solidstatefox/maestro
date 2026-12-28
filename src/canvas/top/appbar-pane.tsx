@@ -9,7 +9,7 @@ import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 
-import { EndpointStatusIcon, endpointHealthDetails } from "@/canvas/top/appbar";
+import { EndpointStatusIcon, endpointCooldownColor, endpointHealthDetails } from "@/canvas/top/appbar";
 
 import maestroLanguages from "@/data/maestro-languages.json";
 
@@ -829,7 +829,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                               }} className="flex min-w-0 items-center gap-2">
                                 <EndpointStatusIcon status={status} />
                                 <span className="min-w-0 flex-1 whitespace-nowrap">{endpoint.label}</span>
-                                {cooldownText ? <span className="shrink-0 text-xs font-medium text-amber-600 dark:text-amber-400">{cooldownText}</span> : null}
+                                {cooldownText ? <span className="shrink-0 text-xs font-medium" style={{ color: endpointCooldownColor(status) }}>{cooldownText}</span> : null}
                                 <span className="shrink-0 text-xs text-muted-foreground">{statusText}</span>
                                 {endpoint.id === displayedEndpointId ? <Check className="size-3.5 shrink-0" aria-label="Selected" /> : null}
                               </DropdownMenuItem>;

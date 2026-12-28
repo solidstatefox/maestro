@@ -814,13 +814,22 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                             {fctEndpoints.filter((endpoint) => (endpoint.group || "Endpoints") === group).map((endpoint) => {
                               const status = endpointStatuses[endpoint.id];
                               const statusText = status?.status != null ? `HTTP ${status.status}` : status ? status.state : "Not yet pinged";
-                              return <DropdownMenuItem key={endpoint.id} title={endpointHealthDetails(status)} onSelect={() => {
+                              const cooldownSeconds = status?.cooldownUntil && status.cooldownUntil > Date.now()
+                                ? status.cooldownRemainingSeconds ?? Math.max(1, Math.ceil((status.cooldownUntil - Date.now()) / 1000))
+                                : 0;
+                              const cooldownText = cooldownSeconds >= 3600
+                                ? `${Math.floor(cooldownSeconds / 3600)}h ${Math.floor((cooldownSeconds % 3600) / 60)}m`
+                                : cooldownSeconds >= 60
+                                  ? `${Math.floor(cooldownSeconds / 60)}m ${cooldownSeconds % 60}s`
+                                  : cooldownSeconds > 0 ? `${cooldownSeconds}s` : "";
+                              return <DropdownMenuItem key={endpoint.id} onSelect={() => {
                                 const hasExistingQuery = queryTree.children.length > 0 || Boolean(queryTree.attributes.graph?.trim());
                                 if (liveServer && hasExistingQuery) { setGraphServerSwitchAction("clear-query"); setPendingGraphServerSwitch(endpoint); }
                                 else void chooseFctEndpoint(endpoint.id);
                               }} className="flex min-w-0 items-center gap-2">
                                 <EndpointStatusIcon status={status} />
                                 <span className="min-w-0 flex-1 whitespace-nowrap">{endpoint.label}</span>
+                                {cooldownText ? <span className="shrink-0 text-xs font-medium text-amber-600 dark:text-amber-400">{cooldownText}</span> : null}
                                 <span className="shrink-0 text-xs text-muted-foreground">{statusText}</span>
                                 {endpoint.id === displayedEndpointId ? <Check className="size-3.5 shrink-0" aria-label="Selected" /> : null}
                               </DropdownMenuItem>;

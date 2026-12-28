@@ -2202,7 +2202,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const lexicalExpression = numericLexicalEligible(evidenceTarget) + " && bif:isfinitenumeric(" +
       safeLexicalNumericCast(evidenceTarget) + ") = 1";
     const imageExpression =
-      "REGEX(STR(" + evidenceTarget + "), \"[.](apng|avif|bmp|gif|jpe?g|png|svg|tiff?|webp)([?#].*)?$\", \"i\") || " +
+      "REGEX(REPLACE(STR(" + evidenceTarget + "), \"[?#].*$\", \"\"), \"[.](apng|avif|bmp|gif|jpe?g|png|svg|tiff?|webp)$\", \"i\") || " +
       "REGEX(STR(" + evidenceTarget + "), \"^data:image/[a-z0-9.+-]+(;[^,]*)?,\", \"i\") || " +
       "(isLiteral(" + evidenceTarget + ") && REGEX(STR(DATATYPE(" + evidenceTarget + ")), \"^image/\", \"i\"))";
     // Virtuoso may omit the datatype for language-tagged literals in its

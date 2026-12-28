@@ -181,7 +181,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   const sourceIndex=sourceColumnIndices[column]??column;
   const row=rows[rowIndex],cell=row?.cells[sourceIndex];
   const source=row?.cellValues?.[sourceIndex],text=source?.display??nodeText(cell),present=isValidElement(cell)&&(cell.props as {["aria-label"]?:string})["aria-label"]==="Present";
-  if(source?.images?.length)return {kind:GridCellKind.Image,data:source.images,displayData:source.images,allowOverlay:false,allowAdd:false,copyData:source.copy};
+  if(source?.images?.length)return {kind:GridCellKind.Image,data:source.images,displayData:source.images,allowOverlay:false,copyData:source.copy};
   if(source?.bubbles?.length && !source.literal)return {kind:GridCellKind.Bubble,data:source.bubbles,allowOverlay:false,copyData:source.copy};
   const displayData=present?"●":source?source.display:text||"—";
   const data=source?.copy??(sourceIndex===0&&row?.uri?row.uri:(nodeTitle(cell)??text)||"");

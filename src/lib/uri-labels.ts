@@ -5,6 +5,7 @@ import { createSparqlBuilder } from "./sparql-builder";
 
 const uriToShortform = new BoundedValueCache<string>(10000,2*1024*1024);
 const uriToLabel = new BoundedValueCache<string>(10000,2*1024*1024);
+const uriToApplicationLabel = new BoundedValueCache<boolean>(10000,2*1024*1024);
 const uriToIsSubject = new BoundedValueCache<boolean>(10000,2*1024*1024);
 let subjectStatusAddr = "";
 const namespaceToPrefix = new BoundedValueCache<string>(10000,2*1024*1024);
@@ -103,7 +104,7 @@ export function toNamespaceLabel(namespace: string): string | undefined {
 
 function subjectStatusKey(uri: string) { return subjectStatusAddr ? `${subjectStatusAddr}\u0000${uri}` : uri; }
 
-export function rememberShortforms(input: unknown) {
+export function rememberShortforms(input: unknown, options: { allowNonSubjectLabels?: boolean } = {}) {
   hydrate();
   if (!Array.isArray(input)) return;
   let changed = false;
@@ -209,7 +210,7 @@ export function toLabel(value: string, entityType?: EntityType, isSubject?: bool
   // graph-store-derived label intelligence. Local labels, shortforms, and
   // CURIE compaction remain valid naming sources.
   const subjectStatus = isSubject ?? uriToIsSubject.get(subjectStatusKey(uri));
-  const realLabel = subjectStatus === false ? undefined : uriToLabel.get(uri);
+  const realLabel = subjectStatus === false && !uriToApplicationLabel.has(uri) ? undefined : uriToLabel.get(uri);
   if (realLabel && realLabel !== uri) return formatEntityLabel(classLocalLabel(realLabel, entityType), entityType);
   const known = uriToShortform.get(uri);
   if (known && known !== uri) return formatEntityLabel(classLocalLabel(known, entityType), entityType);

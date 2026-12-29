@@ -27,9 +27,15 @@ type ProviderGalleryPagination = {
 type ProviderGalleryPaginationMount = { element: HTMLElement; root: Root };
 const providerGalleryPaginationMounts = new WeakMap<HTMLElement, ProviderGalleryPaginationMount[]>();
 
+// Cleanup runs while the host React tree is committing, where a synchronous unmount is not allowed.
+// Every remount creates new container elements, so the old root can safely finish afterwards.
+function deferUnmount(root: Root) {
+  setTimeout(() => root.unmount());
+}
+
 function unmountProviderGalleryPagination(target: HTMLElement | null) {
   if (!target) return;
-  for (const mount of providerGalleryPaginationMounts.get(target) ?? []) mount.root.unmount();
+  for (const mount of providerGalleryPaginationMounts.get(target) ?? []) deferUnmount(mount.root);
   providerGalleryPaginationMounts.delete(target);
 }
 
@@ -52,7 +58,7 @@ function unmountProviderCalendarPickers(target: HTMLElement | null) {
   if (!target) return;
   for (const mount of providerCalendarMounts.get(target) ?? []) {
     mount.element.removeEventListener("maestro:calendar-domain-ready", mount.listener);
-    mount.root.unmount();
+    deferUnmount(mount.root);
   }
   providerCalendarMounts.delete(target);
 }

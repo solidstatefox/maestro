@@ -1,4 +1,4 @@
-import { compileFctDerivedColumnObservation } from "@/lib/fct-sparql-translator";
+import { compileFctDerivedColumnObservation, compileFctReferenceColumnObservation } from "@/lib/fct-sparql-translator";
 import { isBlankNodeTerm } from "@/lib/bnode";
 import { normalizeMaestroConcurrency } from "@/lib/maestro-concurrency";
 import { clientFromRequest, newProxyClientId, MAESTRO_CLIENT_COOKIE, saveProxyClientPreferences } from "@/lib/maestro-proxy-client-preferences";
@@ -27,7 +27,7 @@ import { LIST_VALUES_MAX_RESOURCES } from "@/lib/list-values-transport";
 import { logProxyCaller } from "@/lib/proxy-debug-server";
 import { NextResponse } from "next/server";
 import { XMLParser } from "fast-xml-parser";
-import { compileFctXmlToSparql as compileFctXmlBase, annotateLiveQuerySparql, type SparqlJsonResults, type SparqlBindingTerm } from "@/lib/fct-sparql-translator";
+import { compileFctXmlToSparql as compileFctXmlBase, type SparqlJsonResults, type SparqlBindingTerm } from "@/lib/fct-sparql-translator";
 import { normalizeCompiledFctBindings } from "@/lib/fct-protocol-bindings";
 import { validMaestroLanguage } from "@/lib/maestro-language";
 import { getQueryCache, queryCacheKey, setQueryCache } from "@/lib/query-cache";
@@ -532,7 +532,7 @@ function validProjectionIri(value: string): boolean {
 /** Validate projection facets already compiled from self-contained FCT XML.
  * Their order determines the returned value-column order. */
 type FctValueColumn = { id: string; property: string; direction: "forward" | "reverse"; path?: string[];
-  hops?: Array<{ id: string; iri: string; direction: "forward" | "reverse" }>; boundValues?: SparqlBindingTerm[] };
+  hops?: Array<{ id: string; iri: string; direction: "forward" | "reverse" }>; boundValues?: SparqlBindingTerm[] ; ref?: string};
 function readListValueProjections(input: unknown): FctValueColumn[] {
   if (input === undefined) return [];
   if (!Array.isArray(input) || input.length > 24) throw new Error("list-values projections must be an array of at most 24 columns.");
@@ -568,6 +568,7 @@ function readListValueProjections(input: unknown): FctValueColumn[] {
     return { id: item.id, property: item.property as string, direction: item.direction as "forward" | "reverse",
       ...(path !== undefined ? { path: path as string[] } : {}),
       ...(hops !== undefined ? { hops: hops as FctValueColumn["hops"] } : {}),
+      ...(typeof item.ref === "string" && /^[A-Za-z][A-Za-z0-9_%.-]{0,255}$/.test(item.ref) ? { ref: item.ref as string } : {}),
       ...(rawBoundValues?.length ? { boundValues: rawBoundValues as SparqlBindingTerm[] } : {}) };
   });
 }
@@ -603,6 +604,7 @@ async function expandListValues(args: {
   columns: FctValueColumn[];
   graph: string;
   projectionScope?: string;
+  scopeXml: string;
   projectionAddress: string;
   preferredLanguage: string;
   timeoutMs: number;
@@ -626,7 +628,7 @@ async function expandListValues(args: {
   // JDBC-backed Virtuoso views). Bind the exact graph in each branch.
   const groups = new Map<string, string[]>();
   for (const [index, column] of columns.entries()) {
-    if (column.property.startsWith("urn:maestro:derived:")) continue;
+    if (column.property.startsWith("urn:maestro:derived:") || column.ref) continue;
     const path = column.path?.length ? column.path : [column.property];
     if (path.some(predicate => !validIri(predicate))) throw new Error("Invalid FCT list-values predicate path.");
     const isStatus = path.length === 1 && column.property === MUI_STATUS;
@@ -679,6 +681,27 @@ async function expandListValues(args: {
       if (existing.length >= 3) continue;
       if (existing.some(term => term.value === value.value && term.type === value.type && term.datatype === value.datatype && term["xml:lang"] === value["xml:lang"])) continue;
       existing.push(value);
+    }
+  }
+  // Non-descendant references read the target node's binding inside the full query.
+  for (const [index, column] of columns.entries()) {
+    if (!column.ref) continue;
+    const pageTerms=args.page.flatMap(row=>row.c1 && (row.c1.type==="uri"||row.c1.type==="literal") && serializeProjectionResource(row.c1) ? [row.c1] : []);
+    for (let offset=0; offset<pageTerms.length; offset+=100) {
+      args.request.signal.throwIfAborted();
+      const query=compileFctReferenceColumnObservation(args.scopeXml,column.ref,pageTerms.slice(offset,offset+100),args.projectionAddress,args.preferredLanguage);
+      queries.push(query);
+      const result=await executeSparql(args.endpoint,query,undefined,args.timeoutMs,args.request.signal,false,restoredViewPriority(args.request),args.request);
+      const payload=parseResults(result.text);
+      if (!result.response.ok || !payload) throw new Error(`Reference column returned HTTP ${result.response.status}.`);
+      complete &&= result.response.status===200 && !isVirtuosoAnytime(result.response,result.text);
+      for(const row of payload.results?.bindings ?? []){
+        const resource=row.obsItem?.value,value=row.obsValue;
+        if(!resource || !values.includes(resource) || !value)continue;
+        const key=`${resource}\u0000${index}`,existing=rows[key]??(rows[key]=[]);
+        if(existing.length<3 && !existing.some(term=>term.value===value.value && term.type===value.type && term.datatype===value.datatype && term["xml:lang"]===value["xml:lang"]))existing.push(value);
+      }
+      upstream=fctUpstreamMetadata(result.response,result.text);
     }
   }
   // Derived values are virtual: evaluate their canonical BINDs in the original
@@ -1144,9 +1167,6 @@ async function handlePost(request: Request) {
         providerOtcGraph: graphForFile("otc-transcoders.rdf",request),
       });
     }
-    // This annotation belongs to the primary live request only; compiler
-    // side-queries, previews, observations and diagnostic projections stay clean.
-    compiled = { ...compiled, query: annotateLiveQuerySparql(compiled.query, compiled.target, compiled.languageFilterTrace) };
     diagnosticSparql = compiled.query;
     const isDescribe = compiled.view === FCT_VIEW_TYPES.DESCRIBE;
     const datatypeEvidenceRequest = body?.datatypeEvidence && typeof body.datatypeEvidence === "object" && !Array.isArray(body.datatypeEvidence)
@@ -1162,7 +1182,7 @@ async function handlePost(request: Request) {
       [FCT_VIEW_TYPES.PROPERTIES_RANK, FCT_VIEW_TYPES.PROPERTIES_CLUSTER, FCT_VIEW_TYPES.CLUSTERS].some(kind => kind === compiled.view) ? "fct-response-predicate-query-trace-v1" :
       compiled.graphOnly ? "fct-response-graphs-v2" : "fct-response-page-labels-v3-anytime-v1-counted-population-v3-provider-neutral-datatype",
       endpoint.url,
-      JSON.stringify([queryXml, view ?? null, graphOnly, countOnly, valueColumns, labelAcceptLanguage ?? "", orderResults, evidenceRequestedForView ?? null]),
+      JSON.stringify([queryXml, compiled.query, view ?? null, graphOnly, countOnly, valueColumns, labelAcceptLanguage ?? "", orderResults, evidenceRequestedForView ?? null]),
     );
     // An already-selected resource page is expressed by root <value> terms
     // in the XML query itself. No parallel JSON resource list or projection
@@ -1170,11 +1190,7 @@ async function handlePost(request: Request) {
     // Personal-status selections can change without changing the live FCT XML.
     // Never serve an old state-constrained response from the proxy cache.
     const componentRetry = request.headers.get("x-maestro-component-retry") === "1";
-    // Target ?a carries a one-shot, source-complete compiler diagnostic in the
-    // upstream SPARQL comment. Never let an older cached response bypass that
-    // diagnostic or mask the current compiler output.
-    const rootLanguageDiagnostic = compiled.target === "?a";
-    const cachedResponse = (hasStatusConstraints || isValidate || componentRetry || rootLanguageDiagnostic ||
+    const cachedResponse = (hasStatusConstraints || isValidate || componentRetry ||
       compiled.view === FCT_VIEW_TYPES.PROPERTIES_SYNSET) ? null : getQueryCache<{ body: string; contentType: string; status: number }>(responseCacheKey);
     if (cachedResponse) {
       return new Response(cachedResponse.body, {
@@ -1532,6 +1548,7 @@ async function handlePost(request: Request) {
         columns: valueColumns,
         graph,
         projectionScope: compiled.projectionScope ?? queryXml, projectionAddress: address, preferredLanguage: effectiveLanguage,
+        scopeXml: compiled.projectionScope || queryXml,
         timeoutMs: compiled.timeoutMs, request,
       });
       const xml = listValuesXml({
@@ -1585,7 +1602,9 @@ async function handlePost(request: Request) {
         if (!evidence) throw new Error("Facet datatype evidence probe returned invalid SPARQL Results JSON.");
         if (!hasStatusConstraints && !isValidate && !componentRetry && evidenceResult.response.status === 200)
           setQueryCache(evidenceResult.key, evidenceResult.text);
-        datatypeEvidence = (evidence.results?.bindings ?? []).flatMap<(typeof datatypeEvidence)[number]>(row => {
+        const evidenceRows = evidence.results?.bindings ?? [];
+        let malformedEvidenceRow = false;
+        datatypeEvidence = evidenceRows.flatMap<(typeof datatypeEvidence)[number]>(row => {
           const evidenceValue = (name:string) => row[name]?.value ?? row[Object.keys(compiled.bindingAliases ?? {}).find(key=>compiled.bindingAliases?.[key]===name) ?? ""]?.value;
           const predicate = evidenceValue("predicate");
           const datatype = evidenceValue("datatype");
@@ -1594,15 +1613,20 @@ async function handlePost(request: Request) {
           const count = Number(evidenceValue("ct") ?? "0");
           const nativeFiniteCount = Number(evidenceValue("nativeFiniteCount") ?? "0");
           const numericLexicalCount = Number(evidenceValue("numericLexicalCount") ?? "0");
-          if (typeof predicate !== "string" || !validProjectionIri(predicate) || !Number.isFinite(count) || count <= 0) return [];
-          if (termKind === "iri" && datatype === "urn:maestro:rdf-term-kind:iri") return [{ predicate, termKind: "iri" as const, count }];
-          if (termKind === "literal" && typeof datatype === "string" && validProjectionIri(datatype))
-            return [{ predicate, termKind: "literal" as const, datatype,
+          const imageCount = Number(evidenceValue("imageCount") ?? "0");
+          if (typeof predicate !== "string" || !validProjectionIri(predicate) || !Number.isFinite(count) || count <= 0 ||
+              !Number.isFinite(imageCount) || imageCount < 0) { malformedEvidenceRow = true; return []; }
+          const rows: (typeof datatypeEvidence)[number][] = [];
+          if (termKind === "iri" && datatype === "urn:maestro:rdf-term-kind:iri") rows.push({ predicate, termKind: "iri", count });
+          else if (termKind === "literal" && typeof datatype === "string" && validProjectionIri(datatype))
+            rows.push({ predicate, termKind: "literal", datatype,
               originalDatatype: originalDatatype && validProjectionIri(originalDatatype) ? originalDatatype : undefined, count,
-              nativeFinite: nativeFiniteCount === count, numericLexical: numericLexicalCount === count }];
-          return [];
+              nativeFinite: nativeFiniteCount === count, numericLexical: numericLexicalCount === count });
+          else { malformedEvidenceRow = true; return []; }
+          if (imageCount > 0) rows.push({ predicate, termKind: "literal", datatype: "urn:maestro:datatype:image", count: imageCount });
+          return rows;
         });
-        if(datatypeEvidence.length !== (evidence.results?.bindings ?? []).length) throw new Error("Malformed datatype evidence row.");
+        if(malformedEvidenceRow) throw new Error("Malformed datatype evidence row.");
       } catch (error) {
         datatypeEvidence = [];
         request.signal.throwIfAborted();

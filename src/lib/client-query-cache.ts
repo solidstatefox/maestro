@@ -11,6 +11,7 @@ import { getMaestroOperationClock } from "./maestro-query-execution-clock";
 import { setMaestroIncompleteResults } from "./maestro-incomplete-results";
 import { isVirtuosoAnytime, virtuosoAnytimeMessage } from "./virtuoso-anytime";
 import { resolveFctRequestTimeout, configuredTimeoutMs } from "./maestro-query-timeouts";
+import { retryAfterDeadline } from "./endpoint-cooldown";
 /**
  * Client-side query cache persisted to IndexedDB.
  * Duplicates proxy cache on the client to avoid eating network bandwidth,
@@ -716,10 +717,23 @@ async function monitoredProxyFetch(input: RequestInfo | URL, init?: RequestInit)
     const partial = response.headers.get("X-Maestro-Incomplete") === "true";
     const timeout = origin === "upstream-transport" && response.status === 504 && !partial;
     const network = response.headers.get("X-Maestro-Upstream-Source") === "network" || origin === "upstream-http";
+    const observedAt=Date.now();
+    const cooldownHeader=response.headers.get("X-Maestro-Endpoint-Cooldown");
+    const cooldownDate=cooldownHeader?Date.parse(cooldownHeader):NaN;
+    const retryDeadline=retryAfterDeadline(response.headers.get("Retry-After"),observedAt);
+    const retryableStatus=[403,405,429,503].includes(response.status) || (actual!==null&&[403,405,429,503].includes(actual));
+    const cooldownUntil=Number.isFinite(cooldownDate)&&cooldownDate>observedAt?cooldownDate:
+      (cooldownHeader||retryableStatus||response.headers.get("X-Maestro-Upstream-Source")==="cooldown")?retryDeadline??undefined:undefined;
+    const originStatusHeader=response.headers.get("X-Maestro-Cooldown-Origin-Status");
+    const parsedOriginStatus=originStatusHeader&&/^\d{3}$/.test(originStatusHeader)?Number(originStatusHeader):null;
+    const cooldownOriginStatus=parsedOriginStatus??(actual!==null?actual:retryableStatus?response.status:undefined);
     // HTTP status and result completeness are different observations. Cache
-    // hits and proxy-local errors never supply remote HTTP evidence.
-    if ((network && actual!==null) || timeout) {
-      window.dispatchEvent(new CustomEvent(MAESTRO_GRAPH_SERVER_QUERY_OUTCOME,{detail:{endpointUrl:observedEndpoint,operation,sequence,scope,status:network?actual:null,timeout,diagnostic:timeout?"Upstream query transport timeout":actual!==null&&actual>=400?`Upstream query HTTP ${actual}`:undefined}}));
+    // hits and proxy-local errors never supply remote HTTP evidence. A local
+    // cooldown response is still authoritative endpoint state despite no dispatch.
+    if ((network && actual!==null) || timeout || cooldownUntil) {
+      const observedStatus=cooldownUntil?(cooldownOriginStatus??(network?actual:response.status)):network?actual:null;
+      const diagnostic=cooldownUntil?`Endpoint cooldown${cooldownOriginStatus? ` after upstream HTTP ${cooldownOriginStatus}`:""}`:timeout?"Upstream query transport timeout":actual!==null&&actual>=400?`Upstream query HTTP ${actual}`:undefined;
+      window.dispatchEvent(new CustomEvent(MAESTRO_GRAPH_SERVER_QUERY_OUTCOME,{detail:{endpointUrl:observedEndpoint,operation,sequence,scope,status:observedStatus,timeout,diagnostic,cooldownUntil,cooldownOriginStatus}}));
     }
     if (response.status === 200 && isFctQuery && !isStatusProjection && !timeout && !partial && response.headers.get("X-Maestro-Upstream-Source")==="network") {
       window.dispatchEvent(new CustomEvent(MAESTRO_GRAPH_SERVER_REQUEST_SUCCESS, { detail: { endpointUrl } }));

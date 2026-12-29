@@ -348,7 +348,8 @@ export function getActiveViewPropertyFilters(tree: FctQueryTree): FctQueryNode[]
   // NOT the grouped term, so discover them beside the grouping carrier.
   const scope = findViewSiblings(tree.children) ?? [];
   return scope.filter((node) =>
-    node.name === "property" && typeof node.attributes.iri === "string" && node.attributes.iri.length > 0,
+    node.name === "property" && typeof node.attributes.iri === "string" && node.attributes.iri.length > 0 &&
+    !["no", "false", "0"].includes((node.attributes.isVisible ?? "true").trim().toLowerCase()),
   );
 }
 
@@ -373,7 +374,8 @@ export function getActiveViewRoleFilters(tree: FctQueryTree): FctQueryNode[] {
   const scope = findViewScope(tree.children) ?? [];
   return scope.filter(
     (node) => node.name === "property-of" &&
-      typeof node.attributes.iri === "string",
+      typeof node.attributes.iri === "string" &&
+      !["no", "false", "0"].includes((node.attributes.isVisible ?? "true").trim().toLowerCase()),
   );
 }
 
@@ -421,7 +423,8 @@ export function treeHasPropertyFilter(
 ): boolean {
   const carrier = getActiveViewPropertyCarrier(tree);
   return getActiveViewPropertyFilters(tree).some(node => node.attributes.iri === propertyUri) ||
-    Boolean(carrier?.name === "property" && carrier.attributes.iri === propertyUri);
+    Boolean(carrier?.name === "property" && carrier.attributes.iri === propertyUri &&
+      !["no", "false", "0"].includes((carrier.attributes.isVisible ?? "true").trim().toLowerCase()));
 }
 
 /**

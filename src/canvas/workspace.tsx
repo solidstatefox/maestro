@@ -122,6 +122,22 @@ import { RightCanvasPanel } from "@/canvas/right/pane";
 /** Workbench composition. The route entry does not own query, record, or facet state. */
 export function MaestroWorkspace() {
   const workspace = useWorkspaceController();
+  // Derived facet URIs are application-defined identifiers. Feed their
+  // configured labels into the shared URI-label cache so every toLabel()
+  // consumer resolves them consistently with ordinary RDF resources.
+  useLayoutEffect(() => {
+    const labels: Array<{ uri: string; label: string }> = [];
+    const visit = (nodes: typeof workspace.queryTree.children) => {
+      for (const node of nodes) {
+        const uri = node.attributes.iri?.trim();
+        const label = node.attributes.label?.trim();
+        if (node.attributes.derive && uri && label) labels.push({ uri, label });
+        visit(node.children);
+      }
+    };
+    visit(workspace.queryTree.children);
+    rememberShortforms(labels, { allowNonSubjectLabels: true });
+  }, [workspace.queryTree]);
   const browsePanePreference = useBrowsePanePreference();
   const [analyzeRibbonPanel, setAnalyzeRibbonPanel] = useState<"analytics" | "trail">("analytics");
   // The arriving share URL may specify Configure, but the controller begins at

@@ -138,8 +138,8 @@ import { decodeFctFacetGroupRows, decodeSparqlAggregateGroupRows } from "@/lib/g
 import { FCT_VIEW_TYPES, type FctViewType } from "@/lib/fct-view-types";
 import { findGroupCarrier, groupKeyFromCarrier, markFctGroup, markTransportedGroup, ungroupForMembers } from "@/lib/fct-groups-carrier";
 import { snapshotFctQueryXml } from "@/lib/fct-query-api";
-import { activeTransportedFacets, resolveTransportedFacets, transportedAnchorPath, toggleTransportedAnchor, sameTransportedFacetIdentity } from "@/lib/fct-facet-alias";
-import { getPath, indexFctPaths } from "@/lib/fct-get-path";
+import { activeTransportedFacets, resolveTransportedFacets, transportedAnchorPath, transportedToneClass, toggleTransportedAnchor, sameTransportedFacetIdentity } from "@/lib/fct-facet-alias";
+import { getReferencePath, indexFctPaths } from "@/lib/fct-get-path";
 import { propertyUsageNavigation, type PropertyUsageDirection } from "@/lib/property-usage-query";
 import type { FctValue } from "@/lib/fct-query-api";
 import { validMaestroLanguage } from "@/lib/maestro-language";
@@ -204,7 +204,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Toaster, toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
-import { Ban, Bot, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink, ChartRadar, SquareDashedMousePointer } from "lucide-react";
+import { Ban, Bot, ChevronDown, ChevronRight, ChevronLeft, ChevronsRightLeft, ChevronsDownUp, ChevronsUpDown, CircleSlash, Code2, Focus, List, MousePointerClick, Network, Settings, Link, SearchCode, SignalHigh, SignalLow, SignalMedium, SignalZero, Signal, Tag, Tags, Trash2, UsersRound, BetweenHorizontalStart, BetweenHorizontalEnd, ListTree, CornerDownLeft, CirclePlay, AtSign, Shapes, X, Slash, GlobeCode, LoaderCircle, ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ClockArrowRight, Equal, EqualApproximately, Regex, RotateCcw, RotateCw, RefreshCw, Bookmark, History, BadgeCheck, BadgeAlert, BadgeX, BadgeQuestionMark, SquarePlus, SquareX, SquareCheck, User, LogIn, LogOut, KeyRound, ShieldCheck, ClipboardCheck, ClipboardList, CircleFadingCheck, Download, Upload, Eye, EyeClosed, EyeOff, Info, Table2, TableProperties, ChartColumn, Server, Database, Globe, LayoutGrid, FileCode2, ArrowLeftRight, Blocks, WandSparkles, Pencil, ExternalLink, ChartRadar, SquareDashedMousePointer } from "lucide-react";
 import { shortenCount } from "@/lib/utils";
 import { PersonalAuthSession, AuthType, loadPersonalAuthSession, savePersonalAuthSession, clearPersonalAuthSession, buildAuthHeader, graphForPrefix } from "@/lib/personal-auth";
 import { ALL_GRAPHS } from "@/lib/graph-address-mode";
@@ -372,7 +372,7 @@ export function useWorkspaceController() {
   const {
     endpointReloadRevision, setEndpointReloadRevision, queryRefreshRevision, setQueryRefreshRevision,
     fctEndpoints, graphServerDirectoryHydrated, setFctEndpoints, setManagedEndpoints, selectedEndpointId, observeGraphServerQuery, updateEndpointMetadata, updateEndpointMetadataStatus, updateEndpointSoftware,
-    endpointStatuses, subscribeEndpointStatuses, getEndpointStatuses, reportGraphHealthFailure, reportGraphHealthProbe, reportGraphQuery, isCheckingEndpoints, setIsCheckingEndpoints,
+    endpointStatuses, subscribeEndpointStatuses, subscribeEndpointCooldownExpiry, getEndpointStatuses, reportGraphHealthFailure, reportGraphHealthProbe, reportGraphQuery, isCheckingEndpoints, setIsCheckingEndpoints,
     checkingEndpointIds, setCheckingEndpointIds, endpointChecksCompleted, setEndpointChecksCompleted,
     endpointChecksTotal, setEndpointChecksTotal, endpointMenuError, setEndpointMenuError,
     endpointHealthToast, setEndpointHealthToast, isRefreshingFailedEndpoint, setIsRefreshingFailedEndpoint,
@@ -753,9 +753,9 @@ export function useWorkspaceController() {
   // a newer successful query response (a source of amber/green flicker).
   useEffect(()=>{
     const onQuery=(event:Event)=>{
-      const detail=(event as CustomEvent<{endpointUrl:string;operation:string;sequence:number;scope:number;status:number|null;timeout?:boolean;diagnostic?:string}>).detail;
+      const detail=(event as CustomEvent<{endpointUrl:string;operation:string;sequence:number;scope:number;status:number|null;timeout?:boolean;diagnostic?:string;cooldownUntil?:number;cooldownOriginStatus?:number}>).detail;
       const endpoint=fctEndpoints.find(item=>graphServerUrlMatches(item.url,detail.endpointUrl,item.schemeInferred));
-      if(endpoint)reportGraphQuery(endpoint.id,detail.endpointUrl,detail.operation,detail.sequence,detail.scope,detail.status,detail.timeout,detail.diagnostic);
+      if(endpoint)reportGraphQuery(endpoint.id,detail.endpointUrl,detail.operation,detail.sequence,detail.scope,detail.status,detail.timeout,detail.diagnostic,detail.cooldownUntil,detail.cooldownOriginStatus);
     };
     window.addEventListener(MAESTRO_GRAPH_SERVER_QUERY_OUTCOME,onQuery);
     return ()=>window.removeEventListener(MAESTRO_GRAPH_SERVER_QUERY_OUTCOME,onQuery);
@@ -1415,14 +1415,13 @@ useEffect(() => {
       const target = event.target;
       if (target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
       event.preventDefault();
-      setSearch(`${search}${event.key}`);
+      setSearch(event.key);
       rootKeyboardUnfurlRef.current = true;
       rootBreadcrumb.send({ type: "KEYBOARD_ACTIVATE" });
-      setHoveredBreadcrumbBadgeId("query-root");
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [rootSearchExpanded, rootBreadcrumb, setSearch, setHoveredBreadcrumbBadgeId]);
+  }, [rootSearchExpanded, rootBreadcrumb, setSearch]);
   useEffect(() => {
     if (!rootSearchExpanded || !rootKeyboardUnfurlRef.current) return;
     rootKeyboardUnfurlRef.current = false;
@@ -2324,10 +2323,8 @@ useEffect(() => {
           .filter((child) => child.name === "value" && Boolean(child.text))
           .map((child) => fctTermKey(child.text ?? "", child.attributes.datatype, child.attributes["xml:lang"]));
         const excluded = node.attributes.exclude?.trim().toLowerCase() === "yes";
-        const baseLabel = node.attributes.label || toLabel(uri, "Property");
-        const label = anchor
-          ? anchor.path.map(hop => `${toLabel(hop.iri, hop.direction === "reverse" ? "Role" : "Property")}${hop.direction === "reverse" ? " of" : ""}`).join(" › ")
-          : baseLabel;
+        const baseLabel = relationshipNodeTitle(node);
+        const label = anchor ? transportedPathLabel(anchor.path) : baseLabel;
         const existing = existingByKey.get(key);
         if (existing) {
           const sameAnchor = sameTransportedFacetIdentity(anchor, existing.anchor);
@@ -2959,6 +2956,23 @@ useEffect(() => {
       // visibly instead of silently discarding the user's saved filters.
       if (!parsed) throw new Error("The supplied q is not a well-formed FCT query.");
 
+      // Register labels authored on derived facets once, from the arrival URL.
+      // parseFctQueryXml has already expanded each property @iri using the
+      // namespace declarations on its XML element, so these are canonical IRIs.
+      if (supplied?.trim()) {
+        const derivedFacetLabels: Array<{ uri: string; label: string }> = [];
+        const collectDerivedFacetLabels = (nodes: typeof parsed.children) => {
+          for (const node of nodes) {
+            const uri = node.attributes.iri?.trim() ?? "";
+            const label = node.attributes.label?.trim() ?? "";
+            if (node.attributes.derive && uri && label) derivedFacetLabels.push({ uri, label });
+            collectDerivedFacetLabels(node.children);
+          }
+        };
+        collectDerivedFacetLabels(parsed.children);
+        if (derivedFacetLabels.length) rememberShortforms(derivedFacetLabels);
+      }
+
       const rawAddr = (parsed.attributes.addr ?? "").trim();
       const at = rawAddr.indexOf("@");
       const explicitServer = at >= 0 ? validGraphServerUrl(rawAddr.slice(at + 1)) : validGraphServerUrl(rawAddr);
@@ -3290,7 +3304,7 @@ useEffect(() => {
     ...groupPropertyCandidates.flatMap((node) => {
       const uri = node.attributes.iri;
       if (typeof uri !== "string" || !uri || uri === RDF_TYPE_URI || node.attributes.exclude?.trim().toLowerCase() === "yes") return [];
-      return [{ key: `forward:${uri}`, uri, direction: "forward" as const, label: toLabel(uri, "Property"), nodeId: node.id }];
+      return [{ key: `forward:${uri}`, uri, direction: "forward" as const, label: relationshipNodeTitle(node), nodeId: node.id }];
     }),
     // Only reverse-role nodes explicitly selected in Focus belong in Group By.
     // A <property-of> ancestor that merely contains the active <view> is a
@@ -3298,12 +3312,12 @@ useEffect(() => {
     ...groupRoleCandidates.flatMap((node) => {
       const uri = node.attributes.iri;
       if (typeof uri !== "string" || !uri || node.attributes.exclude?.trim().toLowerCase() === "yes") return [];
-      return [{ key: `reverse:${uri}`, uri, direction: "reverse" as const, label: `${toLabel(uri, "Role")} of`, nodeId: node.id }];
+      return [{ key: `reverse:${uri}`, uri, direction: "reverse" as const, label: `${relationshipNodeTitle(node)} of`, nodeId: node.id }];
     }).filter((option, index, all) => all.findIndex((candidate) => candidate.key === option.key) === index),
-    ...activeTransportedFacets(queryTree).map(alias => ({
+    ...activeTransportedFacets(queryTree).filter(alias => alias.descendant).map(alias => ({
       key: `alias:${alias.id}`, uri: alias.target.attributes.iri,
       direction: alias.target.name === "property-of" ? "reverse" as const : "forward" as const,
-      label: alias.path.map(hop => `${toLabel(hop.iri, hop.direction === "reverse" ? "Role" : "Property")}${hop.direction === "reverse" ? " of" : ""}`).join(" › "),
+      label: transportedPathLabel(alias.path),
       nodeId: alias.href, anchorId: alias.id, parentId: alias.parentId,
     })),
   ];
@@ -3578,6 +3592,7 @@ useEffect(() => {
   const graphHealthReady = Boolean(selectedEndpointId && queryServerMatchesSelection && selectedServerProvenHealthy);
   const endpointReadyForQuery = Boolean(queryGraphServer);
   const sharedExecutionReady = urlStateInitialized && !urlRestoreError && endpointReadyForQuery && !viewActorSnapshot.matches("cancelled");
+
   const sharedScopeKey = JSON.stringify([queryCountXml, queryGraphServer, queryRefreshRevision]);
   const resultsPresentationReady=useSyncExternalStore(queryViewController.subscribe,()=>queryViewController.isScopeReady("results"),()=>false);
   const groupsPresentationReady=useSyncExternalStore(queryViewController.subscribe,()=>queryViewController.isScopeReady("groups"),()=>false);
@@ -4037,6 +4052,13 @@ useEffect(() => {
     resultsBatchRequestPending.current = false;
   }
 
+  /** Re-execute every query-backed canvas surface without navigating or changing the browser URL. */
+  function reexecuteCanvasState() {
+    refreshQuery();
+    setQueryRefreshRevision((revision) => revision + 1);
+    setSearchPipelineRun((revision) => revision + 1);
+  }
+
   /** Toolbar Refresh repeats the current query, checking only a non-green server. */
   function resumeMaestroPage() {
     if (!operations.controller.getSnapshot().query.globallyCancelled) return;
@@ -4059,9 +4081,7 @@ useEffect(() => {
       }
       setEndpointHealthToast(null);
     }
-    refreshQuery();
-    setQueryRefreshRevision((revision) => revision + 1);
-    setSearchPipelineRun((revision) => revision + 1);
+    reexecuteCanvasState();
   }
 
   function refreshCurrentBreadcrumb() {
@@ -4288,6 +4308,16 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     navigationIsProvider: Boolean(querySourceAttribute(queryTree)?.startsWith("urn:maestro:providers:")),
     restoringHistory: historyRestoreInProgressRef.current,
   });
+  // A cooldown expiry re-executes the current canvas only when its authoritative
+  // FCT address still points at the endpoint whose restriction just expired.
+  // Explicit user cancellation remains authoritative.
+  useEffect(() => subscribeEndpointCooldownExpiry((endpointId) => {
+    const endpoint = fctEndpoints.find(item => item.id === endpointId);
+    if (!endpoint || !queryGraphServer ||
+      !graphServerUrlMatches(endpoint.url, queryGraphServer, endpoint.schemeInferred)) return;
+    if (!sharedExecutionReady || operations.controller.getSnapshot().query.globallyCancelled) return;
+    reexecuteCanvasState();
+  }), [subscribeEndpointCooldownExpiry, fctEndpoints, queryGraphServer, sharedExecutionReady, operations.controller]);
   const canExecuteMaestroQuery = operations.execution.canExecuteQuery;
   // Debug-only control-plane trace for a restored Browse query that never
   // dispatches Results. This is an observation of existing gates, not another
@@ -7620,6 +7650,7 @@ const activeBreadcrumbIndex = activePropertyPath.length - 1;
 const transportedPreview = shiftKeyDown && hoveredTransportedTargetId
   ? transportedAnchorPath(queryTree, hoveredTransportedTargetId) : null;
 const transportedPreviewIds = new Set(transportedPreview?.ids ?? []);
+const transportedPreviewTone = (id: string) => transportedPreview?.tones.get(id);
 const transportedFocusAtRoot = Boolean(transportedPreview && hoveredTransportedTargetId === queryTree.attributes.id);
 const hoveredTransportedAnchor = (targetId: string) => {
   // Track the pointer independent of Shift. Pressing or releasing Shift while
@@ -9484,6 +9515,7 @@ useEffect(() => {
 
   function queryNodeLabel(node: FctQueryNode): string {
     const iri = node.attributes.iri;
+    if (node.attributes.derive && node.attributes.label?.trim()) return node.attributes.label.trim();
     if (node.name === "query") return "query";
     if ((node.uiKey === "query-everything" || node.id === "query-everything")) return "Everything";
     if (node.name === "text" || (node.uiKey === "query-text" || node.id === "query-text"))
@@ -9505,7 +9537,9 @@ useEffect(() => {
       // Keep the full IRI in the query tree; use a concise label only for display.
       // Literal bindings are not wired into the UI yet, but display them if present
       // in the query model/XML (e.g. iri="...date" literal="5/23/92").
-      const propertyLabel = node.attributes.label || (iri ? toLabel(iri, "Property") : "Property");
+      const propertyLabel = node.attributes.derive && node.attributes.label?.trim()
+        ? node.attributes.label.trim()
+        : node.attributes.label || (iri ? toLabel(iri, "Property") : "Property");
       const literal = node.attributes.literal ?? node.attributes.value;
       return literal !== undefined && literal !== ""
         ? `${propertyLabel} = ${literal}`
@@ -9806,12 +9840,25 @@ useEffect(() => {
   // When an anchor's old focus is no longer active, keep its Query Tree label
   // readable by resolving the full chain from the query root.
   const queryTreePathIndex = indexFctPaths<FctQueryTree | FctQueryNode>(queryTree);
-  const pathLabel = (path: { iri: string; direction: "forward" | "reverse" }[]) =>
-    path.map(step => `${toLabel(step.iri, step.direction === "reverse" ? "Role" : "Property")}${step.direction === "reverse" ? " of" : ""}`).join(" › ");
+  function relationshipNodeTitle(node: FctQueryNode): string {
+    const authoredLabel = node.attributes.label?.trim();
+    if (authoredLabel) return authoredLabel;
+    const iri = node.attributes.iri ?? node.attributes.property ?? node.attributes.role ?? "";
+    return iri ? toLabel(iri, node.name === "property-of" ? "Role" : "Property") : "Property";
+  }
+  function transportedPathLabel(path: { id: string; iri: string; direction: "forward" | "reverse" }[]): string {
+    return path.map(hop => {
+      const relationship = findQueryNode(queryTree.children, hop.id);
+      const title = relationship ? relationshipNodeTitle(relationship) : toLabel(hop.iri, hop.direction === "reverse" ? "Role" : "Property");
+      return `${title}${hop.direction === "reverse" ? " of" : ""}`;
+    }).join(" › ");
+  }
+  const pathLabel = (path: { id: string; iri: string; direction: "forward" | "reverse" }[]) =>
+    transportedPathLabel(path);
   const getTransportedQueryTreePath = (anchorId: string, href: string) => {
     const anchor = queryTreePathIndex.byId.get(anchorId);
     const owner = anchor ? queryTreePathIndex.parents.get(anchor) : null;
-    return owner ? getPath(queryTreePathIndex, owner, href) : null;
+    return owner ? getReferencePath(queryTreePathIndex, owner, href) : null;
   };
   const queryTreeRelationshipIconColor = (node: FctQueryTree | FctQueryNode | undefined) =>
     node?.children.some(child => child.name === "view")
@@ -9947,7 +9994,7 @@ useEffect(() => {
             {node.name === "property" || node.name === "property-of" ? (
               <Tooltip><TooltipTrigger render={<button
                 type="button"
-                className={`min-w-0 break-words rounded-sm px-1 text-left underline-offset-2 hover:underline cursor-pointer ${inTransportedPreview ? "!bg-emerald-100/80 !text-emerald-900 dark:!bg-emerald-950/55 dark:!text-emerald-100" : ""}`}
+                className={`min-w-0 break-words rounded-sm px-1 text-left underline-offset-2 hover:underline cursor-pointer ${inTransportedPreview ? transportedToneClass[transportedPreviewTone(node.id) ?? "up"] : ""}`}
                 onMouseEnter={() => hoveredTransportedAnchor(node.id)}
                 onMouseLeave={() => setHoveredTransportedTargetId(current => current === node.id ? null : current)}
                 data-maestro-anchor-preview={inTransportedPreview ? "true" : undefined}
@@ -9971,7 +10018,7 @@ useEffect(() => {
                 : <span className="min-w-0 break-words">
                     {node.name === "value" && <span className="mr-1 inline-flex align-middle">{renderValueOperator(node)}</span>}
                     {transportedAnchorLabel ?? ((node.uiKey === "query-view" || node.id === "query-view") ? "Results view" : facetHoverPreview?.kind === "record" && node.id === rootPreviewNodeId ? facetHoverPreview.label : queryNodeLabel(node))}{classLabelsForQueryNode(node).length > 0 ? ` (${classLabelsForQueryNode(node).join(", ")})` : ""}
-                  </span>} /><TooltipContent>{node.name === "a" ? `Transported ${transportedDirection === "reverse" ? "role" : "property"}: ${transportedAnchorLabel ?? node.attributes.href ?? node.id}` : isRoot ? "Go to this node" : node.attributes.iri ?? node.name}</TooltipContent></Tooltip>
+                  </span>} /><TooltipContent>{node.name === "a" ? `Transported ${transportedDirection === "reverse" ? "role" : "property"}: ${transportedAnchorLabel ?? node.attributes.href ?? node.id}` : isRoot ? "Go to this node"  : node.attributes.derive ? queryNodeLabel(node) : node.attributes.iri ?? node.name}</TooltipContent></Tooltip>
             )}
             {inlineValues.map((value, index) => (
               <span key={value.id} className="ml-1 inline-flex max-w-full items-baseline gap-1 align-baseline">
@@ -9995,6 +10042,16 @@ useEffect(() => {
             {node.name === "query" || node.name === "property" || node.name === "property-of" ? `?${node.id}` : node.id}
           </button>
           <ButtonGroup className="ml-auto shrink-0 self-start" aria-label={`Query node controls for ${queryNodeLabel(node)}`}>
+            {(node.name === "property" || node.name === "property-of") && (() => {
+              const visible = !["no", "false", "0"].includes((node.attributes.isVisible ?? "true").trim().toLowerCase());
+              return <Tooltip><TooltipTrigger render={<Button variant="outline" size="icon-sm" type="button"
+                aria-label={`${visible ? "Hide" : "Show"} ${queryNodeLabel(node)} in views`}
+                title={`${visible ? "Hide" : "Show"} ${queryNodeLabel(node)} in views`}
+                onClick={() => setNodeAttribute(node.id, "isVisible", visible ? "false" : null)}
+                className="group/visibility text-muted-foreground hover:text-foreground">
+                {visible ? <><Eye className="size-4 group-hover/visibility:hidden"/><EyeClosed className="hidden size-4 group-hover/visibility:inline"/></> : <><EyeClosed className="size-4 group-hover/visibility:hidden"/><Eye className="hidden size-4 group-hover/visibility:inline"/></>}
+              </Button>}/><TooltipContent>{`${visible ? "Hide" : "Show"} this relationship in Analyze and Filters; its query constraint remains active`}</TooltipContent></Tooltip>;
+            })()}
             {(node.name === "property" || node.name === "property-of") && !node.children.some(child=>child.name==="value") && (
               <Tooltip><TooltipTrigger render={<Button variant="outline" size="icon-sm" type="button" onClick={()=>openValueReferenceEditor(node.id)}
                 className="text-muted-foreground hover:text-foreground"
@@ -10267,15 +10324,17 @@ useEffect(() => {
     ...(tableFocusNode?.children ?? [])
       .filter((node) => (node.name === "property" || node.name === "property-of") && Boolean(node.attributes.iri))
       .map((node) => ({ id: node.id, uri: node.attributes.iri || "", name: node.name,
-        label: toLabel(node.attributes.iri || "", "Property"),
-        hops: undefined as undefined | Array<{ iri: string; direction: "forward" | "reverse" }> })),
+        label: node.attributes.derive && node.attributes.label?.trim()
+          ? node.attributes.label.trim()
+          : node.attributes.label || toLabel(node.attributes.iri || "", node.name === "property-of" ? "Role" : "Property"),
+        hops: undefined as undefined | Array<{ iri: string; direction: "forward" | "reverse"; ref?: string }> })),
     ...activeTransportedFacets(queryTree).map(alias => ({
       id: alias.id, uri: alias.target.attributes.iri || "", name: "a",
-      label: alias.path.map(hop => `${toLabel(hop.iri, hop.direction === "reverse" ? "Role" : "Property")}${hop.direction === "reverse" ? " of" : ""}`).join(" › "),
-      hops: alias.path.map(hop => ({ iri: hop.iri, direction: hop.direction })),
+      label: transportedPathLabel(alias.path),
+      hops: alias.path.map(hop => ({ iri: hop.iri, direction: hop.direction, ref: hop.ref })),
     })),
   ];
-  const analyzeTableHeadersKey = [tableSlot?.id ?? "query-root", ...analyzeTableHeaderNodes.map((node) => `${node.id}:${node.name}:${node.uri}:${JSON.stringify(node.hops)}`)].join("\u0000");
+  const analyzeTableHeadersKey = [tableSlot?.id ?? "query-root", ...analyzeTableHeaderNodes.map((node) => `${node.id}:${node.name}:${node.uri}:${node.label}:${JSON.stringify(node.hops)}`)].join("\u0000");
   // Compare Table retains its facet picker and independent value projection.
   // The regular Table only asks for the relationships represented by its headers.
   // Compare can select only relationships explicitly present at this focus
@@ -10680,7 +10739,7 @@ useEffect(() => {
                 if (option.anchorId && !alias) throw new Error("Kanban transported facet is no longer in the active scope.");
                 const projectionXml = mergeValuesQueryClone(queryXml,
                   [{ property: option.uri, direction: alias?.path[0]?.direction ?? option.direction,
-                    ...(alias ? { hops: alias.path.map(hop => ({ iri: hop.iri, direction: hop.direction })) } : {}) }], resources);
+                    ...(alias ? { hops: alias.path.map(hop => ({ iri: hop.iri, direction: hop.direction, ref: hop.ref })) } : {}) }], resources);
                 const response = await cachedFetchFct("/proxy/api/fct", {
                   method: "POST", cache: "no-store", headers: {...activeViewQueryHeaders, ...(operationClockId ? {"X-Maestro-Operation-Clock":operationClockId} : {}), "Content-Type": "text/xml; charset=utf-8" },
                   body: projectionXml, signal: renderSignal,
@@ -10938,7 +10997,7 @@ useEffect(() => {
             const alias = activeTransportedFacets(queryTree).find(item => item.id === key.slice(6));
             if (!alias) throw new Error(`The transported Analyze facet ${key} is no longer in the focus.`);
             return { property: alias.target.attributes.iri || "", direction: alias.path[0].direction,
-              hops: alias.path.map(step => ({ iri: step.iri, direction: step.direction })) };
+              hops: alias.path.map(step => ({ iri: step.iri, direction: step.direction, ref: step.ref })) };
           }
           const separator = key.indexOf("|");
           return { direction: key.slice(0, separator) === "reverse" ? "reverse" as const : "forward" as const,
@@ -11030,10 +11089,13 @@ useEffect(() => {
         // New headers inherit XSLT presentation-only styles from an existing
         // breadcrumb column. The interaction comes from the shared renderer.
         const stylesheetColumn = previous.columns.find((column) => column.kind === "breadcrumb");
-        const columns = [resultColumn, ...analyzeTableHeaderNodes.map((node) => existing.get(node.id) ?? {
-          kind: "breadcrumb", nodeId: node.id, label: node.label,
-          breadcrumbStyle: stylesheetColumn?.breadcrumbStyle ?? {},
-          headerStyle: stylesheetColumn?.headerStyle ?? {},
+        const columns = [resultColumn, ...analyzeTableHeaderNodes.map((node) => {
+          const previousColumn = existing.get(node.id);
+          return previousColumn ? { ...previousColumn, label: node.label } : {
+            kind: "breadcrumb", nodeId: node.id, label: node.label,
+            breadcrumbStyle: stylesheetColumn?.breadcrumbStyle ?? {},
+            headerStyle: stylesheetColumn?.headerStyle ?? {},
+          };
         })];
         if (columns.length === previous.columns.length && columns.every((column, index) => column === previous.columns[index])) return previous;
         const oldCellByNode = new Map(previous.columns.slice(1).map((column, index) => [column.nodeId, index]));
@@ -11761,6 +11823,7 @@ useEffect(() => {
     toggleClass,
     tutorialBreadcrumbPath,
     transportedPreviewIds,
+    transportedPreviewTone,
     transportedFocusAtRoot,
     hoveredTransportedAnchor,
     setHoveredTransportedTargetId,

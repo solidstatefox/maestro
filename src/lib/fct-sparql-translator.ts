@@ -5,7 +5,7 @@ import { normalizeFctValue } from "./fct-value-policy";
 import { guardedNumericRangeFilter, numericLexicalEligible, safeLexicalNumericCast } from "./virtuoso-numeric-coercion";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { ALL_GRAPHS } from "./graph-address-mode";
-import { getPath, indexFctPaths, type FctPathHop } from "./fct-get-path";
+import { getPath, getReferencePath, indexFctPaths, type FctPathHop } from "./fct-get-path";
 import { inspectFctValueReferences, type ReferenceNode } from "./fct-value-references";
 import { effectiveMaestroLanguage, validMaestroLanguage } from "./maestro-language";
 import type { TensorEvidenceBranch } from "./tensor/compiler";
@@ -75,7 +75,7 @@ export type CompiledFctQuery = {
   describeMaxTriples?: number;
   badgeColumns?: Array<{ colName: string; property: string; direction: "forward" | "reverse" }>;
   /** XML projection columns identified by query-tree IDs (anchor IDs for multihop). */
-  listValueProjections?: Array<{ id: string; property: string; direction: "forward" | "reverse"; path?: string[]; hops?: FctPathHop[]; boundValues?: SparqlBindingTerm[] }>;
+  listValueProjections?: Array<{ id: string; property: string; direction: "forward" | "reverse"; path?: string[]; hops?: FctPathHop[]; boundValues?: SparqlBindingTerm[]; ref?: string }>;
   /** Explicit resource page order; merge-values cannot reorder or omit it. */
   resourcePage?: SparqlBindingTerm[];
   projectionScope?: string;
@@ -461,7 +461,7 @@ function serializePattern(pattern: SparqlPattern, depth = 0, iriContext: FctIriC
     case "bind": return `${indent}BIND(${serializeExpression(pattern.expression, iriContext)} AS ${serializeTerm(pattern.as, iriContext)})`;
     case "full-text": return `${indent}${serializeTerm(pattern.value, iriContext)} bif:contains ${serializeTerm(pattern.search, iriContext)} .`;
     case "filter": return `${indent}FILTER ${serializeExpression(pattern.expression, iriContext)}`;
-    case "values": return `${indent}VALUES ${serializeTerm(pattern.variable, iriContext)} { ${pattern.values.map(term => serializeTerm(term, iriContext)).join(" ")} }`;
+    case "values": return `${indent}VALUES ${serializeTerm(pattern.variable, iriContext)} { ${pattern.values.map(term => term.kind === "iri" ? `<${term.value}>` : serializeTerm(term, iriContext)).join(" ")} }`;
     case "group": return `${indent}{\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
     case "union": return pattern.branches.map((branch) => `${indent}{\n${serializePatterns(branch, depth + 1, iriContext)}\n${indent}}`).join("\n" + indent + "UNION\n");
     case "exists": return `${indent}FILTER EXISTS {\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
@@ -961,7 +961,7 @@ function compileConstraints(
         const related = variable(state.variableOverrides?.get(nodeId) ?? nodeId);
         const lexical: SparqlExpression = { kind: "function", name: "STR", args: [termExpr(sourceLexical)] };
         patterns.push({kind: "filter", expression: {kind: "function", name: "REGEX", args: [lexical, termExpr(literalTerm(pattern))]}});
-        patterns.push({kind: "bind", expression: {kind: "function", name: "REPLACE", args: [lexical, termExpr(literalTerm(pattern)), termExpr(literalTerm(`${capture}`))]}, as: related});
+        patterns.push({kind: "bind", expression: {kind: "function", name: "REPLACE", args: [lexical, termExpr(literalTerm(pattern)), termExpr(literalTerm(`$${capture}`))]}, as: related});
         if (state.variableOverrides?.has(nodeId)) patterns.push({kind:"bind",expression:termExpr(related),as:variable(nodeId)});
         if (node.attributes.rid) state.relationBindings.set(node.attributes.rid, related);
         if (node.children.some(child => child.name === "view")) {
@@ -1376,7 +1376,7 @@ export type FctFederationContext = {
   providerOtcGraph?: string;
 };
 
-export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false, observation?: {facetId:string; page:readonly SparqlBindingTerm[]; previewExpression?:string; previewInputExpression?:string; allowedBifFunctions?:readonly string[]}, _orderResults = false, serverProfile?: GraphServerCompilerProfile, classTreeOverride?: boolean): CompiledFctQuery {
+export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false, observation?: { reference?: boolean; facetId:string; page:readonly SparqlBindingTerm[]; previewExpression?:string; previewInputExpression?:string; allowedBifFunctions?:readonly string[]}, _orderResults = false, serverProfile?: GraphServerCompilerProfile, classTreeOverride?: boolean): CompiledFctQuery {
   if (!xml.trim()) throw new Error("The FCT query XML is empty.");
   const validation = XMLValidator.validate(xml);
   if (validation !== true) {
@@ -1491,7 +1491,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
         ...(bound.datatype?.kind === "iri" ? { datatype: bound.datatype.value } : {}) }];
       return [];
     });
-    const addColumn = (id: string, hops: FctPathHop[], target: XmlNode) => {
+    const addColumn = (id: string, hops: FctPathHop[], target: XmlNode, ref?: string) => {
       if (["no","false","0"].includes((target.attributes.isVisible ?? "true").trim().toLowerCase())) return;
       if (!id || listValueProjections.some(column => column.id === id))
         throw new Error(`FCT projected column ID is missing or duplicated: ${id}`);
@@ -1500,7 +1500,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
       const boundValues = boundTerms(target);
       listValueProjections.push({ id, property: hops[hops.length - 1].iri, direction: hops[0].direction,
         path: hops.map(hop => hop.iri), hops,
-        ...(boundValues.length ? { boundValues } : {}) });
+        ...(ref ? { ref } : boundValues.length ? { boundValues } : {}) });
       if (listValueProjections.length > 24) throw new Error("FCT value views support at most 24 columns.");
     };
     // Single-hop columns need no anchor. A descendant is addressed explicitly
@@ -1518,12 +1518,23 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     const projectAnchors = (parent: XmlNode): void => {
       for (const child of parent.children) {
         if (child.name === "a") {
+          // Detached merge-values copies name the target with `ref`, evaluated in projectionScope.
+          if (child.attributes.ref && parent === viewParent) {
+            addColumn(child.attributes.id ?? "", [{ id: "", iri: child.attributes.iri ?? "",
+              direction: child.attributes.direction === "reverse" ? "reverse" : "forward" }], child, child.attributes.ref);
+            continue;
+          }
           const href = child.attributes.href ?? "";
-          if (parent !== viewParent && (parent.name !== "property" && parent.name !== "property-of" || parent.attributes.id !== href))
-            throw new Error(`Invalid nested FCT anchor ${child.attributes.id ?? ""}: anchor must belong to its target relationship.`);
-          const resolved = getPath(index, viewParent, href);
-          if (!resolved) throw new Error(`Invalid FCT projection anchor ${child.attributes.id ?? ""}: target must descend from view focus.`);
-          addColumn(child.attributes.id ?? "", resolved.path, resolved.target);
+          const descendant = getPath(index, viewParent, href);
+          const selfAnchor = parent.attributes.id === href;
+          // An anchor held elsewhere belongs to that owner's context, not to this view.
+          if (parent !== viewParent && !selfAnchor) continue;
+          if (descendant) addColumn(child.attributes.id ?? "", descendant.path, descendant.target);
+          else {
+            const reference = getReferencePath(index, viewParent, href);
+            if (!reference) throw new Error(`Invalid FCT projection anchor ${child.attributes.id ?? ""}: target is not a relationship node.`);
+            addColumn(child.attributes.id ?? "", reference.path, reference.target, href);
+          }
         } else if (child.name === "property" || child.name === "property-of") {
           projectAnchors(child);
         }
@@ -1931,7 +1942,8 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const selected=find(root);
     if (!selected || !["property","property-of"].includes(selected.node.name) || selected.node.attributes.exclude)
       throw new Error("Selected Analysis axis is not a value-bearing property or role in the FCT Query Tree.");
-    const related=selected.node.attributes.rid ? state.relationBindings.get(selected.node.attributes.rid) : null;
+    const related=selected.node.attributes.rid ? state.relationBindings.get(selected.node.attributes.rid)
+      : observation.reference ? variable(observation.facetId) : null;
     if (!related || related.kind!=="variable")throw new Error("Selected Analysis axis is unavailable in the active view scope.");
     const owner=variable(selected.parent===root ? rootId : selected.parent.attributes.id || rootId);
     const actualSubject=selected.node.name==="property-of" && !selected.node.attributes.derive ? related : owner;
@@ -1948,6 +1960,34 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       ...allowedBifFunctionsFromChain(selected.node.attributes.functionChain,name=>createSparqlBuilder(serverProfile).allowsExtensionFunction(name)),
       ...(observation.allowedBifFunctions ?? []).map(name => `bif:${name.toLowerCase()}`).filter(name=>createSparqlBuilder(serverProfile).allowsExtensionFunction(name)),
     ]);
+    const observationWhere=[{kind:"values",variable:target,values:terms} satisfies SparqlPattern,...scopedWhere];
+    const directives=queryDirectives(root, view === FCT_VIEW_TYPES.DESCRIBE || root.attributes["sponger-on"] === "all", serverProfile);
+    if(observation.previewExpression && observation.previewInputExpression){
+      // Preview needs one jointly bound input/output pair, not a distinct
+      // population of every observation column. Keep the authoritative FCT
+      // scope and page VALUES unchanged, but bind only the two expressions
+      // that Preview consumes and stop at the first qualifying solution.
+      const permitted=new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
+      const operands=validateInlineFctExpression(observation.previewExpression,permitted,previewAllowedBifFunctions);
+      validateInlineFctExpression(observation.previewInputExpression,permitted,previewAllowedBifFunctions);
+      const previewInput=variable("previewInput");
+      const previewOutput=variable("previewOutput");
+      const previewWhere:SparqlPattern[]=[
+        ...observationWhere,
+        {kind:"bind",expression:termExpr({kind:"raw-term",value:`(${observation.previewInputExpression})`}),as:previewInput},
+        {kind:"bind",expression:termExpr({kind:"raw-term",value:`(${observation.previewExpression})`}),as:previewOutput},
+        {kind:"filter",expression:binary("&&",
+          {kind:"function",name:"BOUND",args:[termExpr(previewInput)]},
+          {kind:"function",name:"BOUND",args:[termExpr(previewOutput)]})},
+      ];
+      const projections:SparqlProjection[]=[
+        ...operands.map(id=>({expression:termExpr(variable(id)),as:variable(`previewOperand_${id}`)})),
+        {expression:termExpr(previewInput),as:previewInput},
+        {expression:termExpr(previewOutput),as:previewOutput},
+      ];
+      const query=buildSelectQuery({directives,distinct:false,projections,where:previewWhere,limit:1,preserveScopeBindings:true},iriContext);
+      return {query,view,limit:1,offset:0,timeoutMs,target:serializeTerm(target,iriContext),graphOnly:false,countOnly:false,statusBindings:state.statusBindings};
+    }
     const projections:SparqlProjection[]=[
       {expression:termExpr(target),as:variable("obsItem")},
       {expression:termExpr(actualSubject),as:variable("obsSubject")},
@@ -1955,20 +1995,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       {expression:termExpr(related),as:variable("obsValue")},
       ...(references.length===1 ? [{expression:termExpr(variable(references[0])),as:variable("obsInput")}] : []),
     ];
-    if(observation.previewExpression){
-      const permitted=new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
-      const operands = validateInlineFctExpression(observation.previewExpression,permitted,previewAllowedBifFunctions);
-      for (const id of operands) projections.push({expression:termExpr(variable(id)),as:variable(`previewOperand_${id}`)});
-      projections.push({expression:termExpr({kind:"raw-term",value:`(${observation.previewExpression})`}),as:variable("previewOutput")});
-    }
-    if(observation.previewInputExpression){
-      const permitted=new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
-      validateInlineFctExpression(observation.previewInputExpression,permitted,previewAllowedBifFunctions);
-      projections.push({expression:termExpr({kind:"raw-term",value:`(${observation.previewInputExpression})`}),as:variable("previewInput")});
-    }
-    const observationWhere=[{kind:"values",variable:target,values:terms} satisfies SparqlPattern,...scopedWhere];
-    const query=buildSelectQuery({directives:queryDirectives(root, view === FCT_VIEW_TYPES.DESCRIBE || root.attributes["sponger-on"] === "all", serverProfile),distinct:true,projections,
-      where:observationWhere,limit:2501,preserveScopeBindings:true}, iriContext);
+    const query=buildSelectQuery({directives,distinct:true,projections,where:observationWhere,limit:2501,preserveScopeBindings:true},iriContext);
     return {query,
       view,limit:2501,offset:0,timeoutMs,target:serializeTerm(target, iriContext),graphOnly:false,countOnly:false,statusBindings:state.statusBindings};
   }
@@ -2189,12 +2216,23 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     const nativeFiniteExpression = "isNumeric(" + evidenceTarget + ") && bif:isfinitenumeric(" + evidenceTarget + ") = 1";
     const lexicalExpression = numericLexicalEligible(evidenceTarget) + " && bif:isfinitenumeric(" +
       safeLexicalNumericCast(evidenceTarget) + ") = 1";
+    const imageExpression =
+      "REGEX(REPLACE(STR(" + evidenceTarget + "), \"[?#].*$\", \"\"), \"[.](apng|avif|bmp|gif|jpe?g|png|svg|tiff?|webp)$\", \"i\") || " +
+      "REGEX(STR(" + evidenceTarget + "), \"^data:image/[a-z0-9.+-]+(;[^,]*)?,\", \"i\") || " +
+      "(isLiteral(" + evidenceTarget + ") && REGEX(STR(DATATYPE(" + evidenceTarget + ")), \"^image/\", \"i\"))";
+    // Virtuoso may omit the datatype for language-tagged literals in its
+    // datatype aggregate. Normalize those terms explicitly from LANG() so
+    // language-tagged values are recorded as rdf:langString evidence.
+    const literalDatatype: SparqlExpression = { kind: "function", name: "IF", args: [
+      binary("!=", { kind: "function", name: "LANG", args: [termExpr(target)] }, termExpr(literalTerm(""))),
+      termExpr(iriTerm("http://www.w3.org/1999/02/22-rdf-syntax-ns#langString")),
+      { kind: "function", name: "DATATYPE", args: [termExpr(target)] },
+    ] };
     const inferred: SparqlExpression = { kind: "function", name: "IF", args: [
-      isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] },
-      termExpr(iriTermMarker),
+      isLiteralValue, literalDatatype, termExpr(iriTermMarker),
     ] };
     const original: SparqlExpression = { kind: "function", name: "IF", args: [
-      isLiteralValue, { kind: "function", name: "DATATYPE", args: [termExpr(target)] }, termExpr(iriTermMarker),
+      isLiteralValue, literalDatatype, termExpr(iriTermMarker),
     ] };
     const ownRangeValueIds = new Set(viewParent.children
       .filter(child => child.name === "value" && (child.attributes.rangeStart !== undefined || child.attributes.rangeEnd !== undefined))
@@ -2221,6 +2259,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         { expression: { kind: "aggregate", name: "COUNT", distinct: false, expression: termExpr({ kind: "raw-term", value: "*" }) }, as: outputVariable("ct") },
         sumEvidence(nativeFiniteExpression, "nativeFiniteCount"),
         sumEvidence(lexicalExpression, "numericLexicalCount"),
+        sumEvidence(imageExpression, "imageCount"),
 
       ], where: graphTerm ? [{kind:"graph",graph:graphTerm,patterns:evidenceScope}] : evidenceScope,
       groupBy: [termExpr(predicateTerm), inferred, original, termKind] });
@@ -3080,33 +3119,6 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
   };
 }
 
-/** Attach the complete target-a compiler decision record as a SPARQL comment. */
-export function annotateLiveQuerySparql(query: string, target: string, languageFilterTrace?: string): string {
-  if (target !== "?a") return query;
-  const source = query.trimEnd();
-  let diagnostic: string;
-  if (languageFilterTrace) {
-    try {
-      const trace = JSON.parse(languageFilterTrace) as Record<string, unknown>;
-      diagnostic = `# MAESTRO-FCT-DIAGNOSTIC ${JSON.stringify({
-        ...trace,
-        finalGeneratedSparqlBeforeDiagnostic: source,
-      })}`;
-    } catch (error) {
-      diagnostic = `# MAESTRO-FCT-DIAGNOSTIC-ERROR ${JSON.stringify({
-        error: String(error), rawTrace: languageFilterTrace, finalGeneratedSparqlBeforeDiagnostic: source,
-      })}`;
-    }
-  } else {
-    diagnostic = `# MAESTRO-FCT-DIAGNOSTIC-MISSING ${JSON.stringify({
-      diagnosticSchema: "maestro-fct-root-language-v3",
-      reason: "The live route received target ?a but the compiler returned no languageFilterTrace.",
-      target, finalGeneratedSparqlBeforeDiagnostic: source,
-    })}`;
-  }
-  return `${source}\n${diagnostic}`;
-}
-
 export type SparqlBindingTerm = { type: string; value: string; datatype?: string; "xml:lang"?: string };
 export type SparqlJsonResults = { head?: { vars?: string[] }; results?: { bindings?: Record<string, SparqlBindingTerm>[] } };
 /** Consumers that extract and extend the WHERE body must retain every
@@ -3131,6 +3143,19 @@ export function compileFctAnalysisObservations(xml:string, facetId:string, page:
  * The detached source is XML, not a caller-provided SPARQL fragment. Refuse
  * cross-address, nonderived, nested projection, and status-bearing sources
  * rather than silently broadening their authority. */
+/** Read a referenced node's existing binding, with every query constraint, for
+ * the current page of focus resources. */
+export function compileFctReferenceColumnObservation(xml:string, targetId:string, page:readonly SparqlBindingTerm[], address:string, preferredLanguage=effectiveMaestroLanguage()):string {
+  if (!xml || xml.length>250_000 || XMLValidator.validate(xml)!==true) throw new Error("Missing or invalid reference projection scope.");
+  const parsed=parser.parse(xml) as Record<string,unknown>;
+  if(!parsed.query || typeof parsed.query!=="object" || Array.isArray(parsed.query))throw new Error("Reference projection requires one FCT query root.");
+  const root=toNode("query",parsed.query);
+  if(root.attributes.addr!==address || root.attributes.projectionScope)throw new Error("Reference projection source address or nesting is invalid.");
+  const compiled=compileFctXmlToSparql(xml,"list",false,false,false,false,undefined,preferredLanguage,undefined,undefined,undefined,true,false,{reference:true,facetId:targetId,page});
+  if(compiled.statusBindings.length)throw new Error("Reference column observation requires status-aware scope resolution.");
+  return compiled.query;
+}
+
 export function compileFctDerivedColumnObservation(xml:string, property:string, page:readonly SparqlBindingTerm[], address:string, preferredLanguage=effectiveMaestroLanguage()):string {
   if (!xml || xml.length>250_000 || XMLValidator.validate(xml)!==true) throw new Error("Missing or invalid derived projection scope.");
   const parsed=parser.parse(xml) as Record<string,unknown>;

@@ -2,7 +2,6 @@
 
 import { FCT_VIEW_TYPES } from "./fct-view-types";
 import { findGroupCarrier, moveFctView, ungroupForMembers } from "./fct-groups-carrier";
-import { getPath, indexFctPaths } from "./fct-get-path";
 import { isBlankNodeTerm } from "./bnode";
 import { attachViewToPropertyInQueryTree } from "./fct-query";
 import { fctQueryTreeApi, cloneFctQueryNode } from "./fct-query-api";
@@ -323,11 +322,6 @@ export function createPersonalFacetValuesQuery(
 ): FctQueryTree {
   const clean = ungroupForMembers(sourceTree);
   const selected = nodeId ? findQueryNode(clean.children, nodeId) : null;
-  if (href) {
-    const focus = findGroupCarrier(clean)?.parentOfCarrier ?? clean;
-    const path = getPath(indexFctPaths<FctQueryTree | FctQueryNode>(clean), focus, href);
-    if (!path) throw new Error(`Personal facet href must resolve below the active focus: ${href}`);
-  }
   const values = !href && direction === "reverse" && selected?.name === "property-of"
     ? createPersonalRoleValuesQuery(clean, selected)
     : createPropertyWidgetQuery(clean, propertyUri, direction, nodeId, true, href);

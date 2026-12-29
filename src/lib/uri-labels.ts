@@ -5,6 +5,7 @@ import { createSparqlBuilder } from "./sparql-builder";
 
 const uriToShortform = new BoundedValueCache<string>(10000,2*1024*1024);
 const uriToLabel = new BoundedValueCache<string>(10000,2*1024*1024);
+const uriToApplicationLabel = new BoundedValueCache<string>(10000,2*1024*1024);
 const uriToIsSubject = new BoundedValueCache<boolean>(10000,2*1024*1024);
 let subjectStatusAddr = "";
 const namespaceToPrefix = new BoundedValueCache<string>(10000,2*1024*1024);
@@ -103,7 +104,7 @@ export function toNamespaceLabel(namespace: string): string | undefined {
 
 function subjectStatusKey(uri: string) { return subjectStatusAddr ? `${subjectStatusAddr}\u0000${uri}` : uri; }
 
-export function rememberShortforms(input: unknown) {
+export function rememberShortforms(input: unknown, options: { allowNonSubjectLabels?: boolean } = {}) {
   hydrate();
   if (!Array.isArray(input)) return;
   let changed = false;
@@ -119,9 +120,18 @@ export function rememberShortforms(input: unknown) {
       uriToIsSubject.set(subjectStatusKey(uri), isSubject);
       changed = true;
     }
-    if (label && label !== uri && uriToLabel.get(uri) !== label) {
-      uriToLabel.set(uri, label);
-      changed = true;
+    if (label && label !== uri) {
+      if (options.allowNonSubjectLabels && uriToApplicationLabel.get(uri) !== label) {
+        // Application-defined labels (such as derived facets) are not
+        // language-dependent RDF labels. Keep their value outside uriToLabel,
+        // which is cleared when the preferred RDF label language changes.
+        uriToApplicationLabel.set(uri, label);
+        changed = true;
+      }
+      if (uriToLabel.get(uri) !== label) {
+        uriToLabel.set(uri, label);
+        changed = true;
+      }
     }
     if (shortform && shortform !== uri && uriToShortform.get(uri) !== shortform) {
       uriToShortform.set(uri, shortform);
@@ -133,7 +143,7 @@ export function rememberShortforms(input: unknown) {
 /** Load missing labels into the same URI-label cache populated by Browse FCT results. */
 export async function loadSharedUriLabels(args: { addr: string; uris: readonly string[]; preferredLanguage: string; signal?: AbortSignal }): Promise<void> {
   setSharedUriLabelLanguage(args.preferredLanguage);
-  const uris = [...new Set(args.uris.filter(uri => uri && !knownUriLabel(uri)))].slice(0, 128);
+  const uris = [...new Set(args.uris.filter(uri => uri && knownUriIsSubject(uri) !== false && !knownUriLabel(uri)))].slice(0, 128);
   if (!uris.length || !args.addr.trim()) return;
   const safe = uris.filter(uri => !/[<>"{}|^`\\\s]/u.test(uri));
   if (!safe.length) return;
@@ -205,11 +215,12 @@ export function toLabel(value: string, entityType?: EntityType, isSubject?: bool
   const uri = value.trim();
   if (!uri) return formatEntityLabel(value, entityType);
   hydrate();
-  // URI resources that are not subjects are intentionally shown as their
-  // original IRI; this is independent of whether a label literal was found.
+  // A URI known not to occur as a subject should not trigger or rely on
+  // graph-store-derived label intelligence. Local labels, shortforms, and
+  // CURIE compaction remain valid naming sources.
   const subjectStatus = isSubject ?? uriToIsSubject.get(subjectStatusKey(uri));
-  if (subjectStatus === false && /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(uri)) return uri;
-  const realLabel = uriToLabel.get(uri);
+  const realLabel = uriToApplicationLabel.get(uri) ??
+    (subjectStatus === false ? undefined : uriToLabel.get(uri));
   if (realLabel && realLabel !== uri) return formatEntityLabel(classLocalLabel(realLabel, entityType), entityType);
   const known = uriToShortform.get(uri);
   if (known && known !== uri) return formatEntityLabel(classLocalLabel(known, entityType), entityType);

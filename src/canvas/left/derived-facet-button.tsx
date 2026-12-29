@@ -176,6 +176,7 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
 
 
   const [open,setOpen]=useState(false),[name,setName]=useState("");
+  const [nameTouched,setNameTouched]=useState(false);
 
   const graphServerLine = graphServer
     ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Metadata pending"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
@@ -574,6 +575,7 @@ const openEditor=()=>{
   setBifSearch("");
   setError("");
   setName(editNode?.attributes.label??"");
+  setNameTouched(false);
   setExpression(editNode?.attributes.expression??"");
   setSteps([]);
   stepCounter.current=0;
@@ -698,13 +700,13 @@ typeof step.length === "string"
       }}
     >
       <DialogContent
-  aria-label="Derived Facet"
+  aria-label={`Derive from ${sourceLabel}`}
   className="flex h-[82dvh] max-h-[90dvh] w-full min-w-0 max-w-5xl flex-col overflow-hidden p-4"
 >
   <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col space-y-3 overflow-hidden pr-1">
         <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col space-y-3 overflow-y-auto overflow-x-hidden pr-1">
           <div className="space-y-2">
-            <DialogTitle>Derived Facet</DialogTitle>
+            <DialogTitle>Derive from {sourceLabel}</DialogTitle>
 
             {graphServer && (
               <div className="flex min-w-0 items-center gap-2 rounded border px-2 py-1">
@@ -739,10 +741,12 @@ typeof step.length === "string"
               className="w-full "
               required
               aria-required="true"
+              aria-invalid={nameTouched && !name.trim()}
               maxLength={120}
               value={name}
               onChange={event => setName(event.target.value)}
-              placeholder="Population Density"
+              onBlur={() => setNameTouched(true)}
+              placeholder="e.g. Population Density"
             />
           </Label>
 

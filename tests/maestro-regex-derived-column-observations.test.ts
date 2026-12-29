@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { compileFctDerivedColumnObservation } from "../src/lib/fct-sparql-translator";
+import { compileFctDerivedColumnObservation, compileFctReferenceColumnObservation } from "../src/lib/fct-sparql-translator";
 import { POST as fctPost } from "../src/app/proxy/api/fct/route";
 import { cloneFctQueryTree, parseFctAuthoringTree, snapshotFctQueryXml } from "../src/lib/fct-query-clone";
 
@@ -31,6 +31,22 @@ const queryXml = (derived: string, sourceChildren = "", sourceName: "property" |
   '  <view type="' + viewType + '" limit="100" offset="0" id="m"/>\n</query>';
 const compile = (xml: string, iri: string) =>
   compileFctDerivedColumnObservation(xml, iri, PAGE, ADDRESS, "all");
+
+
+test("Reference-column VALUES serialize resource IRIs as full IRIREF terms", () => {
+  const resources = [
+    "http://kaiko.getalp.org/dbnary/eng/__ws_1_Command_key__Noun__1",
+    "http://kaiko.getalp.org/dbnary/eng/__ws_1_St._Hubert's_Key__Proper_noun__1",
+  ];
+  const page = resources.map(value => ({ type: "uri", value }));
+  const xml = queryXml("", "", "property", "merge-values");
+  const query = compileFctReferenceColumnObservation(xml, "r", page, ADDRESS, "en");
+  for (const iri of resources) {
+    assert.ok(query.includes(`<${iri}>`), `Expected full IRIREF for ${iri}`);
+  }
+  assert.doesNotMatch(query, /VALUES \?[^\s]+ \{[^}]*ns[0-9]+:/s,
+    "Resource VALUES must not use escaped generated CURIE local names");
+});
 
 test("Regex capture observations resolve provider virtual IRIs to canonical FCT node IDs", () => {
   const ids = ["s", "t", "u", "v", "w", "x", "y", "z", "aa"];

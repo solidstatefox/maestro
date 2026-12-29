@@ -21,11 +21,11 @@
 <gttp://ggg.maestro.ui/provider/email-regex-input>
     a mui:InputShape;
   sh:or (
-    [ sh:property [ sh:path schema:email ; sh:datatype xsd:string ] ]
-    [ sh:property [ sh:path <http://schema.org/email> ; sh:datatype xsd:string ] ]
-    [ sh:property [ sh:path foaf:mbox ; sh:datatype xsd:string ] ]
-    [ sh:property [ sh:path dbo:email ; sh:datatype xsd:string ] ]
-    [ sh:property [ sh:path <http://dbpedia.org/property/email> ; sh:datatype xsd:string ] ]
+    [ sh:property [ sh:path schema:email ; mui:datatype xsd:string ] ]
+    [ sh:property [ sh:path <http://schema.org/email> ; mui:datatype xsd:string ] ]
+    [ sh:property [ sh:path foaf:mbox ; mui:datatype xsd:string ] ]
+    [ sh:property [ sh:path dbo:email ; mui:datatype xsd:string ] ]
+    [ sh:property [ sh:path <http://dbpedia.org/property/email> ; mui:datatype xsd:string ] ]
   ) .
 
 <gttp://ggg.maestro.ui/widget/email-regex> a mui:FacetWidget ;

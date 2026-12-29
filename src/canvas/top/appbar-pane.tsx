@@ -9,7 +9,7 @@ import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 
-import { EndpointStatusIcon, endpointHealthDetails } from "@/canvas/top/appbar";
+import { EndpointStatusIcon, endpointCooldownColor, endpointHealthDetails } from "@/canvas/top/appbar";
 
 import maestroLanguages from "@/data/maestro-languages.json";
 
@@ -814,13 +814,22 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                             {fctEndpoints.filter((endpoint) => (endpoint.group || "Endpoints") === group).map((endpoint) => {
                               const status = endpointStatuses[endpoint.id];
                               const statusText = status?.status != null ? `HTTP ${status.status}` : status ? status.state : "Not yet pinged";
-                              return <DropdownMenuItem key={endpoint.id} title={endpointHealthDetails(status)} onSelect={() => {
+                              const cooldownSeconds = status?.cooldownUntil && status.cooldownUntil > Date.now()
+                                ? status.cooldownRemainingSeconds ?? Math.max(1, Math.ceil((status.cooldownUntil - Date.now()) / 1000))
+                                : 0;
+                              const cooldownText = cooldownSeconds >= 3600
+                                ? `${Math.floor(cooldownSeconds / 3600)}h ${Math.floor((cooldownSeconds % 3600) / 60)}m`
+                                : cooldownSeconds >= 60
+                                  ? `${Math.floor(cooldownSeconds / 60)}m ${cooldownSeconds % 60}s`
+                                  : cooldownSeconds > 0 ? `${cooldownSeconds}s` : "";
+                              return <DropdownMenuItem key={endpoint.id} onSelect={() => {
                                 const hasExistingQuery = queryTree.children.length > 0 || Boolean(queryTree.attributes.graph?.trim());
                                 if (liveServer && hasExistingQuery) { setGraphServerSwitchAction("clear-query"); setPendingGraphServerSwitch(endpoint); }
                                 else void chooseFctEndpoint(endpoint.id);
                               }} className="flex min-w-0 items-center gap-2">
                                 <EndpointStatusIcon status={status} />
                                 <span className="min-w-0 flex-1 whitespace-nowrap">{endpoint.label}</span>
+                                {cooldownText ? <span className="shrink-0 text-xs font-medium" style={{ color: endpointCooldownColor(status) }}>{cooldownText}</span> : null}
                                 <span className="shrink-0 text-xs text-muted-foreground">{statusText}</span>
                                 {endpoint.id === displayedEndpointId ? <Check className="size-3.5 shrink-0" aria-label="Selected" /> : null}
                               </DropdownMenuItem>;
@@ -1337,9 +1346,10 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                           onClick={() => setLoginShowPassword((shown) => !shown)}
                           aria-label={loginShowPassword ? "Hide password" : "Show password"}
                           aria-pressed={loginShowPassword}
-                          className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                          className="group/visibility absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                          title={loginShowPassword ? "Hide password" : "Show password"}
                         >
-                          {loginShowPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                          {loginShowPassword ? <><Eye className="size-4 group-hover/visibility:hidden" aria-hidden="true" /><EyeOff className="hidden size-4 group-hover/visibility:inline" aria-hidden="true" /></> : <><EyeOff className="size-4 group-hover/visibility:hidden" aria-hidden="true" /><Eye className="hidden size-4 group-hover/visibility:inline" aria-hidden="true" /></>}
                         </button>
                       </div>
                     </div>

@@ -55,6 +55,16 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
         target.dispatchEvent(new CustomEvent("maestro:provider-action-error", {detail:{message}}));
       }
     };
+    target.addEventListener("click", (event) => {
+      if (!(event.target instanceof Element)) return;
+      let actionElement: Element | null = event.target;
+      while (actionElement && actionElement !== target && !actionElement.hasAttribute("mui:action")) actionElement = actionElement.parentElement;
+      if (!actionElement || !actionElement.hasAttribute("mui:action")) return;
+      const button = actionElement as HTMLElement;
+      // A normal click toggles an already-selected gallery value off. New
+      // values are selected as before; Shift has no special gallery behavior.
+      button.dataset.checked = button.dataset.selected === "true" ? "false" : "true";
+    }, true);
     target.addEventListener("click", dispatchAction);
     target.addEventListener("change", dispatchAction);
     providerActionRoots.add(target);

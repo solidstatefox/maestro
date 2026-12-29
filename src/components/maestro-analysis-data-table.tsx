@@ -3,15 +3,17 @@
 import {useCallback,useEffect,useMemo,useState,useSyncExternalStore,isValidElement,type ReactNode,type CSSProperties} from "react";
 import {CompactSelection,DataEditor,GridCellKind,getDefaultTheme,type GridCell,type GridColumn,type GridSelection,type Item,type Theme} from "@glideapps/glide-data-grid";
 import { useMaestroVisualTheme } from "@/components/theme-provider";
-import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar, Letters, Numbers, CalendarClock, Calendar, Clock, Link, Image, HatGlasses } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ArrowDownAZ, ArrowDownZA, ArrowDown01, ArrowDown10, ClockArrowUp, ClockArrowDown, CalendarArrowUp, CalendarArrowDown, CableCar, Letters, Numbers, CalendarClock, Calendar, Clock, Link, Image, HatGlasses, Eye, EyeClosed } from "lucide-react";
 import { MAESTRO_DATATYPE_ICONS, MONOSPACE_FONT_FAMILY } from "@/constants";
-import { analysisHeaderButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
+import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import type { FctSortKind } from "@/lib/fct-sort-kind";
 import {getActiveSparqlBuilderCatalogue,subscribeSparqlBuilderCatalogue} from "@/lib/sparql-builder-catalogue-store";
 
 export type MaestroDataKind="text"|"numeric"|"datetime"|"date"|"time"|"uri"|"image"|"bnode";
-export type MaestroDataColumn={id:string;sortNodeId?:string;sortKind?:FctSortKind;datatypeKind?:MaestroDataKind;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties};
-export type MaestroDataCell={display:string;copy:string;bubbles?:string[];activate?:()=>void;align?:"left"|"center"|"right";termType?:"uri"|"literal"|"bnode";datatype?:string;lang?:string;literal?:boolean};
+export type MaestroDataColumn={id:string;sortNodeId?:string;sortKind?:FctSortKind;datatypeKind?:MaestroDataKind;heading:ReactNode;label:string;width?:number;headerStyle?:CSSProperties;visible?:boolean;onToggleVisibility?:()=>void};
+export type MaestroDataCell={display:string;copy:string;bubbles?:string[];images?:string[];activate?:()=>void;align?:"left"|"center"|"right";termType?:"uri"|"literal"|"bnode";datatype?:string;lang?:string;literal?:boolean};
 export type MaestroDataRow={key:string;uri?:string;activate?:()=>void;cells:ReactNode[];cellValues?:MaestroDataCell[];rowStyle?:CSSProperties};
 const SORT_ICON_COMPONENTS:Record<string,typeof ArrowDownAZ>={
  "arrow-down-a-z":ArrowDownAZ,"arrow-down-z-a":ArrowDownZA,
@@ -118,7 +120,6 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  const [headerScrollOffset,setHeaderScrollOffset]=useState(0);
  const [openSortColumnId,setOpenSortColumnId]=useState<string|null>(null);
  const [columnOrder,setColumnOrder]=useState<string[]>([]);
- const [draggedColumnId,setDraggedColumnId]=useState<string|null>(null);
  const [resizeDrag,setResizeDrag]=useState<{id:string;startX:number;startWidth:number}|null>(null);
  const [activeSelection,setActiveSelection]=useState<GridSelection>({rows:CompactSelection.empty(),columns:CompactSelection.empty()});
  const { visualTheme } = useMaestroVisualTheme();
@@ -134,10 +135,10 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
  },[visualTheme]);
  const orderedSorts=sorts??(sort?[sort]:[]);
  const orderedColumns=useMemo(()=>{
-  const byId=new Map(columns.map(column=>[column.id,column]));
+  const byId=new Map(columns.filter(column=>column.visible!==false).map(column=>[column.id,column]));
   const ordered=columnOrder.flatMap(id=>{const column=byId.get(id);return column?[column]:[];});
   const present=new Set(ordered.map(column=>column.id));
-  return [...ordered,...columns.filter(column=>!present.has(column.id))];
+  return [...ordered,...columns.filter(column=>column.visible!==false&&!present.has(column.id))];
  },[columns,columnOrder]);
  const sourceColumnIndices=useMemo(()=>orderedColumns.map(column=>columns.findIndex(item=>item.id===column.id)),[orderedColumns,columns]);
  const measuredColumnWidths=useMemo(()=> {
@@ -149,10 +150,11 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
     // sort/dropdown trigger, inter-item gaps, and horizontal padding.
     const datatypeWidth=14;
     const breadcrumbActionWidth=column.heading?28:0;
+    const visibilityActionWidth=column.onToggleVisibility?28:0;
     const sortActionWidth=column.sortNodeId&&onSortChange?28:0;
     const contentGaps=column.heading?12:8;
     const horizontalPadding=12;
-    width=measuredTextWidth(column.label)+datatypeWidth+breadcrumbActionWidth+sortActionWidth+contentGaps+horizontalPadding+2;
+    width=measuredTextWidth(column.label)+datatypeWidth+breadcrumbActionWidth+visibilityActionWidth+sortActionWidth+contentGaps+horizontalPadding+2;
    }else{
     // Expand mode fits the longest displayed cell value in this column.
     const sourceIndex=sourceColumnIndices[index]??index;
@@ -179,6 +181,7 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
   const sourceIndex=sourceColumnIndices[column]??column;
   const row=rows[rowIndex],cell=row?.cells[sourceIndex];
   const source=row?.cellValues?.[sourceIndex],text=source?.display??nodeText(cell),present=isValidElement(cell)&&(cell.props as {["aria-label"]?:string})["aria-label"]==="Present";
+  if(source?.images?.length)return {kind:GridCellKind.Image,data:source.images,displayData:source.images,allowOverlay:false,copyData:source.copy};
   if(source?.bubbles?.length && !source.literal)return {kind:GridCellKind.Bubble,data:source.bubbles,allowOverlay:false,copyData:source.copy};
   const displayData=present?"●":source?source.display:text||"—";
   const data=source?.copy??(sourceIndex===0&&row?.uri?row.uri:(nodeTitle(cell)??text)||"");
@@ -198,8 +201,8 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
    onPointerUp={()=>setResizeDrag(null)} onPointerCancel={()=>setResizeDrag(null)}>
   {/* Opaque DOM headers replace Glide's canvas titles while preserving interactive breadcrumbs. */}
   <div role="row" aria-label="Column headers" data-maestro-grid-header="true"
-    className="absolute right-0 top-0 z-20 h-[44px] overflow-visible border-b border-border bg-muted"
-    style={{left:44,boxSizing:"border-box"}}>
+    className="pointer-events-none absolute right-0 top-0 z-20 h-[44px] overflow-visible border-b border-transparent"
+    style={{left:44,boxSizing:"border-box",backgroundColor:"transparent"}}>
    <div className="flex h-full w-max items-stretch border-r border-border" style={{transform:`translateX(${headerScrollOffset}px)`}}>
     {orderedColumns.map((column,index)=>{
      const gridColumn=gridColumns[index];
@@ -217,27 +220,33 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
      return <div key={column.id} role="columnheader" aria-label={column.label}
        aria-sort={active?(active.desc?"descending":"ascending"):"none"}
        className="relative box-border flex h-full shrink-0 items-center overflow-visible border-l border-border px-0 text-left"
-       draggable
-       onDragStart={event=>{if((event.target as HTMLElement).closest("button")){event.preventDefault();return;}setDraggedColumnId(column.id);event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain",column.id);}}
-       onDragOver={event=>{event.preventDefault();event.dataTransfer.dropEffect="move";}}
-       onDrop={event=>{event.preventDefault();const dragged=draggedColumnId??event.dataTransfer.getData("text/plain");const from=orderedColumns.findIndex(item=>item.id===dragged);const to=orderedColumns.findIndex(item=>item.id===column.id);if(from<0||to<0||from===to)return;const next=orderedColumns.map(item=>item.id);const [moved]=next.splice(from,1);next.splice(to,0,moved);setColumnOrder(next);setDraggedColumnId(null);}}
-       onDragEnd={()=>setDraggedColumnId(null)}
-       style={{width:headerWidth,boxSizing:"border-box",backgroundColor:"var(--muted)",opacity:draggedColumnId===column.id?0.55:1}}>
+       style={{width:headerWidth,boxSizing:"border-box",backgroundColor:"transparent"}}>
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1.5 text-xs font-medium text-foreground">
        <DatatypeIcon kind={column.datatypeKind??"text"}/>
        <div className="min-w-0 flex-1 whitespace-nowrap">{column.label}</div>
-       {column.heading && <div className="inline-flex min-w-0 shrink-0 items-center gap-1">{column.heading}</div>}
+       {column.heading && <div className="pointer-events-auto inline-flex min-w-0 shrink-0 items-center gap-1">{column.heading}</div>}
       </div>
-      {column.sortNodeId&&onSortChange&&<div className="group/sort relative flex h-full shrink-0 items-center">
-       {completeFacetButton(analysisHeaderButtonFactory(activeChoice?<activeChoice.Icon className="size-4" aria-hidden="true"/>:<CableCar className="size-4" aria-hidden="true"/>),{
-        "aria-label":active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort",
-        title:active?`Priority ${priority+1} · ${activeChoice?.label}`:"No sort",
-        "aria-haspopup":true,
-        "aria-expanded":openSortColumnId===column.id,
-        className:"border-l border-border",
-        onClick:event=>{event.stopPropagation();setOpenSortColumnId(current=>current===column.id?null:column.id);},
-       })}
-       <div role="group" aria-label={`Sort options for ${column.label}`}
+      {(column.onToggleVisibility || (column.sortNodeId&&onSortChange))&&<div className="pointer-events-auto group/sort relative flex h-full shrink-0 items-center">
+       <ButtonGroup className="h-7">
+        {column.onToggleVisibility&&<Tooltip><TooltipTrigger render={<Button type="button" variant="outline" size="icon-sm"
+         aria-label={`${column.visible===false?"Show":"Hide"} ${column.label} column`}
+         title={`${column.visible===false?"Show":"Hide"} ${column.label} column`}
+         aria-pressed={column.visible!==false}
+         className="group/visibility"
+         onClick={event=>{event.stopPropagation();column.onToggleVisibility?.();}}
+         onDragStart={event=>event.preventDefault()}>
+         {column.visible===false?<><EyeClosed className="size-4 group-hover/visibility:hidden"/><Eye className="hidden size-4 group-hover/visibility:inline"/></>:<><Eye className="size-4 group-hover/visibility:hidden"/><EyeClosed className="hidden size-4 group-hover/visibility:inline"/></>}
+        </Button>}/><TooltipContent>{column.visible===false?"Show this column":"Hide this column"}</TooltipContent></Tooltip>}
+        {column.sortNodeId&&onSortChange&&<Button type="button" variant="outline" size="icon-sm"
+         aria-label={active?choices.find(c=>c.desc===active.desc)?.label??"Sorted":"No sort"}
+         title={active?`Priority ${priority+1} · ${activeChoice?.label}`:"No sort"}
+         aria-haspopup="true"
+         aria-expanded={openSortColumnId===column.id}
+         onClick={event=>{event.stopPropagation();setOpenSortColumnId(current=>current===column.id?null:column.id);}}>
+         {activeChoice?<activeChoice.Icon className="size-4" aria-hidden="true"/>:<CableCar className="size-4" aria-hidden="true"/>}
+        </Button>}
+       </ButtonGroup>
+       {column.sortNodeId&&onSortChange&&<div role="group" aria-label={`Sort options for ${column.label}`}
         className={`absolute right-0 top-full z-50 min-w-40 flex-col gap-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-lg ${openSortColumnId===column.id?"flex":"hidden group-hover/sort:flex group-focus-within/sort:flex"}`}>
         <button type="button" aria-pressed={!active}
          className="flex items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent"
@@ -250,10 +259,10 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
          onClick={event=>{event.stopPropagation();onSortChange(column.sortNodeId!,desc,kind,event.shiftKey,true);setOpenSortColumnId(null);}}>
          <Icon className="size-4" aria-hidden="true"/>{choiceLabel}
         </button>)}
-       </div>
+       </div>}
       </div>}
       {!compactColumns&&<div role="separator" aria-orientation="vertical" aria-label={`Resize ${column.label} column`}
-       className="absolute right-0 top-0 z-40 h-full w-1.5 cursor-col-resize touch-none hover:bg-primary/40"
+       className="pointer-events-auto absolute right-0 top-0 z-40 h-full w-1.5 cursor-col-resize touch-none hover:bg-primary/40"
        onPointerDown={event=>{event.preventDefault();event.stopPropagation();const width=widths[column.id]??column.width??190;setResizeDrag({id:column.id,startX:event.clientX,startWidth:width});event.currentTarget.setPointerCapture(event.pointerId);}}/>}
      </div>;
     })}
@@ -263,9 +272,10 @@ export function MaestroAnalysisDataTable({columns,rows,selectedKeys,onToggle,onT
    width="100%" height="100%" theme={theme} columns={gridColumns} rows={rows.length} getCellContent={getCellContent}
    gridSelection={gridSelection} onGridSelectionChange={handleSelection}
    rowMarkers="both" rowMarkerStartIndex={rowMarkerStartIndex} rowSelectionMode="multi" rowMarkerWidth={44}
-   headerHeight={44} rowHeight={42} minColumnWidth={88} maxColumnWidth={900} verticalBorder={true}
+   headerHeight={44} rowHeight={columns.some(column=>column.datatypeKind==="image")?112:42} minColumnWidth={88} maxColumnWidth={900} verticalBorder={true}
    onVisibleRegionChanged={(_range,tx)=>setHeaderScrollOffset(tx)}
    onHeaderClicked={()=>{}}
+   onColumnMoved={(startIndex,endIndex)=>{const next=orderedColumns.map(column=>column.id);const [moved]=next.splice(startIndex,1);if(!moved)return;next.splice(endIndex,0,moved);setColumnOrder(next);}}
    onColumnResize={(column,width)=>{if(column.id){setWidths(current=>({...current,[column.id!]:width}));onColumnResize?.(column.id,width);}}}
    onCellClicked={([column,rowIndex]:Item)=>{const sourceIndex=sourceColumnIndices[column]??column;const row=rows[rowIndex];if(!row)return;const activate=row.cellValues?.[sourceIndex]?.activate;if(activate)activate();else if(sourceIndex===0)row.activate?.();}}
    smoothScrollX smoothScrollY

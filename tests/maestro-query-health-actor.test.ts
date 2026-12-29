@@ -19,3 +19,23 @@ test("real health actor follows the newest HTTP outcome across different request
   assert.deepEqual(observed,[400,200]);
   unsubscribe();actor.stop();
 });
+
+
+test("cooldown is retained across later health reports and expires through the health actor", async () => {
+  const actor = createGraphServerHealthController();
+  actor.start();
+  const id = "server", endpointUrl = "https://example.org/sparql";
+  const until = Date.now() + 1200;
+  actor.send({type:"QUERY_REPORTED",id,endpointUrl,operation:"results",sequence:1,scope:1,status:405,
+    diagnostic:"Endpoint cooldown after upstream HTTP 405",cooldownUntil:until,cooldownOriginStatus:405});
+  assert.equal(actor.getSnapshot()[id].cooldownUntil,until);
+  assert.equal(actor.getSnapshot()[id].cooldownOriginStatus,405);
+  assert.ok((actor.getSnapshot()[id].cooldownRemainingSeconds??0)>0);
+  actor.send({type:"QUERY_REPORTED",id,endpointUrl,operation:"results",sequence:2,scope:1,status:200});
+  assert.equal(actor.getSnapshot()[id].status,200);
+  assert.equal(actor.getSnapshot()[id].cooldownUntil,until);
+  await new Promise(resolve=>setTimeout(resolve,2500));
+  assert.equal(actor.getSnapshot()[id].cooldownUntil,undefined);
+  assert.equal(actor.getSnapshot()[id].cooldownRemainingSeconds,undefined);
+  actor.stop();
+});

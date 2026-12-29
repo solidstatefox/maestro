@@ -134,7 +134,7 @@ export function BrowseQueryTreeCanvas({ workspace, presentation }: { workspace: 
                       <button type="button" data-maestro-reference-cancel onClick={workspace.cancelReferenceTargetPick}
                         className="rounded border px-2 py-1 text-xs" aria-label="Cancel reference target selection">Cancel</button>
                     </> : <p className="text-xs text-muted-foreground">
-                      {presentation?.description ?? "Live query structure. Hold Shift over a successor to preview its green path; Shift+click to toggle a transported facet."}
+                      {presentation?.description ?? "Live query structure. Hold Shift over a node to preview the path (red climbs, violet descends); Shift+click to toggle a transported facet."}
                     </p>}
                   </div>
                   {workspace.pickingReferenceTarget && workspace.valueReferenceError ? <p role="alert" className="mb-2 text-xs text-destructive">{workspace.valueReferenceError}</p> : null}

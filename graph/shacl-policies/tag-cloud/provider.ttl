@@ -4,7 +4,7 @@
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 
-# Tag Cloud is scoped to known label, subject, title, keyword and name paths.
+# Tag Cloud is scoped to known label, subject and keyword paths.
 # Its XSLT checks the complete occurrence; SHACL validates that result.
 <gttp://ggg.maestro.ui/provider/tag-cloud> a mui:FacetProvider ;
   rdfs:label "Tag cloud"@en ;
@@ -18,52 +18,27 @@
     [ sh:property [
         sh:path <http://www.w3.org/2004/02/skos/core#prefLabel> ;
         sh:minCount 1 ;
-        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
+        sh:or ( [ mui:datatype xsd:string ] [ mui:datatype rdf:langString ] )
       ] ]
     [ sh:property [
         sh:path <http://www.w3.org/2004/02/skos/core#altLabel> ;
         sh:minCount 1 ;
-        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
-      ] ]
-    [ sh:property [
-        sh:path <http://www.w3.org/2000/01/rdf-schema#label> ;
-        sh:minCount 1 ;
-        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
+        sh:or ( [ mui:datatype xsd:string ] [ mui:datatype rdf:langString ] )
       ] ]
     [ sh:property [
         sh:path <http://purl.org/dc/terms/subject> ;
         sh:minCount 1 ;
-        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
-      ] ]
-    [ sh:property [
-        sh:path <http://purl.org/dc/terms/title> ;
-        sh:minCount 1 ;
-        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
+        sh:or ( [ mui:datatype xsd:string ] [ mui:datatype rdf:langString ] )
       ] ]
     [ sh:property [
         sh:path <https://schema.org/keywords> ;
         sh:minCount 1 ;
-        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
+        sh:or ( [ mui:datatype xsd:string ] [ mui:datatype rdf:langString ] )
       ] ]
     [ sh:property [
         sh:path <http://schema.org/keywords> ;
         sh:minCount 1 ;
-        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
-      ] ]
-    [ sh:property [
-        sh:path <https://schema.org/name> ;
-        sh:minCount 1 ;
-        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
-      ] ]
-    [ sh:property [
-        sh:path <http://schema.org/name> ;
-        sh:minCount 1 ;
-        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
-      ] ]
-    [ sh:property [
-        sh:path <http://xmlns.com/foaf/0.1/name> ;
-        sh:minCount 1 ;
-        sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] )
+        sh:or ( [ mui:datatype xsd:string ] [ mui:datatype rdf:langString ] )
       ] ]
   ) .
 
@@ -74,25 +49,15 @@
     a mui:InputShape;
   sh:property
     [ sh:path <http://www.w3.org/2004/02/skos/core#prefLabel> ;
-      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
+      sh:or ( [ mui:datatype xsd:string ] [ mui:datatype rdf:langString ] ) ],
     [ sh:path <http://www.w3.org/2004/02/skos/core#altLabel> ;
-      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
-    [ sh:path <http://www.w3.org/2000/01/rdf-schema#label> ;
-      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
+      sh:or ( [ mui:datatype xsd:string ] [ mui:datatype rdf:langString ] ) ],
     [ sh:path <http://purl.org/dc/terms/subject> ;
-      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
-    [ sh:path <http://purl.org/dc/terms/title> ;
-      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
+      sh:or ( [ mui:datatype xsd:string ] [ mui:datatype rdf:langString ] ) ],
     [ sh:path <https://schema.org/keywords> ;
-      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
+      sh:or ( [ mui:datatype xsd:string ] [ mui:datatype rdf:langString ] ) ],
     [ sh:path <http://schema.org/keywords> ;
-      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
-    [ sh:path <https://schema.org/name> ;
-      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
-    [ sh:path <http://schema.org/name> ;
-      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ],
-    [ sh:path <http://xmlns.com/foaf/0.1/name> ;
-      sh:or ( [ sh:datatype xsd:string ] [ sh:datatype rdf:langString ] ) ] .
+      sh:or ( [ mui:datatype xsd:string ] [ mui:datatype rdf:langString ] ) ] .
 
 <gttp://ggg.maestro.ui/widget/tag-cloud> a mui:FacetWidget ;
   rdfs:label "Weighted tag cloud"@en ;

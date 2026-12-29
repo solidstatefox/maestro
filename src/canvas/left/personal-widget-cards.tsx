@@ -23,6 +23,7 @@ import maestroLanguages from "@/data/maestro-languages.json";
 
 import { getUriLabelRevision, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
 import { compactFctIri, fctQueryIriContext } from "@/lib/fct-iri";
+import { isImageUrl, MAESTRO_IMAGE_DATATYPE_IRI } from "@/lib/image-datatype";
 import { shortenCount } from "@/lib/utils";
 import { dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 
@@ -54,7 +55,7 @@ function isStringLiteralDatatype(datatype: string): boolean {
   const value = datatype.toLowerCase();
   const xsd = "http://www.w3.org/2001/XMLSchema#";
   return value === "string" ||
-    value === "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString" ||
+    value === "http://www.w3.org/1999/02/22-rdf-syntax-ns#langstring" ||
     value === "http://www.openlinksw.com/schemas/facets/dtp/plainstring" ||
     (value.startsWith(xsd) && ["string","normalizedstring","token","language","name","ncname","nmtoken"].includes(value.slice(xsd.length)));
 }
@@ -190,9 +191,14 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             setPropertyValue(activeLeafId, widget.uri, binding, checked, boundNode?.id);
           const componentId = alias ? dynamicUiComponentUrn("property", alias.id)
             : boundNode ? dynamicUiComponentUrn("property", boundNode.id) : undefined;
-          const predicateDatatypeEvidence = getPredicateDatatypeEvidenceSync(widget.uri);
+          // The datatype registry is keyed by expanded RDF predicate IRIs,
+          // while FCT widget URIs may still be compact CURIEs (including transported aliases).
+          const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
+          const predicateDatatypeEvidence = getPredicateDatatypeEvidenceSync(widgetPropertyIri);
           const predicateDatatypes = [...predicateDatatypeEvidence.original, ...predicateDatatypeEvidence.discovered];
-          const isStringFacet = (boundNode?.children ?? []).some(node => node.name === "value" && node.attributes.op === "regex") ||
+          const isStringFacet = boundNode?.attributes.derive === "inline" ||
+            boundNode?.attributes.derive === "regex" ||
+            (boundNode?.children ?? []).some(node => node.name === "value" && node.attributes.op === "regex") ||
             predicateDatatypes.some(isStringLiteralDatatype);
           const datatypeEvidenceValues = (() => {
             const checkedNodes = (boundNode?.children ?? []).filter(child =>
@@ -214,7 +220,6 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const isGroupByFacet = workspaceTab === "browse" && workspace.groupByPropertyUri === groupOptionKey;
           const canGroupByFacet = workspaceTab === "browse" && groupByOptions.some((option) => option.key === groupOptionKey);
           // Provider registries use RDF IRIs; keep widget.uri unchanged for FCT writes.
-          const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
           // Keep the exact SPARQL emitted by provider discovery visible even
           // when this facet is no longer marked participating by the progress
           // lifecycle. The query is the primary diagnostic for an empty provider list.
@@ -345,7 +350,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                           <div className="border-b px-3 py-2 text-xs text-muted-foreground">RDF term metadata for facet page {widget.page + 1}. Source datatypes are shown unchanged.</div>
                           <table className="w-full border-collapse text-left text-xs">
                             <thead className="sticky top-0 bg-muted">
-                              <tr><th className="px-3 py-2 font-semibold">#</th><th className="px-3 py-2 font-semibold">Value</th><th className="px-3 py-2 font-semibold">Term type</th><th className="px-3 py-2 font-semibold">Datatype</th><th className="px-3 py-2 font-semibold">Language</th></tr>
+                              <tr><th className="px-3 py-2 font-semibold">#</th><th className="px-3 py-2 font-semibold">Value</th><th className="px-3 py-2 font-semibold">Term type</th><th className="px-3 py-2 font-semibold">Source datatype</th><th className="px-3 py-2 font-semibold">Detected datatype evidence</th><th className="px-3 py-2 font-semibold">Language</th></tr>
                             </thead>
                             <tbody>
                               {datatypeEvidenceValues.map((item,index)=><tr key={fctTermKey(item.uri, item.datatype, item.lang)} className="border-t align-top">
@@ -353,6 +358,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                                 <td className="max-w-xl break-all px-3 py-2">{item.title ?? item.label ?? item.uri}</td>
                                 <td className="px-3 py-2">{item.termType ?? "—"}</td>
                                 <td className="break-all px-3 py-2 font-mono">{item.datatype ?? "—"}</td>
+                                <td className="break-all px-3 py-2 font-mono">{item.termType === "uri" && isImageUrl(item.uri) ? MAESTRO_IMAGE_DATATYPE_IRI : "—"}</td>
                                 <td className="px-3 py-2">{item.lang ?? "—"}</td>
                               </tr>)}
                             </tbody>
@@ -373,7 +379,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                           }
                         }), "className":(`disabled:pointer-events-none disabled:opacity-30 ${isGroupByFacet ? "border-sky-300 bg-sky-200 text-sky-800 hover:bg-sky-200 hover:text-sky-800 dark:border-sky-700 dark:bg-sky-900/70 dark:text-sky-100 dark:hover:bg-sky-900/70 dark:hover:text-sky-100" : ""}`), "aria-label":(isGroupByFacet ? `Stop grouping by ${facetHeaderLabel}` : `Group results by ${facetHeaderLabel}`)})} /><TooltipContent>{isGroupByFacet ? `Stop grouping by ${facetHeaderLabel}` : canGroupByFacet ? `Group results by ${facetHeaderLabel}` : "Select this property in the active query before grouping by it"}</TooltipContent></Tooltip> },
                     { id: "regex", label: "Create named regex filter", icon: <Regex className="size-4"/>, when: isStringFacet,
-                      render: <NamedRegexCreateButton relationship={boundNode} propertyUri={widget.uri} /> },
+                      render: <NamedRegexCreateButton relationship={boundNode} propertyUri={widget.uri} sampleValues={widget.values} /> },
                     { id: "derived", label: "Extract approved derived facets", icon: <Braces className="size-4"/>, when: Boolean(boundNode),
                       render: null },
                     { id: "decoration", label: "Provider decoration", icon: <Palette className="size-4"/>,
@@ -400,6 +406,9 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             </WidgetHeader>
               {selectedProviderChoice && providerEnabled && (
                 <PersonalFacetProvider property={widget.uri} values={widget.values} tree={queryTree}
+                  page={widget.page} pageSize={FACET_PAGE_SIZE}
+                  onPageChange={page => workspace.setPersonalWidgets(current => current.map(item =>
+                    (item.key ?? item.uri) === widgetKey ? { ...item, page } : item))}
                   stylesheet={selectedProviderChoice.stylesheet} providerUri={selectedProviderChoice.uri} shapeUri={selectedProviderChoice.shapeUri}
                   componentUrn={`urn:maestro:component:personal-facet-provider:${encodeURIComponent(widgetKey)}:${encodeURIComponent(selectedProviderChoice.uri)}`}
                   selected={boundNode} busy={widget.loading} error={widget.error}

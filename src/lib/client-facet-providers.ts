@@ -45,34 +45,31 @@ function providerDiscoveryQuery(graph: string, property: string, datatypeEvidenc
   // Discovery matches declared predicate/datatype evidence; it is not full SHACL
   // validation. In particular, sh:and and sh:xone are traversed as evidence
   // containers here, without evaluating their conjunction/exactly-one semantics.
-  // Keep explicit UNION branches because Virtuoso does not reliably evaluate
-  // the former combined property-path expression.
-  const propertyShapeMatch =
-    "{ ?shape sh:property ?propertyShape } " +
-    "UNION { ?shape sh:or ?shapeList . ?shapeList rdf:rest*/rdf:first ?propertyShape } " +
-    "UNION { ?shape sh:and ?shapeList . ?shapeList rdf:rest*/rdf:first ?propertyShape } " +
-    "UNION { ?shape sh:xone ?shapeList . ?shapeList rdf:rest*/rdf:first ?propertyShape } " +
-    "UNION { ?shape sh:or ?shapeList . ?shapeList rdf:rest*/rdf:first ?shapeBranch . ?shapeBranch sh:property ?propertyShape } " +
-    "UNION { ?shape sh:and ?shapeList . ?shapeList rdf:rest*/rdf:first ?shapeBranch . ?shapeBranch sh:property ?propertyShape } " +
-    "UNION { ?shape sh:xone ?shapeList . ?shapeList rdf:rest*/rdf:first ?shapeBranch . ?shapeBranch sh:property ?propertyShape }";
-  const pathMatch =
-    "EXISTS { { ?shape sh:path "+iri(property)+" } UNION { { "+propertyShapeMatch+" } ?propertyShape sh:path "+iri(property)+" } }";
-  const datatypeMatch = datatypeValues
-    ? "EXISTS { " +
-      "{ ?shape (mui:datatype|sh:datatype) ?datatypeEvidence } " +
-      "UNION { { "+propertyShapeMatch+" } " +
-      "{ " +
-      "{ ?propertyShape (mui:datatype|sh:datatype) ?datatypeEvidence } " +
-      "UNION { ?propertyShape sh:or ?datatypeList . ?datatypeList rdf:rest*/rdf:first ?datatypeBranch . ?datatypeBranch (mui:datatype|sh:datatype) ?datatypeEvidence } " +
-      "UNION { ?propertyShape sh:and ?datatypeList . ?datatypeList rdf:rest*/rdf:first ?datatypeBranch . ?datatypeBranch (mui:datatype|sh:datatype) ?datatypeEvidence } " +
-      "UNION { ?propertyShape sh:xone ?datatypeList . ?datatypeList rdf:rest*/rdf:first ?datatypeBranch . ?datatypeBranch (mui:datatype|sh:datatype) ?datatypeEvidence } " +
-      "} } VALUES ?datatypeEvidence { "+datatypeValues+" } }"
-    : "false";
+  // Plain joined UNION branches only: Virtuoso silently returns no match for the
+  // equivalent EXISTS filters and nested property paths.
+  const operators = ["sh:or", "sh:and", "sh:xone"];
+  const members = (subject: string, list: string, member: string) => operators.map(operator =>
+    subject+" "+operator+" "+list+" . "+list+" rdf:rest*/rdf:first "+member+" .");
+  const union = (branches: string[]) => branches.map(branch => "{ "+branch+" }").join(" UNION ");
+  // Bind ?ps to every node of the input shape that may carry a constraint.
+  const reach = union([
+    "?self mui:accepts ?ps, ?shape . FILTER(sameTerm(?ps, ?shape))",
+    "?shape sh:property ?ps .",
+    ...members("?shape", "?shapeList", "?ps"),
+    ...members("?shape", "?branchList", "?shapeBranch").map(branch => branch+" ?shapeBranch sh:property ?ps ."),
+  ]);
+  const datatypeTests = !datatypeValues ? [] : ["mui:datatype", "sh:datatype"].flatMap(predicate => [
+    "?ps "+predicate+" ?datatypeEvidence . VALUES ?datatypeEvidence { "+datatypeValues+" }",
+    ...members("?ps", "?datatypeList", "?datatypeBranch").map(branch =>
+      branch+" ?datatypeBranch "+predicate+" ?datatypeEvidence . VALUES ?datatypeEvidence { "+datatypeValues+" }"),
+  ]);
+  const test = union(["?ps sh:path "+iri(property)+" .", ...datatypeTests]);
   return "PREFIX mui: <"+MUI+">\nPREFIX sh: <"+SH+">\nPREFIX rdf: <"+RDF+">\nPREFIX rdfs: <"+RDFS+">\n\n" +
     "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
     "  GRAPH <"+graph+"> {\n" +
     "    ?provider mui:accepts ?shape .\n" +
-    "    FILTER ("+pathMatch+" || "+datatypeMatch+")\n" +
+    "    "+reach+"\n" +
+    "    "+test+"\n" +
     "    OPTIONAL { ?provider mui:icon ?icon }\n" +
     "    OPTIONAL { ?provider mui:widget ?widget }\n" +
     "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\n" +

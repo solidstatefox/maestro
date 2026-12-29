@@ -2,10 +2,11 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { FctResult } from "@/canvas/utils/fct-response";
-import { facetMembershipCount } from "@/canvas/utils/fct-response";
+import { distinctFacetValues, facetMembershipCount, facetValueKey, fctTermKey } from "@/canvas/utils/fct-response";
 import type { FctQueryTree, FctQueryNode } from "@/lib/fct-query-api";
 import { serializeFctQuery } from "@/lib/fct-query-api";
 import { MaestroProviderHost } from "@/components/ui/maestro-provider-host";
+import type { MouseEvent } from "react";
 import { useFacetProviderRendered } from "@/canvas/diagnostics/facet-provider-progress";
 import type { MaestroQueryScope, MaestroQueryViewCoordinator } from "@/lib/app-lifecycle/query-view-ownership";
 import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
@@ -16,7 +17,7 @@ const escapeXml = (value: string) => value.replace(/&/g,"&amp;").replace(/</g,"&
 /** Adapt the already parsed FCT response rows back to the FCT XML boundary.
  * The provider stylesheet, not this adapter, owns labels, visibility, selection,
  * weights, query projection and HTML. */
-function facetResultsXml(values: readonly FctResult[]): string {
+function facetResultsXml(values: readonly FctResult[], selectedKeys: ReadonlySet<string>): string {
   const rows = values.map(value => {
     const columns = value.columns?.length ? value.columns : [
       {value:value.uri,attributes:{var:"c1",datatype:value.termType==="uri"?"uri":value.datatype??"string",...(value.lang?{"xml:lang":value.lang}:{})}},
@@ -26,6 +27,7 @@ function facetResultsXml(values: readonly FctResult[]): string {
     return `<fct:row>${columns.map((column,index) => {
       const attributes = {...column.attributes};
       if (!attributes.var) attributes.var = index === 0 ? "c1" : index === 1 ? "ct" : `c${index+1}`;
+      if (index === 0) attributes.selected = selectedKeys.has(facetValueKey(value)) ? "true" : "false";
       const serialized = Object.entries(attributes).filter(([name]) => /^[A-Za-z_:][A-Za-z0-9_.:-]*$/.test(name))
         .map(([name,value]) => ` ${name}="${escapeXml(String(value))}"`).join("");
       return `<fct:column${serialized}>${escapeXml(column.value)}</fct:column>`;
@@ -35,11 +37,14 @@ function facetResultsXml(values: readonly FctResult[]): string {
 }
 
 export function PersonalFacetProvider({ property, values, tree, selected, busy, error, stylesheet, providerUri, shapeUri, populationEvidence, providerAnnotations,
-  componentUrn, foregroundCoordinator, foregroundOwner, foregroundGeneration, foregroundReady }: {
+  page, pageSize, onPageChange, componentUrn, foregroundCoordinator, foregroundOwner, foregroundGeneration, foregroundReady }: {
   property: string;
   values: FctResult[];
   tree: FctQueryTree;
   selected?: FctQueryNode;
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
   busy: boolean;
   error?: string;
   stylesheet: string;
@@ -54,7 +59,54 @@ export function PersonalFacetProvider({ property, values, tree, selected, busy, 
   foregroundReady: boolean;
 }) {
   const queryXml = useMemo(() => serializeFctQuery(tree), [tree]);
-  const resultXml = useMemo(() => facetResultsXml(values), [values]);
+  const selection = useMemo(() => {
+    const selectedNodes = (selected?.children ?? []).filter(node =>
+      node.name === "value" && node.attributes.op !== "regex" && Boolean(node.text),
+    );
+    const queryKey = (node: FctQueryNode) => {
+      const datatype = node.attributes.datatype;
+      const lang = node.attributes["xml:lang"];
+      return fctTermKey(node.text ?? "", datatype ?? (lang ? undefined : "string"), lang);
+    };
+    const selectedKeys = new Set(selectedNodes.map(queryKey));
+    const normalizedValues = distinctFacetValues(values);
+    const endpointValues = new Map(normalizedValues.map(value => [facetValueKey(value), value] as const));
+    const selectedValues = distinctFacetValues(selectedNodes.map(node => {
+      const key = queryKey(node);
+      const existing = endpointValues.get(key);
+      if (existing) return existing;
+      const datatype = node.attributes.datatype;
+      const lang = node.attributes["xml:lang"];
+      const value = node.text ?? "";
+      return {
+        uri: value, title: value,
+        termType: datatype === "uri" ? "uri" as const : "literal" as const,
+        ...(datatype ? { datatype } : {}), ...(lang ? { lang } : {}), matches: [],
+      } satisfies FctResult;
+    }));
+    const unselectedValues = normalizedValues.filter(value =>
+      !selectedKeys.has(facetValueKey(value)) && (facetMembershipCount(value) ?? 0) > 0,
+    );
+    return { selectedKeys, selectedValues, unselectedValues };
+  }, [values, selected?.children]);
+  const pageCount = Math.max(1, Math.ceil(selection.unselectedValues.length / Math.max(1, pageSize)));
+  const safePage = Math.min(Math.max(0, page), pageCount - 1);
+  const pageValues = selection.unselectedValues.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const resultXml = useMemo(() => facetResultsXml([...selection.selectedValues, ...pageValues], selection.selectedKeys),
+    [selection, pageValues]);
+  const galleryPagination = useMemo(() => ({
+    page: safePage,
+    pageCount,
+    onPrevious: () => onPageChange(Math.max(0, safePage - 1)),
+    onNext: (event: MouseEvent<HTMLButtonElement>) => {
+      const scrollContainer = event.currentTarget.closest(".overflow-y-auto") as HTMLElement | null;
+      const scrollTop = scrollContainer?.scrollTop ?? 0;
+      onPageChange(Math.min(pageCount - 1, safePage + 1));
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (scrollContainer) scrollContainer.scrollTop = scrollTop;
+      }));
+    },
+  }), [safePage, pageCount, onPageChange]);
   const metadata = useMemo(() => ({
     property,
     nodeId: selected?.id ?? "",
@@ -80,6 +132,7 @@ export function PersonalFacetProvider({ property, values, tree, selected, busy, 
     stylesheet={stylesheet}
     queryXml={queryXml}
     resultXml={resultXml}
+    galleryPagination={galleryPagination}
     approved
     metadata={metadata}
     populationEvidence={populationEvidence}

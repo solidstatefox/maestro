@@ -406,6 +406,9 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
             </WidgetHeader>
               {selectedProviderChoice && providerEnabled && (
                 <PersonalFacetProvider property={widget.uri} values={widget.values} tree={queryTree}
+                  page={widget.page} pageSize={FACET_PAGE_SIZE}
+                  onPageChange={page => workspace.setPersonalWidgets(current => current.map(item =>
+                    (item.key ?? item.uri) === widgetKey ? { ...item, page } : item))}
                   stylesheet={selectedProviderChoice.stylesheet} providerUri={selectedProviderChoice.uri} shapeUri={selectedProviderChoice.shapeUri}
                   componentUrn={`urn:maestro:component:personal-facet-provider:${encodeURIComponent(widgetKey)}:${encodeURIComponent(selectedProviderChoice.uri)}`}
                   selected={boundNode} busy={widget.loading} error={widget.error}

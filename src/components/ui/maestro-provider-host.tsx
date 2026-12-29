@@ -1,9 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { CalendarDateRangePicker } from "@/components/ui/date-time-picker";
 import { Button } from "@/components/ui/button";
+import { FacetWidgetPagination } from "@/canvas/left/facet-widget-layout";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { changeProviderScriptPermission } from "@/lib/approval-update";
 import { readClientProviderScriptPermissions } from "@/lib/client-policy-approvals";
@@ -17,6 +18,34 @@ import type { MaestroQueryScope, MaestroQueryViewCoordinator } from "@/lib/app-l
 import type { ProviderPopulationEvidence } from "@/lib/maestro-provider-xslt";
 
 type ProviderCalendarMount = { element: HTMLElement; root: Root; listener: EventListener };
+type ProviderGalleryPagination = {
+  page: number;
+  pageCount: number;
+  onPrevious: () => void;
+  onNext: (event: MouseEvent<HTMLButtonElement>) => void;
+};
+type ProviderGalleryPaginationMount = { element: HTMLElement; root: Root };
+const providerGalleryPaginationMounts = new WeakMap<HTMLElement, ProviderGalleryPaginationMount[]>();
+
+function unmountProviderGalleryPagination(target: HTMLElement | null) {
+  if (!target) return;
+  for (const mount of providerGalleryPaginationMounts.get(target) ?? []) mount.root.unmount();
+  providerGalleryPaginationMounts.delete(target);
+}
+
+function mountProviderGalleryPagination(target: HTMLElement, pagination?: ProviderGalleryPagination) {
+  unmountProviderGalleryPagination(target);
+  if (!pagination) return;
+  for (const element of Array.from(target.querySelectorAll<HTMLElement>("[data-maestro-gallery-pagination]"))) {
+    const root = createRoot(element);
+    root.render(<FacetWidgetPagination page={pagination.page} pageCount={pagination.pageCount}
+      label={`${pagination.page + 1}/${pagination.pageCount}`}
+      onPrevious={pagination.onPrevious} onNext={pagination.onNext} />);
+    const mounts = providerGalleryPaginationMounts.get(target) ?? [];
+    mounts.push({ element, root });
+    providerGalleryPaginationMounts.set(target, mounts);
+  }
+}
 const providerCalendarMounts = new WeakMap<HTMLElement, ProviderCalendarMount[]>();
 
 function unmountProviderCalendarPickers(target: HTMLElement | null) {
@@ -59,18 +88,20 @@ function mountProviderCalendarPickers(componentUrn: string) {
   providerCalendarMounts.set(target, mounts);
 }
 
-function mountProviderMarkup(componentUrn: string, markup: string) {
+function mountProviderMarkup(componentUrn: string, markup: string, galleryPagination?: ProviderGalleryPagination) {
   const target = document.getElementById(componentUrn);
   unmountProviderCalendarPickers(target);
+  unmountProviderGalleryPagination(target);
   mountMaestroProviderHtml(componentUrn, markup);
   mountProviderCalendarPickers(componentUrn);
+  if (target) mountProviderGalleryPagination(target, galleryPagination);
 }
 
 
 /** React proposes a mount; the foreground XState invocation owns its entire
  * lifetime, including XSLT, scripts, subscriptions and local worker processing. */
 export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, queryXml, resultXml,
-  describeXml, approved, metadata, facetValues, populationEvidence, providerAnnotations, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource,
+  describeXml, approved, metadata, facetValues, galleryPagination, populationEvidence, providerAnnotations, furniture, navigateQueryNode, workspaceMemo, highlightQueryNode, bindQueryNodeResource,
   foregroundCoordinator, foregroundGeneration, foregroundReady, scope: providerScope, onRendered, onOpenShareUrl }: {
   providerUri: string;
   componentUrn: string;
@@ -81,6 +112,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   approved: boolean;
   metadata?: Record<string, string>;
   facetValues?: Record<string, string[]>;
+  galleryPagination?: ProviderGalleryPagination;
   populationEvidence?: ProviderPopulationEvidence;
   providerAnnotations?: Array<{ name: string; value: string; kind?: "iri" | "literal" }>;
   furniture?: ProviderFurnitureChannel;
@@ -106,9 +138,11 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
   const permissionSignal=useRef<AbortSignal|null>(null);
   const pendingScriptMarkup=useRef<string|null>(null);
   const facetSnapshot=useRef(facetValues);
+  const galleryPaginationSnapshot=useRef(galleryPagination);
   const shareNavigation=useRef(onOpenShareUrl);
   const renderedCallback=useRef(onRendered);
   useLayoutEffect(()=>{shareNavigation.current=onOpenShareUrl;},[onOpenShareUrl]);
+  useLayoutEffect(()=>{galleryPaginationSnapshot.current=galleryPagination;},[galleryPagination]);
   useLayoutEffect(()=>{renderedCallback.current=onRendered;},[onRendered]);
   useLayoutEffect(()=>{
     const receive=(event:Event)=>{
@@ -169,6 +203,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       const cleanup = () => {
         try {
           unmountProviderCalendarPickers(target);
+          unmountProviderGalleryPagination(target);
           const wasCurrent = window.MaestroProvider?.getMountSignal(componentUrn) === signal;
           if(mountedLease.current===signal)mountedLease.current=null;
           unregisterMaestroProviderMount(componentUrn, signal);
@@ -189,7 +224,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
           // provider output is mounted and its scripts run normally.
           const containsScripts = providerMarkupContainsScripts(markup);
           if (!askBeforeRunningScripts || !containsScripts) {
-            mountProviderMarkup(componentUrn, markup);
+            mountProviderMarkup(componentUrn, markup, galleryPaginationSnapshot.current);
             // A script-free transform has no provider-owned asynchronous
             // readiness event to await: the host has completed its render.
             // Keep scripted providers on their explicit ready/error signal.
@@ -198,7 +233,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
             const permissions = await readClientProviderScriptPermissions([providerUri], signal, scope);
             signal.throwIfAborted();
             if (current() && permissions.get(providerUri) === true) {
-              mountProviderMarkup(componentUrn, markup);
+              mountProviderMarkup(componentUrn, markup, galleryPaginationSnapshot.current);
             } else if (current()) {
               permissionSignal.current=signal;
               pendingScriptMarkup.current=markup;
@@ -214,6 +249,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
           const message = error instanceof Error ? error.message : "Provider rendering failed.";
           setProviderError(message);
           unmountProviderCalendarPickers(target);
+          unmountProviderGalleryPagination(target);
           target.replaceChildren();
           target.removeAttribute("role");
           furniture?.fail(signal, message);
@@ -245,7 +281,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
     try {
       await changeProviderScriptPermission(providerUri,true,queryXml,signal);
       if (signal.aborted || window.MaestroProvider?.getMountSignal(componentUrn)!==signal) return;
-      mountProviderMarkup(componentUrn,markup);
+      mountProviderMarkup(componentUrn,markup,galleryPaginationSnapshot.current);
       pendingScriptMarkup.current=null;
       permissionSignal.current=null;
       setPermissionRequired(false);

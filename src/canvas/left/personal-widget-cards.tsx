@@ -23,6 +23,7 @@ import maestroLanguages from "@/data/maestro-languages.json";
 
 import { getUriLabelRevision, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
 import { compactFctIri, fctQueryIriContext } from "@/lib/fct-iri";
+import { isImageUrl, MAESTRO_IMAGE_DATATYPE_IRI } from "@/lib/image-datatype";
 import { shortenCount } from "@/lib/utils";
 import { dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 
@@ -348,7 +349,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                           <div className="border-b px-3 py-2 text-xs text-muted-foreground">RDF term metadata for facet page {widget.page + 1}. Source datatypes are shown unchanged.</div>
                           <table className="w-full border-collapse text-left text-xs">
                             <thead className="sticky top-0 bg-muted">
-                              <tr><th className="px-3 py-2 font-semibold">#</th><th className="px-3 py-2 font-semibold">Value</th><th className="px-3 py-2 font-semibold">Term type</th><th className="px-3 py-2 font-semibold">Datatype</th><th className="px-3 py-2 font-semibold">Language</th></tr>
+                              <tr><th className="px-3 py-2 font-semibold">#</th><th className="px-3 py-2 font-semibold">Value</th><th className="px-3 py-2 font-semibold">Term type</th><th className="px-3 py-2 font-semibold">Source datatype</th><th className="px-3 py-2 font-semibold">Detected datatype evidence</th><th className="px-3 py-2 font-semibold">Language</th></tr>
                             </thead>
                             <tbody>
                               {datatypeEvidenceValues.map((item,index)=><tr key={fctTermKey(item.uri, item.datatype, item.lang)} className="border-t align-top">
@@ -356,6 +357,7 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
                                 <td className="max-w-xl break-all px-3 py-2">{item.title ?? item.label ?? item.uri}</td>
                                 <td className="px-3 py-2">{item.termType ?? "—"}</td>
                                 <td className="break-all px-3 py-2 font-mono">{item.datatype ?? "—"}</td>
+                                <td className="break-all px-3 py-2 font-mono">{item.termType === "uri" && isImageUrl(item.uri) ? MAESTRO_IMAGE_DATATYPE_IRI : "—"}</td>
                                 <td className="px-3 py-2">{item.lang ?? "—"}</td>
                               </tr>)}
                             </tbody>

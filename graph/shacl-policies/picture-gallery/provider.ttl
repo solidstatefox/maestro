@@ -59,7 +59,7 @@
           <xsl:variable name="uri" select="normalize-space(.)"/>
           <xsl:variable name="path" select="replace(replace($uri, '[?#].*$', ''), '^https?://[^/]+', '')"/>
           <xsl:variable name="filename-raw" select="tokenize($path, '/')[last()]"/>
-          <xsl:variable name="filename" select="if ($filename-raw != '') then decode-for-uri($filename-raw) else $uri"/>
+          <xsl:variable name="filename" select="if ($filename-raw != '') then $filename-raw else $uri"/>
           <xsl:variable name="extension" select="if (matches($filename, '[.][A-Za-z0-9]{1,12}$')) then lower-case(replace($filename, '^.*[.]([A-Za-z0-9]{1,12})$', '$1')) else ''"/>
           <xsl:variable name="display-name" select="if ($extension != '') then replace($filename, '[.][A-Za-z0-9]{1,12}$', '') else $filename"/>
           <xsl:variable name="json-term" select="serialize(map{'text': $uri, 'datatype': 'uri'}, map{'method': 'json'})"/>

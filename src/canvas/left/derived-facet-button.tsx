@@ -700,13 +700,13 @@ typeof step.length === "string"
       }}
     >
       <DialogContent
-  aria-label="Derived Facet"
+  aria-label={`Derive from ${sourceLabel}`}
   className="flex h-[82dvh] max-h-[90dvh] w-full min-w-0 max-w-5xl flex-col overflow-hidden p-4"
 >
   <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col space-y-3 overflow-hidden pr-1">
         <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col space-y-3 overflow-y-auto overflow-x-hidden pr-1">
           <div className="space-y-2">
-            <DialogTitle>Derived Facet{name.trim() ? ` — ${name.trim()}` : ""}</DialogTitle>
+            <DialogTitle>Derive from {sourceLabel}</DialogTitle>
 
             {graphServer && (
               <div className="flex min-w-0 items-center gap-2 rounded border px-2 py-1">
@@ -736,25 +736,18 @@ typeof step.length === "string"
           </div>
 
           <Label className="block space-y-1 text-sm">
-            <span className="flex items-center gap-2">
-              Facet name
-              <span className="text-xs font-normal text-muted-foreground">Required</span>
-            </span>
+            Facet name
             <Input
               className="w-full "
               required
               aria-required="true"
               aria-invalid={nameTouched && !name.trim()}
-              aria-describedby="derived-facet-name-help"
               maxLength={120}
               value={name}
               onChange={event => setName(event.target.value)}
               onBlur={() => setNameTouched(true)}
               placeholder="e.g. Population Density"
             />
-            <span id="derived-facet-name-help" className="text-xs font-normal text-muted-foreground">
-              Enter a name for this facet (up to 120 characters).
-            </span>
           </Label>
 
           <Tabs

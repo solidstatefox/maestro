@@ -48,6 +48,7 @@
       'http://schema.org/image'
     )"/>
     <xsl:variable name="images" select="mctx:results//fct:row/fct:column[
+      @var = 'c1' and
       normalize-space(.) != '' and
       (matches(normalize-space(.), '^https?://', 'i') or matches(normalize-space(.), '^data:image/', 'i')) and
       ($known-path or starts-with(lower-case(@datatype), 'image/') or
@@ -97,7 +98,7 @@
     <xsl:variable name="extension" select="if (matches($filename, '[.][A-Za-z0-9]{1,12}$')) then lower-case(replace($filename, '^.*[.]([A-Za-z0-9]{1,12})$', '$1')) else ''"/>
     <xsl:variable name="display-name" select="if ($extension != '') then replace($filename, '[.][A-Za-z0-9]{1,12}$', '') else $filename"/>
     <xsl:variable name="json-term" select="serialize(map{'text': $uri, 'datatype': 'uri'}, map{'method': 'json'})"/>
-    <figure data-shift-unselectable="{if ($selected) then 'true' else 'false'}" class="{if ($selected) then 'group min-w-0 overflow-hidden rounded-lg border-2 border-primary ring-1 ring-primary/20 bg-white data-[shift-unselect-preview=true]:border-dashed data-[shift-unselect-preview=true]:border-destructive data-[shift-unselect-preview=true]:ring-2 data-[shift-unselect-preview=true]:ring-destructive/40' else 'group min-w-0 overflow-hidden rounded-lg border bg-white'}">
+    <figure class="{if ($selected) then 'group min-w-0 overflow-hidden rounded-lg border-2 border-primary ring-1 ring-primary/20 bg-white' else 'group min-w-0 overflow-hidden rounded-lg border bg-white'}">
       <button type="button" mui:action="fctQueryTreeApi.setPropertyValue(undefined, null, event.currentTarget.dataset.propertyUri, event.currentTarget.dataset.jsonTerm, event.currentTarget.dataset.checked, event.currentTarget.dataset.nodeId)"
         data-selected="{if ($selected) then 'true' else 'false'}" data-checked="true"
         data-property-uri="{$property}" data-node-id="{$node-id}" data-json-term="{$json-term}"

@@ -196,7 +196,8 @@ export function PersonalWidgetCards({workspace, layout, facetDiscovery}: { works
           const widgetPropertyIri = fctQueryIriContext(serializeFctQuery(queryTree)).expand(widget.uri);
           const predicateDatatypeEvidence = getPredicateDatatypeEvidenceSync(widgetPropertyIri);
           const predicateDatatypes = [...predicateDatatypeEvidence.original, ...predicateDatatypeEvidence.discovered];
-          const isStringFacet = boundNode?.attributes.derive === "regex" ||
+          const isStringFacet = boundNode?.attributes.derive === "inline" ||
+            boundNode?.attributes.derive === "regex" ||
             (boundNode?.children ?? []).some(node => node.name === "value" && node.attributes.op === "regex") ||
             predicateDatatypes.some(isStringLiteralDatatype);
           const datatypeEvidenceValues = (() => {

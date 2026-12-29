@@ -137,7 +137,7 @@
   const host = root.closest("[data-maestro-provider]");
   const api = window.MaestroProvider;
   const signal = host && api && api.getMountSignal(host.id);
-  const stylesheet = host && host.dataset.maestroStylesheet;
+  const stylesheet = signal && !signal.aborted ? api.getStylesheet(signal) : "";
   const queryText = root.querySelector("textarea[data-query]")?.value || "";
   const initialText = root.querySelector("textarea[data-results]")?.value || "";
   const container = root.querySelector("[data-tag-cloud-items]");

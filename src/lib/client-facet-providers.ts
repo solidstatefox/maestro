@@ -42,13 +42,24 @@ type FacetProviderCandidate = {
 function providerDiscoveryQuery(graph: string, property: string, datatypeEvidence: string[]): string {
   const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
   const datatypeValues = datatypeEvidence.map(iri).join(" ");
-  const propertyShapePath = "(sh:property|sh:or/rdf:rest*/rdf:first)*";
-  const pathMatch = "EXISTS { ?shape "+propertyShapePath+" ?pathShape . ?pathShape sh:path "+iri(property)+" }";
+  // SHACL alternatives contain branch shapes in RDF lists. Each branch
+  // carries its own sh:property; sh:or/and/xone are not sh:property paths.
+  // Keep these as explicit UNION patterns because Virtuoso does not reliably
+  // evaluate the former combined property-path expression.
+  const propertyShapeMatch =
+    "{ ?shape sh:property ?propertyShape } " +
+    "UNION { ?shape sh:or ?shapeList . ?shapeList rdf:rest*/rdf:first ?shapeBranch . ?shapeBranch sh:property ?propertyShape } " +
+    "UNION { ?shape sh:and ?shapeList . ?shapeList rdf:rest*/rdf:first ?shapeBranch . ?shapeBranch sh:property ?propertyShape } " +
+    "UNION { ?shape sh:xone ?shapeList . ?shapeList rdf:rest*/rdf:first ?shapeBranch . ?shapeBranch sh:property ?propertyShape }";
+  const pathMatch = "EXISTS { { "+propertyShapeMatch+" } ?propertyShape sh:path "+iri(property)+" }";
   const datatypeMatch = datatypeValues
-    ? "EXISTS { ?shape "+propertyShapePath+" ?propertyShape . " +
+    ? "EXISTS { { "+propertyShapeMatch+" } " +
+      "{ " +
       "{ ?propertyShape (mui:datatype|sh:datatype) ?datatypeEvidence } " +
-      "UNION { ?propertyShape sh:or/rdf:rest*/rdf:first/(mui:datatype|sh:datatype) ?datatypeEvidence } " +
-      "VALUES ?datatypeEvidence { "+datatypeValues+" } }"
+      "UNION { ?propertyShape sh:or ?datatypeList . ?datatypeList rdf:rest*/rdf:first ?datatypeBranch . ?datatypeBranch (mui:datatype|sh:datatype) ?datatypeEvidence } " +
+      "UNION { ?propertyShape sh:and ?datatypeList . ?datatypeList rdf:rest*/rdf:first ?datatypeBranch . ?datatypeBranch (mui:datatype|sh:datatype) ?datatypeEvidence } " +
+      "UNION { ?propertyShape sh:xone ?datatypeList . ?datatypeList rdf:rest*/rdf:first ?datatypeBranch . ?datatypeBranch (mui:datatype|sh:datatype) ?datatypeEvidence } " +
+      "} VALUES ?datatypeEvidence { "+datatypeValues+" } }"
     : "false";
   return "PREFIX mui: <"+MUI+">\nPREFIX sh: <"+SH+">\nPREFIX rdf: <"+RDF+">\nPREFIX rdfs: <"+RDFS+">\n\n" +
     "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +

@@ -30,10 +30,12 @@
 <xsl:stylesheet version="3.0"
   xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
   xmlns:mctx="gttp://ggg.maestro.ui/context"
-  xmlns:fct="http://openlinksw.com/services/facets/1.0">
+  xmlns:fct="http://openlinksw.com/services/facets/1.0"
+  xmlns:mui="gttp://ggg.maestro.ecosys/ns/ui#">
   <xsl:output method="html" omit-xml-declaration="yes"/>
   <xsl:template match="/mctx:context">
     <xsl:variable name="property" select="string(mctx:metadata/mctx:entry[@name='property'][1])"/>
+    <xsl:variable name="node-id" select="string(mctx:metadata/mctx:entry[@name='nodeId'][1])"/>
     <xsl:variable name="known-path" select="$property = (
       'http://dbpedia.org/ontology/logo',
       'http://xmlns.com/foaf/0.1/logo',
@@ -54,13 +56,33 @@
     <section class="flex min-w-0 flex-col gap-3 p-2" aria-label="Picture gallery">
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         <xsl:for-each select="$images">
-          <figure class="group min-w-0 overflow-hidden rounded-lg border bg-card">
-            <a href="{normalize-space(.)}" target="_blank" rel="noopener noreferrer" class="block">
-              <img src="{normalize-space(.)}" alt="{if (@label) then string(@label) else 'Image'}"
-                loading="lazy" class="aspect-square w-full bg-muted object-contain transition-transform group-hover:scale-[1.02]"/>
-            </a>
-            <figcaption class="truncate border-t px-2 py-1.5 text-xs text-muted-foreground">
-              <xsl:value-of select="if (@label) then @label else normalize-space(.)"/>
+          <xsl:variable name="uri" select="normalize-space(.)"/>
+          <xsl:variable name="path" select="replace(replace($uri, '[?#].*$', ''), '^https?://[^/]+', '')"/>
+          <xsl:variable name="filename-raw" select="tokenize($path, '/')[last()]"/>
+          <xsl:variable name="filename" select="if ($filename-raw != '') then decode-for-uri($filename-raw) else $uri"/>
+          <xsl:variable name="extension" select="if (matches($filename, '[.][A-Za-z0-9]{1,12}$')) then lower-case(replace($filename, '^.*[.]([A-Za-z0-9]{1,12})$', '$1')) else ''"/>
+          <xsl:variable name="display-name" select="if ($extension != '') then replace($filename, '[.][A-Za-z0-9]{1,12}$', '') else $filename"/>
+          <xsl:variable name="json-term" select="serialize(map{'text': $uri, 'datatype': 'uri'}, map{'method': 'json'})"/>
+          <figure class="group min-w-0 overflow-hidden rounded-lg border bg-white">
+            <button type="button" mui:action="fctQueryTreeApi.setPropertyValue(undefined, event.currentTarget.dataset.propertyUri, event.currentTarget.dataset.jsonTerm, true, event.currentTarget.dataset.nodeId)"
+              data-property-uri="{$property}" data-node-id="{$node-id}" data-json-term="{$json-term}"
+              aria-label="Select {$filename}" class="block w-full cursor-pointer bg-white">
+              <img src="{$uri}" alt="{$filename}" loading="lazy"
+                class="aspect-square w-full bg-white object-contain transition-transform group-hover:scale-[1.02]"/>
+            </button>
+            <figcaption class="flex min-w-0 items-center gap-2 border-t bg-white px-2 py-1.5 text-xs">
+              <a href="{$uri}" target="_blank" rel="noopener noreferrer"
+                class="min-w-0 flex-1 truncate text-muted-foreground hover:text-foreground hover:underline"
+                title="Open {$filename} in a new tab">
+                <xsl:value-of select="$display-name"/>
+              </a>
+              <xsl:if test="$extension != ''">
+                <a href="{$uri}" target="_blank" rel="noopener noreferrer"
+                  class="shrink-0 rounded-full border bg-muted px-2 py-0.5 font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground"
+                  aria-label="Open {$extension} file in a new tab">
+                  <xsl:value-of select="$extension"/>
+                </a>
+              </xsl:if>
             </figcaption>
           </figure>
         </xsl:for-each>
@@ -70,4 +92,4 @@
       </xsl:if>
     </section>
   </xsl:template>
-</xsl:stylesheet>""" .
+</xsl:stylesheet>""".

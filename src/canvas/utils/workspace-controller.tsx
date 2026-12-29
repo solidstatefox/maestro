@@ -3593,16 +3593,6 @@ useEffect(() => {
   const endpointReadyForQuery = Boolean(queryGraphServer);
   const sharedExecutionReady = urlStateInitialized && !urlRestoreError && endpointReadyForQuery && !viewActorSnapshot.matches("cancelled");
 
-  // A cooldown expiry re-executes the current canvas only when its authoritative
-  // FCT address still points at the endpoint whose restriction just expired.
-  // Explicit user cancellation remains authoritative.
-  useEffect(() => subscribeEndpointCooldownExpiry((endpointId) => {
-    const endpoint = fctEndpoints.find(item => item.id === endpointId);
-    if (!endpoint || !queryGraphServer ||
-      !graphServerUrlMatches(endpoint.url, queryGraphServer, endpoint.schemeInferred)) return;
-    if (!sharedExecutionReady || operations.controller.getSnapshot().query.globallyCancelled) return;
-    reexecuteCanvasState();
-  }), [subscribeEndpointCooldownExpiry, fctEndpoints, queryGraphServer, sharedExecutionReady, operations.controller]);
   const sharedScopeKey = JSON.stringify([queryCountXml, queryGraphServer, queryRefreshRevision]);
   const resultsPresentationReady=useSyncExternalStore(queryViewController.subscribe,()=>queryViewController.isScopeReady("results"),()=>false);
   const groupsPresentationReady=useSyncExternalStore(queryViewController.subscribe,()=>queryViewController.isScopeReady("groups"),()=>false);
@@ -4318,6 +4308,16 @@ const describedRoleCount = describedProperties.filter((item) => item.direction =
     navigationIsProvider: Boolean(querySourceAttribute(queryTree)?.startsWith("urn:maestro:providers:")),
     restoringHistory: historyRestoreInProgressRef.current,
   });
+  // A cooldown expiry re-executes the current canvas only when its authoritative
+  // FCT address still points at the endpoint whose restriction just expired.
+  // Explicit user cancellation remains authoritative.
+  useEffect(() => subscribeEndpointCooldownExpiry((endpointId) => {
+    const endpoint = fctEndpoints.find(item => item.id === endpointId);
+    if (!endpoint || !queryGraphServer ||
+      !graphServerUrlMatches(endpoint.url, queryGraphServer, endpoint.schemeInferred)) return;
+    if (!sharedExecutionReady || operations.controller.getSnapshot().query.globallyCancelled) return;
+    reexecuteCanvasState();
+  }), [subscribeEndpointCooldownExpiry, fctEndpoints, queryGraphServer, sharedExecutionReady, operations.controller]);
   const canExecuteMaestroQuery = operations.execution.canExecuteQuery;
   // Debug-only control-plane trace for a restored Browse query that never
   // dispatches Results. This is an observation of existing gates, not another

@@ -5,7 +5,7 @@ import { createSparqlBuilder } from "./sparql-builder";
 
 const uriToShortform = new BoundedValueCache<string>(10000,2*1024*1024);
 const uriToLabel = new BoundedValueCache<string>(10000,2*1024*1024);
-const uriToApplicationLabel = new BoundedValueCache<boolean>(10000,2*1024*1024);
+const uriToApplicationLabel = new BoundedValueCache<string>(10000,2*1024*1024);
 const uriToIsSubject = new BoundedValueCache<boolean>(10000,2*1024*1024);
 let subjectStatusAddr = "";
 const namespaceToPrefix = new BoundedValueCache<string>(10000,2*1024*1024);
@@ -121,8 +121,11 @@ export function rememberShortforms(input: unknown, options: { allowNonSubjectLab
       changed = true;
     }
     if (label && label !== uri) {
-      if (options.allowNonSubjectLabels && !uriToApplicationLabel.has(uri)) {
-        uriToApplicationLabel.set(uri, true);
+      if (options.allowNonSubjectLabels && uriToApplicationLabel.get(uri) !== label) {
+        // Application-defined labels (such as derived facets) are not
+        // language-dependent RDF labels. Keep their value outside uriToLabel,
+        // which is cleared when the preferred RDF label language changes.
+        uriToApplicationLabel.set(uri, label);
         changed = true;
       }
       if (uriToLabel.get(uri) !== label) {
@@ -216,7 +219,8 @@ export function toLabel(value: string, entityType?: EntityType, isSubject?: bool
   // graph-store-derived label intelligence. Local labels, shortforms, and
   // CURIE compaction remain valid naming sources.
   const subjectStatus = isSubject ?? uriToIsSubject.get(subjectStatusKey(uri));
-  const realLabel = subjectStatus === false && !uriToApplicationLabel.has(uri) ? undefined : uriToLabel.get(uri);
+  const realLabel = uriToApplicationLabel.get(uri) ??
+    (subjectStatus === false ? undefined : uriToLabel.get(uri));
   if (realLabel && realLabel !== uri) return formatEntityLabel(classLocalLabel(realLabel, entityType), entityType);
   const known = uriToShortform.get(uri);
   if (known && known !== uri) return formatEntityLabel(classLocalLabel(known, entityType), entityType);

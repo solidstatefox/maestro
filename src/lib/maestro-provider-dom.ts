@@ -55,6 +55,26 @@ export function mountMaestroProviderHtml(componentUrn: string, html: string, out
         target.dispatchEvent(new CustomEvent("maestro:provider-action-error", {detail:{message}}));
       }
     };
+    target.addEventListener("click", (event) => {
+      if (!(event.target instanceof Element)) return;
+      let actionElement: Element | null = event.target;
+      while (actionElement && actionElement !== target && !actionElement.hasAttribute("mui:action")) actionElement = actionElement.parentElement;
+      if (!actionElement || !actionElement.hasAttribute("mui:action")) return;
+      const button = actionElement as HTMLElement;
+      if (button.dataset.selected === "true") button.dataset.checked = event.shiftKey ? "false" : "true";
+      else button.dataset.checked = "true";
+    }, true);
+    const updateShiftUnselectPreview = (event: Event, entering: boolean) => {
+      if (!(event.target instanceof Element)) return;
+      const card = event.target.closest<HTMLElement>("[data-shift-unselectable='true']");
+      if (!card || !target.contains(card)) return;
+      const related = (event as MouseEvent).relatedTarget;
+      if (related instanceof Node && card.contains(related)) return;
+      if (entering && (event as MouseEvent).shiftKey) card.setAttribute("data-shift-unselect-preview", "true");
+      else card.removeAttribute("data-shift-unselect-preview");
+    };
+    target.addEventListener("mouseover", event => updateShiftUnselectPreview(event, true));
+    target.addEventListener("mouseout", event => updateShiftUnselectPreview(event, false));
     target.addEventListener("click", dispatchAction);
     target.addEventListener("change", dispatchAction);
     providerActionRoots.add(target);

@@ -64,7 +64,7 @@
           <xsl:variable name="display-name" select="if ($extension != '') then replace($filename, '[.][A-Za-z0-9]{1,12}$', '') else $filename"/>
           <xsl:variable name="json-term" select="serialize(map{'text': $uri, 'datatype': 'uri'}, map{'method': 'json'})"/>
           <figure class="group min-w-0 overflow-hidden rounded-lg border bg-white">
-            <button type="button" mui:action="fctQueryTreeApi.setPropertyValue(undefined, event.currentTarget.dataset.propertyUri, event.currentTarget.dataset.jsonTerm, true, event.currentTarget.dataset.nodeId)"
+            <button type="button" mui:action="fctQueryTreeApi.setPropertyValue(undefined, null, event.currentTarget.dataset.propertyUri, event.currentTarget.dataset.jsonTerm, true, event.currentTarget.dataset.nodeId)"
               data-property-uri="{$property}" data-node-id="{$node-id}" data-json-term="{$json-term}"
               aria-label="Select {$filename}" class="block w-full cursor-pointer bg-white">
               <img src="{$uri}" alt="{$filename}" loading="lazy"

@@ -120,9 +120,12 @@ export function rememberShortforms(input: unknown, options: { allowNonSubjectLab
       uriToIsSubject.set(subjectStatusKey(uri), isSubject);
       changed = true;
     }
-    if (label && label !== uri && uriToLabel.get(uri) !== label) {
-      uriToLabel.set(uri, label);
-      changed = true;
+    if (label && label !== uri) {
+      if (options.allowNonSubjectLabels) uriToApplicationLabel.set(uri, true);
+      if (uriToLabel.get(uri) !== label) {
+        uriToLabel.set(uri, label);
+        changed = true;
+      }
     }
     if (shortform && shortform !== uri && uriToShortform.get(uri) !== shortform) {
       uriToShortform.set(uri, shortform);

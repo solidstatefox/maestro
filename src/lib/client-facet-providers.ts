@@ -42,7 +42,7 @@ type FacetProviderCandidate = {
 function providerDiscoveryQuery(graph: string, property: string, datatypeEvidence: string[]): string {
   const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
   const datatypeValues = datatypeEvidence.map(iri).join(" ");
-  const propertyShapePath = "(sh:property|sh:or/rdf:rest*/rdf:first)*";
+  const propertyShapePath = "(sh:property|sh:or/rdf:rest*/rdf:first/sh:property)*";
   const pathMatch = "EXISTS { ?shape "+propertyShapePath+" ?pathShape . ?pathShape sh:path "+iri(property)+" }";
   const datatypeMatch = datatypeValues
     ? "EXISTS { ?shape "+propertyShapePath+" ?propertyShape . " +

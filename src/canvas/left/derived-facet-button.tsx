@@ -2,7 +2,7 @@
 import { facetButtonFactory, completeFacetButton } from "@/components/ui/facet-button-factory";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useMemo, useState, type ReactNode, type ReactElement } from "react";
-import { Braces, SquareFunction, Pencil, Check, Copy, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2, RefreshCw, ChevronDown } from "lucide-react";
+import { Braces, SquareFunction, Pencil, Check, Copy, ArrowRight, ArrowUp, ArrowDown, LoaderCircle, Plus, Trash2, ChevronDown } from "lucide-react";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -209,7 +209,7 @@ useEffect(() => {
   return () => bifController.current?.abort();
 }, [graphServerUrl]);
 
-const probeBifs = () => {
+const loadSavedBifs = () => {
   if (!graphServerUrl || refreshingBif) return;
   bifController.current?.abort();
   const controller = new AbortController();
@@ -223,9 +223,6 @@ const probeBifs = () => {
     scope,
     onProgress: progress => {
       if (!controller.signal.aborted) setBifProgress({...progress,endpoint:graphServerUrl});
-    },
-    onBatchError: failure => {
-      if (!controller.signal.aborted) setBifRefreshError(`BIF ${failure.phase} batch ${failure.start}–${failure.end}: ${failure.error instanceof Error ? failure.error.message : String(failure.error)}`);
     },
   }).then(progress => {
     if (controller.signal.aborted) return;
@@ -1389,9 +1386,9 @@ typeof step.length === "string"
       Functions are enumerated from this Graph Server's Virtuoso BIF registry. The incoming pipeline value is bound to the first argument; remaining arguments are ordered SPARQL expressions.
     </p>
     {!bifProbeRequested ? <div className="flex flex-col items-start gap-2 rounded border border-dashed p-3">
-      <p className="text-xs text-muted-foreground">Virtuoso BIF registry discovery runs only when requested. It can issue many SPARQL queries.</p>
-      <Button type="button" variant="outline" disabled={!graphServerUrl || refreshingBif} onClick={probeBifs}>
-        {refreshingBif ? "Probing BIFs…" : "Probe BIFs"}
+      <p className="text-xs text-muted-foreground">BIF registry discovery is controlled by Probe Capabilities in the Sheet. This dialog only loads an already-saved catalog.</p>
+      <Button type="button" variant="outline" disabled={!graphServerUrl || refreshingBif} onClick={loadSavedBifs}>
+        {refreshingBif ? "Loading catalog…" : "Load saved BIF catalog"}
       </Button>
       {bifRefreshError && <ErrorDetails prefix="BIF catalog probe" error={bifRefreshError}/>}
     </div> : <>
@@ -1400,16 +1397,7 @@ typeof step.length === "string"
       <span className="text-xs text-muted-foreground">{activeBifProgress ? `${activeBifProgress.completedCount.toLocaleString()} of ${activeBifProgress.functionCount.toLocaleString()} functions loaded` : graphServer?.metadata?.bif.complete ? `${graphServer.metadata.bif.functionCount.toLocaleString()} functions · ${graphServer.metadata.discoveredAt}` : "Catalog not loaded"}</span>
       <InputGroup className="w-auto flex-nowrap">
         <InputGroupAddon align="inline-end" className="gap-1 px-1">
-          <InputGroupButton type="button" variant="ghost" disabled={!graphServerUrl || refreshingBif} onClick={()=>{
-            if (!graphServerUrl) return;
-            setRefreshingBif(true);
-            setBifProgress(null);
-            setBifRefreshError("");
-            window.dispatchEvent(new CustomEvent("maestro:graph-server-metadata-refresh",{detail:{endpoint:graphServerUrl}}));
-          }}>
-            <RefreshCw className={refreshingBif?"size-3.5 animate-spin":"size-3.5"} aria-hidden="true"/>
-            {refreshingBif?"Refreshing…":"Refresh catalog"}
-          </InputGroupButton>
+          <span className="text-xs text-muted-foreground">Refresh from Sheet → Inference and Sponger → Probe Capabilities</span>
           {bifRefreshError && <ErrorDetails prefix="BIF catalog refresh" error={bifRefreshError} iconOnly className="rounded p-1.5"/>}
         </InputGroupAddon>
       </InputGroup>

@@ -31,9 +31,9 @@ new Function("require", "module", "exports", metadataOutput)((name) => {
 const isUnsupportedVirtuosoCapabilityError = metadataModule.exports.isUnsupportedVirtuosoCapabilityError;
 
 
-test("Graph Server metadata v3 includes runtime-probed reasoning and Sponger capabilities", () => {
-  assert.match(metadata, /schemaVersion: 3/);
-  assert.match(metadata, /maestro-graph-server-metadata-v3/);
+test("Graph Server metadata v5 includes runtime-probed reasoning and Sponger capabilities", () => {
+  assert.match(metadata, /schemaVersion: 5/);
+  assert.match(metadata, /maestro-graph-server-metadata-v5/);
   assert.match(metadata, /discoverGraphServerReasoningCapabilities/);
   assert.match(metadata, /inferenceRuleSets: string\[\]/);
   assert.match(metadata, /sameAsValues: string\[\]/);
@@ -60,9 +60,9 @@ test("capability failures distinguish unsupported pragmas from transport and aut
 test("Sheet exposes only options discovered for the selected graph server", () => {
   assert.match(sheet, /workspace\.fctEndpoints\.find/);
   assert.match(sheet, /const effectiveGraphMetadata =/);
-  assert.match(sheet, /selectedGraphServer\.metadata\?\.schemaVersion === 3/);
+  assert.match(sheet, /selectedGraphServer\.metadata\?\.schemaVersion === 5/);
   assert.match(sheet, /const liveGraphServerUrl = \(workspace\.queryTree\.attributes\.addr \?\? ""\)\.split\("@"\)\.slice\(1\)\.join\("@"\)\.trim\(\)/);
-  assert.match(sheet, /selectedGraphServer && selectedGraphServer\.metadata\?\.schemaVersion === 3 && selectedGraphServer\.metadata\?\.endpoint === graphMetadataEndpoint/);
+  assert.match(sheet, /selectedGraphServer && selectedGraphServer\.metadata\?\.schemaVersion === 5 && selectedGraphServer\.metadata\?\.endpoint === graphMetadataEndpoint/);
   assert.match(sheet, /discoveredGraphMetadata\?\.endpoint === graphMetadataEndpoint/);
   assert.match(sheet, /effectiveGraphMetadata\?\.reasoning/);
   assert.match(sheet, /reasoningCapabilities\.inferenceRuleSets\.map/);
@@ -132,8 +132,9 @@ test("invalid Virtuoso BIF registry names are excluded without discarding other 
   assert.match(sheet, /BIF catalog is partial:/);
 });
 
-test("capability discovery error popover occupies its own row above explanation and retry", () => {
-  assert.match(sheet, /<div className="space-y-2">\s*<div className="flex items-center"><ErrorDetails prefix="Graph-server capability discovery" error=\{graphMetadataError\} \/><\/div>\s*<div className="flex items-center gap-2 text-xs">[\s\S]*?Capability discovery could not be completed\.[\s\S]*?<Button[\s\S]*?>Retry<\/Button>/);
+test("capability discovery error popover offers the explicit probe action", () => {
+  assert.match(sheet, /<ErrorDetails prefix="Graph-server capability discovery" error=\{graphMetadataError\} \/>/);
+  assert.match(sheet, /Capability discovery could not be completed\.[\s\S]*?Probe Capabilities<\/Button>/);
 });
 
 test("BIF count and registry transport failures preserve independently discovered reasoning", () => {

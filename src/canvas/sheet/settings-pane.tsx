@@ -38,17 +38,16 @@ import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { readBlankNodeRecordLimits, writeBlankNodeRecordLimits, validBlankNodeRecordLimit, type BlankNodeRecordLimits } from "@/lib/bnode/limits";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
-import { loadGraphServerMetadata, type GraphServerMetadata, type GraphServerIdentityResponse } from "@/lib/server-metadata";
+import { loadGraphServerMetadata, probeGraphServerCapabilities, type GraphServerMetadata } from "@/lib/server-metadata";
 import { getCachedGraphServerCompilerProfile, getGraphServerCompilerProfileRevision, subscribeGraphServerCompilerProfileCache } from "@/lib/graph-server-compiler-profile-cache";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { selectMaestroCapabilities } from "@/lib/app-lifecycle/access";
-import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
 import { ErrorDetails } from "@/components/ui/error-details";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -146,53 +145,94 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const { lifecycleDetailsEnabled, setLifecycleDetailsEnabled } = useBrowserLifecycleDetailsSettings();
   const { askBeforeRunningScripts, setAskBeforeRunningScripts } = useAskBeforeRunningScriptsSettings();
   const [discoveredGraphMetadata, setDiscoveredGraphMetadata] = useState<GraphServerMetadata | null>(null);
-  const [graphMetadataStatus, setGraphMetadataStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
-  const [graphMetadataPhase, setGraphMetadataPhase] = useState("Preparing metadata discovery");
+  const [graphMetadataStatus, setGraphMetadataStatus] = useState<"idle" | "loading" | "awaiting-probe" | "ready" | "failed">("idle");
+  const [graphMetadataPhase, setGraphMetadataPhase] = useState("Preparing metadata hydration");
   const [graphMetadataError, setGraphMetadataError] = useState("");
   const [graphMetadataClock, setGraphMetadataClock] = useState<MaestroOperationClock | null>(null);
-  const [graphMetadataRetry, setGraphMetadataRetry] = useState(0);
-  const [identityResponseLog, setIdentityResponseLog] = useState<GraphServerIdentityResponse[]>([]);
-  const [graphMetadataActor] = useState(() => createMaestroViewDiscoveryController<GraphServerMetadata>("maestro-graph-server-metadata", "graph-server-metadata"));
-  const graphMetadataSnapshot = useSyncExternalStore(graphMetadataActor.subscribe, graphMetadataActor.getSnapshot, graphMetadataActor.getSnapshot);
-  useEffect(() => { graphMetadataActor.start(); return () => graphMetadataActor.stop(); }, [graphMetadataActor]);
+  const graphMetadataProbeController = useRef<AbortController | null>(null);
+  useEffect(() => () => graphMetadataProbeController.current?.abort(), []);
   useEffect(() => {
     const endpoint = graphMetadataEndpoint;
-    setIdentityResponseLog([]);
-    if (!endpoint) { graphMetadataActor.inactive(); setDiscoveredGraphMetadata(null); setGraphMetadataStatus("idle"); setGraphMetadataError(""); setGraphMetadataClock(null); return; }
-    const discoveryKey = endpoint + "#retry:" + graphMetadataRetry;
+    graphMetadataProbeController.current?.abort();
+    graphMetadataProbeController.current = null;
+    if (!endpoint) {
+      setDiscoveredGraphMetadata(null); setGraphMetadataStatus("idle");
+      setGraphMetadataError(""); setGraphMetadataClock(null);
+      return;
+    }
     const clock = createMaestroOperationClock();
-    setDiscoveredGraphMetadata(null); setGraphMetadataStatus("loading"); setGraphMetadataPhase("Checking saved graph-server metadata"); setGraphMetadataError(""); setGraphMetadataClock(clock);
-    graphMetadataActor.discover(discoveryKey, async signal => {
-      const transport = (input: RequestInfo | URL, init: RequestInit) => {
-        const headers = new Headers(init.headers);
-        headers.set("X-Maestro-Operation-Clock", clock.id);
-        headers.set("X-Maestro-Workspace-Id", workspace.queryWorkspaceId);
-        return maestroQueryFetch(input, { ...init, headers });
-      };
-      const metadata = await loadGraphServerMetadata(endpoint, signal, transport,
-        software => setGraphMetadataPhase(software.product === "Generic SPARQL Server" ? "Checking generic SPARQL server capabilities" : /qlever/i.test(software.product) ? "Identified QLever from its QLever-specific result format" : /graphdb/i.test(software.product) ? "Reading Ontotext GraphDB SYSINFO and capabilities" : `Probing ${software.product} reasoning and Sponger options`),
+    const controller = new AbortController();
+    setDiscoveredGraphMetadata(null); setGraphMetadataStatus("loading");
+    setGraphMetadataPhase("Checking saved graph-server metadata");
+    setGraphMetadataError(""); setGraphMetadataClock(clock);
+    const transport = (input: RequestInfo | URL, init: RequestInit) => {
+      const headers = new Headers(init.headers);
+      headers.set("X-Maestro-Operation-Clock", clock.id);
+      headers.set("X-Maestro-Workspace-Id", workspace.queryWorkspaceId);
+      return maestroQueryFetch(input, { ...init, headers });
+    };
+    void loadGraphServerMetadata(endpoint, controller.signal, transport,
+      undefined, undefined, undefined, 0, { tab: "view", ribbon: "perspectives" },
+      phase => setGraphMetadataPhase(phase))
+      .then(metadata => {
+        if (controller.signal.aborted) return;
+        const selectedMetadata = selectedGraphServer?.metadata?.schemaVersion === 5 &&
+          selectedGraphServer.metadata.endpoint === endpoint ? selectedGraphServer.metadata : null;
+        const usableMetadata = metadata ?? selectedMetadata;
+        setDiscoveredGraphMetadata(usableMetadata);
+        setGraphMetadataStatus(usableMetadata ? "ready" : "awaiting-probe");
+        setGraphMetadataPhase(usableMetadata ? "Using saved Graph Server capabilities" : "No saved capability metadata found");
+      })
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        setGraphMetadataStatus("failed");
+        setGraphMetadataError(error instanceof Error ? error.message : String(error));
+        setGraphMetadataPhase("Metadata hydration failed");
+      });
+    return () => { controller.abort(); clock.dispose(); };
+  }, [graphMetadataEndpoint, selectedGraphServer?.metadata?.metadataDigest, workspace.queryWorkspaceId]);
+
+  const probeGraphMetadata = async () => {
+    const endpoint = graphMetadataEndpoint;
+    if (!endpoint || graphMetadataStatus === "loading") return;
+    graphMetadataProbeController.current?.abort();
+    const controller = new AbortController();
+    graphMetadataProbeController.current = controller;
+    const clock = createMaestroOperationClock();
+    setGraphMetadataClock(clock);
+    setGraphMetadataStatus("loading");
+    setGraphMetadataPhase("Starting explicit capability probe");
+    setGraphMetadataError("");
+    const transport = (input: RequestInfo | URL, init: RequestInit) => {
+      const headers = new Headers(init.headers);
+      headers.set("X-Maestro-Operation-Clock", clock.id);
+      headers.set("X-Maestro-Workspace-Id", workspace.queryWorkspaceId);
+      return maestroQueryFetch(input, { ...init, headers });
+    };
+    try {
+      const metadata = await probeGraphServerCapabilities(endpoint, controller.signal, transport,
+        undefined,
         progress => setGraphMetadataPhase(`Reading BIF catalog: ${progress.completedCount} of ${progress.functionCount} functions`),
         failure => setGraphMetadataPhase(`BIF catalog ${failure.phase} batch ${failure.start}–${failure.end} reported an error`),
         0, { tab: "view", ribbon: "perspectives" },
-        phase => { setGraphMetadataPhase(phase); graphMetadataActor.stage(discoveryKey, phase, signal); },
-        entry => setIdentityResponseLog(previous => [...previous, entry]));
-      signal.throwIfAborted(); setDiscoveredGraphMetadata(metadata); setGraphMetadataStatus("ready"); setGraphMetadataPhase("Metadata discovery complete");
-      return [metadata];
-    });
-    return () => { clock.dispose(); };
-  }, [graphMetadataEndpoint, selectedGraphServer?.metadata?.metadataDigest, graphMetadataRetry, graphMetadataActor, workspace.queryWorkspaceId]);
-  useEffect(() => {
-    if (graphMetadataSnapshot.matches("failed") || graphMetadataSnapshot.matches("timedOut")) {
-      setGraphMetadataStatus("failed"); setGraphMetadataError(graphMetadataSnapshot.context.error || "Graph-server capability discovery failed."); setGraphMetadataPhase("Metadata discovery failed");
-    } else if (graphMetadataSnapshot.matches("ready") || graphMetadataSnapshot.matches("partial")) {
-      setGraphMetadataStatus("ready"); setGraphMetadataError(graphMetadataSnapshot.context.error);
+        phase => setGraphMetadataPhase(phase));
+      if (controller.signal.aborted) return;
+      setDiscoveredGraphMetadata(metadata);
+      setGraphMetadataStatus("ready");
+      setGraphMetadataPhase("Capability probe complete");
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setGraphMetadataStatus("failed");
+      setGraphMetadataError(error instanceof Error ? error.message : String(error));
+      setGraphMetadataPhase("Capability probe failed");
+    } finally {
+      if (graphMetadataProbeController.current === controller) graphMetadataProbeController.current = null;
+      clock.dispose();
     }
-  }, [graphMetadataSnapshot]);
-  // Never display capabilities from a different endpoint during selection
-  // changes or while an older metadata object is being hydrated.
+  };
   const effectiveGraphMetadata =
-    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 5 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint ? selectedGraphServer.metadata : null) ??
-    (discoveredGraphMetadata?.endpoint === graphMetadataEndpoint ? discoveredGraphMetadata : null);
+    (discoveredGraphMetadata?.endpoint === graphMetadataEndpoint ? discoveredGraphMetadata : null) ??
+    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 5 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint ? selectedGraphServer.metadata : null);
   const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
   const compilerProfileRevision = useSyncExternalStore(subscribeGraphServerCompilerProfileCache,
     getGraphServerCompilerProfileRevision, getGraphServerCompilerProfileRevision);
@@ -869,6 +909,14 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   <h3 className="text-sm font-semibold">Inference and Sponger</h3>
                   <p className="text-xs text-muted-foreground">Options are limited to capabilities probed on {(selectedGraphServer?.label ?? graphMetadataEndpoint) || "the selected graph server"}.</p>
                 </div>
+                {(!effectiveGraphMetadata || !effectiveGraphMetadata.bif.complete) && <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" size="sm" variant="outline" disabled={!graphMetadataEndpoint || graphMetadataStatus === "loading"}
+                    onClick={() => void probeGraphMetadata()}>
+                    {graphMetadataStatus === "loading" ? "Probing capabilities…" : "Probe Capabilities"}
+                  </Button>
+                  {graphMetadataStatus === "awaiting-probe" && <span className="text-xs text-muted-foreground">No saved capability metadata was found. The selected Graph Server has not been probed.</span>}
+                  {graphMetadataStatus === "failed" && <span className="text-xs text-destructive">{graphMetadataError || "Capability discovery failed."}</span>}
+                </div>}
                 {reasoningCapabilities && <>
                 {reasoningCapabilities.inferenceRuleSets.length > 0 && <div>
                   <Label htmlFor="fct-query-inference">Inference rule set</Label>
@@ -931,24 +979,10 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 {!reasoningCapabilities && graphMetadataStatus === "loading" && <div role="status" className="text-xs text-muted-foreground"><ElapsedStatus label={graphMetadataPhase} category="other" operationClock={graphMetadataClock ?? undefined} /></div>}
                 {!reasoningCapabilities && graphMetadataStatus === "failed" && <div className="space-y-2">
                   <div className="flex items-center"><ErrorDetails prefix="Graph-server capability discovery" error={graphMetadataError} /></div>
-                  <div className="flex items-center gap-2 text-xs"><span className="text-muted-foreground">Capability discovery could not be completed.</span><Button type="button" size="sm" variant="outline" onClick={() => setGraphMetadataRetry(value => value + 1)}>Retry</Button></div>
+                  <div className="flex items-center gap-2 text-xs"><span className="text-muted-foreground">Capability discovery could not be completed.</span><Button type="button" size="sm" variant="outline" onClick={() => void probeGraphMetadata()}>Probe Capabilities</Button></div>
                 </div>}
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs text-muted-foreground">{identityResponseLog.length} server identity/version response{identityResponseLog.length === 1 ? "" : "s"} captured.</p>
-                  <Button type="button" size="sm" variant="outline" disabled={identityResponseLog.length === 0}
-                    onClick={() => {
-                      const content = identityResponseLog.map((entry, index) =>
-                        [`=== Response ${index + 1}: ${entry.probe} ===`, `Endpoint: ${entry.endpoint}`,
-                          entry.request, entry.response].join("\n\n")).join("\n\n");
-                      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-                      const url = URL.createObjectURL(blob);
-                      const anchor = document.createElement("a");
-                      anchor.href = url; anchor.download = "graph-server-identity-responses.txt";
-                      anchor.click(); URL.revokeObjectURL(url);
-                    }}>Download profiling responses (.txt)</Button>
-                </div>
                 {effectiveGraphMetadata?.software && <p className="text-xs text-muted-foreground">
-                  Identified graph server: <strong>{effectiveGraphMetadata.software.product}</strong>
+                  Server metadata profile: <strong>{effectiveGraphMetadata.software.product}</strong>
                   {effectiveGraphMetadata.software.version ? ` · version ${effectiveGraphMetadata.software.version}` : " · version not reported"}
                   {effectiveGraphMetadata.software.build ? ` · build ${effectiveGraphMetadata.software.build}` : ""}
                 </p>}
@@ -1003,9 +1037,9 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 {reasoningCapabilities?.spongerPermissionDenied && <p className="text-xs text-muted-foreground">Sponger is not available to the current endpoint identity: Virtuoso denied permission to execute DB.DBA.RDF_GRAB. Other reasoning capabilities were probed independently.</p>}
                 {reasoningCapabilities && !(reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0) &&
                   <p className="text-xs text-muted-foreground">{effectiveGraphMetadata?.software.product === "Generic SPARQL Server"
-                     ? "This endpoint was positively identified as a generic SPARQL server; Virtuoso reasoning and Sponger controls are not applicable."
+                     ? "Server identity was not probed. The tested reasoning and Sponger options returned no supported values."
                      : /graphdb/i.test(effectiveGraphMetadata?.software.product ?? "")
-                       ? "Ontotext GraphDB was identified. Virtuoso-specific reasoning and Sponger controls are not applicable; GraphDB-specific reasoning capabilities have not been probed."
+                       ? "Saved metadata identifies Ontotext GraphDB. Virtuoso-specific reasoning and Sponger controls are not applicable; GraphDB-specific reasoning capabilities have not been probed."
                        : !effectiveGraphMetadata?.software.product || effectiveGraphMetadata.software.product === "Unknown"
                          ? "The endpoint's software identity remains unknown. The tested capability probes returned no supported options; this does not establish that the endpoint is non-Virtuoso."
                          : `Capability discovery completed for ${effectiveGraphMetadata.software.product}, but it did not accept any of the tested reasoning or Sponger options.`}</p>}

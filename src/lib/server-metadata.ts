@@ -537,18 +537,6 @@ export async function discoverWikibaseLabelServiceCapability(endpoint: string, s
   }
 }
 
-/** Re-run only the vendor identity/version probes when metadata is served from cache.
- * This populates the diagnostic response log without repeating capability discovery. */
-async function captureCachedGraphServerIdentityResponses(
-  endpoint: string, signal: AbortSignal, transport: SparqlTransport,
-  requestTimeoutMs: number, onIdentityResponse?: (entry: GraphServerIdentityResponse) => void,
-): Promise<void> {
-  const virtuoso = await tryVirtuosoSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse);
-  if (virtuoso) return;
-  const qlever = await qleverSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse).catch(() => null);
-  if (qlever) return;
-  await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse).catch(() => null);
-}
 
 export async function introspectGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
@@ -560,7 +548,8 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   onCheckpoint?: (metadata: GraphServerMetadata) => Promise<void>,
   includeBifCatalog = false,
   baseMetadata?: GraphServerMetadata,
-  onIdentityResponse?: (entry: GraphServerIdentityResponse) => void): Promise<GraphServerMetadata> {
+  onIdentityResponse?: (entry: GraphServerIdentityResponse) => void,
+  probeIdentity = false): Promise<GraphServerMetadata> {
   const discoveredAt = new Date().toISOString();
   const metadataDigest = await digestText(endpoint + "\n" + discoveredAt);
   let software: GraphServerSoftware = baseMetadata?.software ??
@@ -569,7 +558,8 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   let reasoning: GraphServerReasoningCapabilities = baseMetadata?.reasoning ?? EMPTY_REASONING_CAPABILITIES;
   let compilerCapabilities: GraphServerCompilerCapabilities = baseMetadata?.compilerCapabilities ?? EMPTY_COMPILER_CAPABILITIES;
 
-  if (!baseMetadata) {
+  if (!baseMetadata || !probeIdentity) {
+    if (probeIdentity) {
     // Implemented recognizers follow the supplied priority: Virtuoso (#1), QLever (#9), GraphDB (#12).
     // Products without probes remain gaps; Blazegraph (#11) lacks a qualifying unauthenticated version response.
     onPhase?.("Identifying graph-server software and version");
@@ -583,8 +573,9 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       const graphDb = await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse).catch(() => null);
       if (graphDb) { software = graphDb.software; identityResponseDigest = graphDb.responseDigest; }
     }
+    }
     onSoftware?.(software);
-    if (!/virtuoso/i.test(software.product)) {
+    if (probeIdentity && !/virtuoso/i.test(software.product)) {
       const wikibaseLabelService = /qlever/i.test(software.product)
         ? await discoverWikibaseLabelServiceCapability(endpoint, signal, transport, requestTimeoutMs)
         : false;
@@ -612,8 +603,17 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   } else {
     onSoftware?.(software);
   }
-  if (!/virtuoso/i.test(software.product)) {
-    const metadata = { ...baseMetadata!, discoveredAt, metadataDigest };
+  if (!/virtuoso/i.test(software.product) && !includeBifCatalog) {
+    const metadata = baseMetadata
+      ? { ...baseMetadata, discoveredAt, metadataDigest }
+      : {
+          schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
+          bif: { complete: false, functionCount: 0, registryEntries: [] as BifRegistryEntry[],
+            functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
+          responseDigest: await digestText([identityResponseDigest, JSON.stringify(software),
+            JSON.stringify(reasoning), JSON.stringify(compilerCapabilities)].join("\n")),
+          metadataDigest,
+        };
     await onCheckpoint?.(metadata);
     return metadata;
   }
@@ -627,7 +627,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     await onCheckpoint?.(metadata);
     return metadata;
   }
-  onPhase?.("Enumerating the Virtuoso BIF catalog");
+  onPhase?.("Enumerating the BIF registry");
   const partialBifResult = async (error: unknown, responseDigest = ""): Promise<GraphServerMetadata> => {
     if (signal?.aborted) throw error;
     const reason = error instanceof Error ? error.message : String(error);
@@ -645,14 +645,21 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   try {
     countResult = await select(endpoint, bifCountQuery(), signal, transport, requestTimeoutMs);
   } catch (error) {
+    if (isUnsupportedVirtuosoCapabilityError(error)) {
+      const payload = {schemaVersion:5 as const,endpoint,discoveredAt,software,reasoning,compilerCapabilities,
+        bif:{complete:true,functionCount:0,registryFunctionCount:0,registryEntries:[] as BifRegistryEntry[],
+          functions:[] as BifFunctionMetadata[],issues:[] as {index:number;name:string;reason:string}[]},
+        responseDigest:await digestText(error instanceof Error ? error.message : String(error))};
+      const metadata = {...payload,metadataDigest};
+      await onCheckpoint?.(metadata);
+      return metadata;
+    }
     return partialBifResult(error);
   }
   const countRow = countResult.results?.bindings?.[0] as BifRow | undefined;
   const count = integerTerm(term(countRow?.count));
   if (count === null || count < 0 || count > 5000)
     return partialBifResult(new Error("Virtuoso returned an invalid or unsupported BIF registry size."),countResult.__responseDigest ?? "");
-  // Identity/version came from the successful Virtuoso probe above.
-  // Do not infer it again from the registry count response.
   if (count === 0) {
     const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
       bif: { complete: true, functionCount: 0, registryFunctionCount: 0, registryEntries: [] as BifRegistryEntry[],
@@ -823,7 +830,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   return metadata;
 }
 const graphServerMetadataCache = new Map<string, GraphServerMetadata>();
-const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();
+const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata | null>>();
 const GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC = "STATE OF THE INDEXDB GRAPHMETADATA";
 const GRAPH_SERVER_METADATA_STORAGE_PREFIX = "maestro-graph-server-metadata-v5:";
 function graphServerMetadataStorageKey(endpoint: string): string {
@@ -906,9 +913,8 @@ export async function storeGraphServerMetadata(metadata: GraphServerMetadata, si
   }
 }
 
-/** Load endpoint metadata from the cascading stores before discovering it.
- * Reads run in reverse persistence order: memory -> IndexedDB -> Personal Graph
- * Server -> proxy/live endpoint. Explicit refresh bypasses completed caches. */
+/** Read validated metadata from memory, IndexedDB, then Personal Graph Server.
+ * A miss is returned to the caller; this function never probes the selected GS. */
 export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   onSoftware?: (software: GraphServerSoftware) => void,
@@ -916,8 +922,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   onBifBatchError?: (failure: BifCatalogBatchError) => void,
   requestTimeoutMs = 0,
   scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"},
-  onPhase?: (phase: string) => void,
-  onIdentityResponse?: (entry: GraphServerIdentityResponse) => void): Promise<GraphServerMetadata> {
+  onPhase?: (phase: string) => void): Promise<GraphServerMetadata | null> {
   const key = endpoint.trim();
   const current = graphServerMetadataLoads.get(key);
   if (current) return current;
@@ -931,9 +936,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
       onPhase?.("Using validated in-memory Graph Server metadata");
       return cached;
     };
-    return onIdentityResponse
-      ? captureCachedGraphServerIdentityResponses(key, signal ?? new AbortController().signal, transport, requestTimeoutMs, onIdentityResponse).then(notifyCached)
-      : Promise.resolve(notifyCached());
+    return Promise.resolve(notifyCached());
   }
   const requestSignal = signal ?? new AbortController().signal;
   const pending = (async () => {
@@ -961,7 +964,6 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
         });
         if (valid) {
           requestSignal.throwIfAborted();
-          if (onIdentityResponse) await captureCachedGraphServerIdentityResponses(key, requestSignal, transport, requestTimeoutMs, onIdentityResponse);
           rememberGraphServerMetadata(parsed);
           onSoftware?.(parsed.software);
           onBifProgress?.({functions:parsed.bif.functions,
@@ -980,7 +982,6 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
       const personal = await retryMetadataOperation(() => readPersistedGraphServerMetadata(key, requestSignal, scope), requestSignal);
       if (personal && await validateGraphServerMetadata(personal, key)) {
         requestSignal.throwIfAborted();
-        if (onIdentityResponse) await captureCachedGraphServerIdentityResponses(key, requestSignal, transport, requestTimeoutMs, onIdentityResponse);
         try {
           await retryMetadataOperation(() =>
             maestroStorageSetPersistent(graphServerMetadataStorageKey(key), encodePersistedMetadata(personal), true), requestSignal);
@@ -1001,25 +1002,44 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
       // An unavailable personal store falls through to proxy discovery.
     }
     requestSignal.throwIfAborted();
-    onPhase?.("Discovering Graph Server metadata through the proxy");
-    let discovered: GraphServerMetadata;
-    try {
-      discovered = await introspectGraphServerMetadata(key, requestSignal, transport,
-        onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs, onPhase,
-        checkpoint => storeGraphServerMetadata(checkpoint, requestSignal, scope, true), false, undefined, onIdentityResponse);
-    } catch (error) {
-      browserLog.error("graph.metadata.discovery-failed", {
-        aborted: requestSignal.aborted, error,
-      });
-      throw error;
-    }
-    browserLog.info("graph.metadata.discovery-complete", {
+    onPhase?.("No saved Graph Server capability metadata found; waiting for user approval");
+    return null;
+  })().finally(() => {
+    if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
+  });
+  graphServerMetadataLoads.set(key, pending);
+  return pending;
+}
+
+
+/** Explicitly probe the selected Graph Server for capabilities. Identity,
+ * software-name, and version probes are deliberately disabled. */
+export function probeGraphServerCapabilities(endpoint: string, signal: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch,
+  onSoftware?: (software: GraphServerSoftware) => void,
+  onBifProgress?: (progress: BifCatalogProgress) => void,
+  onBifBatchError?: (failure: BifCatalogBatchError) => void,
+  requestTimeoutMs = 0,
+  scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"},
+  onPhase?: (phase: string) => void): Promise<GraphServerMetadata> {
+  const key = endpoint.trim();
+  const current = graphServerMetadataLoads.get(key);
+  if (current) return current.then(metadata => metadata ?? probeGraphServerCapabilities(key, signal, transport,
+    onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs, scope, onPhase));
+  forgetGraphServerCompilerProfile(key);
+  const pending = (async () => {
+    signal.throwIfAborted();
+    const discovered = await introspectGraphServerMetadata(key, signal, transport,
+      onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs, onPhase,
+      checkpoint => storeGraphServerMetadata(checkpoint, signal, scope, true), true,
+      getCachedGraphServerMetadata(key) ?? undefined, undefined, false);
+    signal.throwIfAborted();
+    await storeGraphServerMetadata(discovered, signal, scope, true);
+    browserLog.info("graph.metadata.capability-probe-complete", {
       metadataDigest: discovered.metadataDigest, bifComplete: discovered.bif.complete,
       bifFunctionCount: discovered.bif.functionCount,
       bifRegistryFunctionCount: discovered.bif.registryFunctionCount ?? null,
     });
-    requestSignal.throwIfAborted();
-    await storeGraphServerMetadata(discovered, requestSignal, scope, true);
     return discovered;
   })().finally(() => {
     if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
@@ -1028,184 +1048,8 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   return pending;
 }
 
-/** Fill persisted BIF holes without restarting graph-server identification,
- * reasoning/compiler probes, or registry enumeration for entries already stored.
- * Only missing registry indexes are sent to Virtuoso. */
-async function hydrateMissingBifEntries(metadata: GraphServerMetadata, options: {
-  signal?: AbortSignal; transport?: SparqlTransport;
-  onSoftware?: (software: GraphServerSoftware) => void;
-  onProgress?: (progress: BifCatalogProgress) => void;
-  onBatchError?: (failure: BifCatalogBatchError) => void;
-  requestTimeoutMs?: number; scope?: MaestroQueryScope;
-}): Promise<GraphServerMetadata> {
-  const count = metadata.bif.registryFunctionCount;
-  if (!Number.isSafeInteger(count) || (count ?? -1) < 0) return metadata;
-  const registry = new Map<number, BifRegistryEntry>(
-    (metadata.bif.registryEntries ?? []).map(entry => [entry.index, entry]));
-  const functions = new Map<number, BifFunctionMetadata>();
-  const registryIndexByName = new Map([...registry.values()].map(entry => [entry.name,entry.index]));
-  for (const item of metadata.bif.functions) {
-    const index = item.registryIndex ?? registryIndexByName.get(item.canonicalName);
-    if (Number.isSafeInteger(index)) functions.set(index!, {...item,registryIndex:index});
-  }
-  const issues = [...(metadata.bif.issues ?? [])];
-  const responseDigests: string[] = [];
-  const signal = options.signal ?? new AbortController().signal;
-  const transport = options.transport ?? attributedSparqlFetch;
-  const scope = options.scope ?? {tab:"view" as const,ribbon:"perspectives" as const};
-  // A lookup repairs each hole independently. This keeps the configured retry
-  // count scoped to the one missing registry index rather than replaying a
-  // multi-index request (and refetching already successful pieces).
-  const batchSize = 1;
-  const persist = async () => {
-    signal.throwIfAborted();
-    const nextResponseDigest = responseDigests.length
-      ? await digestText([metadata.responseDigest, ...responseDigests].join("\n"))
-      : metadata.responseDigest;
-    responseDigests.length = 0;
-    metadata = {
-      ...metadata,
-      bif: {
-        ...metadata.bif,
-        complete: false,
-        functionCount: functions.size,
-        registryFunctionCount: count,
-        registryEntries: [...registry.values()].sort((a,b) => a.index-b.index),
-        functions: [...functions.values()].sort((a,b) => (a.registryIndex ?? -1)-(b.registryIndex ?? -1)),
-        issues: [...issues],
-      },
-      responseDigest: nextResponseDigest,
-    };
-    await storeGraphServerMetadata(metadata, signal, scope, true);
-    options.onProgress?.({
-      functions: metadata.bif.functions,
-      functionCount: count!,
-      completedCount: metadata.bif.functionCount,
-    });
-  };
-  const missingRegistry = Array.from({length: count!}, (_, index) => index)
-    .filter(index => !registry.has(index));
-  for (let offset=0; offset<missingRegistry.length; offset+=batchSize) {
-    signal.throwIfAborted();
-    const indices = missingRegistry.slice(offset, offset+batchSize);
-    const branches = indices.map(index =>
-      "{ BIND(" + index + " AS ?listedIndex) BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
-    const query = [
-      "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>",
-      "SELECT ?listedIndex ?listedName (bif:length(?metadata) AS ?metadataLength)",
-      "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
-      "WHERE {", branches.join("\nUNION\n"),
-      "BIND(bif:bif_metadata(?listedName, 1) AS ?metadata)", "}",
-    ].join("\n");
-    try {
-      const result = await retryMetadataOperation(
-        () => select(metadata.endpoint, query, signal, transport, options.requestTimeoutMs ?? 0), signal);
-      responseDigests.push(result.__responseDigest ?? "");
-      for (const row of result.results?.bindings as BifRow[] ?? []) {
-        const index = integerTerm(term(row.listedIndex));
-        const name = term(row.listedName)?.value ?? "";
-        const metadataLength = integerTerm(term(row.metadataLength));
-        const aliasCount = integerTerm(term(row.aliasCount));
-        if (index === null || !indices.includes(index) || !isExecutableBifName(name) ||
-            metadataLength === null || metadataLength < 4 || metadataLength > 256 || metadataLength % 2 !== 0 ||
-            aliasCount === null || aliasCount < 0 || aliasCount > 128 || aliasCount % 2 !== 0) continue;
-        registry.set(index, {index,name,metadataLength,aliasCount});
-        for (let i=issues.length-1;i>=0;i--) if (issues[i].index===index) issues.splice(i,1);
-      }
-      for (const index of indices) if (!registry.has(index)) {
-        const error = new Error("Targeted BIF registry lookup did not return index " + index + ".");
-        issues.push({index,name:"",reason:error.message});
-        options.onBatchError?.({phase:"discovery",start:index,end:index,error});
-      }
-      await persist();
-    } catch (error) {
-      if (signal.aborted) throw error;
-      for (const index of indices) {
-        if (registry.has(index)) continue;
-        issues.push({index,name:"",reason:error instanceof Error ? error.message : String(error)});
-      }
-      options.onBatchError?.({phase:"discovery",start:indices[0],end:indices.at(-1) ?? indices[0],error});
-      await persist();
-    }
-  }
-
-  const missingDetails = [...registry.values()]
-    .filter(entry => !functions.has(entry.index))
-    .sort((a,b) => a.index-b.index);
-  const groups = new Map<string,{metadataLength:number;aliasCount:number;entries:BifRegistryEntry[]}>();
-  for (const entry of missingDetails) {
-    const key = entry.metadataLength + ":" + entry.aliasCount;
-    const group = groups.get(key) ?? {metadataLength:entry.metadataLength,aliasCount:entry.aliasCount,entries:[]};
-    group.entries.push(entry);
-    groups.set(key,group);
-  }
-  for (const group of groups.values()) {
-    for (let offset=0;offset<group.entries.length;offset+=batchSize) {
-      signal.throwIfAborted();
-      const entries = group.entries.slice(offset,offset+batchSize);
-      const indices = entries.map(entry=>entry.index);
-      try {
-        const result = await retryMetadataOperation(
-          () => select(metadata.endpoint,
-            bifMetadataQuery(indices,group.metadataLength,group.aliasCount),
-            signal,transport,options.requestTimeoutMs ?? 0), signal);
-        responseDigests.push(result.__responseDigest ?? "");
-        const rows = result.results?.bindings as BifRow[] | undefined;
-        if (!rows) throw new Error("Targeted BIF metadata lookup returned no bindings.");
-        for (const row of rows) {
-          const index = integerTerm(term(row.listedIndex));
-          const entry = index === null ? undefined : registry.get(index);
-          if (!entry || !indices.includes(index!)) continue;
-          const aliases = Array.from({length:entry.aliasCount},(_,i)=>term(row["alias"+i]))
-            .filter((value):value is BifMetadataTerm=>value!==null);
-          if (aliases.length !== entry.aliasCount) continue;
-          try {
-            functions.set(entry.index,makeBifFunction(row,entry.metadataLength,entry.aliasCount,aliases));
-            for (let i=issues.length-1;i>=0;i--) if (issues[i].index===entry.index) issues.splice(i,1);
-          } catch (error) {
-            issues.push({index:entry.index,name:entry.name,reason:error instanceof Error?error.message:String(error)});
-          }
-        }
-        for (const entry of entries) if (!functions.has(entry.index)) {
-          const error = new Error("Targeted BIF metadata lookup did not return index " + entry.index + ".");
-          issues.push({index:entry.index,name:entry.name,reason:error.message});
-          options.onBatchError?.({phase:"metadata",start:entry.index,end:entry.index,error});
-        }
-        await persist();
-      } catch (error) {
-        if (signal.aborted) throw error;
-        for (const entry of entries) if (!functions.has(entry.index))
-          issues.push({index:entry.index,name:entry.name,reason:error instanceof Error?error.message:String(error)});
-        options.onBatchError?.({phase:"metadata",start:indices[0],end:indices.at(-1) ?? indices[0],error});
-        await persist();
-      }
-    }
-  }
-  for (let i=issues.length-1;i>=0;i--) {
-    const index = issues[i].index;
-    if (index >= 0 && registry.has(index) && functions.has(index)) issues.splice(i,1);
-  }
-  metadata = {
-    ...metadata,
-    bif: {
-      ...metadata.bif,
-      complete: registry.size === count && functions.size === count && issues.length === 0,
-      functionCount: functions.size,
-      registryFunctionCount: count,
-      registryEntries: [...registry.values()].sort((a,b)=>a.index-b.index),
-      functions: [...functions.values()].sort((a,b)=>(a.registryIndex??-1)-(b.registryIndex??-1)),
-      issues,
-    },
-  };
-  await storeGraphServerMetadata(metadata,signal,scope,true);
-  options.onProgress?.({functions:metadata.bif.functions,functionCount:count!,completedCount:functions.size});
-  return metadata;
-}
-
-/** Framework-wide BIF catalog entry point. It deliberately delegates to the
- * canonical metadata loader so every consumer gets memory -> IndexedDB ->
- * Personal Graph Server -> live Virtuoso discovery, with shared endpoint
- * deduplication and streamed batch progress. */
+/** Read the cached BIF catalog only. Live registry enumeration is reserved
+ * for the explicit Probe Capabilities action in the Sheet. */
 export async function loadGraphServerBifCatalog(endpoint: string, options: {
   signal?: AbortSignal;
   transport?: SparqlTransport;
@@ -1215,20 +1059,15 @@ export async function loadGraphServerBifCatalog(endpoint: string, options: {
   requestTimeoutMs?: number;
   scope?: MaestroQueryScope;
 } = {}): Promise<BifCatalogProgress> {
-  let metadata = await loadGraphServerMetadata(endpoint, options.signal,
+  const metadata = await loadGraphServerMetadata(endpoint, options.signal,
     options.transport ?? attributedSparqlFetch, options.onSoftware, options.onProgress,
     options.onBatchError, options.requestTimeoutMs ?? 0,
     options.scope ?? {tab:"view",ribbon:"perspectives"});
-  if (!metadata.bif.complete && metadata.bif.registryFunctionCount === undefined) {
-    const signal = options.signal ?? new AbortController().signal;
-    const scope = options.scope ?? {tab:"view" as const,ribbon:"perspectives" as const};
-    metadata = await introspectGraphServerMetadata(endpoint, signal,
-      options.transport ?? attributedSparqlFetch, options.onSoftware, options.onProgress, options.onBatchError,
-      options.requestTimeoutMs ?? 0, undefined,
-      checkpoint => storeGraphServerMetadata(checkpoint, signal, scope, true), true, metadata);
+  if (!metadata) {
+    throw new Error("No saved BIF catalog is available. Use Probe Capabilities in the Sheet to explicitly discover this Graph Server.");
   }
-  if (!metadata.bif.complete && metadata.bif.registryFunctionCount !== undefined) {
-    metadata = await hydrateMissingBifEntries(metadata, options);
+  if (!metadata.bif.complete) {
+    throw new Error("The saved BIF catalog is incomplete. Use Probe Capabilities in the Sheet to refresh the capability catalog.");
   }
   return {functions:metadata.bif.functions,functionCount:metadata.bif.registryFunctionCount ?? metadata.bif.functionCount,
     completedCount:metadata.bif.functions.length};
@@ -1246,33 +1085,11 @@ export function refreshGraphServerMetadata(endpoint: string, signal: AbortSignal
   onBifBatchError?: (failure: BifCatalogBatchError) => void,
   requestTimeoutMs = 0,
   scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"},
-  includeBifCatalog = false): Promise<GraphServerMetadata> {
-  const key = endpoint.trim();
-  const current = graphServerMetadataLoads.get(key);
-  if (current) return current;
-  // Do not let Browse render vendor-specific controls from the old identity
-  // while the endpoint's new identity and capability lists are being checked.
-  forgetGraphServerCompilerProfile(key);
-  const pending = (async () => {
-    signal.throwIfAborted();
-    const refreshed = await introspectGraphServerMetadata(key, signal, transport,
-      onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs, undefined,
-      checkpoint => storeGraphServerMetadata(checkpoint, signal, scope, true), includeBifCatalog);
-    signal.throwIfAborted();
-    const previous=graphServerMetadataCache.get(key);
-    if(previous?.responseDigest===refreshed.responseDigest){
-      // Endpoint data is unchanged, but IndexedDB may still be empty or have failed earlier.
-      // Repair the durable browser cache without rewriting the Personal Graph record.
-      await storeGraphServerMetadata(refreshed, signal, scope, false);
-      return refreshed;
-    }
-    await storeGraphServerMetadata(refreshed, signal, scope, true);
-    return refreshed;
-  })().finally(() => {
-    if (graphServerMetadataLoads.get(key) === pending) graphServerMetadataLoads.delete(key);
-  });
-  graphServerMetadataLoads.set(key, pending);
-  return pending;
+  _includeBifCatalog = false): Promise<GraphServerMetadata> {
+  // Explicit refreshes use the same capability-only pipeline as the Sheet
+  // button; they never run server identity, product, or version probes.
+  return probeGraphServerCapabilities(endpoint, signal, transport, onSoftware,
+    onBifProgress, onBifBatchError, requestTimeoutMs, scope);
 }
 
 function encodePersistedMetadata(metadata: GraphServerMetadata): string {

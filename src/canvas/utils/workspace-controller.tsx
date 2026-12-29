@@ -372,7 +372,7 @@ export function useWorkspaceController() {
   const {
     endpointReloadRevision, setEndpointReloadRevision, queryRefreshRevision, setQueryRefreshRevision,
     fctEndpoints, graphServerDirectoryHydrated, setFctEndpoints, setManagedEndpoints, selectedEndpointId, observeGraphServerQuery, updateEndpointMetadata, updateEndpointMetadataStatus, updateEndpointSoftware,
-    endpointStatuses, subscribeEndpointStatuses, getEndpointStatuses, reportGraphHealthFailure, reportGraphHealthProbe, reportGraphQuery, isCheckingEndpoints, setIsCheckingEndpoints,
+    endpointStatuses, subscribeEndpointStatuses, subscribeEndpointCooldownExpiry, getEndpointStatuses, reportGraphHealthFailure, reportGraphHealthProbe, reportGraphQuery, isCheckingEndpoints, setIsCheckingEndpoints,
     checkingEndpointIds, setCheckingEndpointIds, endpointChecksCompleted, setEndpointChecksCompleted,
     endpointChecksTotal, setEndpointChecksTotal, endpointMenuError, setEndpointMenuError,
     endpointHealthToast, setEndpointHealthToast, isRefreshingFailedEndpoint, setIsRefreshingFailedEndpoint,
@@ -3592,6 +3592,17 @@ useEffect(() => {
   const graphHealthReady = Boolean(selectedEndpointId && queryServerMatchesSelection && selectedServerProvenHealthy);
   const endpointReadyForQuery = Boolean(queryGraphServer);
   const sharedExecutionReady = urlStateInitialized && !urlRestoreError && endpointReadyForQuery && !viewActorSnapshot.matches("cancelled");
+
+  // A cooldown expiry re-executes the current canvas only when its authoritative
+  // FCT address still points at the endpoint whose restriction just expired.
+  // Explicit user cancellation remains authoritative.
+  useEffect(() => subscribeEndpointCooldownExpiry((endpointId) => {
+    const endpoint = fctEndpoints.find(item => item.id === endpointId);
+    if (!endpoint || !queryGraphServer ||
+      !graphServerUrlMatches(endpoint.url, queryGraphServer, endpoint.schemeInferred)) return;
+    if (!sharedExecutionReady || operations.controller.getSnapshot().query.globallyCancelled) return;
+    reexecuteCanvasState();
+  }), [subscribeEndpointCooldownExpiry, fctEndpoints, queryGraphServer, sharedExecutionReady, operations.controller]);
   const sharedScopeKey = JSON.stringify([queryCountXml, queryGraphServer, queryRefreshRevision]);
   const resultsPresentationReady=useSyncExternalStore(queryViewController.subscribe,()=>queryViewController.isScopeReady("results"),()=>false);
   const groupsPresentationReady=useSyncExternalStore(queryViewController.subscribe,()=>queryViewController.isScopeReady("groups"),()=>false);
@@ -4051,6 +4062,13 @@ useEffect(() => {
     resultsBatchRequestPending.current = false;
   }
 
+  /** Re-execute every query-backed canvas surface without navigating or changing the browser URL. */
+  function reexecuteCanvasState() {
+    refreshQuery();
+    setQueryRefreshRevision((revision) => revision + 1);
+    setSearchPipelineRun((revision) => revision + 1);
+  }
+
   /** Toolbar Refresh repeats the current query, checking only a non-green server. */
   function resumeMaestroPage() {
     if (!operations.controller.getSnapshot().query.globallyCancelled) return;
@@ -4073,9 +4091,7 @@ useEffect(() => {
       }
       setEndpointHealthToast(null);
     }
-    refreshQuery();
-    setQueryRefreshRevision((revision) => revision + 1);
-    setSearchPipelineRun((revision) => revision + 1);
+    reexecuteCanvasState();
   }
 
   function refreshCurrentBreadcrumb() {

@@ -97,12 +97,23 @@ export function createGraphServerHealthController() {
   let lastHttpAt:Ledger["lastHttpAt"]={};
   let checking=false;let checkingIds:Record<string,boolean>={};
   const listeners = new Set<() => void>();
+  const cooldownExpiryListeners = new Set<(id: string, status: EndpointStatus) => void>();
   let subscription: { unsubscribe(): void } | null = null;
   const publish = () => {
     if (!actor) return;
     const next = actor.getSnapshot().context;
     failures = next.lastTransportFailure;
     lastHttpAt=next.lastHttpAt;
+    const now = Date.now();
+    for (const [id, previous] of Object.entries(statuses)) {
+      const current = next.statuses[id];
+      if (previous.cooldownUntil && previous.cooldownUntil <= now &&
+        (!current?.cooldownUntil || current.cooldownUntil <= now)) {
+        for (const listener of cooldownExpiryListeners) {
+          try { listener(id, previous); } catch { /* A refresh observer must not break health publication. */ }
+        }
+      }
+    }
     if (next.statuses === statuses && checking===next.checking && checkingIds===next.checkingIds) return;
     statuses = next.statuses;checking=next.checking;checkingIds=next.checkingIds;
     for (const listener of listeners) listener();
@@ -125,6 +136,10 @@ export function createGraphServerHealthController() {
     setChecking(value:boolean){this.send({type:"CHECKING",value});},
     setCheckingIds(value:Record<string,boolean>|((current:Record<string,boolean>)=>Record<string,boolean>)){this.send({type:"CHECKING_IDS",value:typeof value==="function"?value(checkingIds):value});},
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    subscribeCooldownExpiry(listener: (id: string, status: EndpointStatus) => void) {
+      cooldownExpiryListeners.add(listener);
+      return () => { cooldownExpiryListeners.delete(listener); };
+    },
     send(event: HealthEvent) {
       if (actor) actor.send(event);
       else if (event.type === "STATUS_REPLACED") statuses = event.statuses;

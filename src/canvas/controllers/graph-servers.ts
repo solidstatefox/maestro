@@ -146,6 +146,7 @@ export function useGraphServersState() {
     updateEndpointSoftware,
     endpointStatuses,
     subscribeEndpointStatuses: healthController.subscribe,
+    subscribeEndpointCooldownExpiry: healthController.subscribeCooldownExpiry,
     getEndpointStatuses: healthController.getSnapshot,
     setEndpointStatuses,
     reportGraphHealthFailure,

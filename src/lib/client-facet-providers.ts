@@ -42,24 +42,31 @@ type FacetProviderCandidate = {
 function providerDiscoveryQuery(graph: string, property: string, datatypeEvidence: string[]): string {
   const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
   const datatypeValues = datatypeEvidence.map(iri).join(" ");
-  // SHACL alternatives contain branch shapes in RDF lists. Each branch
-  // carries its own sh:property; sh:or/and/xone are not sh:property paths.
-  // Keep these as explicit UNION patterns because Virtuoso does not reliably
-  // evaluate the former combined property-path expression.
+  // Discovery matches declared predicate/datatype evidence; it is not full SHACL
+  // validation. In particular, sh:and and sh:xone are traversed as evidence
+  // containers here, without evaluating their conjunction/exactly-one semantics.
+  // Keep explicit UNION branches because Virtuoso does not reliably evaluate
+  // the former combined property-path expression.
   const propertyShapeMatch =
     "{ ?shape sh:property ?propertyShape } " +
+    "UNION { ?shape sh:or ?shapeList . ?shapeList rdf:rest*/rdf:first ?propertyShape } " +
+    "UNION { ?shape sh:and ?shapeList . ?shapeList rdf:rest*/rdf:first ?propertyShape } " +
+    "UNION { ?shape sh:xone ?shapeList . ?shapeList rdf:rest*/rdf:first ?propertyShape } " +
     "UNION { ?shape sh:or ?shapeList . ?shapeList rdf:rest*/rdf:first ?shapeBranch . ?shapeBranch sh:property ?propertyShape } " +
     "UNION { ?shape sh:and ?shapeList . ?shapeList rdf:rest*/rdf:first ?shapeBranch . ?shapeBranch sh:property ?propertyShape } " +
     "UNION { ?shape sh:xone ?shapeList . ?shapeList rdf:rest*/rdf:first ?shapeBranch . ?shapeBranch sh:property ?propertyShape }";
-  const pathMatch = "EXISTS { { "+propertyShapeMatch+" } ?propertyShape sh:path "+iri(property)+" }";
+  const pathMatch =
+    "EXISTS { { ?shape sh:path "+iri(property)+" } UNION { { "+propertyShapeMatch+" } ?propertyShape sh:path "+iri(property)+" } }";
   const datatypeMatch = datatypeValues
-    ? "EXISTS { { "+propertyShapeMatch+" } " +
+    ? "EXISTS { " +
+      "{ ?shape (mui:datatype|sh:datatype) ?datatypeEvidence } " +
+      "UNION { { "+propertyShapeMatch+" } " +
       "{ " +
       "{ ?propertyShape (mui:datatype|sh:datatype) ?datatypeEvidence } " +
       "UNION { ?propertyShape sh:or ?datatypeList . ?datatypeList rdf:rest*/rdf:first ?datatypeBranch . ?datatypeBranch (mui:datatype|sh:datatype) ?datatypeEvidence } " +
       "UNION { ?propertyShape sh:and ?datatypeList . ?datatypeList rdf:rest*/rdf:first ?datatypeBranch . ?datatypeBranch (mui:datatype|sh:datatype) ?datatypeEvidence } " +
       "UNION { ?propertyShape sh:xone ?datatypeList . ?datatypeList rdf:rest*/rdf:first ?datatypeBranch . ?datatypeBranch (mui:datatype|sh:datatype) ?datatypeEvidence } " +
-      "} VALUES ?datatypeEvidence { "+datatypeValues+" } }"
+      "} } VALUES ?datatypeEvidence { "+datatypeValues+" } }"
     : "false";
   return "PREFIX mui: <"+MUI+">\nPREFIX sh: <"+SH+">\nPREFIX rdf: <"+RDF+">\nPREFIX rdfs: <"+RDFS+">\n\n" +
     "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +

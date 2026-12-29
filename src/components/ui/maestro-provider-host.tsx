@@ -187,8 +187,13 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
           // OFF is a hard bypass: do not inspect script permissions, read the
           // Status graph, or display a permission prompt. The transformed
           // provider output is mounted and its scripts run normally.
-          if (!askBeforeRunningScripts || !providerMarkupContainsScripts(markup)) {
+          const containsScripts = providerMarkupContainsScripts(markup);
+          if (!askBeforeRunningScripts || !containsScripts) {
             mountProviderMarkup(componentUrn, markup);
+            // A script-free transform has no provider-owned asynchronous
+            // readiness event to await: the host has completed its render.
+            // Keep scripted providers on their explicit ready/error signal.
+            if (!containsScripts) renderedCallback.current?.();
           } else {
             const permissions = await readClientProviderScriptPermissions([providerUri], signal, scope);
             signal.throwIfAborted();

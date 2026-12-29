@@ -25,7 +25,7 @@ function facetResultsXml(values: readonly FctResult[], selectedKeys: ReadonlySet
       ...(value.title && value.title !== value.uri ? [{value:value.title,attributes:{var:"c2"}}] : []),
     ];
     return `<fct:row>${columns.map((column,index) => {
-      const attributes = {...column.attributes};
+      const attributes: Record<string, string> = { ...column.attributes };
       if (!attributes.var) attributes.var = index === 0 ? "c1" : index === 1 ? "ct" : `c${index+1}`;
       if (index === 0) attributes.selected = selectedKeys.has(facetValueKey(value)) ? "true" : "false";
       const serialized = Object.entries(attributes).filter(([name]) => /^[A-Za-z_:][A-Za-z0-9_.:-]*$/.test(name))

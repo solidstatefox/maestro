@@ -176,6 +176,7 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
 
 
   const [open,setOpen]=useState(false),[name,setName]=useState("");
+  const [nameTouched,setNameTouched]=useState(false);
 
   const graphServerLine = graphServer
     ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Metadata pending"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
@@ -574,6 +575,7 @@ const openEditor=()=>{
   setBifSearch("");
   setError("");
   setName(editNode?.attributes.label??"");
+  setNameTouched(false);
   setExpression(editNode?.attributes.expression??"");
   setSteps([]);
   stepCounter.current=0;
@@ -704,7 +706,7 @@ typeof step.length === "string"
   <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col space-y-3 overflow-hidden pr-1">
         <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col space-y-3 overflow-y-auto overflow-x-hidden pr-1">
           <div className="space-y-2">
-            <DialogTitle>Derived Facet</DialogTitle>
+            <DialogTitle>Derived Facet{name.trim() ? ` — ${name.trim()}` : ""}</DialogTitle>
 
             {graphServer && (
               <div className="flex min-w-0 items-center gap-2 rounded border px-2 py-1">
@@ -734,16 +736,25 @@ typeof step.length === "string"
           </div>
 
           <Label className="block space-y-1 text-sm">
-            Facet name
+            <span className="flex items-center gap-2">
+              Facet name
+              <span className="text-xs font-normal text-muted-foreground">Required</span>
+            </span>
             <Input
               className="w-full "
               required
               aria-required="true"
+              aria-invalid={nameTouched && !name.trim()}
+              aria-describedby="derived-facet-name-help"
               maxLength={120}
               value={name}
               onChange={event => setName(event.target.value)}
-              placeholder="Population Density"
+              onBlur={() => setNameTouched(true)}
+              placeholder="e.g. Population Density"
             />
+            <span id="derived-facet-name-help" className="text-xs font-normal text-muted-foreground">
+              Enter a name for this facet (up to 120 characters).
+            </span>
           </Label>
 
           <Tabs

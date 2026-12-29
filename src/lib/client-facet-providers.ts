@@ -1,6 +1,7 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
+import { matchProviderShapes, SHAPE_PREDICATES, type ShapeTriple } from "@/lib/provider-shape-match";
 import { isProviderIconName } from "@/components/ui/provider-icon";
 import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import { writeClientProviderDiscovery } from "@/lib/client-provider-provenance";
@@ -39,40 +40,21 @@ type FacetProviderCandidate = {
  * independently qualifies the provider. No second population-evaluation query
  * is performed.
  */
-function providerDiscoveryQuery(graph: string, property: string, datatypeEvidence: string[]): string {
-  const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
-  const datatypeValues = datatypeEvidence.map(iri).join(" ");
-  // Discovery matches declared predicate/datatype evidence; it is not full SHACL
-  // validation. In particular, sh:and and sh:xone are traversed as evidence
-  // containers here, without evaluating their conjunction/exactly-one semantics.
-  // Keep explicit UNION branches because Virtuoso does not reliably evaluate
-  // the former combined property-path expression.
-  const propertyShapeMatch =
-    "{ ?shape sh:property ?propertyShape } " +
-    "UNION { ?shape sh:or ?shapeList . ?shapeList rdf:rest*/rdf:first ?propertyShape } " +
-    "UNION { ?shape sh:and ?shapeList . ?shapeList rdf:rest*/rdf:first ?propertyShape } " +
-    "UNION { ?shape sh:xone ?shapeList . ?shapeList rdf:rest*/rdf:first ?propertyShape } " +
-    "UNION { ?shape sh:or ?shapeList . ?shapeList rdf:rest*/rdf:first ?shapeBranch . ?shapeBranch sh:property ?propertyShape } " +
-    "UNION { ?shape sh:and ?shapeList . ?shapeList rdf:rest*/rdf:first ?shapeBranch . ?shapeBranch sh:property ?propertyShape } " +
-    "UNION { ?shape sh:xone ?shapeList . ?shapeList rdf:rest*/rdf:first ?shapeBranch . ?shapeBranch sh:property ?propertyShape }";
-  const pathMatch =
-    "EXISTS { { ?shape sh:path "+iri(property)+" } UNION { { "+propertyShapeMatch+" } ?propertyShape sh:path "+iri(property)+" } }";
-  const datatypeMatch = datatypeValues
-    ? "EXISTS { " +
-      "{ ?shape (mui:datatype|sh:datatype) ?datatypeEvidence } " +
-      "UNION { { "+propertyShapeMatch+" } " +
-      "{ " +
-      "{ ?propertyShape (mui:datatype|sh:datatype) ?datatypeEvidence } " +
-      "UNION { ?propertyShape sh:or ?datatypeList . ?datatypeList rdf:rest*/rdf:first ?datatypeBranch . ?datatypeBranch (mui:datatype|sh:datatype) ?datatypeEvidence } " +
-      "UNION { ?propertyShape sh:and ?datatypeList . ?datatypeList rdf:rest*/rdf:first ?datatypeBranch . ?datatypeBranch (mui:datatype|sh:datatype) ?datatypeEvidence } " +
-      "UNION { ?propertyShape sh:xone ?datatypeList . ?datatypeList rdf:rest*/rdf:first ?datatypeBranch . ?datatypeBranch (mui:datatype|sh:datatype) ?datatypeEvidence } " +
-      "} } VALUES ?datatypeEvidence { "+datatypeValues+" } }"
-    : "false";
-  return "PREFIX mui: <"+MUI+">\nPREFIX sh: <"+SH+">\nPREFIX rdf: <"+RDF+">\nPREFIX rdfs: <"+RDFS+">\n\n" +
+const PREFIXES = "PREFIX mui: <"+MUI+">\nPREFIX rdfs: <"+RDFS+">\n\n";
+const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
+
+/** Flat triples only; matchProviderShapes walks the shapes. */
+function providerShapeQuery(graph: string): string {
+  return "SELECT ?s ?p ?o WHERE {\n  GRAPH <"+graph+"> {\n    ?s ?p ?o .\n" +
+    "    FILTER (?p IN ("+SHAPE_PREDICATES.map(iri).join(", ")+"))\n  }\n}";
+}
+
+function providerDetailQuery(graph: string, pairs: Array<{ provider: string; shape: string }>): string {
+  return PREFIXES +
     "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
     "  GRAPH <"+graph+"> {\n" +
+    "    VALUES (?provider ?shape) { "+pairs.map(pair => "("+iri(pair.provider)+" "+iri(pair.shape)+")").join(" ")+" }\n" +
     "    ?provider mui:accepts ?shape .\n" +
-    "    FILTER ("+pathMatch+" || "+datatypeMatch+")\n" +
     "    OPTIONAL { ?provider mui:icon ?icon }\n" +
     "    OPTIONAL { ?provider mui:widget ?widget }\n" +
     "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\n" +
@@ -94,10 +76,8 @@ function rowsToCandidates(rows: Row[]): FacetProviderCandidate[] {
     .map(row => [row.uri+"|"+row.shapeUri, row] as const)).values()];
 }
 
-async function runFacetProviderQuery(query: string, property: string, addr: string,
-  ctx: Awaited<ReturnType<typeof personalContext>>, signal?: AbortSignal,
-  onQuery?: (query: FacetDiscoveryQuery) => void): Promise<Row[]> {
-  onQuery?.({ type: "facet-provider-discovery", property, label: "Provider discovery", query, addr });
+async function runFacetProviderQuery(query: string,
+  ctx: Awaited<ReturnType<typeof personalContext>>, signal?: AbortSignal): Promise<Row[]> {
   const started = performance.now();
   try {
     return await selectPersonal(query, ctx, signal, "client-facet-providers:discoverClientFacetProviders",
@@ -127,6 +107,7 @@ export async function discoverClientFacetProviders(
   const acceptedTypes = (input.acceptedTypes ?? []).filter(valid);
   const matches: FacetProviderMatch[] = [];
 
+  let shapeTriples: Promise<ShapeTriple[]> | undefined;
   for (const property of properties) {
     signal?.throwIfAborted();
     const population = populations.find(item => iriContext.expand(item.property) === property);
@@ -134,10 +115,23 @@ export async function discoverClientFacetProviders(
       ...populationDatatypes(population),
       ...acceptedTypes,
     ]);
-    const addr = population?.addr ?? ctx.addr;
-    const query = providerDiscoveryQuery(graph, property, datatypeEvidence);
+    // Policies are read from the personal graph server, whatever server holds the facet data.
+    const inspect = (label: string, query: string) =>
+      onQuery?.({ type: "facet-provider-discovery", property, label, query, addr: ctx.addr });
     try {
-      const rows = await runFacetProviderQuery(query, property, addr, ctx, signal, onQuery);
+      const shapeQuery = providerShapeQuery(graph);
+      inspect("Provider shapes", shapeQuery);
+      shapeTriples ??= runFacetProviderQuery(shapeQuery, ctx, signal)
+        .then(found => found.map(row => ({ s: row.s?.value ?? "", p: row.p?.value ?? "", o: row.o?.value ?? "" })));
+      // Blank shape nodes cannot be named in VALUES; provider input shapes are IRIs.
+      const pairs = matchProviderShapes(await shapeTriples, property, datatypeEvidence)
+        .filter(pair => valid(pair.provider) && valid(pair.shape));
+      let rows: Row[] = [];
+      if (pairs.length) {
+        const detailQuery = providerDetailQuery(graph, pairs);
+        inspect("Provider discovery", detailQuery);
+        rows = await runFacetProviderQuery(detailQuery, ctx, signal);
+      }
       const candidates = rowsToCandidates(rows);
       for (const candidate of candidates) matches.push({ ...candidate, property });
     } catch (error) {

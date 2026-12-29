@@ -1960,6 +1960,34 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       ...allowedBifFunctionsFromChain(selected.node.attributes.functionChain,name=>createSparqlBuilder(serverProfile).allowsExtensionFunction(name)),
       ...(observation.allowedBifFunctions ?? []).map(name => `bif:${name.toLowerCase()}`).filter(name=>createSparqlBuilder(serverProfile).allowsExtensionFunction(name)),
     ]);
+    const observationWhere=[{kind:"values",variable:target,values:terms} satisfies SparqlPattern,...scopedWhere];
+    const directives=queryDirectives(root, view === FCT_VIEW_TYPES.DESCRIBE || root.attributes["sponger-on"] === "all", serverProfile);
+    if(observation.previewExpression && observation.previewInputExpression){
+      // Preview needs one jointly bound input/output pair, not a distinct
+      // population of every observation column. Keep the authoritative FCT
+      // scope and page VALUES unchanged, but bind only the two expressions
+      // that Preview consumes and stop at the first qualifying solution.
+      const permitted=new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
+      const operands=validateInlineFctExpression(observation.previewExpression,permitted,previewAllowedBifFunctions);
+      validateInlineFctExpression(observation.previewInputExpression,permitted,previewAllowedBifFunctions);
+      const previewInput=variable("previewInput");
+      const previewOutput=variable("previewOutput");
+      const previewWhere:SparqlPattern[]=[
+        ...observationWhere,
+        {kind:"bind",expression:termExpr({kind:"raw-term",value:`(${observation.previewInputExpression})`}),as:previewInput},
+        {kind:"bind",expression:termExpr({kind:"raw-term",value:`(${observation.previewExpression})`}),as:previewOutput},
+        {kind:"filter",expression:binary("&&",
+          {kind:"function",name:"BOUND",args:[termExpr(previewInput)]},
+          {kind:"function",name:"BOUND",args:[termExpr(previewOutput)]})},
+      ];
+      const projections:SparqlProjection[]=[
+        ...operands.map(id=>({expression:termExpr(variable(id)),as:variable(`previewOperand_${id}`)})),
+        {expression:termExpr(previewInput),as:previewInput},
+        {expression:termExpr(previewOutput),as:previewOutput},
+      ];
+      const query=buildSelectQuery({directives,distinct:false,projections,where:previewWhere,limit:1,preserveScopeBindings:true},iriContext);
+      return {query,view,limit:1,offset:0,timeoutMs,target:serializeTerm(target,iriContext),graphOnly:false,countOnly:false,statusBindings:state.statusBindings};
+    }
     const projections:SparqlProjection[]=[
       {expression:termExpr(target),as:variable("obsItem")},
       {expression:termExpr(actualSubject),as:variable("obsSubject")},
@@ -1967,20 +1995,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       {expression:termExpr(related),as:variable("obsValue")},
       ...(references.length===1 ? [{expression:termExpr(variable(references[0])),as:variable("obsInput")}] : []),
     ];
-    if(observation.previewExpression){
-      const permitted=new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
-      const operands = validateInlineFctExpression(observation.previewExpression,permitted,previewAllowedBifFunctions);
-      for (const id of operands) projections.push({expression:termExpr(variable(id)),as:variable(`previewOperand_${id}`)});
-      projections.push({expression:termExpr({kind:"raw-term",value:`(${observation.previewExpression})`}),as:variable("previewOutput")});
-    }
-    if(observation.previewInputExpression){
-      const permitted=new Set([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
-      validateInlineFctExpression(observation.previewInputExpression,permitted,previewAllowedBifFunctions);
-      projections.push({expression:termExpr({kind:"raw-term",value:`(${observation.previewInputExpression})`}),as:variable("previewInput")});
-    }
-    const observationWhere=[{kind:"values",variable:target,values:terms} satisfies SparqlPattern,...scopedWhere];
-    const query=buildSelectQuery({directives:queryDirectives(root, view === FCT_VIEW_TYPES.DESCRIBE || root.attributes["sponger-on"] === "all", serverProfile),distinct:true,projections,
-      where:observationWhere,limit:2501,preserveScopeBindings:true}, iriContext);
+    const query=buildSelectQuery({directives,distinct:true,projections,where:observationWhere,limit:2501,preserveScopeBindings:true},iriContext);
     return {query,
       view,limit:2501,offset:0,timeoutMs,target:serializeTerm(target, iriContext),graphOnly:false,countOnly:false,statusBindings:state.statusBindings};
   }

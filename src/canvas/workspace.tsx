@@ -136,7 +136,7 @@ export function MaestroWorkspace() {
       }
     };
     visit(workspace.queryTree.children);
-    rememberShortforms(labels);
+    rememberShortforms(labels, { allowNonSubjectLabels: true });
   }, [workspace.queryTree]);
   const browsePanePreference = useBrowsePanePreference();
   const [analyzeRibbonPanel, setAnalyzeRibbonPanel] = useState<"analytics" | "trail">("analytics");

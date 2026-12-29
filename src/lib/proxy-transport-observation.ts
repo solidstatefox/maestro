@@ -55,7 +55,7 @@ export async function observeProxyFetch(input: RequestInfo | URL, init?: Request
   }
   // The signal remains attached through response body consumption. Cancellation
   // is not inferred from the pending-query display or an upstream HTTP status.
-  if (/^\/proxy\/api\/(?:fct|sparql)(?:[/?]|$)/.test(url)) {
+  if (/\/proxy\/api\/(?:fct|sparql)(?:[/?]|$)/.test(url)) {
     const signal = proxyQuerySignal(init?.signal);
     init = { ...init, signal };
   }

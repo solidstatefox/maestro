@@ -25,13 +25,16 @@ function publish(state: ProxyTransportObservation["state"]) {
 }
 export async function observeProxyFetch(input: RequestInfo | URL, init?: RequestInit, transport: typeof fetch = fetch): Promise<Response> {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  if (!/^\/proxy\/api\//.test(url)) return transport(input, init);
+  if (!/\/proxy\/api\//.test(url)) return transport(input, init);
   if (/\/proxy\/api\/sparql(?:[/?]|$)/.test(url)) {
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    const generatedDebug = proxyDebugHeaders("sparql-proxy", "SparqlProxy");
-    for (const [name, value] of Object.entries(generatedDebug)) {
-      const key = name.toLowerCase();
-      if (!headers.has(key)) headers.set(key, value);
+    if (!headers.has("x-maestro-debug-source") || !headers.has("x-maestro-debug-component") ||
+        !headers.has("x-maestro-debug-request")) {
+      const generatedDebug = proxyDebugHeaders("sparql-proxy", "SparqlProxy");
+      for (const [name, value] of Object.entries(generatedDebug)) {
+        const key = name.toLowerCase();
+        if (!headers.has(key)) headers.set(key, value);
+      }
     }
     if (!headers.has("x-maestro-concurrency"))
       headers.set("x-maestro-concurrency", JSON.stringify(readMaestroConcurrency()));

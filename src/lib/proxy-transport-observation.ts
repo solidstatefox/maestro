@@ -45,7 +45,7 @@ export async function observeProxyFetch(input: RequestInfo | URL, init?: Request
       headers.set("x-maestro-url-parameter-timeout-ms", String(timeoutMs));
     // Empty values explicitly identify requests that have no operation clock
     // or foreground view scope; caller-provided values are always preserved.
-    for ( (const name of ["x-maestro-operation-clock", "x-maestro-view-ribbon", "x-maestro-view-tab"]) ) {
+    for (const name of ["x-maestro-operation-clock", "x-maestro-view-ribbon", "x-maestro-view-tab"]) {
       if (!headers.has(name)) headers.set(name, "");
     }
     init = { ...init, headers };

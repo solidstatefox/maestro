@@ -121,7 +121,10 @@ export function rememberShortforms(input: unknown, options: { allowNonSubjectLab
       changed = true;
     }
     if (label && label !== uri) {
-      if (options.allowNonSubjectLabels) uriToApplicationLabel.set(uri, true);
+      if (options.allowNonSubjectLabels && !uriToApplicationLabel.has(uri)) {
+        uriToApplicationLabel.set(uri, true);
+        changed = true;
+      }
       if (uriToLabel.get(uri) !== label) {
         uriToLabel.set(uri, label);
         changed = true;

@@ -369,7 +369,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
       if (active) {
         const storedLimit = readTensorEvidenceLimit(maestroStorageGet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY));
         setTensorEvidenceLimit(storedLimit);
-        if (!TENSOR_EVIDENCE_LIMIT_OPTIONS.includes(storedLimit)) setTensorEvidenceCustomLimits([storedLimit]);
+        if (!TENSOR_EVIDENCE_LIMIT_OPTIONS.some(limit => limit === storedLimit)) setTensorEvidenceCustomLimits([storedLimit]);
       }
     });
     return () => { active = false; };

@@ -1904,10 +1904,13 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         // relationship, use one synthetic root rdfs:label relationship.
         const predicateIri = "http://www.w3.org/2000/01/rdf-schema#label";
         const value = privateVariable("language_anchor");
-        where.push(
-          { kind: "triple", subject: variable(rootId), predicate: iriTerm(predicateIri), object: value },
-          emitLanguageFilter(value, "query-language-anchor-synthetic-label"),
-        );
+        where.push({
+          kind: "optional",
+          patterns: [
+            { kind: "triple", subject: variable(rootId), predicate: iriTerm(predicateIri), object: value },
+            emitLanguageFilter(value, "query-language-anchor-synthetic-label"),
+          ],
+        });
         languageFilterTrace = JSON.stringify({
           diagnosticSchema: "maestro-language-anchor-v1",
           language: selectedSheetLanguage,

@@ -425,7 +425,7 @@ export function PersonalPerspectives({ foregroundCoordinator, foregroundGenerati
       <TabsList aria-label="Bookmark pin status" className="mx-2 my-2 shrink-0 self-start"><TabsTrigger value="unpinned">Unpinned</TabsTrigger><TabsTrigger value="pinned">Pinned</TabsTrigger></TabsList>
       <TabsContent value={bookmarkTab} className="flex min-h-0 flex-1 flex-col overflow-hidden">{panel}</TabsContent>
     </Tabs> : panel}
-    <ConfirmAction open={Boolean(active&&scopeIsReady&&pendingRemoval?.signature===pageSignature)} onClose={()=>setPendingRemoval(null)} onConfirm={()=>{if(pendingRemoval?.signature===pageSignature)void remove(pendingRemoval.ids);}} title="Delete saved entries?" description={`Delete ${pendingRemoval?.ids.length??0} ${kind==="history"?"history":"bookmark"} entr${pendingRemoval?.ids.length===1?"y":"ies"}?`}/>
+    <ConfirmAction open={Boolean(active&&scopeIsReady&&pendingRemoval?.signature===pageSignature)} onClose={()=>setPendingRemoval(null)} onConfirm={()=>{if(pendingRemoval?.signature===pageSignature)void remove(pendingRemoval.ids);}} title="Delete saved entries?" description={`Delete ${pendingRemoval?.ids.length??0} ${kind==="history"?"history":"bookmark"} entr${pendingRemoval?.ids.length===1?"y":"ies"}?`} requireText="delete"/>
     <Dialog open={scopeIsReady && Boolean(appbarCandidate)} onOpenChange={open => {if (!open && !appbarBusy) setAppbarCandidate("");}}>
       <DialogContent><DialogHeader><DialogTitle>Pin bookmark to appbar</DialogTitle><DialogDescription>Choose the button tooltip and Lucide icon name. Maximum five bookmark buttons.</DialogDescription></DialogHeader>
         <label className="block text-sm">Tooltip<Input value={appbarTooltip} maxLength={120} onChange={e=>setAppbarTooltip(e.target.value)}/></label>

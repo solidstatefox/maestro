@@ -19,6 +19,7 @@ test("merge-values projection nodes are inserted through the Static Query API", 
   const response = read("src/canvas/utils/fct-response.ts");
   const body = response.slice(response.indexOf("export function mergeValuesQueryClone"), response.indexOf("export function parseListValuesXml"));
   assert.match(body, /fctQueryTreeApi\.insertNode/);
+  assert.match(body, /fctQueryTreeApi\.setQueryAttribute/);
   assert.match(body, /parseFctAuthoringTree/);
   assert.match(body, /serializeFctQuery\(apiTree\)/);
   assert.doesNotMatch(body, /createElementNS\(FCT_XML_NS, "(?:property|property-of|a)"\)/);

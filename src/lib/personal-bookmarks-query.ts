@@ -57,7 +57,7 @@ export function createPersonalBookmarksQuery(graphIri: string, endpointUrl: stri
       node("bb", "property", {
         iri: "ns1:my9lvb0i-1", label: "attribute (parsed)", derive: "regex",
         pattern: "^([^:]+):[\\s\\S]*$", capture: "1", pid: "ad", rid: "ai", isOptional: "true",
-      }, [node("bc", "value", { datatype: "string" })]),
+      }),
       node("b7", "property", { iri: "rdf:value", rid: "ae", isVisible: "false" }),
       node("be", "property", {
         iri: "ns1:my9m05pg-1", label: "domain", derive: "regex",

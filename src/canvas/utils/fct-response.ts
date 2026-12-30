@@ -1,5 +1,5 @@
 "use client";
-import {allocateLetterLeadingFctId, mergeFctNodeCounters} from "@/lib/fct-node-identity";
+import {allocateLetterLeadingFctId, mergeFctNodeCounters, VERSION_0_8} from "@/lib/fct-node-identity";
 import { resolveFacetIri } from "@/lib/fct-facet-iri";
 import { sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { browserLog } from "@/lib/maestro-client-logging";
@@ -128,6 +128,8 @@ export function mergeValuesQueryClone(xml: string, columns: readonly ListValuePr
   if (columns.length > 24) throw new Error("merge-values supports at most 24 projection columns.");
   // Projection relationships and their anchors are inserted through the Static Query API.
   let apiTree: FctQueryTree = parseFctAuthoringTree(new XMLSerializer().serializeToString(document));
+  apiTree = fctQueryTreeApi.setQueryAttribute(apiTree, "ctr", counter);
+  apiTree = fctQueryTreeApi.setQueryAttribute(apiTree, "version", VERSION_0_8);
   const viewParentId = (nodes: readonly FctQueryNode[], parentId: string | null = null): string | null | undefined => {
     for (const node of nodes) {
       if (node.name === "view") return parentId;
@@ -179,7 +181,7 @@ export function mergeValuesQueryClone(xml: string, columns: readonly ListValuePr
       continue;
     }
     for (const hop of hops) {
-      if (!/^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^`\\\\]+$/i.test(hop.iri))
+      if (!/^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(hop.iri))
         throw new Error("Invalid merge-values predicate IRI.");
     }
     const original = findExisting(hops);

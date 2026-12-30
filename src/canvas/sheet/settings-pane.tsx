@@ -837,7 +837,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <Label htmlFor="tensor-evidence-limit">Tensor evidence row budget</Label>
-                    <MaestroSelect id="tensor-evidence-limit" aria-label="Tensor evidence row budget" value={TENSOR_EVIDENCE_LIMIT_OPTIONS.some(size => size === tensorEvidenceLimit) ? tensorEvidenceLimit : "other"}
+                    <MaestroSelect id="tensor-evidence-limit" aria-label="Tensor evidence row budget" value={tensorEvidenceLimit}
                       onChange={(event) => {
                         if (event.currentTarget.value === "other") {
                           setTensorEvidenceCustomDraft(String(tensorEvidenceLimit));

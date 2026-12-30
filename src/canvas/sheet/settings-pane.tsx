@@ -441,6 +441,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     }
   };
   return (
+    <>
 <Sheet open={controlsSheetOpen} onOpenChange={(open) => {
           if (open) {
             // Each Sheet opening begins with both settings groups collapsed.
@@ -1113,7 +1114,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
               onChange={event => setTensorEvidenceCustomDraft(event.currentTarget.value)}/>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setTensorEvidenceOtherOpen(false)}>Cancel</Button>
-              <Button type="button" disabled={!/^\\d+$/.test(tensorEvidenceCustomDraft) || !Number.isSafeInteger(Number(tensorEvidenceCustomDraft)) || Number(tensorEvidenceCustomDraft) < 1}
+              <Button type="button" disabled={!/^\d+$/.test(tensorEvidenceCustomDraft) || !Number.isSafeInteger(Number(tensorEvidenceCustomDraft)) || Number(tensorEvidenceCustomDraft) < 1}
                 onClick={() => {
                   const limit = Number(tensorEvidenceCustomDraft);
                   if (!Number.isSafeInteger(limit) || limit < 1) return;
@@ -1128,5 +1129,6 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
           onConfirm={() => void deleteBookmarks()} title="Delete all Bookmarks?"
           description="Permanently delete all saved Bookmarks and their linked query data from your personal RDF store? This cannot be undone."
           action="Delete Bookmarks" requireText="delete"/>
+    </>
   );
 }

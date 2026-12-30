@@ -51,6 +51,7 @@ import { selectMaestroCapabilities } from "@/lib/app-lifecycle/access";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
 import { ErrorDetails } from "@/components/ui/error-details";
+import { ConfirmAction } from "@/components/ui/confirm-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
@@ -358,6 +359,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [masterLimit, setMasterLimit] = useState("none");
   const [recordDiscoveryLimits, setRecordDiscoveryLimits] = useState(readRecordGraphDiscoveryLimits);
   const [tensorEvidenceLimit, setTensorEvidenceLimit] = useState(DEFAULT_TENSOR_EVIDENCE_LIMIT);
+  const [deleteBookmarksDialogOpen, setDeleteBookmarksDialogOpen] = useState(false);
   useEffect(() => {
     let active = true;
     void initializeMaestroStorage().then(() => {
@@ -488,7 +490,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     <TooltipContent className="z-[100]">Bookmarks — show Bookmark records with a schema:identifier hash</TooltipContent>
                   </Tooltip>
                   <Button type="button" variant="outline" disabled={!historyBookmarkId || isDeletingCurrentHistory || isDeletingHistory || historyTransferBusy} onClick={() => void deleteCurrentQueryHistory()}>{isDeletingCurrentHistory ? "Deleting…" : "Delete"}</Button>
-                  <Button type="button" variant="outline" disabled={isDeletingHistory} onClick={() => void deleteBookmarks()}>{isDeletingHistory ? "Deleting…" : "Delete Bookmarks"}</Button>
+                  <Button type="button" variant="outline" disabled={isDeletingHistory} onClick={() => setDeleteBookmarksDialogOpen(true)}>{isDeletingHistory ? "Deleting…" : "Delete Bookmarks"}</Button>
                   <Button type="button" variant="outline" disabled={isExportingBookmarks || isImportingBookmarks} onClick={() => void exportBookmarks()}><Download className="mr-1 size-4" aria-hidden="true" />{isExportingBookmarks ? "Exporting…" : "Export Bookmarks"}</Button>
                   <Button type="button" variant="outline" disabled={isImportingBookmarks || isExportingBookmarks} onClick={() => bookmarkImportFileRef.current?.click()}><Upload className="mr-1 size-4" aria-hidden="true" />{isImportingBookmarks ? "Importing…" : "Import Bookmarks"}</Button>
                   <input ref={bookmarkImportFileRef} type="file" accept=".json,application/json" className="hidden" aria-label="Choose Bookmarks JSON export" onChange={(event) => { const file = event.target.files?.[0]; if (file) void importBookmarks(file); event.target.value = ""; }} />
@@ -1092,5 +1094,9 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
             </div>
           </SheetContent>
         </Sheet>
+        <ConfirmAction open={deleteBookmarksDialogOpen} onClose={() => setDeleteBookmarksDialogOpen(false)}
+          onConfirm={() => void deleteBookmarks()} title="Delete all Bookmarks?"
+          description="Permanently delete all saved Bookmarks and their linked query data from your personal RDF store? This cannot be undone."
+          action="Delete Bookmarks" requireText="delete"/>
   );
 }

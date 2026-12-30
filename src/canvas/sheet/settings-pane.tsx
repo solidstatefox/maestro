@@ -359,13 +359,18 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [masterLimit, setMasterLimit] = useState("none");
   const [recordDiscoveryLimits, setRecordDiscoveryLimits] = useState(readRecordGraphDiscoveryLimits);
   const [tensorEvidenceLimit, setTensorEvidenceLimit] = useState(DEFAULT_TENSOR_EVIDENCE_LIMIT);
+  const [tensorEvidenceCustomLimits, setTensorEvidenceCustomLimits] = useState<number[]>([]);
   const [tensorEvidenceOtherOpen, setTensorEvidenceOtherOpen] = useState(false);
   const [tensorEvidenceCustomDraft, setTensorEvidenceCustomDraft] = useState(String(DEFAULT_TENSOR_EVIDENCE_LIMIT));
   const [deleteBookmarksDialogOpen, setDeleteBookmarksDialogOpen] = useState(false);
   useEffect(() => {
     let active = true;
     void initializeMaestroStorage().then(() => {
-      if (active) setTensorEvidenceLimit(readTensorEvidenceLimit(maestroStorageGet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY)));
+      if (active) {
+        const storedLimit = readTensorEvidenceLimit(maestroStorageGet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY));
+        setTensorEvidenceLimit(storedLimit);
+        if (!TENSOR_EVIDENCE_LIMIT_OPTIONS.includes(storedLimit)) setTensorEvidenceCustomLimits([storedLimit]);
+      }
     });
     return () => { active = false; };
   }, []);
@@ -845,6 +850,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                         maestroStorageSet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY, String(limit));
                       }} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
                       {TENSOR_EVIDENCE_LIMIT_OPTIONS.map(size => <option key={size} value={size}>{size.toLocaleString()}</option>)}
+                      {tensorEvidenceCustomLimits.map(size => <option key={`custom-${size}`} value={size}>{size.toLocaleString()}</option>)}
                       <option value="other">Other…</option>
                     </MaestroSelect>
                   </div>
@@ -1118,6 +1124,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 onClick={() => {
                   const limit = Number(tensorEvidenceCustomDraft);
                   if (!Number.isSafeInteger(limit) || limit < 1) return;
+                  setTensorEvidenceCustomLimits(current => current.includes(limit) ? current : [...current, limit]);
                   setTensorEvidenceLimit(limit);
                   maestroStorageSet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY, String(limit));
                   setTensorEvidenceOtherOpen(false);

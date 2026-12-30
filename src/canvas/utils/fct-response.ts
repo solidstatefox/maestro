@@ -8,7 +8,7 @@ import { normalizeFctFacetItems } from "@/lib/fct-facet-normalization";
 
 
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
-import { snapshotFctQueryXml } from "@/lib/fct-query-api";
+import { fctQueryTreeApi, parseFctAuthoringTree, serializeFctQuery, snapshotFctQueryXml, type FctQueryNode, type FctQueryTree } from "@/lib/fct-query-api";
 import { toLabel, rememberShortforms } from "@/lib/uri-labels";
 import { rdfBindingKind } from "@/lib/bnode";
 
@@ -126,6 +126,46 @@ export function mergeValuesQueryClone(xml: string, columns: readonly ListValuePr
   view.setAttribute("offset", resources ? "0" : originalView.getAttribute("offset") || "0");
   carrier.appendChild(view);
   if (columns.length > 24) throw new Error("merge-values supports at most 24 projection columns.");
+  // Projection relationships and their anchors are inserted through the Static Query API.
+  let apiTree: FctQueryTree = parseFctAuthoringTree(new XMLSerializer().serializeToString(document));
+  apiTree = fctQueryTreeApi.setQueryAttribute(apiTree, "ctr", counter);
+  apiTree = fctQueryTreeApi.setQueryAttribute(apiTree, "version", VERSION_0_8);
+  const viewParentId = (nodes: readonly FctQueryNode[], parentId: string | null = null): string | null | undefined => {
+    for (const node of nodes) {
+      if (node.name === "view") return parentId;
+      const nested = viewParentId(node.children, node.id);
+      if (nested !== undefined) return nested;
+    }
+    return undefined;
+  };
+  const carrierParentId = resources ? null : viewParentId(apiTree.children);
+  if (!resources && carrierParentId === undefined) throw new Error("The merge-values query has no view carrier.");
+  const childrenAt = (tree: FctQueryTree, parentId: string | null): FctQueryNode[] => {
+    if (parentId === null) return tree.children;
+    const find = (nodes: readonly FctQueryNode[]): FctQueryNode | undefined => {
+      for (const node of nodes) {
+        if (node.id === parentId) return node;
+        const nested = find(node.children);
+        if (nested) return nested;
+      }
+      return undefined;
+    };
+    const parent = find(tree.children);
+    if (!parent) throw new Error("The merge-values projection carrier no longer exists.");
+    return parent.children;
+  };
+  const valuesFrom = (element: Element | undefined): FctQueryNode[] => element
+    ? Array.from(element.children).filter(child => child.localName === "value").map(value => ({
+        id: value.getAttribute("id") || "",
+        name: "value",
+        attributes: Array.from(value.attributes).reduce<Record<string, string>>((attributes, attribute) => {
+          attributes[attribute.name] = attribute.value;
+          return attributes;
+        }, {}),
+        text: value.textContent ?? "",
+        children: [],
+      }))
+    : [];
   for (const column of columns) {
     const hops = column.hops?.length ? column.hops : (column.path?.length ? column.path : [column.property]).map((iri, index) => ({
       iri, direction: index === 0 ? column.direction : "forward" as const,
@@ -133,39 +173,51 @@ export function mergeValuesQueryClone(xml: string, columns: readonly ListValuePr
     if (!hops.length || hops.length > 16) throw new Error("Invalid merge-values projection path length.");
     const ref = column.hops?.find(hop => hop.ref)?.ref;
     if (ref) {
-      const reference = document.createElementNS(FCT_XML_NS, "a");
-      reference.setAttribute("id", alloc());
-      reference.setAttribute("ref", ref);
-      reference.setAttribute("iri", hops[hops.length - 1].iri);
-      reference.setAttribute("direction", hops[0].direction);
-      carrier.appendChild(reference);
-      projectionIds?.push(reference.getAttribute("id")!);
+      const anchor: FctQueryNode = { id: "", name: "a", attributes: {
+        ref, iri: hops[hops.length - 1].iri, direction: hops[0].direction,
+      }, children: [] };
+      apiTree = fctQueryTreeApi.insertNode(apiTree, carrierParentId ?? null, anchor);
+      projectionIds?.push(childrenAt(apiTree, carrierParentId ?? null).at(-1)!.id);
       continue;
     }
-    const original = findExisting(hops);
-    let current: Element = carrier;
-    for (const [index, hop] of hops.entries()) {
-      if (!/^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(hop.iri)) throw new Error("Invalid merge-values predicate IRI.");
-      const node = document.createElementNS(FCT_XML_NS, hop.direction === "reverse" ? "property-of" : "property");
-      node.setAttribute("id", alloc());
-      node.setAttribute("iri", hop.iri);
-      if (hops.length > 1 && index === 0) node.setAttribute("column", "false");
-      current.appendChild(node);
-      current = node;
+    for (const hop of hops) {
+      if (!/^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(hop.iri))
+        throw new Error("Invalid merge-values predicate IRI.");
     }
-    if (original && !current.getAttribute("iri")?.startsWith("urn:maestro:derived:")) for (const value of Array.from(original.children).filter(child => child.localName === "value"))
-      current.appendChild(document.importNode(value, true));
+    const original = findExisting(hops);
+    let nested: FctQueryNode[] = valuesFrom(original);
+    for (let index = hops.length - 1; index >= 0; index--) {
+      const hop = hops[index];
+      nested = [{
+        id: "",
+        name: hop.direction === "reverse" ? "property-of" : "property",
+        attributes: {
+          iri: hop.iri,
+          ...(hops.length > 1 && index === 0 ? { column: "false" } : {}),
+        },
+        children: nested,
+      }];
+    }
+    apiTree = fctQueryTreeApi.insertNode(apiTree, carrierParentId ?? null, nested[0]);
+    let terminal = childrenAt(apiTree, carrierParentId ?? null).at(-1)!;
+    for (let index = 1; index < hops.length; index++) {
+      const expected = hops[index];
+      const child = terminal.children.find(candidate =>
+        candidate.attributes.iri === expected.iri &&
+        candidate.name === (expected.direction === "reverse" ? "property-of" : "property"));
+      if (!child) throw new Error("The Static Query API did not retain a projected relationship path.");
+      terminal = child;
+    }
     if (hops.length > 1) {
-      const anchor = document.createElementNS(FCT_XML_NS, "a");
-      anchor.setAttribute("id", alloc());
-      anchor.setAttribute("href", current.getAttribute("id")!);
-      carrier.appendChild(anchor);
-      projectionIds?.push(anchor.getAttribute("id")!);
-    } else projectionIds?.push(current.getAttribute("id")!);
+      const anchor: FctQueryNode = { id: "", name: "a", attributes: { href: terminal.id }, children: [] };
+      apiTree = fctQueryTreeApi.insertNode(apiTree, carrierParentId ?? null, anchor);
+      projectionIds?.push(childrenAt(apiTree, carrierParentId ?? null).at(-1)!.id);
+    } else {
+      projectionIds?.push(terminal.id);
+    }
   }
-  root.setAttribute("ctr", counter);
-  root.setAttribute("version", VERSION_0_8);
-  return new XMLSerializer().serializeToString(document);
+  return serializeFctQuery(apiTree);
+
 }
 
 /** Read the bounded, typed cells of the Maestro FCT list-values extension. */

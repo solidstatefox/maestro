@@ -45,7 +45,7 @@ export type GraphServerSoftware = {
   build?: string;
 };
 export type GraphServerReasoningCapabilities = {
-  complete: true;
+  complete: boolean;
   inferenceRuleSets: string[];
   sameAsValues: string[];
   ifpValues: string[];
@@ -81,7 +81,7 @@ export function isUnsupportedVirtuosoCapabilityError(error: unknown): boolean {
 }
 
 const EMPTY_REASONING_CAPABILITIES: GraphServerReasoningCapabilities = {
-  complete: true, inferenceRuleSets: [], sameAsValues: [], ifpValues: [],
+  complete: false, inferenceRuleSets: [], sameAsValues: [], ifpValues: [],
   spongerModes: [], spongerOnModes: [], customInferenceRuleSets: false, spongerPermissionDenied: false,
 };
 
@@ -395,6 +395,8 @@ const EMPTY_COMPILER_CAPABILITIES: GraphServerCompilerCapabilities = {
 export type GraphServerMetadata = {
   schemaVersion: 5; endpoint: string; discoveredAt: string; software: GraphServerSoftware;
   compilerCapabilities: GraphServerCompilerCapabilities;
+  /** Basic probes that have not completed; their false values mean "unknown". */
+  unprobedCompilerCapabilities?: BasicCompilerCapability[];
   reasoning: GraphServerReasoningCapabilities;
   bif: { complete: boolean; functionCount: number; registryFunctionCount?: number; registryEntries?: BifRegistryEntry[];
     functions: BifFunctionMetadata[]; issues?: { index: number; name: string; reason: string }[] };
@@ -493,26 +495,40 @@ function makeBifFunction(row: BifRow, metadataLength: number, aliasCount: number
  * vector through constant-index aref calls, not a variable index. */
 export type BifCatalogProgress = { functions: BifFunctionMetadata[]; functionCount: number; completedCount: number };
 export type BifCatalogBatchError = { phase: "discovery" | "metadata"; start: number; end: number; error: unknown };
-export async function discoverGraphServerCompilerCapabilities(endpoint: string, signal?: AbortSignal,
-  transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<GraphServerCompilerCapabilities> {
-  type BooleanCompilerCapability = "iriRank" | "bifContains" | "bifVector" | "bifSearchExcerpt";
-  const probes: Array<[BooleanCompilerCapability, string]> = [
-    ["iriRank", "SELECT (<LONG::IRI_RANK>(<urn:maestro:iri-rank-probe>) AS ?value) WHERE {} LIMIT 1"],
-    ["bifContains", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT ?value WHERE { ?s ?p ?value . ?value bif:contains '\"MAESTRO_PROBE\"' } LIMIT 1"],
-    ["bifVector", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:length(bif:vector('MAESTRO_PROBE')) AS ?value) WHERE {} LIMIT 1"],
-    ["bifSearchExcerpt", "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:search_excerpt(bif:vector('MAESTRO_PROBE'), 'MAESTRO_PROBE') AS ?value) WHERE {} LIMIT 1"],
-  ];
-  const found = { ...EMPTY_COMPILER_CAPABILITIES };
-  for (const [capability, query] of probes) {
+export type BasicCompilerCapability = "iriRank" | "bifContains" | "bifVector" | "bifSearchExcerpt";
+
+const BASIC_COMPILER_PROBES: Record<BasicCompilerCapability, string> = {
+  iriRank: "SELECT (<LONG::IRI_RANK>(<urn:maestro:iri-rank-probe>) AS ?value) WHERE {} LIMIT 1",
+  bifContains: "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT ?value WHERE { ?s ?p ?value . ?value bif:contains '\"MAESTRO_PROBE\"' } LIMIT 1",
+  bifVector: "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:length(bif:vector('MAESTRO_PROBE')) AS ?value) WHERE {} LIMIT 1",
+  bifSearchExcerpt: "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:search_excerpt(bif:vector('MAESTRO_PROBE'), 'MAESTRO_PROBE') AS ?value) WHERE {} LIMIT 1",
+};
+const BASIC_COMPILER_CAPABILITIES = Object.keys(BASIC_COMPILER_PROBES) as BasicCompilerCapability[];
+
+/** Probe one at a time. The first failure that is not "unsupported" stops the run,
+ * so a throttled endpoint gets no further requests; the rest stay unprobed. */
+async function probeBasicCompilerCapabilities(endpoint: string, names: readonly BasicCompilerCapability[],
+  signal: AbortSignal | undefined, transport: SparqlTransport, requestTimeoutMs: number) {
+  const found: Partial<Record<BasicCompilerCapability, boolean>> = {};
+  let error: unknown;
+  for (const name of names) {
     signal?.throwIfAborted();
-    try { await select(endpoint, query, signal, transport, requestTimeoutMs); found[capability] = true; }
-    catch (error) {
-      if (signal?.aborted) throw error;
-      if (isUnsupportedVirtuosoCapabilityError(error)) { found[capability] = false; continue; }
-      throw error;
+    try { await select(endpoint, BASIC_COMPILER_PROBES[name], signal, transport, requestTimeoutMs); found[name] = true; }
+    catch (caught) {
+      if (signal?.aborted) throw caught;
+      if (isUnsupportedVirtuosoCapabilityError(caught)) { found[name] = false; continue; }
+      error = caught;
+      break;
     }
   }
-  return found;
+  return { found, unprobed: names.filter(name => found[name] === undefined), error };
+}
+
+export async function discoverGraphServerCompilerCapabilities(endpoint: string, signal?: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<GraphServerCompilerCapabilities> {
+  const result = await probeBasicCompilerCapabilities(endpoint, BASIC_COMPILER_CAPABILITIES, signal, transport, requestTimeoutMs);
+  if (result.error) throw result.error;
+  return { ...EMPTY_COMPILER_CAPABILITIES, ...result.found };
 }
 
 /** Positive feature probe for the WDQS-compatible Wikibase label SERVICE.
@@ -537,19 +553,6 @@ export async function discoverWikibaseLabelServiceCapability(endpoint: string, s
   }
 }
 
-/** Re-run only the vendor identity/version probes when metadata is served from cache.
- * This populates the diagnostic response log without repeating capability discovery. */
-async function captureCachedGraphServerIdentityResponses(
-  endpoint: string, signal: AbortSignal, transport: SparqlTransport,
-  requestTimeoutMs: number, onIdentityResponse?: (entry: GraphServerIdentityResponse) => void,
-): Promise<void> {
-  const virtuoso = await tryVirtuosoSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse);
-  if (virtuoso) return;
-  const qlever = await qleverSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse).catch(() => null);
-  if (qlever) return;
-  await graphDbSoftware(endpoint, signal, transport, requestTimeoutMs, onIdentityResponse).catch(() => null);
-}
-
 export async function introspectGraphServerMetadata(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   onSoftware?: (software: GraphServerSoftware) => void,
@@ -569,6 +572,9 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   let reasoning: GraphServerReasoningCapabilities = baseMetadata?.reasoning ?? EMPTY_REASONING_CAPABILITIES;
   let compilerCapabilities: GraphServerCompilerCapabilities = baseMetadata?.compilerCapabilities ?? EMPTY_COMPILER_CAPABILITIES;
 
+  let unprobed: BasicCompilerCapability[] = baseMetadata?.unprobedCompilerCapabilities ?? [];
+  const unprobedField = () => unprobed.length ? { unprobedCompilerCapabilities: unprobed } : {};
+
   if (!baseMetadata) {
     // Implemented recognizers follow the supplied priority: Virtuoso (#1), QLever (#9), GraphDB (#12).
     // Products without probes remain gaps; Blazegraph (#11) lacks a qualifying unauthenticated version response.
@@ -585,6 +591,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     }
     onSoftware?.(software);
     if (!/virtuoso/i.test(software.product)) {
+      reasoning = { ...EMPTY_REASONING_CAPABILITIES, complete: true };
       const wikibaseLabelService = /qlever/i.test(software.product)
         ? await discoverWikibaseLabelServiceCapability(endpoint, signal, transport, requestTimeoutMs)
         : false;
@@ -597,11 +604,9 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       await onCheckpoint?.(metadata);
       return metadata;
     }
-    onPhase?.("Probing inference, Same As, IFP and Sponger options");
-    reasoning = await discoverGraphServerReasoningCapabilities(endpoint, signal, transport, requestTimeoutMs);
-    onPhase?.("Probing optional SPARQL compiler capabilities");
-    compilerCapabilities = {
-      ...await discoverGraphServerCompilerCapabilities(endpoint, signal, transport, requestTimeoutMs),
+    onPhase?.("Probing basic SPARQL compiler capabilities");
+    reasoning = EMPTY_REASONING_CAPABILITIES;
+    const reasoningFields = {
       inferenceRuleSets: reasoning.inferenceRuleSets,
       sameAsValues: reasoning.sameAsValues,
       ifpValues: reasoning.ifpValues,
@@ -609,6 +614,16 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       spongerOnModes: reasoning.spongerOnModes,
       customInferenceRuleSets: reasoning.customInferenceRuleSets,
     };
+    // Keep the identity even if a later request is throttled, aborted or fails.
+    await onCheckpoint?.({ schemaVersion: 5, endpoint, discoveredAt, software, reasoning,
+      compilerCapabilities: { ...EMPTY_COMPILER_CAPABILITIES, ...reasoningFields },
+      unprobedCompilerCapabilities: BASIC_COMPILER_CAPABILITIES,
+      bif: { complete: false, functionCount: 0, registryEntries: [], functions: [], issues: [] },
+      responseDigest: await digestText([identityResponseDigest, JSON.stringify(software)].join("\n")),
+      metadataDigest });
+    const basic = await probeBasicCompilerCapabilities(endpoint, BASIC_COMPILER_CAPABILITIES, signal, transport, requestTimeoutMs);
+    unprobed = basic.unprobed;
+    compilerCapabilities = { ...EMPTY_COMPILER_CAPABILITIES, ...basic.found, ...reasoningFields };
   } else {
     onSoftware?.(software);
   }
@@ -618,7 +633,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     return metadata;
   }
   if (!includeBifCatalog) {
-    const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
+    const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,...unprobedField(),
       bif: { complete: false, functionCount: 0, registryEntries: [] as BifRegistryEntry[],
         functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText([identityResponseDigest, JSON.stringify(software),
@@ -633,7 +648,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const reason = error instanceof Error ? error.message : String(error);
     const issue = {index:-1,name:"",reason};
     onBifBatchError?.({phase:"discovery",start:-1,end:-1,error});
-    const payload = {schemaVersion:5 as const,endpoint,discoveredAt,software,reasoning,compilerCapabilities,
+    const payload = {schemaVersion:5 as const,endpoint,discoveredAt,software,reasoning,compilerCapabilities,...unprobedField(),
       bif:{complete:false,functionCount:0,registryEntries:[] as BifRegistryEntry[],
         functions:[] as BifFunctionMetadata[],issues:[issue]},
       responseDigest:await digestText([responseDigest,reason].join("\\n"))};
@@ -654,7 +669,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   // Identity/version came from the successful Virtuoso probe above.
   // Do not infer it again from the registry count response.
   if (count === 0) {
-    const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
+    const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,...unprobedField(),
       bif: { complete: true, functionCount: 0, registryFunctionCount: 0, registryEntries: [] as BifRegistryEntry[],
         functions: [] as BifFunctionMetadata[], issues: [] as {index:number;name:string;reason:string}[] },
       responseDigest: await digestText(countResult.__responseDigest ?? "") };
@@ -671,7 +686,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   const responseDigests = [identityResponseDigest, countResult.__responseDigest ?? ""].filter(Boolean);
   const registryEntries: BifRegistryEntry[] = [];
   const persistCheckpoint = async (functions: BifFunctionMetadata[]) => {
-    const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
+    const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,...unprobedField(),
       bif: { complete: false, functionCount: functions.length, registryFunctionCount: count,
         registryEntries: [...registryEntries], functions, issues: [...bifIssues] },
       responseDigest: await digestText(responseDigests.join("\n")) };
@@ -814,7 +829,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
       onBifBatchError?.({phase:"metadata",start:index,end:index,error});
     }
   }
-  const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,
+  const payload = { schemaVersion: 5 as const, endpoint, discoveredAt, software, reasoning, compilerCapabilities,...unprobedField(),
     bif: { complete: bifIssues.length === 0 && functions.length === count, functionCount: functions.length,
       registryFunctionCount: count, registryEntries, functions, issues: bifIssues },
     responseDigest: await digestText(responseDigests.join("\n")) };
@@ -824,6 +839,22 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
 }
 const graphServerMetadataCache = new Map<string, GraphServerMetadata>();
 const graphServerMetadataLoads = new Map<string, Promise<GraphServerMetadata>>();
+const resumedBasicProbes = new Set<string>();
+
+/** Finish only the basic probes a stored record is still missing, once per page session. */
+async function resumeBasicProbes(metadata: GraphServerMetadata, signal: AbortSignal, transport: SparqlTransport,
+  requestTimeoutMs: number, scope: MaestroQueryScope): Promise<GraphServerMetadata> {
+  const missing = metadata.unprobedCompilerCapabilities ?? [];
+  if (!missing.length || resumedBasicProbes.has(metadata.endpoint)) return metadata;
+  resumedBasicProbes.add(metadata.endpoint);
+  const basic = await probeBasicCompilerCapabilities(metadata.endpoint, missing, signal, transport, requestTimeoutMs);
+  if (basic.unprobed.length === missing.length) return metadata;
+  const updated: GraphServerMetadata = { ...metadata, unprobedCompilerCapabilities: basic.unprobed,
+    compilerCapabilities: { ...metadata.compilerCapabilities, ...basic.found },
+    responseDigest: await digestText([metadata.responseDigest, JSON.stringify(basic.found)].join("\n")) };
+  await storeGraphServerMetadata(updated, signal, scope, true);
+  return updated;
+}
 const GRAPH_METADATA_INDEXEDDB_DIAGNOSTIC = "STATE OF THE INDEXDB GRAPHMETADATA";
 const GRAPH_SERVER_METADATA_STORAGE_PREFIX = "maestro-graph-server-metadata-v5:";
 function graphServerMetadataStorageKey(endpoint: string): string {
@@ -838,7 +869,7 @@ export function getCachedGraphServerMetadata(endpoint: string): GraphServerMetad
 
 /** Hydrate or replace the process-local catalog from a validated source. */
 export function rememberGraphServerMetadata(metadata: GraphServerMetadata): void {
-  if (metadata.schemaVersion !== 5 || metadata.reasoning?.complete !== true || metadata.bif.functionCount !== metadata.bif.functions.length)
+  if (metadata.schemaVersion !== 5 || metadata.bif.functionCount !== metadata.bif.functions.length)
     throw new Error("Graph Server metadata must have a consistent validated BIF function count before caching.");
   graphServerMetadataCache.set(metadata.endpoint.trim(), metadata);
   const profile: GraphServerCompilerProfile = { endpoint: metadata.endpoint, software: metadata.software,
@@ -861,7 +892,7 @@ function validateGraphServerMetadata(metadata: GraphServerMetadata, endpoint: st
         !["iriRank","bifContains","bifVector","bifSearchExcerpt","customInferenceRuleSets","wikibaseLabelService"].every(key => typeof metadata.compilerCapabilities?.[key as keyof GraphServerCompilerCapabilities] === "boolean") ||
         !["inferenceRuleSets","sameAsValues","ifpValues","spongerModes","spongerOnModes"].every(key => Array.isArray(metadata.compilerCapabilities?.[key as keyof GraphServerCompilerCapabilities]))
       )) ||
-      metadata.reasoning?.complete !== true || !Array.isArray(metadata.reasoning.inferenceRuleSets) || !Array.isArray(metadata.reasoning.sameAsValues) || !Array.isArray(metadata.reasoning.ifpValues) || !Array.isArray(metadata.reasoning.spongerModes) || typeof metadata.bif?.complete !== "boolean" || !Array.isArray(metadata.bif.functions) ||
+      typeof metadata.reasoning?.complete !== "boolean" || !Array.isArray(metadata.reasoning.inferenceRuleSets) || !Array.isArray(metadata.reasoning.sameAsValues) || !Array.isArray(metadata.reasoning.ifpValues) || !Array.isArray(metadata.reasoning.spongerModes) || typeof metadata.bif?.complete !== "boolean" || !Array.isArray(metadata.bif.functions) ||
       metadata.bif.functionCount !== metadata.bif.functions.length ||
       (metadata.bif.registryFunctionCount !== undefined && (!Number.isSafeInteger(metadata.bif.registryFunctionCount) || metadata.bif.registryFunctionCount < metadata.bif.functionCount))) return Promise.resolve(false);
   // metadataDigest identifies the discovery run and is intentionally invariant
@@ -906,6 +937,35 @@ export async function storeGraphServerMetadata(metadata: GraphServerMetadata, si
   }
 }
 
+/** Run the explicitly requested reasoning and Sponger probes against already hydrated metadata. */
+export async function probeGraphServerOptionalCapabilities(endpoint: string, signal: AbortSignal,
+  transport: SparqlTransport = attributedSparqlFetch,
+  scope: MaestroQueryScope = {tab:"view",ribbon:"perspectives"}): Promise<GraphServerMetadata> {
+  const key = endpoint.trim();
+  const metadata = getCachedGraphServerMetadata(key);
+  if (!metadata) throw new Error("Graph Server metadata must be hydrated before optional capabilities can be probed.");
+  if (!/virtuoso/i.test(metadata.software.product))
+    throw new Error("Optional inference and Sponger probes are currently available only for Virtuoso.");
+  signal.throwIfAborted();
+  const reasoning = await discoverGraphServerReasoningCapabilities(key, signal, transport);
+  signal.throwIfAborted();
+  const compilerCapabilities = {
+    ...metadata.compilerCapabilities,
+    inferenceRuleSets: reasoning.inferenceRuleSets,
+    sameAsValues: reasoning.sameAsValues,
+    ifpValues: reasoning.ifpValues,
+    spongerModes: reasoning.spongerModes,
+    spongerOnModes: reasoning.spongerOnModes,
+    customInferenceRuleSets: reasoning.customInferenceRuleSets,
+  };
+  const responseDigest = await digestText([metadata.responseDigest, JSON.stringify(reasoning)].join("\n"));
+  const updated: GraphServerMetadata = {
+    ...metadata, reasoning, compilerCapabilities, responseDigest,
+  };
+  await storeGraphServerMetadata(updated, signal, scope, true);
+  return updated;
+}
+
 /** Load endpoint metadata from the cascading stores before discovering it.
  * Reads run in reverse persistence order: memory -> IndexedDB -> Personal Graph
  * Server -> proxy/live endpoint. Explicit refresh bypasses completed caches. */
@@ -931,9 +991,8 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
       onPhase?.("Using validated in-memory Graph Server metadata");
       return cached;
     };
-    return onIdentityResponse
-      ? captureCachedGraphServerIdentityResponses(key, signal ?? new AbortController().signal, transport, requestTimeoutMs, onIdentityResponse).then(notifyCached)
-      : Promise.resolve(notifyCached());
+    notifyCached();
+    return resumeBasicProbes(cached, signal ?? new AbortController().signal, transport, requestTimeoutMs, scope);
   }
   const requestSignal = signal ?? new AbortController().signal;
   const pending = (async () => {
@@ -961,14 +1020,13 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
         });
         if (valid) {
           requestSignal.throwIfAborted();
-          if (onIdentityResponse) await captureCachedGraphServerIdentityResponses(key, requestSignal, transport, requestTimeoutMs, onIdentityResponse);
           rememberGraphServerMetadata(parsed);
           onSoftware?.(parsed.software);
           onBifProgress?.({functions:parsed.bif.functions,
             functionCount:parsed.bif.registryFunctionCount ?? parsed.bif.functionCount,
             completedCount:parsed.bif.functions.length});
           onPhase?.("Using validated IndexedDB Graph Server metadata");
-          return parsed;
+          return resumeBasicProbes(parsed, requestSignal, transport, requestTimeoutMs, scope);
         }
       } catch (error) {
         browserLog.error("graph.metadata.indexeddb.decode-or-validation-error", { error });
@@ -980,7 +1038,6 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
       const personal = await retryMetadataOperation(() => readPersistedGraphServerMetadata(key, requestSignal, scope), requestSignal);
       if (personal && await validateGraphServerMetadata(personal, key)) {
         requestSignal.throwIfAborted();
-        if (onIdentityResponse) await captureCachedGraphServerIdentityResponses(key, requestSignal, transport, requestTimeoutMs, onIdentityResponse);
         try {
           await retryMetadataOperation(() =>
             maestroStorageSetPersistent(graphServerMetadataStorageKey(key), encodePersistedMetadata(personal), true), requestSignal);
@@ -994,7 +1051,7 @@ export function loadGraphServerMetadata(endpoint: string, signal?: AbortSignal,
           functionCount:personal.bif.registryFunctionCount ?? personal.bif.functionCount,
           completedCount:personal.bif.functions.length});
         onPhase?.("Using validated Personal Graph Server metadata");
-        return personal;
+        return resumeBasicProbes(personal, requestSignal, transport, requestTimeoutMs, scope);
       }
     } catch (error) {
       if (requestSignal.aborted) throw error;
@@ -1239,6 +1296,40 @@ export async function loadGraphServerBifCatalog(endpoint: string, options: {
  * A refresh joins an existing load instead of launching a second introspection;
  * when idle, it deliberately bypasses completed caches and replaces the catalog.
  */
+async function readStoredGraphServerMetadata(endpoint: string, signal: AbortSignal,
+  scope: MaestroQueryScope): Promise<GraphServerMetadata | null> {
+  try {
+    const local = await maestroStorageGetPersistent(graphServerMetadataStorageKey(endpoint), true);
+    const parsed = local ? decodePersistedMetadata(local) : await readPersistedGraphServerMetadata(endpoint, signal, scope);
+    return parsed && await validateGraphServerMetadata(parsed, endpoint) ? parsed : null;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return null;
+  }
+}
+
+/** A refresh runs only the basic probes, so it must not erase what was probed on request.
+ * Results are dropped when the server software has changed. */
+function carryProbedResults(earlier: GraphServerMetadata | null, next: GraphServerMetadata,
+  includeBifCatalog: boolean): GraphServerMetadata {
+  if (!earlier || earlier.software.product !== next.software.product ||
+      earlier.software.version !== next.software.version) return next;
+  const compilerCapabilities = { ...next.compilerCapabilities };
+  const unprobed = (next.unprobedCompilerCapabilities ?? []).filter(name => {
+    if (earlier.unprobedCompilerCapabilities?.includes(name)) return true;
+    compilerCapabilities[name] = earlier.compilerCapabilities[name];
+    return false;
+  });
+  const reasoning = earlier.reasoning.complete ? earlier.reasoning : next.reasoning;
+  if (earlier.reasoning.complete) Object.assign(compilerCapabilities, {
+    inferenceRuleSets: reasoning.inferenceRuleSets, sameAsValues: reasoning.sameAsValues,
+    ifpValues: reasoning.ifpValues, spongerModes: reasoning.spongerModes,
+    spongerOnModes: reasoning.spongerOnModes, customInferenceRuleSets: reasoning.customInferenceRuleSets,
+  });
+  return { ...next, reasoning, compilerCapabilities, unprobedCompilerCapabilities: unprobed,
+    bif: includeBifCatalog ? next.bif : earlier.bif };
+}
+
 export function refreshGraphServerMetadata(endpoint: string, signal: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch,
   onSoftware?: (software: GraphServerSoftware) => void,
@@ -1255,9 +1346,11 @@ export function refreshGraphServerMetadata(endpoint: string, signal: AbortSignal
   forgetGraphServerCompilerProfile(key);
   const pending = (async () => {
     signal.throwIfAborted();
-    const refreshed = await introspectGraphServerMetadata(key, signal, transport,
+    const earlier = getCachedGraphServerMetadata(key) ?? await readStoredGraphServerMetadata(key, signal, scope);
+    const keep = (next: GraphServerMetadata) => carryProbedResults(earlier, next, includeBifCatalog);
+    const refreshed = keep(await introspectGraphServerMetadata(key, signal, transport,
       onSoftware, onBifProgress, onBifBatchError, requestTimeoutMs, undefined,
-      checkpoint => storeGraphServerMetadata(checkpoint, signal, scope, true), includeBifCatalog);
+      checkpoint => storeGraphServerMetadata(keep(checkpoint), signal, scope, true), includeBifCatalog));
     signal.throwIfAborted();
     const previous=graphServerMetadataCache.get(key);
     if(previous?.responseDigest===refreshed.responseDigest){

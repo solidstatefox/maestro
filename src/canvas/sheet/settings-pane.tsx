@@ -41,7 +41,7 @@ import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
-import { loadGraphServerMetadata, type GraphServerMetadata, type GraphServerIdentityResponse } from "@/lib/server-metadata";
+import { loadGraphServerMetadata, probeGraphServerOptionalCapabilities, type GraphServerMetadata, type GraphServerIdentityResponse } from "@/lib/server-metadata";
 import { getCachedGraphServerCompilerProfile, getGraphServerCompilerProfileRevision, subscribeGraphServerCompilerProfileCache } from "@/lib/graph-server-compiler-profile-cache";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { Switch } from "@/components/ui/switch";
@@ -51,6 +51,7 @@ import { selectMaestroCapabilities } from "@/lib/app-lifecycle/access";
 import { createMaestroViewDiscoveryController } from "@/lib/app-lifecycle/view-discovery";
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
 import { ErrorDetails } from "@/components/ui/error-details";
+import { ConfirmAction } from "@/components/ui/confirm-action";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 // SPARQL shares enough query syntax with SQL for useful keyword/string highlighting.
@@ -151,6 +152,8 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [graphMetadataError, setGraphMetadataError] = useState("");
   const [graphMetadataClock, setGraphMetadataClock] = useState<MaestroOperationClock | null>(null);
   const [graphMetadataRetry, setGraphMetadataRetry] = useState(0);
+  const [optionalProbeBusy, setOptionalProbeBusy] = useState(false);
+  const [optionalProbeError, setOptionalProbeError] = useState("");
   const [identityResponseLog, setIdentityResponseLog] = useState<GraphServerIdentityResponse[]>([]);
   const [graphMetadataActor] = useState(() => createMaestroViewDiscoveryController<GraphServerMetadata>("maestro-graph-server-metadata", "graph-server-metadata"));
   const graphMetadataSnapshot = useSyncExternalStore(graphMetadataActor.subscribe, graphMetadataActor.getSnapshot, graphMetadataActor.getSnapshot);
@@ -191,8 +194,8 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   // Never display capabilities from a different endpoint during selection
   // changes or while an older metadata object is being hydrated.
   const effectiveGraphMetadata =
-    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 5 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint ? selectedGraphServer.metadata : null) ??
-    (discoveredGraphMetadata?.endpoint === graphMetadataEndpoint ? discoveredGraphMetadata : null);
+    (discoveredGraphMetadata?.endpoint === graphMetadataEndpoint ? discoveredGraphMetadata : null) ??
+    (selectedGraphServer && selectedGraphServer.metadata?.schemaVersion === 5 && selectedGraphServer.metadata?.endpoint === graphMetadataEndpoint ? selectedGraphServer.metadata : null);
   const reasoningCapabilities = effectiveGraphMetadata?.reasoning ?? null;
   const compilerProfileRevision = useSyncExternalStore(subscribeGraphServerCompilerProfileCache,
     getGraphServerCompilerProfileRevision, getGraphServerCompilerProfileRevision);
@@ -209,7 +212,11 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     ? getCachedGraphServerCompilerProfile(graphMetadataEndpoint) : null,
     [graphMetadataEndpoint, compilerProfileRevision]);
   const isVirtuosoProfile = /virtuoso/i.test(effectiveGraphMetadata?.software.product ?? "");
-  const compilerChecks = effectiveGraphMetadata?.compilerCapabilities ?? null;
+  // An unprobed capability is unknown (amber), not unsupported (red).
+  const compilerChecks: Partial<GraphServerMetadata["compilerCapabilities"]> | null = effectiveGraphMetadata ? {
+    ...effectiveGraphMetadata.compilerCapabilities,
+    ...Object.fromEntries((effectiveGraphMetadata.unprobedCompilerCapabilities ?? []).map(name => [name, undefined])),
+  } : null;
   const compilerStatus = (ok: boolean | undefined): "green" | "red" | "amber" =>
     ok === true ? "green" : ok === false ? "red" : "amber";
   const compilerStatusClass = (status: "green" | "red" | "amber") =>
@@ -352,10 +359,18 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [masterLimit, setMasterLimit] = useState("none");
   const [recordDiscoveryLimits, setRecordDiscoveryLimits] = useState(readRecordGraphDiscoveryLimits);
   const [tensorEvidenceLimit, setTensorEvidenceLimit] = useState(DEFAULT_TENSOR_EVIDENCE_LIMIT);
+  const [tensorEvidenceCustomLimits, setTensorEvidenceCustomLimits] = useState<number[]>([]);
+  const [tensorEvidenceOtherOpen, setTensorEvidenceOtherOpen] = useState(false);
+  const [tensorEvidenceCustomDraft, setTensorEvidenceCustomDraft] = useState(String(DEFAULT_TENSOR_EVIDENCE_LIMIT));
+  const [deleteBookmarksDialogOpen, setDeleteBookmarksDialogOpen] = useState(false);
   useEffect(() => {
     let active = true;
     void initializeMaestroStorage().then(() => {
-      if (active) setTensorEvidenceLimit(readTensorEvidenceLimit(maestroStorageGet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY)));
+      if (active) {
+        const storedLimit = readTensorEvidenceLimit(maestroStorageGet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY));
+        setTensorEvidenceLimit(storedLimit);
+        if (!TENSOR_EVIDENCE_LIMIT_OPTIONS.some(limit => limit === storedLimit)) setTensorEvidenceCustomLimits([storedLimit]);
+      }
     });
     return () => { active = false; };
   }, []);
@@ -401,7 +416,37 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     setPendingRecordDescriptionLimit(limit);
     applyBlankNodeLimits({ ...readBlankNodeRecordLimits(), window: limit, rows: limit });
   };
+  const runOptionalCapabilityProbe = async () => {
+    if (!graphMetadataEndpoint || optionalProbeBusy) return;
+    const controller = new AbortController();
+    const clock = createMaestroOperationClock();
+    setOptionalProbeBusy(true);
+    setOptionalProbeError("");
+    setGraphMetadataPhase("Probing inference, Same As, IFP and Sponger options");
+    try {
+      const transport = (input: RequestInfo | URL, init: RequestInit) => {
+        const headers = new Headers(init.headers);
+        headers.set("X-Maestro-Operation-Clock", clock.id);
+        headers.set("X-Maestro-Workspace-Id", workspace.queryWorkspaceId);
+        return maestroQueryFetch(input, { ...init, headers });
+      };
+      const metadata = await probeGraphServerOptionalCapabilities(graphMetadataEndpoint, controller.signal,
+        transport, { tab: "view", ribbon: "perspectives" });
+      setDiscoveredGraphMetadata(metadata);
+      setGraphMetadataPhase("Optional capability probing complete");
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        const message = error instanceof Error ? error.message : String(error);
+        setOptionalProbeError(message);
+        setGraphMetadataPhase("Optional capability probing failed");
+      }
+    } finally {
+      clock.dispose();
+      setOptionalProbeBusy(false);
+    }
+  };
   return (
+    <>
 <Sheet open={controlsSheetOpen} onOpenChange={(open) => {
           if (open) {
             // Each Sheet opening begins with both settings groups collapsed.
@@ -453,7 +498,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     <TooltipContent className="z-[100]">Bookmarks — show Bookmark records with a schema:identifier hash</TooltipContent>
                   </Tooltip>
                   <Button type="button" variant="outline" disabled={!historyBookmarkId || isDeletingCurrentHistory || isDeletingHistory || historyTransferBusy} onClick={() => void deleteCurrentQueryHistory()}>{isDeletingCurrentHistory ? "Deleting…" : "Delete"}</Button>
-                  <Button type="button" variant="outline" disabled={isDeletingHistory} onClick={() => void deleteBookmarks()}>{isDeletingHistory ? "Deleting…" : "Delete Bookmarks"}</Button>
+                  <Button type="button" variant="outline" disabled={isDeletingHistory} onClick={() => setDeleteBookmarksDialogOpen(true)}>{isDeletingHistory ? "Deleting…" : "Delete Bookmarks"}</Button>
                   <Button type="button" variant="outline" disabled={isExportingBookmarks || isImportingBookmarks} onClick={() => void exportBookmarks()}><Download className="mr-1 size-4" aria-hidden="true" />{isExportingBookmarks ? "Exporting…" : "Export Bookmarks"}</Button>
                   <Button type="button" variant="outline" disabled={isImportingBookmarks || isExportingBookmarks} onClick={() => bookmarkImportFileRef.current?.click()}><Upload className="mr-1 size-4" aria-hidden="true" />{isImportingBookmarks ? "Importing…" : "Import Bookmarks"}</Button>
                   <input ref={bookmarkImportFileRef} type="file" accept=".json,application/json" className="hidden" aria-label="Choose Bookmarks JSON export" onChange={(event) => { const file = event.target.files?.[0]; if (file) void importBookmarks(file); event.target.value = ""; }} />
@@ -794,12 +839,19 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                     <Label htmlFor="tensor-evidence-limit">Tensor evidence row budget</Label>
                     <MaestroSelect id="tensor-evidence-limit" aria-label="Tensor evidence row budget" value={tensorEvidenceLimit}
                       onChange={(event) => {
+                        if (event.currentTarget.value === "other") {
+                          setTensorEvidenceCustomDraft(String(tensorEvidenceLimit));
+                          setTensorEvidenceOtherOpen(true);
+                          return;
+                        }
                         const limit = Number(event.currentTarget.value);
                         if (!TENSOR_EVIDENCE_LIMIT_OPTIONS.some(size => size === limit)) return;
                         setTensorEvidenceLimit(limit);
                         maestroStorageSet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY, String(limit));
                       }} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
                       {TENSOR_EVIDENCE_LIMIT_OPTIONS.map(size => <option key={size} value={size}>{size.toLocaleString()}</option>)}
+                      {tensorEvidenceCustomLimits.map(size => <option key={`custom-${size}`} value={size}>{size.toLocaleString()}</option>)}
+                      <option value="other">Other…</option>
                     </MaestroSelect>
                   </div>
                   <p className="text-xs text-muted-foreground">Maximum complete Tensor evidence rows per Sheet execution. The compiler retrieves one extra row as a truncation witness; exceeding this budget fails closed instead of publishing a partial ranking. Independent of Results pagination. Saved in IndexedDB.</p>
@@ -868,6 +920,16 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 <div className="space-y-1">
                   <h3 className="text-sm font-semibold">Inference and Sponger</h3>
                   <p className="text-xs text-muted-foreground">Options are limited to capabilities probed on {(selectedGraphServer?.label ?? graphMetadataEndpoint) || "the selected graph server"}.</p>
+                  {effectiveGraphMetadata?.software && isVirtuosoProfile && reasoningCapabilities && !reasoningCapabilities.complete && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Button type="button" size="sm" variant="outline" disabled={optionalProbeBusy || graphMetadataStatus !== "ready"}
+                        onClick={() => void runOptionalCapabilityProbe()}>
+                        {optionalProbeBusy ? "Probing capabilities…" : "Probe Capabilities"}
+                      </Button>
+                      <span className="text-xs text-muted-foreground">Inference, Same As, IFP and Sponger have not been probed.</span>
+                    </div>
+                  )}
+                  {optionalProbeError && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{optionalProbeError}</p>}
                 </div>
                 {reasoningCapabilities && <>
                 {reasoningCapabilities.inferenceRuleSets.length > 0 && <div>
@@ -928,6 +990,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 {queryTree.attributes.inference && queryTree.attributes.inference !== "none" && !reasoningCapabilities.inferenceRuleSets.includes(queryTree.attributes.inference) && !reasoningCapabilities.customInferenceRuleSets &&
                   <p className="text-xs text-muted-foreground">The saved inference rule set is not supported by this graph server; its saved query attribute has been retained.</p>}
                 </>}
+                {isVirtuosoProfile && reasoningCapabilities && !reasoningCapabilities.complete && <p className="text-xs text-muted-foreground">Optional reasoning and Sponger capabilities have not been probed.</p>}
                 {!reasoningCapabilities && graphMetadataStatus === "loading" && <div role="status" className="text-xs text-muted-foreground"><ElapsedStatus label={graphMetadataPhase} category="other" operationClock={graphMetadataClock ?? undefined} /></div>}
                 {!reasoningCapabilities && graphMetadataStatus === "failed" && <div className="space-y-2">
                   <div className="flex items-center"><ErrorDetails prefix="Graph-server capability discovery" error={graphMetadataError} /></div>
@@ -1001,7 +1064,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 </div>}
                 {!reasoningCapabilities && graphMetadataStatus === "idle" && <p className="text-xs text-muted-foreground">Select a graph server to discover its reasoning and Sponger capabilities.</p>}
                 {reasoningCapabilities?.spongerPermissionDenied && <p className="text-xs text-muted-foreground">Sponger is not available to the current endpoint identity: Virtuoso denied permission to execute DB.DBA.RDF_GRAB. Other reasoning capabilities were probed independently.</p>}
-                {reasoningCapabilities && !(reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0) &&
+                {reasoningCapabilities?.complete && !(reasoningCapabilities.inferenceRuleSets.length > 0 || reasoningCapabilities.customInferenceRuleSets || reasoningCapabilities.sameAsValues.length > 0 || reasoningCapabilities.ifpValues.length > 0 || reasoningCapabilities.spongerModes.length > 0) &&
                   <p className="text-xs text-muted-foreground">{effectiveGraphMetadata?.software.product === "Generic SPARQL Server"
                      ? "This endpoint was positively identified as a generic SPARQL server; Virtuoso reasoning and Sponger controls are not applicable."
                      : /graphdb/i.test(effectiveGraphMetadata?.software.product ?? "")
@@ -1046,5 +1109,33 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
             </div>
           </SheetContent>
         </Sheet>
+        <Dialog open={tensorEvidenceOtherOpen} onOpenChange={setTensorEvidenceOtherOpen}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Custom Tensor evidence row budget</DialogTitle>
+              <DialogDescription>Enter a positive whole-number row limit. There is no configured maximum; larger values may require substantial memory and network transfer.</DialogDescription>
+            </DialogHeader>
+            <Label htmlFor="tensor-evidence-custom-limit">Rows</Label>
+            <Input id="tensor-evidence-custom-limit" type="number" min="1" step="1" inputMode="numeric" value={tensorEvidenceCustomDraft}
+              onChange={event => setTensorEvidenceCustomDraft(event.currentTarget.value)}/>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setTensorEvidenceOtherOpen(false)}>Cancel</Button>
+              <Button type="button" disabled={!/^\d+$/.test(tensorEvidenceCustomDraft) || !Number.isSafeInteger(Number(tensorEvidenceCustomDraft)) || Number(tensorEvidenceCustomDraft) < 1}
+                onClick={() => {
+                  const limit = Number(tensorEvidenceCustomDraft);
+                  if (!Number.isSafeInteger(limit) || limit < 1) return;
+                  setTensorEvidenceCustomLimits(current => current.includes(limit) ? current : [...current, limit]);
+                  setTensorEvidenceLimit(limit);
+                  maestroStorageSet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY, String(limit));
+                  setTensorEvidenceOtherOpen(false);
+                }}>Apply</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        <ConfirmAction open={deleteBookmarksDialogOpen} onClose={() => setDeleteBookmarksDialogOpen(false)}
+          onConfirm={() => void deleteBookmarks()} title="Delete all Bookmarks?"
+          description="Permanently delete all saved Bookmarks and their linked query data from your personal RDF store? This cannot be undone."
+          action="Delete Bookmarks" requireText="delete"/>
+    </>
   );
 }

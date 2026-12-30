@@ -37,6 +37,7 @@ import { AppLifecycleDiagnostics } from "@/canvas/diagnostics/app-lifecycle-diag
 import { ResizableHandle, ResizablePanelGroup } from "@/components/ui/resizable";
 import { CodeBlock } from "@/components/ui/code-block";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { FileWarning } from "lucide-react";
 import { MaestroEmptyResults } from "@/components/ui/maestro-empty-results";
 import { fctQueryExecutionAddress } from "@/lib/fct-query-clone";
@@ -122,6 +123,7 @@ import { RightCanvasPanel } from "@/canvas/right/pane";
 /** Workbench composition. The route entry does not own query, record, or facet state. */
 export function MaestroWorkspace() {
   const workspace = useWorkspaceController();
+  const [deleteHistoryConfirmation, setDeleteHistoryConfirmation] = useState("");
   // Derived facet URIs are application-defined identifiers. Feed their
   // configured labels into the shared URI-label cache so every toLabel()
   // consumer resolves them consistently with ordinary RDF resources.
@@ -782,7 +784,7 @@ export function MaestroWorkspace() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <AlertDialog open={workspace.accessCapabilities.canUsePersonalStore && deleteHistoryDialogOpen} onOpenChange={(open) => { if (!isDeletingHistory) setDeleteHistoryDialogOpen(open); }}>
+      <AlertDialog open={workspace.accessCapabilities.canUsePersonalStore && deleteHistoryDialogOpen} onOpenChange={(open) => { if (!isDeletingHistory) { setDeleteHistoryConfirmation(""); setDeleteHistoryDialogOpen(open); } }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete query History?</AlertDialogTitle>
@@ -790,9 +792,13 @@ export function MaestroWorkspace() {
               Permanently delete all Maestro query History visits from your personal RDF store? This cannot be undone. Saved query bookmarks will be preserved.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <div className="space-y-1.5">
+            <label htmlFor="delete-history-confirmation" className="text-sm font-medium">Type delete to confirm</label>
+            <Input id="delete-history-confirmation" value={deleteHistoryConfirmation} onChange={(event) => setDeleteHistoryConfirmation(event.currentTarget.value)} autoComplete="off" />
+          </div>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isDeletingHistory}>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={isDeletingHistory} onClick={(event) => { event.preventDefault(); void deleteQueryHistory(); }}>
+            <AlertDialogAction variant="destructive" disabled={isDeletingHistory || deleteHistoryConfirmation !== "delete"} onClick={(event) => { event.preventDefault(); void deleteQueryHistory(); }}>
               {isDeletingHistory ? "Deleting…" : "Delete All"}
             </AlertDialogAction>
           </AlertDialogFooter>

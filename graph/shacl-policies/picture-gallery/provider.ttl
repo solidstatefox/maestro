@@ -61,7 +61,7 @@
       <xsl:if test="exists($selected-images)">
         <section class="flex min-w-0 flex-col gap-2 rounded-lg border-2 border-primary bg-primary/5 p-2" aria-label="Selected images">
           <h3 class="px-1 text-xs font-semibold text-foreground">Selected</h3>
-          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <div class="columns-2 gap-3 sm:columns-3 lg:columns-4">
             <xsl:for-each select="$selected-images">
               <xsl:call-template name="picture-card">
                 <xsl:with-param name="selected" select="true()"/>
@@ -73,7 +73,7 @@
         </section>
       </xsl:if>
       <div data-maestro-gallery-pagination="true"></div>
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label="Picture gallery results">
+      <div class="columns-2 gap-3 sm:columns-3 lg:columns-4" aria-label="Picture gallery results">
         <xsl:for-each select="$page-images">
           <xsl:call-template name="picture-card">
             <xsl:with-param name="selected" select="false()"/>
@@ -98,13 +98,13 @@
     <xsl:variable name="extension" select="if (matches($filename, '[.][A-Za-z0-9]{1,12}$')) then lower-case(replace($filename, '^.*[.]([A-Za-z0-9]{1,12})$', '$1')) else ''"/>
     <xsl:variable name="display-name" select="if ($extension != '') then replace($filename, '[.][A-Za-z0-9]{1,12}$', '') else $filename"/>
     <xsl:variable name="json-term" select="serialize(map{'text': $uri, 'datatype': 'uri'}, map{'method': 'json'})"/>
-    <figure class="{if ($selected) then 'group min-w-0 overflow-hidden rounded-lg border-2 border-primary ring-1 ring-primary/20 bg-white' else 'group min-w-0 overflow-hidden rounded-lg border bg-white'}">
+    <figure class="{if ($selected) then 'group mb-3 w-full break-inside-avoid overflow-hidden rounded-lg border-2 border-primary ring-1 ring-primary/20 bg-white' else 'group mb-3 w-full break-inside-avoid overflow-hidden rounded-lg border bg-white'}">
       <button type="button" mui:action="fctQueryTreeApi.setPropertyValue(undefined, null, event.currentTarget.dataset.propertyUri, event.currentTarget.dataset.jsonTerm, event.currentTarget.dataset.checked, event.currentTarget.dataset.nodeId)"
         data-selected="{if ($selected) then 'true' else 'false'}" data-checked="true"
         data-property-uri="{$property}" data-node-id="{$node-id}" data-json-term="{$json-term}"
         aria-label="Select {$filename}" class="block w-full cursor-pointer bg-white">
         <img src="{$uri}" alt="{$filename}" loading="lazy"
-          class="aspect-square w-full bg-white object-contain transition-transform group-hover:scale-[1.02]"/>
+          class="block h-auto w-full bg-white object-contain transition-transform group-hover:scale-[1.02]"/>
       </button>
       <figcaption class="flex min-w-0 items-center gap-2 border-t bg-white px-2 py-1.5 text-xs">
         <a href="{$uri}" target="_blank" rel="noopener noreferrer"

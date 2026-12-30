@@ -26,6 +26,17 @@ test("Virtuoso BIF registry discovery is opt-in and starts only from the Probe B
   assert.doesNotMatch(derived, /if \(!open \|\| !graphServerUrl \|\| graphServer\?\.metadata\?\.bif\.complete\) return/);
 });
 
+test("metadata hydration short-circuits cache hits and optional Virtuoso capabilities require the Sheet button", () => {
+  assert.doesNotMatch(metadata, /captureCachedGraphServerIdentityResponses/);
+  assert.match(metadata, /complete: false, inferenceRuleSets: \[\]/);
+  assert.match(metadata, /discoverGraphServerCompilerCapabilities\(endpoint, signal, transport, requestTimeoutMs\)/);
+  assert.match(metadata, /probeGraphServerOptionalCapabilities/);
+  assert.match(metadata, /discoverGraphServerReasoningCapabilities\(key, signal, transport\)/);
+  assert.match(sheet, /Probe Capabilities/);
+  assert.match(sheet, /runOptionalCapabilityProbe/);
+  assert.match(sheet, /!reasoningCapabilities\.complete/);
+});
+
 test("Settings metadata discovery runs inside an independent XState actor with explicit workspace identity", () => {
   assert.ok(sheet.includes('createMaestroViewDiscoveryController<GraphServerMetadata>("maestro-graph-server-metadata", "graph-server-metadata")'));
   assert.ok(sheet.includes("graphMetadataActor.discover(discoveryKey, async signal"));

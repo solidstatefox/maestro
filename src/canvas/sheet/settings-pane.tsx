@@ -359,6 +359,8 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
   const [masterLimit, setMasterLimit] = useState("none");
   const [recordDiscoveryLimits, setRecordDiscoveryLimits] = useState(readRecordGraphDiscoveryLimits);
   const [tensorEvidenceLimit, setTensorEvidenceLimit] = useState(DEFAULT_TENSOR_EVIDENCE_LIMIT);
+  const [tensorEvidenceOtherOpen, setTensorEvidenceOtherOpen] = useState(false);
+  const [tensorEvidenceCustomDraft, setTensorEvidenceCustomDraft] = useState(String(DEFAULT_TENSOR_EVIDENCE_LIMIT));
   const [deleteBookmarksDialogOpen, setDeleteBookmarksDialogOpen] = useState(false);
   useEffect(() => {
     let active = true;
@@ -829,14 +831,20 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <Label htmlFor="tensor-evidence-limit">Tensor evidence row budget</Label>
-                    <MaestroSelect id="tensor-evidence-limit" aria-label="Tensor evidence row budget" value={tensorEvidenceLimit}
+                    <MaestroSelect id="tensor-evidence-limit" aria-label="Tensor evidence row budget" value={TENSOR_EVIDENCE_LIMIT_OPTIONS.some(size => size === tensorEvidenceLimit) ? tensorEvidenceLimit : "other"}
                       onChange={(event) => {
+                        if (event.currentTarget.value === "other") {
+                          setTensorEvidenceCustomDraft(String(tensorEvidenceLimit));
+                          setTensorEvidenceOtherOpen(true);
+                          return;
+                        }
                         const limit = Number(event.currentTarget.value);
                         if (!TENSOR_EVIDENCE_LIMIT_OPTIONS.some(size => size === limit)) return;
                         setTensorEvidenceLimit(limit);
                         maestroStorageSet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY, String(limit));
                       }} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
                       {TENSOR_EVIDENCE_LIMIT_OPTIONS.map(size => <option key={size} value={size}>{size.toLocaleString()}</option>)}
+                      <option value="other">Other…</option>
                     </MaestroSelect>
                   </div>
                   <p className="text-xs text-muted-foreground">Maximum complete Tensor evidence rows per Sheet execution. The compiler retrieves one extra row as a truncation witness; exceeding this budget fails closed instead of publishing a partial ranking. Independent of Results pagination. Saved in IndexedDB.</p>
@@ -1094,6 +1102,28 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
             </div>
           </SheetContent>
         </Sheet>
+        <Dialog open={tensorEvidenceOtherOpen} onOpenChange={setTensorEvidenceOtherOpen}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Custom Tensor evidence row budget</DialogTitle>
+              <DialogDescription>Enter a positive whole-number row limit. There is no configured maximum; larger values may require substantial memory and network transfer.</DialogDescription>
+            </DialogHeader>
+            <Label htmlFor="tensor-evidence-custom-limit">Rows</Label>
+            <Input id="tensor-evidence-custom-limit" type="number" min="1" step="1" inputMode="numeric" value={tensorEvidenceCustomDraft}
+              onChange={event => setTensorEvidenceCustomDraft(event.currentTarget.value)}/>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setTensorEvidenceOtherOpen(false)}>Cancel</Button>
+              <Button type="button" disabled={!/^\\d+$/.test(tensorEvidenceCustomDraft) || !Number.isSafeInteger(Number(tensorEvidenceCustomDraft)) || Number(tensorEvidenceCustomDraft) < 1}
+                onClick={() => {
+                  const limit = Number(tensorEvidenceCustomDraft);
+                  if (!Number.isSafeInteger(limit) || limit < 1) return;
+                  setTensorEvidenceLimit(limit);
+                  maestroStorageSet(TENSOR_EVIDENCE_LIMIT_STORAGE_KEY, String(limit));
+                  setTensorEvidenceOtherOpen(false);
+                }}>Apply</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
         <ConfirmAction open={deleteBookmarksDialogOpen} onClose={() => setDeleteBookmarksDialogOpen(false)}
           onConfirm={() => void deleteBookmarks()} title="Delete all Bookmarks?"
           description="Permanently delete all saved Bookmarks and their linked query data from your personal RDF store? This cannot be undone."

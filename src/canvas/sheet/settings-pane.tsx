@@ -211,7 +211,11 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
     ? getCachedGraphServerCompilerProfile(graphMetadataEndpoint) : null,
     [graphMetadataEndpoint, compilerProfileRevision]);
   const isVirtuosoProfile = /virtuoso/i.test(effectiveGraphMetadata?.software.product ?? "");
-  const compilerChecks = effectiveGraphMetadata?.compilerCapabilities ?? null;
+  // An unprobed capability is unknown (amber), not unsupported (red).
+  const compilerChecks: Partial<GraphServerMetadata["compilerCapabilities"]> | null = effectiveGraphMetadata ? {
+    ...effectiveGraphMetadata.compilerCapabilities,
+    ...Object.fromEntries((effectiveGraphMetadata.unprobedCompilerCapabilities ?? []).map(name => [name, undefined])),
+  } : null;
   const compilerStatus = (ok: boolean | undefined): "green" | "red" | "amber" =>
     ok === true ? "green" : ok === false ? "red" : "amber";
   const compilerStatusClass = (status: "green" | "red" | "amber") =>

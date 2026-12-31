@@ -21,3 +21,17 @@ test("SPARQL Block accepts multi-stage suffixed hexadecimal channel bindings",()
   assert.match(result.block,/\?hex_cf1/);
   assert.match(result.block,/\?red_cf1/);
 });
+
+test("SPARQL Block accepts multi-column VALUES with string and numeric RDF terms",()=>{
+  const block=[
+    'VALUES (?digit_cf1 ?number_cf1) {',
+    '  ("0" 0) ("1" 1) ("A" 10) ("F" 15)',
+    '}',
+    'FILTER(?digit_cf1 = ?inputDigit)',
+    'BIND(?number_cf1 AS ?output)',
+  ].join("\\n");
+  const result=validateDerivedSparqlBlock(block,new Set(["inputDigit"]));
+  assert.match(result.block,/VALUES \\(\\?digit_cf1 \\?number_cf1\\)/);
+  assert.match(result.block,/\\("A" 10\\)/);
+  assert.equal(result.outputVariable,"output");
+});

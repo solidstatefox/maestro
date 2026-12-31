@@ -70,8 +70,8 @@ function splitStatements(source: string): string[] {
     else if (c === "{") braces++;
     else if (c === "}") braces--;
     else if (parens === 0 && braces === 0 &&
-      (c === "\n" || /\s/.test(c) && /^(?:BIND|FILTER|VALUES)\\b/i.test(source.slice(i).trimStart()) &&
-        i > start && /\\S/.test(source.slice(start, i)))) {
+      (c === "\n" || /\s/.test(c) && /^(?:BIND|FILTER|VALUES)\b/i.test(source.slice(i).trimStart()) &&
+        i > start && /\S/.test(source.slice(start, i)))) {
       const statement = source.slice(start, i).trim();
       if (statement) result.push(statement);
       start = i + 1;
@@ -89,14 +89,14 @@ function splitStatements(source: string): string[] {
 export function validateDerivedSparqlBlock(raw: string, availableIds: ReadonlySet<string>, outputVariable = "output"): ValidatedSparqlBlock {
   if (!raw.trim() || raw.length > 16000) throw new Error("SPARQL Block must contain 1–16,000 characters.");
   if (!/^[a-z][a-z0-9_]*$/i.test(outputVariable)) throw new Error("Invalid SPARQL Block output variable.");
-  const source = decodeNestedXmlCharacterReferences(raw).replace(/(^|\n)\\s*#[^\n]*/g, "$1").trim();
+  const source = decodeNestedXmlCharacterReferences(raw).replace(/(^|\n)\s*#[^\n]*/g, "$1").trim();
   const statements = splitStatements(source);
   if (!statements.length || statements.length > 128) throw new Error("SPARQL Block must contain 1–128 clauses.");
   const permitted = new Set(availableIds);
   const normalized: string[] = [];
   let outputCount = 0;
   for (const statement of statements) {
-    const bind = statement.match(/^BIND\\s*\\(([\\s\\S]*)\\s+AS\\s+(\\?[a-z][a-z0-9_]*)\\s*\\)$/i);
+    const bind = statement.match(/^BIND\s*\(([\s\S]*)\s+AS\s+(\?[a-z][a-z0-9_]*)\s*\)$/i);
     if (bind) {
       const alias = bind[2].slice(1);
       validateInlineFctExpression(bind[1], permitted);
@@ -106,15 +106,15 @@ export function validateDerivedSparqlBlock(raw: string, availableIds: ReadonlySe
       normalized.push(statement);
       continue;
     }
-    const filter = statement.match(/^FILTER\\s*(?:\\(([\\s\\S]*)\\)|([\\s\\S]+))$/i);
+    const filter = statement.match(/^FILTER\s*(?:\(([\s\S]*)\)|([\s\S]+))$/i);
     if (filter) {
       validateInlineFctExpression(filter[1] ?? filter[2], permitted);
       normalized.push(statement);
       continue;
     }
-    const values = statement.match(/^VALUES\\s+(\\?[a-z][a-z0-9_]*|\\(\\s*\\?[a-z][a-z0-9_]*(?:\\s+\\?[a-z][a-z0-9_]*)*\\s*\\))\\s*\\{([\\s\\S]*)\\}$/i);
+    const values = statement.match(/^VALUES\s+(\?[a-z][a-z0-9_]*|\(\s*\?[a-z][a-z0-9_]*(?:\s+\?[a-z][a-z0-9_]*)*\s*\))\s*\{([\s\S]*)\}$/i);
     if (values) {
-      const variables = [...values[1].matchAll(/\\?([a-z][a-z0-9_]*)/gi)].map(match => match[1]);
+      const variables = [...values[1].matchAll(/\?([a-z][a-z0-9_]*)/gi)].map(match => match[1]);
       if (!variables.length || variables.some(name => permitted.has(name)))
         throw new Error("SPARQL Block VALUES must introduce new local variables.");
       validateValues(values[2], variables);

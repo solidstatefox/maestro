@@ -433,9 +433,9 @@ const previewInputExpression = (() => {
   }
 })();
 
-const expressionText = mode === "switch"
-  ? (switchCases.length && switchElse.trim() ? (() => { try { return buildDerivedSwitchExpression(pipeline.reduce((input, pass) => buildPipelinePass(pass, input), `?${source.id}`), switchCases, switchElse); } catch (problem) { return `ERROR: ${problem instanceof Error ? problem.message : String(problem)}`; } })() : "")
-  : pipelineExpression;
+const expressionText = mode === "pipeline"
+  ? pipelineExpression
+  : buildPipelinePass(mode, previewInputExpression);
 
 
 
@@ -494,6 +494,10 @@ length: "1",
   const apply=(goToParent: boolean)=>{
     try{
       if(!name.trim())throw new Error("Facet name is required.");
+      if(mode==="pipeline"&&!pipeline.length)throw new Error("Add at least one pipeline pass.");
+      if(mode==="functions"&&!steps.length)throw new Error("Add at least one function.");
+      if(mode==="strings"&&!textSteps.length)throw new Error("Add at least one text operation.");
+      if(mode==="expression"&&!expression.trim())throw new Error("Enter a SPARQL expression.");
       if(mode==="bif"&&!pipeline.includes("bif"))throw new Error("Add a BIF pass in Pipeline before configuring this tab.");
       if((mode==="switch"||pipeline.includes("switch"))&&(!switchCases.length||!switchElse.trim()))throw new Error("Add at least one Switch case and an ELSE output.");
       if(pipeline.includes("bif")&&(!bifStage||!selectedBif))throw new Error("Select a BIF function from the active Graph Server catalog.");

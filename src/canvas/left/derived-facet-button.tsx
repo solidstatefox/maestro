@@ -186,6 +186,8 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
 type DerivedPassMode = "functions" | "strings" | "expression" | "switch" | "bif";
 
 const [mode,setMode]=useState<DerivedPassMode | "pipeline">("functions");
+const [advancedSparql,setAdvancedSparql]=useState(false);
+const [sparqlBlock,setSparqlBlock]=useState("");
 const [bifSearch,setBifSearch]=useState("");
 const [bifStage,setBifStage]=useState<DerivedBifStage|null>(null);
 const [refreshingBif,setRefreshingBif]=useState(false);
@@ -433,9 +435,11 @@ const previewInputExpression = (() => {
   }
 })();
 
-const expressionText = mode === "pipeline"
-  ? pipelineExpression
-  : buildPipelinePass(mode, previewInputExpression);
+const expressionText = mode === "expression" && advancedSparql
+  ? sparqlBlock
+  : mode === "pipeline"
+    ? pipelineExpression
+    : buildPipelinePass(mode, previewInputExpression);
 
 
 
@@ -497,7 +501,8 @@ length: "1",
       if(mode==="pipeline"&&!pipeline.length)throw new Error("Add at least one pipeline pass.");
       if(mode==="functions"&&!steps.length)throw new Error("Add at least one function.");
       if(mode==="strings"&&!textSteps.length)throw new Error("Add at least one text operation.");
-      if(mode==="expression"&&!expression.trim())throw new Error("Enter a SPARQL expression.");
+      if(mode==="expression"&&advancedSparql&&!sparqlBlock.trim())throw new Error("Enter a SPARQL Block.");
+      if(mode==="expression"&&!advancedSparql&&!expression.trim())throw new Error("Enter a SPARQL expression.");
       if(mode==="bif"&&!pipeline.includes("bif"))throw new Error("Add a BIF pass in Pipeline before configuring this tab.");
       if((mode==="switch"||pipeline.includes("switch"))&&(!switchCases.length||!switchElse.trim()))throw new Error("Add at least one Switch case and an ELSE output.");
       if(pipeline.includes("bif")&&(!bifStage||!selectedBif))throw new Error("Select a BIF function from the active Graph Server catalog.");
@@ -517,23 +522,10 @@ length: "1",
           : mode==="strings"
             ? JSON.stringify(textSteps.map(({operation,pattern,replacement,flags,start,length})=>({operation,pattern,replacement,flags,start,length})))
             : undefined;
+      const derivedMode = mode==="expression" && advancedSparql ? "sparql-block" : mode==="functions"&&!pipeline.includes("bif")?"function":"inline";
       const structured=editNode
-  ? editInlineDerivedFacet(
-      tree,
-      editNode.id,
-      name.trim(),
-      expressionText,
-      mode==="functions"&&!pipeline.includes("bif")?"function":"inline",
-      metadata,
-    )
-  : spawnInlineDerivedFacet(
-      tree,
-      source.id,
-      name.trim(),
-      expressionText,
-      mode==="functions"&&!pipeline.includes("bif")?"function":"inline",
-      metadata,
-    );
+        ? editInlineDerivedFacet(tree,editNode.id,name.trim(),expressionText,derivedMode,metadata)
+        : spawnInlineDerivedFacet(tree,source.id,name.trim(),expressionText,derivedMode,metadata);
 
 const next = goToParent
   ? moveDerivedFacetViewToParent(structured, source.id)
@@ -558,7 +550,7 @@ const next = goToParent
       if(!pageTerms.length)throw new Error("The current Results page has no resources to sample.");
       const xml=serializeFctQuery(tree);
       const previewBifNames = bifCatalog.flatMap(item => [item.canonicalName, ...item.aliases.map(alias => alias.value)]);
-      const sampleQuery=compileFctAnalysisObservations(xml,source.id,pageTerms,currentFormula,previewInputExpression,previewBifNames);
+      const sampleQuery=compileFctAnalysisObservations(xml,source.id,pageTerms,advancedSparql?undefined:currentFormula,previewInputExpression,previewBifNames,advancedSparql?currentFormula:undefined);
       const sampleResponse=await maestroQueryFetch("/proxy/api/sparql",{method:"POST",signal,cache:"no-store",
         headers:{"Content-Type":"application/json","x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon,
           ...proxyDebugHeaders("derived-function-sample","DerivedFunctionSample")},
@@ -1386,15 +1378,15 @@ typeof step.length === "string"
 
             </TabsContent>
 
-            <TabsContent value="expression" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              <CodeBlock
-                code={expression}
-                language="sparql"
-                filename="derived-facet.sparql"
-                editable
-                onChange={setExpression}
-                className="h-full min-h-0 w-full min-w-0 max-w-full flex-1"
-              />
+            <TabsContent value="expression" className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">{advancedSparql ? "Advanced graph-pattern clauses. Bind the final value as ?output." : "A single SPARQL scalar expression."}</p>
+                <Button type="button" size="sm" variant={advancedSparql ? "secondary" : "outline"} aria-pressed={advancedSparql}
+                  onClick={() => {setAdvancedSparql(value=>!value);setPreview(null);}}>Advanced</Button>
+              </div>
+              {advancedSparql
+                ? <CodeBlock code={sparqlBlock} language="sparql" filename="derived-facet-block.sparql" editable onChange={setSparqlBlock} className="h-full min-h-0 w-full min-w-0 max-w-full flex-1"/>
+                : <CodeBlock code={expression} language="sparql" filename="derived-facet.sparql" editable onChange={setExpression} className="h-full min-h-0 w-full min-w-0 max-w-full flex-1"/>}
             </TabsContent>
 
 

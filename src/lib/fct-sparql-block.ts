@@ -51,8 +51,8 @@ function splitStatements(source: string): string[] {
     else if (c === "{") braces++;
     else if (c === "}") braces--;
     else if (parens === 0 && braces === 0 &&
-      (c === "\n" || /\s/.test(c) && /^(?:BIND|FILTER|VALUES)\\b/i.test(source.slice(i).trimStart()) &&
-        i > start && /\\S/.test(source.slice(start, i)))) {
+      (c === "\n" || /\s/.test(c) && /^(?:BIND|FILTER|VALUES)\b/i.test(source.slice(i).trimStart()) &&
+        i > start && /\S/.test(source.slice(start, i)))) {
       const statement = source.slice(start, i).trim();
       if (statement) result.push(statement);
       start = i + 1;

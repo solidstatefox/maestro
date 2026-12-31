@@ -135,6 +135,32 @@ export function editInlineDerivedFacet(tree:FctQueryTree,id:string,label:string,
 
 
 
+/** Edit a provider-derived regex/split facet while preserving its FCT identity and selected children. */
+export function editRegexDerivedFacet(
+  tree:FctQueryTree,id:string,label:string,mode:"regex"|"split",
+  pattern:string,capture:string,splitPattern:string,sourceValuePredicate:string,
+):FctQueryTree {
+  if(!label.trim()||label.length>120)throw new Error("Derived facet name must contain 1–120 characters.");
+  if(mode==="regex"&&(!pattern.trim()||pattern.length>2000||! /^[1-9]$/.test(capture)))throw new Error("Enter a valid regex pattern and capture group (1–9).");
+  if(mode==="split"&&(!splitPattern.trim()||splitPattern.length>2000))throw new Error("Enter a valid split pattern.");
+  if(sourceValuePredicate&&!validIri(sourceValuePredicate))throw new Error("Source value predicate must be an absolute IRI.");
+  let found=false;
+  function update(nodes:FctQueryNode[]):FctQueryNode[]{return nodes.map(node=>{
+    if(node.id!==id)return {...node,children:update(node.children)};
+    if(!["regex","split"].includes(node.attributes.derive??""))throw new Error("Only regex-derived facets can be edited here.");
+    found=true;
+    const attributes:FctQueryNode["attributes"]={...node.attributes,label:label.trim(),derive:mode};
+    delete attributes.pattern;delete attributes.capture;delete attributes.splitPattern;delete attributes.sourceValuePredicate;
+    if(mode==="regex"){attributes.pattern=pattern;attributes.capture=capture;}
+    else attributes.splitPattern=splitPattern;
+    if(sourceValuePredicate)attributes.sourceValuePredicate=sourceValuePredicate;
+    return {...node,attributes};
+  });}
+  const children=update(tree.children);
+  if(!found)throw new Error("Derived facet no longer exists in the live Query Tree.");
+  return {...tree,children};
+}
+
 /** Move the authoritative active <view> beneath its owning parent facet. */
 export function moveDerivedFacetViewToParent(
   tree:FctQueryTree,

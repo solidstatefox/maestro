@@ -433,7 +433,9 @@ const previewInputExpression = (() => {
   }
 })();
 
-const expressionText = pipelineExpression;
+const expressionText = mode === "switch"
+  ? (switchCases.length && switchElse.trim() ? (() => { try { return buildDerivedSwitchExpression(pipeline.reduce((input, pass) => buildPipelinePass(pass, input), `?${source.id}`), switchCases, switchElse); } catch (problem) { return `ERROR: ${problem instanceof Error ? problem.message : String(problem)}`; } })() : "")
+  : pipelineExpression;
 
 
 
@@ -772,6 +774,7 @@ typeof step.length === "string"
   value === "strings" ||
   value === "expression" ||
   (value === "bif" && virtuosoBifSupported) ||
+  value === "switch" ||
   value === "pipeline"
 ) {
   setMode(value);

@@ -52,6 +52,18 @@ const THEME_PREVIEW_PALETTES: Record<MaestroVisualTheme, Record<"light" | "dark"
     light: palette("#FAF8F1", "#30352E", "#FFFFFF", "#557B57", "#FFFFFF", "#EDEFE4", "#EDEFE4", "#E5EBD8", "#D9DDCF", ["#557B57", "#C18B53", "#5B91A0", "#A47791", "#A4A85D"]),
     dark: palette("#1A211B", "#E9EFE3", "#252F25", "#A4C68C", "#1D2A1C", "#344234", "#344234", "#455A43", "#4B5B47", ["#A4C68C", "#E0B47A", "#7DB8C1", "#C49BB6", "#D0CE7D"]),
   },
+  snoopy: {
+    light: palette("#FFFCF0", "#100F0F", "#FFFCF0", "#205EA6", "#FFFFFF", "#E6E4D9", "#F2F0E5", "#DAD8CE", "#CECDC3", ["#205EA6", "#24837B", "#66800B", "#AD8301", "#5E409D"]),
+    dark: palette("#100F0F", "#CECDC3", "#1C1B1A", "#4385BE", "#101A24", "#282726", "#282726", "#343331", "#403E3C", ["#4385BE", "#3AA99F", "#879A39", "#D0A215", "#8B7EC8"]),
+  },
+  lassie: {
+    light: palette("#FFFCF0", "#100F0F", "#FFFCF0", "#AF3029", "#FFFFFF", "#E6E4D9", "#F2F0E5", "#DAD8CE", "#CECDC3", ["#AF3029", "#BC5215", "#AD8301", "#66800B", "#A02F6F"]),
+    dark: palette("#100F0F", "#CECDC3", "#1C1B1A", "#D14D41", "#261312", "#282726", "#282726", "#343331", "#403E3C", ["#D14D41", "#DA702C", "#D0A215", "#879A39", "#CE5D97"]),
+  },
+  toto: {
+    light: palette("#FFFCF0", "#100F0F", "#FFFCF0", "#BC5215", "#FFFFFF", "#E6E4D9", "#F2F0E5", "#DAD8CE", "#CECDC3", ["#BC5215", "#AD8301", "#66800B", "#24837B", "#5E409D"]),
+    dark: palette("#100F0F", "#CECDC3", "#1C1B1A", "#DA702C", "#27180E", "#282726", "#282726", "#343331", "#403E3C", ["#DA702C", "#D0A215", "#879A39", "#3AA99F", "#8B7EC8"]),
+  },
 };
 
 function ThemePreview({ palette: colors }: { palette: ThemePreviewPalette }) {

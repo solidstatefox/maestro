@@ -391,4 +391,89 @@ html.dark[data-maestro-theme="quanta"]{color-scheme:dark;--background:#0E1C29;--
 html[data-maestro-theme="wander"]:not(.dark){color-scheme:light;--background:#FAF8F1;--foreground:#30352E;--card:#FFFFFF;--primary:#557B57;--primary-foreground:#FFFFFF;--secondary:#EDEFE4;--secondary-foreground:#3E553E;--muted-foreground:#72776A;--accent:#E5EBD8;--accent-foreground:#3F5A3F;--border:#D9DDCF;--ring:#6F986F;--chart-1:#557B57;--chart-2:#C18B53;--chart-3:#5B91A0;--chart-4:#A47791;--chart-5:#A4A85D;--card-foreground:#30352E;--popover:#FFFFFF;--popover-foreground:#30352E;--muted:#EDEFE4;--destructive:#B42318;--input:#D9DDCF;--sidebar:#EDEFE4;--sidebar-foreground:#30352E;--sidebar-primary:#557B57;--sidebar-primary-foreground:#FFFFFF;--sidebar-accent:#E5EBD8;--sidebar-accent-foreground:#3F5A3F;--sidebar-border:#D9DDCF;--sidebar-ring:#6F986F;--maestro-configure-list-background:var(--card);--maestro-configure-header-background:#EDEFE4;--maestro-configure-header-border:#D9DDCF;--maestro-configure-header-foreground:#3E553E}
 html.dark[data-maestro-theme="wander"]{color-scheme:dark;--background:#1A211B;--foreground:#E9EFE3;--card:#252F25;--primary:#A4C68C;--primary-foreground:#1D2A1C;--secondary:#344234;--secondary-foreground:#E0EBD7;--muted-foreground:#B3C0A8;--accent:#455A43;--accent-foreground:#F1F5E9;--border:#4B5B47;--ring:#A4C68C;--chart-1:#A4C68C;--chart-2:#E0B47A;--chart-3:#7DB8C1;--chart-4:#C49BB6;--chart-5:#D0CE7D;--card-foreground:#E9EFE3;--popover:#252F25;--popover-foreground:#E9EFE3;--muted:#344234;--destructive:#F18A80;--input:#4B5B47;--sidebar:#1A211B;--sidebar-foreground:#E9EFE3;--sidebar-primary:#A4C68C;--sidebar-primary-foreground:#1D2A1C;--sidebar-accent:#455A43;--sidebar-accent-foreground:#F1F5E9;--sidebar-border:#4B5B47;--sidebar-ring:#A4C68C;--maestro-configure-list-background:var(--card);--maestro-configure-header-background:#344234;--maestro-configure-header-border:#4B5B47;--maestro-configure-header-foreground:#E0EBD7}
 
-
+/* Flexoki palette variants. Shared warm-paper/ink foundations with dog-named
+   accent identities; palette values are from Steph Ango's MIT-licensed Flexoki. */
+html[data-maestro-theme="snoopy"]:not(.dark),
+html[data-maestro-theme="lassie"]:not(.dark),
+html[data-maestro-theme="toto"]:not(.dark) {
+  color-scheme: light;
+  --background: #FFFCF0;
+  --foreground: #100F0F;
+  --card: #FFFCF0;
+  --card-foreground: #100F0F;
+  --popover: #FFFCF0;
+  --popover-foreground: #100F0F;
+  --secondary: #E6E4D9;
+  --secondary-foreground: #282726;
+  --muted: #F2F0E5;
+  --muted-foreground: #6F6E69;
+  --accent: #DAD8CE;
+  --accent-foreground: #282726;
+  --destructive: #AF3029;
+  --border: #CECDC3;
+  --input: #CECDC3;
+  --sidebar: #F2F0E5;
+  --sidebar-foreground: #100F0F;
+  --sidebar-border: #CECDC3;
+  --maestro-configure-list-background: var(--card);
+  --maestro-configure-header-background: var(--secondary);
+  --maestro-configure-header-border: var(--border);
+  --maestro-configure-header-foreground: var(--foreground);
+}
+html.dark[data-maestro-theme="snoopy"],
+html.dark[data-maestro-theme="lassie"],
+html.dark[data-maestro-theme="toto"] {
+  color-scheme: dark;
+  --background: #100F0F;
+  --foreground: #CECDC3;
+  --card: #1C1B1A;
+  --card-foreground: #CECDC3;
+  --popover: #1C1B1A;
+  --popover-foreground: #CECDC3;
+  --secondary: #282726;
+  --secondary-foreground: #CECDC3;
+  --muted: #282726;
+  --muted-foreground: #878580;
+  --accent: #343331;
+  --accent-foreground: #CECDC3;
+  --destructive: #D14D41;
+  --border: #403E3C;
+  --input: #403E3C;
+  --sidebar: #1C1B1A;
+  --sidebar-foreground: #CECDC3;
+  --sidebar-border: #403E3C;
+  --maestro-configure-list-background: var(--card);
+  --maestro-configure-header-background: var(--secondary);
+  --maestro-configure-header-border: var(--border);
+  --maestro-configure-header-foreground: var(--foreground);
+}
+html[data-maestro-theme="snoopy"]:not(.dark) {
+  --primary: #205EA6; --primary-foreground: #FFFFFF; --ring: #3171B2;
+  --chart-1: #205EA6; --chart-2: #24837B; --chart-3: #66800B; --chart-4: #AD8301; --chart-5: #5E409D;
+  --sidebar-primary: #205EA6; --sidebar-primary-foreground: #FFFFFF; --sidebar-accent: #DAD8CE; --sidebar-accent-foreground: #282726; --sidebar-ring: #3171B2;
+}
+html.dark[data-maestro-theme="snoopy"] {
+  --primary: #4385BE; --primary-foreground: #101A24; --ring: #4385BE;
+  --chart-1: #4385BE; --chart-2: #3AA99F; --chart-3: #879A39; --chart-4: #D0A215; --chart-5: #8B7EC8;
+  --sidebar-primary: #4385BE; --sidebar-primary-foreground: #101A24; --sidebar-accent: #343331; --sidebar-accent-foreground: #CECDC3; --sidebar-ring: #4385BE;
+}
+html[data-maestro-theme="lassie"]:not(.dark) {
+  --primary: #AF3029; --primary-foreground: #FFFFFF; --ring: #C03E35;
+  --chart-1: #AF3029; --chart-2: #BC5215; --chart-3: #AD8301; --chart-4: #66800B; --chart-5: #A02F6F;
+  --sidebar-primary: #AF3029; --sidebar-primary-foreground: #FFFFFF; --sidebar-accent: #DAD8CE; --sidebar-accent-foreground: #282726; --sidebar-ring: #C03E35;
+}
+html.dark[data-maestro-theme="lassie"] {
+  --primary: #D14D41; --primary-foreground: #261312; --ring: #D14D41;
+  --chart-1: #D14D41; --chart-2: #DA702C; --chart-3: #D0A215; --chart-4: #879A39; --chart-5: #CE5D97;
+  --sidebar-primary: #D14D41; --sidebar-primary-foreground: #261312; --sidebar-accent: #343331; --sidebar-accent-foreground: #CECDC3; --sidebar-ring: #D14D41;
+}
+html[data-maestro-theme="toto"]:not(.dark) {
+  --primary: #BC5215; --primary-foreground: #FFFFFF; --ring: #CB6120;
+  --chart-1: #BC5215; --chart-2: #AD8301; --chart-3: #66800B; --chart-4: #24837B; --chart-5: #5E409D;
+  --sidebar-primary: #BC5215; --sidebar-primary-foreground: #FFFFFF; --sidebar-accent: #DAD8CE; --sidebar-accent-foreground: #282726; --sidebar-ring: #CB6120;
+}
+html.dark[data-maestro-theme="toto"] {
+  --primary: #DA702C; --primary-foreground: #27180E; --ring: #DA702C;
+  --chart-1: #DA702C; --chart-2: #D0A215; --chart-3: #879A39; --chart-4: #3AA99F; --chart-5: #8B7EC8;
+  --sidebar-primary: #DA702C; --sidebar-primary-foreground: #27180E; --sidebar-accent: #343331; --sidebar-accent-foreground: #CECDC3; --sidebar-ring: #DA702C;
+}

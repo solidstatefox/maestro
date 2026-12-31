@@ -204,7 +204,7 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
           try {
             const validated=validateDerivedSparqlBlock(node.attributes.expression || "",permitted);
             const relatedId=state.variableOverrides?.get(node.id) ?? node.id;
-            state.patterns.push(validated.block.replace(/\\?output\\b/g,"?"+relatedId));
+            state.patterns.push(validated.block.replace(/\?output\b/g,"?"+relatedId));
             if(state.variableOverrides?.has(node.id))state.patterns.push("BIND(?"+relatedId+" AS ?"+node.id+")");
             if(node.attributes.rid)state.relationBindings.set(node.attributes.rid,"?"+relatedId);
             compileNodes(node.children,"?"+relatedId,state);

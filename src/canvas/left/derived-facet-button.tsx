@@ -441,11 +441,13 @@ const previewInputExpression = (() => {
   }
 })();
 
-const expressionText = mode === "expression" && advancedSparql
-  ? sparqlBlock
-  : mode === "pipeline"
-    ? pipelineExpression
-    : buildPipelinePass(mode, previewInputExpression);
+const expressionText = mode === "regex"
+  ? `?${source.id}`
+  : mode === "expression" && advancedSparql
+    ? sparqlBlock
+    : mode === "pipeline"
+      ? pipelineExpression
+      : buildPipelinePass(mode, previewInputExpression);
 
 
 
@@ -1397,7 +1399,7 @@ typeof step.length === "string"
             </TabsContent>
 
             <TabsContent value="expression" className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
-              <div className="flex items-center justify-between gap-2">
+              <div className="mt-2 flex items-center justify-between gap-2">
                 <p className="text-xs text-muted-foreground">{advancedSparql ? `Advanced clauses using ?${source.id}. Use BIND, FILTER, and VALUES; bind the final value as ?output.` : "A single SPARQL scalar expression."}</p>
                 <label className="inline-flex shrink-0 items-center gap-2 text-sm font-medium">
                   <span>Advanced</span>

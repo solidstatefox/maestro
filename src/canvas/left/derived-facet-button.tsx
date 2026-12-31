@@ -199,7 +199,7 @@ const bifCatalog: BifFunctionMetadata[] = !bifProbeRequested ? [] : (activeBifPr
   : graphServer?.metadata?.bif.complete ? graphServer.metadata.bif.functions : [])
   .filter(item=>item.maxArgCount!==0);
 const selectedBif = bifCatalog.find(item => item.canonicalName === bifStage?.canonicalName);
-const matchingBifs = bifCatalog.filter(item => [item.canonicalName,...item.aliases.map(alias=>alias.value),item.returnType?.value ?? ""].join(" ").toLowerCase().includes(bifSearch.trim().toLowerCase()));
+const matchingBifs = bifCatalog.filter(item => item.canonicalName.toLowerCase().includes(bifSearch.trim().toLowerCase()));
 useEffect(() => {
   bifController.current?.abort();
   bifController.current = null;
@@ -1452,7 +1452,7 @@ typeof step.length === "string"
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="outline" className="w-full justify-between" aria-label="Virtuoso BIF function">
-          <span className="min-w-0 truncate">{selectedBif ? `bif:${selectedBif.canonicalName}` : "Choose a BIF function…"}</span>
+          <span className="min-w-0 truncate">{selectedBif ? selectedBif.canonicalName : "Choose a BIF function…"}</span>
           <ChevronDown className="ml-2 size-4 shrink-0 opacity-60" aria-hidden="true"/>
         </Button>
       </DropdownMenuTrigger>
@@ -1466,7 +1466,7 @@ typeof step.length === "string"
           setBifStage({canonicalName:item.canonicalName,arguments:defaultBifArguments(item,"{{input}}")});
           setError("");
         }}>
-          <span className="min-w-0 flex-1 truncate font-mono">bif:{item.canonicalName}</span>
+          <span className="min-w-0 flex-1 truncate font-mono">{item.canonicalName}</span>
           <span className="shrink-0 text-xs text-muted-foreground">{item.minArgCount ?? "?"}–{item.maxArgCount ?? "?"}</span>
           {selectedBif?.canonicalName===item.canonicalName && <Check className="size-3.5 shrink-0" aria-hidden="true"/>}
         </DropdownMenuItem>) : <DropdownMenuItem disabled>No matching BIF functions</DropdownMenuItem>}

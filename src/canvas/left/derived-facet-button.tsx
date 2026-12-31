@@ -51,6 +51,7 @@ import { serializeFctQuery } from "@/lib/fct-query";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { derivedPipelineInputExpression } from "@/lib/derived-function-preview";
+import { buildDerivedSwitchExpression, type DerivedSwitchCase } from "@/lib/derived-switch";
 import { buildBifFunctionExpression, defaultBifArguments, type DerivedBifStage } from "@/lib/derived-bif-catalog";
 import { loadGraphServerBifCatalog, type BifFunctionMetadata, type BifCatalogProgress } from "@/lib/server-metadata";
 import { compileFctAnalysisObservations, compileFctScopeToSparql, type SparqlBindingTerm, type SparqlJsonResults } from "@/lib/fct-sparql-translator";
@@ -182,7 +183,7 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
     ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Metadata pending"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
     : "";
 
-type DerivedPassMode = "functions" | "strings" | "expression" | "bif";
+type DerivedPassMode = "functions" | "strings" | "expression" | "switch" | "bif";
 
 const [mode,setMode]=useState<DerivedPassMode | "pipeline">("functions");
 const [bifSearch,setBifSearch]=useState("");
@@ -261,6 +262,9 @@ useEffect(() => {
 }, [graphServer?.url]);
 
 const [pipeline,setPipeline]=useState<DerivedPassMode[]>([]);
+const [switchCases,setSwitchCases]=useState<(DerivedSwitchCase & {id:string})[]>([]);
+const [switchElse,setSwitchElse]=useState("");
+const switchCaseCounter=useRef(0);
 const [nextPipelineMode,setNextPipelineMode]=useState<DerivedPassMode>("functions");
   const [expression,setExpression]=useState(""),[error,setError]=useState("");
   const [textSteps,setTextSteps]=useState<DerivedTextStep[]>([]);
@@ -330,6 +334,7 @@ const pipelineModes: { value: DerivedPassMode; label: string }[] = [
   { value: "functions", label: "Math" },
   { value: "strings", label: "Text" },
   { value: "expression", label: "SPARQL" },
+  { value: "switch", label: "Switch" },
   ...(virtuosoBifSupported ? [{ value: "bif" as const, label: "BIF" }] : []),
 ];
 
@@ -338,7 +343,7 @@ const availablePipelineModes = pipelineModes.filter(
 );
 
 const addPipelinePass = () => {
-  if (pipeline.length >= 3 || pipeline.includes(nextPipelineMode)) return;
+  if (pipeline.length >= 5 || pipeline.includes(nextPipelineMode)) return;
 
   setPipeline(current => [...current, nextPipelineMode]);
 
@@ -393,6 +398,9 @@ const buildPipelinePass = (
       return expression.trim()
         ? expression.replaceAll("{{input}}", `(${inputExpression})`)
         : inputExpression;
+
+    case "switch":
+      return switchCases.length && switchElse.trim() ? buildDerivedSwitchExpression(inputExpression, switchCases, switchElse) : inputExpression;
 
     case "bif":
       return bifStage && selectedBif
@@ -485,6 +493,7 @@ length: "1",
     try{
       if(!name.trim())throw new Error("Facet name is required.");
       if(mode==="bif"&&!pipeline.includes("bif"))throw new Error("Add a BIF pass in Pipeline before configuring this tab.");
+      if((mode==="switch"||pipeline.includes("switch"))&&(!switchCases.length||!switchElse.trim()))throw new Error("Add at least one Switch case and an ELSE output.");
       if(pipeline.includes("bif")&&(!bifStage||!selectedBif))throw new Error("Select a BIF function from the active Graph Server catalog.");
       if(expressionText.startsWith("ERROR:"))throw new Error(expressionText.slice(6).trim());
       if(!expressionText.trim())throw new Error(
@@ -494,8 +503,9 @@ length: "1",
       ? "Add at least one text operation."
       : "Enter a SPARQL expression."
 );
-      const metadata=pipeline.includes("bif")
-        ? JSON.stringify({kind:"pipeline",passes:pipeline,bifStage,mathSteps:steps.map(({functionId,parameter,srcRadix,tarRadix})=>({functionId,parameter,...(functionId==="toRadix"?{srcRadix,tarRadix}:{})})),textSteps})
+      const effectivePipeline=mode==="switch"&&!pipeline.includes("switch")?[...pipeline,"switch" as const]:pipeline;
+      const metadata=effectivePipeline.length
+        ? JSON.stringify({kind:"pipeline",passes:effectivePipeline,bifStage,mathSteps:steps.map(({functionId,parameter,srcRadix,tarRadix})=>({functionId,parameter,...(functionId==="toRadix"?{srcRadix,tarRadix}:{})})),textSteps,switchCases:switchCases.map(({operator,value,output})=>({operator,value,output})),switchElse})
         : mode==="functions"
           ? JSON.stringify(steps.map(({functionId,parameter,srcRadix,tarRadix})=>({functionId,parameter,...(functionId==="toRadix"?{srcRadix,tarRadix}:{})})))
           : mode==="strings"
@@ -525,7 +535,7 @@ const next = goToParent
       // Compile against the current graph before committing an invalid or forward reference.
       compileFctScopeToSparql(serializeFctQuery(next));
       replaceTree(next);
-      setError("");setOpen(false);setName("");setExpression("");setSteps([]);setPreview(null);
+      setError("");setOpen(false);setName("");setExpression("");setSteps([]);setSwitchCases([]);setSwitchElse("");setPreview(null);
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
   };
 
@@ -571,6 +581,7 @@ const openEditor=()=>{
   setTextSteps([]);
   textStepCounter.current=0;
   setPipeline([]);
+  setSwitchCases([]);setSwitchElse("");switchCaseCounter.current=0;
   setBifStage(null);
   setBifSearch("");
   setError("");
@@ -587,12 +598,14 @@ const openEditor=()=>{
 
       if(saved && !Array.isArray(saved) && saved.kind==="pipeline" &&
         Array.isArray(saved.passes) && saved.passes.every((pass:string)=>pipelineModes.some(item=>item.value===pass)) &&
-        saved.passes.length<=3 &&
+        saved.passes.length<=5 &&
         (!saved.bifStage || (typeof saved.bifStage.canonicalName==="string" && Array.isArray(saved.bifStage.arguments) && saved.bifStage.arguments.every((value:unknown)=>typeof value==="string")))) {
         setPipeline(saved.passes);
         if(saved.bifStage)setBifStage(saved.bifStage);
         if(Array.isArray(saved.mathSteps))setSteps(saved.mathSteps.map((step:{functionId:string;parameter:string;srcRadix?:DerivedRadix;tarRadix?:DerivedRadix},index:number)=>({...step,id:String(index+1)})));
         if(Array.isArray(saved.textSteps))setTextSteps(saved.textSteps.map((step:DerivedTextStep,index:number)=>({...step,id:String(index+1)})));
+        if(Array.isArray(saved.switchCases))setSwitchCases(saved.switchCases.map((item:DerivedSwitchCase,index:number)=>({...item,id:String(index+1)})));
+        if(typeof saved.switchElse==="string")setSwitchElse(saved.switchElse);
         setMode("pipeline");
       } else if (
         Array.isArray(saved) && editNode.attributes.derive==="function" &&
@@ -769,6 +782,7 @@ typeof step.length === "string"
               <TabsTrigger value="functions">Math</TabsTrigger>
               <TabsTrigger value="strings">Text</TabsTrigger>
               <TabsTrigger value="expression">SPARQL</TabsTrigger>
+              <TabsTrigger value="switch">Switch</TabsTrigger>
               {virtuosoBifSupported && <TabsTrigger value="bif">BIF</TabsTrigger>}
 			  <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
             </TabsList>
@@ -1383,6 +1397,19 @@ typeof step.length === "string"
 
 
 
+<TabsContent value="switch" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-1 py-2">
+<div className="space-y-3 rounded border p-3 text-sm">
+<p className="text-xs text-muted-foreground">Cases are evaluated in order. The first matching case supplies the output; ELSE supplies the default. Enter SPARQL scalar expressions so numeric, string, and RDF terms retain their types.</p>
+<div className="rounded border bg-muted/30 px-3 py-2 text-xs">Switch input: <code>?{source.id}</code></div>
+<div className="flex items-center justify-between gap-2"><span className="font-medium">Cases ({switchCases.length})</span><Button type="button" size="sm" variant="outline" disabled={switchCases.length>=32} onClick={()=>setSwitchCases(current=>[...current,{id:String(++switchCaseCounter.current),operator:"=",value:"",output:""}])}><Plus className="mr-1 size-4"/>Add Case</Button></div>
+<ol className="space-y-2">{switchCases.map((item,index)=><li key={item.id} className="space-y-2 rounded border p-2"><div className="flex items-center justify-between"><span className="text-xs font-medium">Case {index+1}</span><Button type="button" size="sm" variant="ghost" onClick={()=>setSwitchCases(current=>current.filter(row=>row.id!==item.id))}><Trash2 className="mr-1 size-4"/>Remove</Button></div>
+<div className="grid gap-2 sm:grid-cols-[110px_minmax(0,1fr)]"><Label className="space-y-1 text-xs">Operator<StyledSelect aria-label={`Switch case ${index+1} operator`} className="w-full" value={item.operator} onChange={event=>setSwitchCases(current=>current.map(row=>row.id===item.id?{...row,operator:event.target.value as DerivedSwitchCase["operator"]}:row))}><option value="=">=</option><option value="!=">!=</option><option value=">">&gt;</option><option value=">=">&gt;=</option><option value="<">&lt;</option><option value="<=">&lt;=</option></StyledSelect></Label>
+<Label className="space-y-1 text-xs">Comparison value<Input value={item.value} onChange={event=>setSwitchCases(current=>current.map(row=>row.id===item.id?{...row,value:event.target.value}:row))} placeholder={'e.g. 7.5 or "critical"'} className="font-mono text-xs"/></Label></div>
+<Label className="block space-y-1 text-xs">Output expression<Input value={item.output} onChange={event=>setSwitchCases(current=>current.map(row=>row.id===item.id?{...row,output:event.target.value}:row))} placeholder={'e.g. "high" or ?output'} className="font-mono text-xs"/></Label></li>)}</ol>
+<Label className="block space-y-1 text-xs">ELSE output<Input value={switchElse} onChange={event=>setSwitchElse(event.target.value)} placeholder={'e.g. "low"'} className="font-mono text-xs"/></Label>
+<div className="space-y-1"><div className="text-xs font-medium">Generated SPARQL</div><Textarea readOnly rows={5} value={switchCases.length&&switchElse.trim()?buildDerivedSwitchExpression(pipeline.includes("switch")?pipeline.slice(0,pipeline.indexOf("switch")).reduce((input,pass)=>buildPipelinePass(pass,input),`?${source.id}`):`?${source.id}`,switchCases,switchElse):"Complete at least one case and the ELSE output."} className="font-mono text-xs"/></div>
+</div></TabsContent>
+
 {virtuosoBifSupported && <TabsContent value="bif" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-1 py-2">
   <div className="space-y-3 rounded border p-3 text-sm">
     <p className="text-xs text-muted-foreground">
@@ -1493,7 +1520,7 @@ typeof step.length === "string"
       <Button variant="outline"
         type="button"
         size="sm"
-        disabled={!availablePipelineModes.length || pipeline.length >= 3}
+        disabled={!availablePipelineModes.length || pipeline.length >= 5}
         onClick={addPipelinePass}
       >
         <Plus className="mr-1 size-4" aria-hidden="true"/> Add

@@ -27,6 +27,7 @@ import {
   spawnRegexDerivedFacets,
   spawnInlineDerivedFacet,
   editInlineDerivedFacet,
+  editRegexDerivedFacet,
   moveDerivedFacetViewToParent,
 } from "@/lib/fct-derived-facets";
 import {
@@ -186,7 +187,11 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
 
 type DerivedPassMode = "functions" | "strings" | "expression" | "switch" | "bif";
 
-const [mode,setMode]=useState<DerivedPassMode | "pipeline">("functions");
+const [mode,setMode]=useState<DerivedPassMode | "pipeline" | "regex">("functions");
+const [regexPattern,setRegexPattern]=useState("");
+const [regexCapture,setRegexCapture]=useState("1");
+const [regexSplitPattern,setRegexSplitPattern]=useState("");
+const [regexSourcePredicate,setRegexSourcePredicate]=useState("");
 const [advancedSparql,setAdvancedSparql]=useState(false);
 const [sparqlBlock,setSparqlBlock]=useState("");
 const [bifSearch,setBifSearch]=useState("");
@@ -500,6 +505,7 @@ length: "1",
     try{
       if(!name.trim())throw new Error("Facet name is required.");
       if(mode==="pipeline"&&!pipeline.length)throw new Error("Add at least one pipeline pass.");
+      if(mode==="regex" && (!editNode || !["regex","split"].includes(editNode.attributes.derive??""))) throw new Error("Regex editing requires a regex-derived facet.");
       if(mode==="functions"&&!steps.length)throw new Error("Add at least one function.");
       if(mode==="strings"&&!textSteps.length)throw new Error("Add at least one text operation.");
       if(mode==="expression"&&advancedSparql&&!sparqlBlock.trim())throw new Error("Enter a SPARQL Block.");
@@ -508,7 +514,7 @@ length: "1",
       if((mode==="switch"||pipeline.includes("switch"))&&(!switchCases.length||!switchElse.trim()))throw new Error("Add at least one Switch case and an ELSE output.");
       if(pipeline.includes("bif")&&(!bifStage||!selectedBif))throw new Error("Select a BIF function from the active Graph Server catalog.");
       if(expressionText.startsWith("ERROR:"))throw new Error(expressionText.slice(6).trim());
-      if(!expressionText.trim())throw new Error(
+      if(mode!=="regex"&&!expressionText.trim())throw new Error(
   mode==="functions"
     ? "Add at least one function."
     : mode==="strings"
@@ -524,9 +530,11 @@ length: "1",
             ? JSON.stringify(textSteps.map(({operation,pattern,replacement,flags,start,length})=>({operation,pattern,replacement,flags,start,length})))
             : undefined;
       const derivedMode = mode==="expression" && advancedSparql ? "sparql-block" : mode==="functions"&&!pipeline.includes("bif")?"function":"inline";
-      const structured=editNode
-        ? editInlineDerivedFacet(tree,editNode.id,name.trim(),expressionText,derivedMode,metadata)
-        : spawnInlineDerivedFacet(tree,source.id,name.trim(),expressionText,derivedMode,metadata);
+      const structured=mode==="regex" && editNode
+        ? editRegexDerivedFacet(tree,editNode.id,name.trim(),editNode.attributes.derive==="split"?"split":"regex",regexPattern,regexCapture,regexSplitPattern,regexSourcePredicate)
+        : editNode
+          ? editInlineDerivedFacet(tree,editNode.id,name.trim(),expressionText,derivedMode,metadata)
+          : spawnInlineDerivedFacet(tree,source.id,name.trim(),expressionText,derivedMode,metadata);
 
 const next = goToParent
   ? moveDerivedFacetViewToParent(structured, source.id)
@@ -586,12 +594,16 @@ const openEditor=()=>{
   setError("");
   setName(editNode?.attributes.label??"");
   setNameTouched(false);
+  setRegexPattern(editNode?.attributes.pattern??"");
+  setRegexCapture(editNode?.attributes.capture??"1");
+  setRegexSplitPattern(editNode?.attributes.splitPattern??"");
+  setRegexSourcePredicate(editNode?.attributes.sourceValuePredicate??"");
   setExpression(editNode?.attributes.derive==="sparql-block"?"":editNode?.attributes.expression??"");
   setSparqlBlock(editNode?.attributes.derive==="sparql-block"?(editNode.attributes.expression??""):"");
   setAdvancedSparql(editNode?.attributes.derive==="sparql-block");
   setSteps([]);
   stepCounter.current=0;
-  setMode(editNode?"expression":"functions");
+  setMode(editNode && ["regex","split"].includes(editNode.attributes.derive??"") ? "regex" : editNode?"expression":"functions");
 
   if(editNode?.attributes.functionChain){
     try{
@@ -772,6 +784,7 @@ typeof step.length === "string"
   value === "functions" ||
   value === "strings" ||
   value === "expression" ||
+  value === "regex" ||
   (value === "bif" && virtuosoBifSupported) ||
   value === "switch" ||
   value === "pipeline"
@@ -781,6 +794,7 @@ typeof step.length === "string"
             }}
           >
             <TabsList>
+              {editNode && ["regex","split"].includes(editNode.attributes.derive??"") && <TabsTrigger value="regex">Regex</TabsTrigger>}
               <TabsTrigger value="functions">Math</TabsTrigger>
               <TabsTrigger value="strings">Text</TabsTrigger>
               <TabsTrigger value="expression">SPARQL</TabsTrigger>
@@ -790,6 +804,7 @@ typeof step.length === "string"
             </TabsList>
 
 
+<TabsContent value="regex" className="min-h-0 min-w-0 flex-1 overflow-y-auto space-y-3 px-1 py-2"><div className="space-y-3 rounded border p-3 text-sm">{editNode?.attributes.derive==="split" ? <Label className="block space-y-1 text-xs">Split pattern<Input value={regexSplitPattern} onChange={event=>setRegexSplitPattern(event.target.value)} className="font-mono text-xs"/></Label> : <><Label className="block space-y-1 text-xs">Regular expression pattern<Textarea value={regexPattern} onChange={event=>setRegexPattern(event.target.value)} rows={4} className="font-mono text-xs"/></Label><Label className="block space-y-1 text-xs">Capture group<Input value={regexCapture} onChange={event=>setRegexCapture(event.target.value)} className="font-mono text-xs"/></Label></>}<Label className="block space-y-1 text-xs">Source value predicate (optional)<Input value={regexSourcePredicate} onChange={event=>setRegexSourcePredicate(event.target.value)} className="font-mono text-xs"/></Label></div></TabsContent>
 <TabsContent value="functions" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-1 py-2">
   <div className="min-w-0 space-y-3 rounded border p-3 text-sm">
     <div className="text-xs text-muted-foreground">
@@ -1725,7 +1740,7 @@ export function PersonalFacetButtonTray({
   const enabledRegexFields = useMemo(() => fields.filter(field => enabledRegexProviderUris.includes(field.providerUri ?? "")), [fields, enabledRegexProviderUris]);
   const {tree}=useFctQuery();
   function byRid(nodes:FctQueryNode[],rid:string):FctQueryNode|undefined{for(const n of nodes){if(n.attributes.rid===rid)return n;const found=byRid(n.children,rid);if(found)return found;}}
-  const editSource=source&&["inline","function"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
+  const editSource=source&&["inline","function","sparql-block","regex","split"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
   const inlineDeriveAction: LeftWidgetTrayAction = {
     id: "inline",
     label: "Derive…",

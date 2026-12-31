@@ -1587,18 +1587,6 @@ typeof step.length === "string"
 
           </Tabs>
 
-          <div className="min-w-0 space-y-1 rounded border p-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-xs font-medium">{advancedSparql ? "SPARQL Block" : "Generated SPARQL expression"}</div>
-              <div className="[&>button]:inline-flex [&>button]:h-7 [&>button]:items-center [&>button]:gap-1 [&>button]:rounded [&>button]:border [&>button]:border-input [&>button]:bg-background [&>button]:px-2.5 [&>button]:text-xs [&>button]:hover:bg-accent [&>button]:focus-visible:outline-none [&>button]:focus-visible:ring-2 [&>button]:focus-visible:ring-ring">
-                <CopyExpressionButton text={expressionText} disabled={!expressionText.trim()}/>
-              </div>
-            </div>
-            <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">
-              {expressionText || `?${source.id}`}
-            </pre>
-          </div>
-
           <div className="min-w-0 space-y-2 rounded border p-3 text-xs" aria-live="polite">
             <div className="flex items-center justify-between gap-2">
               <strong>Preview</strong>

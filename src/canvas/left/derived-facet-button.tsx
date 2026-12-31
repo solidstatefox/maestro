@@ -1731,7 +1731,17 @@ export function PersonalFacetButtonTray({
   const {tree}=useFctQuery();
   function byRid(nodes:FctQueryNode[],rid:string):FctQueryNode|undefined{for(const n of nodes){if(n.attributes.rid===rid)return n;const found=byRid(n.children,rid);if(found)return found;}}
   const editSource=source&&["inline","function","sparql-block","regex","split"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
-  const inlineDeriveAction: LeftWidgetTrayAction = {
+  // Editing replaces the action that originally opened this editor: regex
+  // and split facets replace the provider-derived action; inline/function/
+  // SPARQL-block facets replace the ordinary Derive action.
+  const editTriggerId = ["regex","split"].includes(source?.attributes.derive ?? "") ? "derived" : "inline";
+  const editAction: LeftWidgetTrayAction | undefined = editSource && source ? {
+    id: editTriggerId,
+    label: "Edit derived facet",
+    icon: <Pencil className="size-4"/>,
+    render: <InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>,
+  } : undefined;
+  const inlineDeriveAction: LeftWidgetTrayAction = editAction?.id === "inline" ? editAction : {
     id: "inline",
     label: "Derive…",
     icon: <SquareFunction className="size-4"/>,
@@ -1746,7 +1756,6 @@ export function PersonalFacetButtonTray({
   };
   const available = [
     inlineDeriveAction,
-    ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
     ...regexProviders.map((provider,index) => {
       const enabled = regexProviderEnabled[provider.uri] !== false;
       return {id:`regex-provider-${index}`,label:`${enabled ? "Disable" : "Enable"} ${provider.label}`,
@@ -1754,7 +1763,7 @@ export function PersonalFacetButtonTray({
         pressed:enabled,onSelect:()=>setRegexProviderEnabled(current=>({...current,[provider.uri]:!enabled}))};
     }),
     ...actions,
-  ].map(action => action.id === "derived" ? {
+  ].map(action => action.id === "derived" ? editAction?.id === "derived" ? editAction : {
     ...action, when: Boolean(source && enabledRegexFields.length),
     render: source && enabledRegexFields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} enabledProviderUris={enabledRegexProviderUris} /> : undefined,
   } : action);

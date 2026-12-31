@@ -32,6 +32,21 @@ function validateValues(raw: string, variables: string[]): void {
   }
 }
 
+function decodeNestedXmlCharacterReferences(value: string): string {
+  // Some FCT clients preserve quotes as a nested numeric entity in the
+  // expression attribute (e.g. &amp;#34;). XMLParser decodes only the outer
+  // entity layer, leaving &#34; in the SPARQL text. Decode that remaining
+  // character-reference layer before tokenization and compilation.
+  return value.replace(/&#(x[0-9a-f]+|[0-9]+);/gi, (reference, digits: string) => {
+    const codePoint = digits[0].toLowerCase() === "x"
+      ? Number.parseInt(digits.slice(1), 16)
+      : Number.parseInt(digits, 10);
+    if (!Number.isInteger(codePoint) || codePoint < 1 || codePoint > 0x10ffff ||
+      (codePoint >= 0xd800 && codePoint <= 0xdfff)) return reference;
+    return String.fromCodePoint(codePoint);
+  });
+}
+
 function splitStatements(source: string): string[] {
   const result: string[] = [];
   let start = 0, parens = 0, braces = 0, quote = "", escaped = false, iri = false;
@@ -70,7 +85,7 @@ function splitStatements(source: string): string[] {
 export function validateDerivedSparqlBlock(raw: string, availableIds: ReadonlySet<string>, outputVariable = "output"): ValidatedSparqlBlock {
   if (!raw.trim() || raw.length > 16000) throw new Error("SPARQL Block must contain 1–16,000 characters.");
   if (!/^[a-z][a-z0-9_]*$/i.test(outputVariable)) throw new Error("Invalid SPARQL Block output variable.");
-  const source = raw.replace(/(^|\n)\s*#[^\n]*/g, "$1").trim();
+  const source = decodeNestedXmlCharacterReferences(raw).replace(/(^|\n)\s*#[^\n]*/g, "$1").trim();
   const statements = splitStatements(source);
   if (!statements.length || statements.length > 128) throw new Error("SPARQL Block must contain 1–128 clauses.");
   const permitted = new Set(availableIds);

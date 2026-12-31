@@ -1382,7 +1382,7 @@ typeof step.length === "string"
 
             <TabsContent value="expression" className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground">{advancedSparql ? "Advanced graph-pattern clauses. Bind the final value as ?output." : "A single SPARQL scalar expression."}</p>
+                <p className="text-xs text-muted-foreground">{advancedSparql ? "Advanced clauses using ?${source.id}. Use BIND, FILTER, and VALUES; bind the final value as ?output." : "A single SPARQL scalar expression."}</p>
                 <Button type="button" size="sm" variant={advancedSparql ? "secondary" : "outline"} aria-pressed={advancedSparql}
                   onClick={() => {setAdvancedSparql(value=>!value);setPreview(null);}}>Advanced</Button>
               </div>
@@ -1565,7 +1565,7 @@ typeof step.length === "string"
 
           <div className="min-w-0 space-y-1 rounded border p-2">
             <div className="flex items-center justify-between gap-2">
-              <div className="text-xs font-medium">Generated SPARQL expression</div>
+              <div className="text-xs font-medium">{advancedSparql ? "SPARQL Block" : "Generated SPARQL expression"}</div>
               <div className="[&>button]:inline-flex [&>button]:h-7 [&>button]:items-center [&>button]:gap-1 [&>button]:rounded [&>button]:border [&>button]:border-input [&>button]:bg-background [&>button]:px-2.5 [&>button]:text-xs [&>button]:hover:bg-accent [&>button]:focus-visible:outline-none [&>button]:focus-visible:ring-2 [&>button]:focus-visible:ring-ring">
                 <CopyExpressionButton text={expressionText} disabled={!expressionText.trim()}/>
               </div>

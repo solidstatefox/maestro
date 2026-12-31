@@ -6,6 +6,7 @@ import { Braces, SquareFunction, Pencil, Check, Copy, ArrowRight, ArrowUp, Arrow
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { createCopyButton } from "@/components/ui/copy-button";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
@@ -1383,8 +1384,14 @@ typeof step.length === "string"
             <TabsContent value="expression" className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs text-muted-foreground">{advancedSparql ? `Advanced clauses using ?${source.id}. Use BIND, FILTER, and VALUES; bind the final value as ?output.` : "A single SPARQL scalar expression."}</p>
-                <Button type="button" size="sm" variant={advancedSparql ? "secondary" : "outline"} aria-pressed={advancedSparql}
-                  onClick={() => {setAdvancedSparql(value=>!value);setPreview(null);}}>Advanced</Button>
+                <label className="inline-flex shrink-0 items-center gap-2 text-sm font-medium">
+                  <span>Advanced</span>
+                  <Switch
+                    checked={advancedSparql}
+                    onCheckedChange={value => {setAdvancedSparql(value);setPreview(null);}}
+                    aria-label="Advanced SPARQL Block"
+                  />
+                </label>
               </div>
               {advancedSparql
                 ? <CodeBlock code={sparqlBlock} language="sparql" filename="derived-facet-block.sparql" editable onChange={setSparqlBlock} className="h-full min-h-0 w-full min-w-0 max-w-full flex-1"/>

@@ -1397,7 +1397,7 @@ export type FctFederationContext = {
   providerOtcGraph?: string;
 };
 
-export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false, observation?: { reference?: boolean; facetId:string; page:readonly SparqlBindingTerm[]; previewExpression?:string; previewBlock?:string; previewInputExpression?:string; allowedBifFunctions?:readonly string[]}, _orderResults = false, serverProfile?: GraphServerCompilerProfile, classTreeOverride?: boolean): CompiledFctQuery {
+export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false, observation?: { reference?: boolean; facetId:string; page:readonly SparqlBindingTerm[]; previewExpression?:string; previewBlock?:string; previewBlockNodeId?:string; previewInputExpression?:string; allowedBifFunctions?:readonly string[]}, _orderResults = false, serverProfile?: GraphServerCompilerProfile, classTreeOverride?: boolean): CompiledFctQuery {
   if (!xml.trim()) throw new Error("The FCT query XML is empty.");
   const validation = XMLValidator.validate(xml);
   if (validation !== true) {
@@ -1411,6 +1411,14 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
   const queryNamespaces = collectFctXmlNamespaces(parsed.query);
   const iriContext = createFctIriContext(queryNamespaces);
   const root = toNode("query", parsed.query, {}, iriContext);
+  if (observation?.previewBlock && observation.previewBlockNodeId) {
+    const removePreviewNode = (nodes: XmlNode[]): XmlNode[] => nodes.flatMap(node => {
+      if (node.attributes.id === observation.previewBlockNodeId) return [];
+      node.children = removePreviewNode(node.children);
+      return [node];
+    });
+    root.children = removePreviewNode(root.children);
+  }
   const findView = (nodes: XmlNode[]): XmlNode | null => {
     for (const node of nodes) {
       if (node.name === "view") return node;
@@ -1990,9 +1998,10 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     if(observation.previewBlock && observation.previewInputExpression){
       const previewInput=variable("previewInput");
       const previewOutput=variable("previewOutput");
+      const validated=validateDerivedSparqlBlock(observation.previewBlock,permitted);
       const previewWhere:SparqlPattern[]=[...observationWhere,
         {kind:"bind",expression:termExpr({kind:"raw-term",value:"("+observation.previewInputExpression+")"}),as:previewInput},
-        {kind:"bind",expression:termExpr(related),as:previewOutput},
+        {kind:"raw-pattern",value:validated.block.replace(/\?output\b/g,"?previewOutput")},
         {kind:"filter",expression:binary("&&",{kind:"function",name:"BOUND",args:[termExpr(previewInput)]},{kind:"function",name:"BOUND",args:[termExpr(previewOutput)]})},
       ];
       const query=buildSelectQuery({directives,distinct:false,projections:[{expression:termExpr(previewInput),as:previewInput},{expression:termExpr(previewOutput),as:previewOutput}],where:previewWhere,limit:1,preserveScopeBindings:true},iriContext);
@@ -3170,9 +3179,9 @@ export function compilePopulationFirstFacetBenchmark(xml:string):CompiledFctQuer
 
 /** Read-only Analysis adapter: sample actual property/role bindings against the
  * current FCT Results page, not a new unfettered population. */
-export function compileFctAnalysisObservations(xml:string, facetId:string, page:readonly SparqlBindingTerm[],previewExpression?:string,previewInputExpression?:string,allowedBifFunctions:readonly string[]=[],previewBlock?:string):string {
+export function compileFctAnalysisObservations(xml:string, facetId:string, page:readonly SparqlBindingTerm[],previewExpression?:string,previewInputExpression?:string,allowedBifFunctions:readonly string[]=[],previewBlock?:string,previewBlockNodeId?:string):string {
   return compileFctXmlToSparql(xml,"list",false,false,false,false,undefined,effectiveMaestroLanguage(),undefined,undefined,undefined,true,false,
-    {facetId,page,previewExpression,previewBlock,previewInputExpression,allowedBifFunctions}).query;
+    {facetId,page,previewExpression,previewBlock,previewBlockNodeId,previewInputExpression,allowedBifFunctions}).query;
 }
 
 /** Reuse the ordinary derived BIND compiler for page-scoped merge-values.

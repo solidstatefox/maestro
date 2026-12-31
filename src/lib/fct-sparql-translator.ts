@@ -1990,10 +1990,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     if(observation.previewBlock && observation.previewInputExpression){
       const previewInput=variable("previewInput");
       const previewOutput=variable("previewOutput");
-      const validated=validateDerivedSparqlBlock(observation.previewBlock,permitted);
       const previewWhere:SparqlPattern[]=[...observationWhere,
         {kind:"bind",expression:termExpr({kind:"raw-term",value:"("+observation.previewInputExpression+")"}),as:previewInput},
-        {kind:"raw-pattern",value:validated.block.replace(/\\?output\\b/g,"?previewOutput")},
+        {kind:"bind",expression:termExpr(related),as:previewOutput},
         {kind:"filter",expression:binary("&&",{kind:"function",name:"BOUND",args:[termExpr(previewInput)]},{kind:"function",name:"BOUND",args:[termExpr(previewOutput)]})},
       ];
       const query=buildSelectQuery({directives,distinct:false,projections:[{expression:termExpr(previewInput),as:previewInput},{expression:termExpr(previewOutput),as:previewOutput}],where:previewWhere,limit:1,preserveScopeBindings:true},iriContext);
@@ -3210,7 +3209,7 @@ export function compileFctDerivedColumnObservation(xml:string, property:string, 
   if(matches.length!==1)throw new Error(matches.length ? "Derived column IRI is ambiguous in its source query." : "Derived column does not identify a source computation.");
   const node=matches[0],id=node.attributes.id??"",derive=node.attributes.derive??"";
   if(!["property","property-of"].includes(node.name) || !/^[a-z][a-z0-9]*$/.test(id) ||
-    !["inline","function","regex","split"].includes(derive))
+    !["inline","function","regex","split","sparql-block"].includes(derive))
     throw new Error("Derived column does not identify a supported source computation.");
   const compiled=compileFctXmlToSparql(xml,"list",false,false,false,false,undefined,preferredLanguage,undefined,undefined,undefined,true,false,{facetId:id,page});
   if(compiled.statusBindings.length)throw new Error("Derived column observation requires status-aware scope resolution.");

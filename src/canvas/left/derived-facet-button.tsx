@@ -1429,7 +1429,7 @@ typeof step.length === "string"
       </Button>
       {bifRefreshError && <ErrorDetails prefix="BIF catalog probe" error={bifRefreshError}/>}
     </div> : <>
-    <Input aria-label="Search BIF functions" value={bifSearch} onChange={event=>setBifSearch(event.target.value)} placeholder="Search canonical names and aliases…" />
+    <Input aria-label="Filter BIF functions" value={bifSearch} onChange={event=>setBifSearch(event.target.value)} placeholder="Filter by function name…" />
     <div className="flex items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground">{activeBifProgress ? `${activeBifProgress.completedCount.toLocaleString()} of ${activeBifProgress.functionCount.toLocaleString()} functions loaded` : graphServer?.metadata?.bif.complete ? `${graphServer.metadata.bif.functionCount.toLocaleString()} functions · ${graphServer.metadata.discoveredAt}` : "Catalog not loaded"}</span>
       <InputGroup className="w-auto flex-nowrap">

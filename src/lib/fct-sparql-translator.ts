@@ -879,7 +879,7 @@ function compileConstraints(
           const correlatedSubject = state.references?.subjects.get(id);
           if (correlatedSubject) patterns.push({kind:"bind",expression:termExpr(subject),as:variable(correlatedSubject)});
           const relatedId = state.variableOverrides?.get(id) ?? id;
-          patterns.push({kind:"raw-pattern",value:validated.block.replace(/\\?output\\b/g,"?"+relatedId)});
+          patterns.push({kind:"raw-pattern",value:validated.block.replace(/\?output\b/g,"?"+relatedId)});
           if (state.variableOverrides?.has(id)) patterns.push({kind:"bind",expression:termExpr(variable(relatedId)),as:variable(id)});
           if (node.attributes.rid) state.relationBindings.set(node.attributes.rid, variable(relatedId));
           if(node.children.some(c=>c.name==="view")){state.targetParent=subject;state.focusParent={term:subject,predicate:node.attributes.iri || "",direction:"forward"};}
@@ -1984,6 +1984,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       ...allowedBifFunctionsFromChain(selected.node.attributes.functionChain,name=>createSparqlBuilder(serverProfile).allowsExtensionFunction(name)),
       ...(observation.allowedBifFunctions ?? []).map(name => `bif:${name.toLowerCase()}`).filter(name=>createSparqlBuilder(serverProfile).allowsExtensionFunction(name)),
     ]);
+    const permitted=new Set<string>([rootId,...Array.from(state.relationBindings.values()).filter(t=>t.kind==="variable").map(t=>(t as {name:string}).name)]);
     const observationWhere=[{kind:"values",variable:target,values:terms} satisfies SparqlPattern,...scopedWhere];
     const directives=queryDirectives(root, view === FCT_VIEW_TYPES.DESCRIBE || root.attributes["sponger-on"] === "all", serverProfile);
     if(observation.previewBlock && observation.previewInputExpression){

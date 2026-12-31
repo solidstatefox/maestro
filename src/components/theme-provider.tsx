@@ -4,9 +4,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from "react";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet } from "@/lib/maestro-storage";
 
-export const MAESTRO_VISUAL_THEMES = ["default","nexus","tally","moxie","muse","quanta","wander"] as const;
+export const MAESTRO_VISUAL_THEMES = ["default","nexus","tally","moxie","muse","quanta","wander","snoopy","lassie","toto"] as const;
 export type MaestroVisualTheme = (typeof MAESTRO_VISUAL_THEMES)[number];
-export const MAESTRO_VISUAL_THEME_LABELS: Record<MaestroVisualTheme,string> = {default:"Default",nexus:"NEXUS",tally:"Tally",moxie:"Moxie",muse:"Muse",quanta:"Quanta",wander:"Wander"};
+export const MAESTRO_VISUAL_THEME_LABELS: Record<MaestroVisualTheme,string> = {default:"Default",nexus:"NEXUS",tally:"Tally",moxie:"Moxie",muse:"Muse",quanta:"Quanta",wander:"Wander",snoopy:"Snoopy",lassie:"Lassie",toto:"Toto"};
 export function isMaestroVisualTheme(value:string|null|undefined):value is MaestroVisualTheme { return !!value && (MAESTRO_VISUAL_THEMES as readonly string[]).includes(value); }
 
 export type MaestroColorMode = "light" | "dark" | "system";

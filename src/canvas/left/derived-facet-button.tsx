@@ -433,7 +433,7 @@ const previewInputExpression = (() => {
     return derivedPipelineInputExpression(
       source.id,
       pipeline,
-      mode === "pipeline" ? null : mode,
+      mode === "pipeline" || mode === "regex" ? null : mode,
       buildPipelinePass,
     );
   } catch (problem) {

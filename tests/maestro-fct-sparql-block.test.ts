@@ -29,7 +29,7 @@ test("SPARQL Block accepts multi-column VALUES with string and numeric RDF terms
     '}',
     'FILTER(?digit_cf1 = ?inputDigit)',
     'BIND(?number_cf1 AS ?output)',
-  ].join("\\n");
+  ].join("\n");
   const result=validateDerivedSparqlBlock(block,new Set(["inputDigit"]));
   assert.match(result.block,/VALUES \\(\\?digit_cf1 \\?number_cf1\\)/);
   assert.match(result.block,/\\("A" 10\\)/);

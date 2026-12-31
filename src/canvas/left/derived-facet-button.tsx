@@ -585,7 +585,9 @@ const openEditor=()=>{
   setError("");
   setName(editNode?.attributes.label??"");
   setNameTouched(false);
-  setExpression(editNode?.attributes.expression??"");
+  setExpression(editNode?.attributes.derive==="sparql-block"?"":editNode?.attributes.expression??"");
+  setSparqlBlock(editNode?.attributes.derive==="sparql-block"?(editNode.attributes.expression??""):"");
+  setAdvancedSparql(editNode?.attributes.derive==="sparql-block");
   setSteps([]);
   stepCounter.current=0;
   setMode(editNode?"expression":"functions");

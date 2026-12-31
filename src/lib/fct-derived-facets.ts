@@ -2,6 +2,7 @@
  * is required by the FCT query manipulator or the SPARQL compiler. */
 import { ensureFctQueryIds } from "./fct-node-identity";
 import { validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
+import { validateDerivedSparqlBlock } from "./fct-sparql-block";
 import type { FctQueryNode, FctQueryTree } from "./fct-query";
 
 /** Each approved provider creates a distinct authoritative FCT sibling.
@@ -70,12 +71,12 @@ export function spawnRegexDerivedFacets(tree: FctQueryTree, sourceId: string,
 
 /** Add a user-authored scalar computation as a sibling of its source relationship.
  * No provider approval or synthetic RDF triple is required. */
-export function spawnInlineDerivedFacet(tree:FctQueryTree, sourceId:string, label:string, expression:string, mode:"inline"|"function"="inline", functionChain?:string):FctQueryTree {
+export function spawnInlineDerivedFacet(tree:FctQueryTree, sourceId:string, label:string, expression:string, mode:"inline"|"function"|"sparql-block"="inline", functionChain?:string):FctQueryTree {
   const base=ensureFctQueryIds(tree) as FctQueryTree;
   const ids=new Set<string>([base.attributes.id]);
   const visit=(nodes:FctQueryNode[])=>{for(const n of nodes){ids.add(n.id);visit(n.children);}};
   visit(base.children);
-  validateInlineFctExpression(expression,ids,allowedBifFunctionsFromChain(functionChain));
+  if(mode==="sparql-block")validateDerivedSparqlBlock(expression,ids);else validateInlineFctExpression(expression,ids,allowedBifFunctionsFromChain(functionChain));
   if(!label.trim()||label.length>120)throw new Error("Derived facet name must contain 1–120 characters.");
   let matched=false;
   const children=(nodes:FctQueryNode[]):FctQueryNode[]=>nodes.flatMap(node=>{
@@ -112,15 +113,15 @@ export function spawnInlineDerivedFacet(tree:FctQueryTree, sourceId:string, labe
 }
 
 /** Edit a user-authored derived node without replacing its identity or children. */
-export function editInlineDerivedFacet(tree:FctQueryTree,id:string,label:string,expression:string,mode:"inline"|"function",functionChain?:string):FctQueryTree {
+export function editInlineDerivedFacet(tree:FctQueryTree,id:string,label:string,expression:string,mode:"inline"|"function"|"sparql-block",functionChain?:string):FctQueryTree {
   if(!label.trim()||label.length>120)throw new Error("Derived facet name must contain 1–120 characters.");
   const ids=new Set<string>([tree.attributes.id]);
   function collect(nodes:FctQueryNode[]){for(const node of nodes){if(node.id!==id)ids.add(node.id);collect(node.children);}}
-  collect(tree.children);validateInlineFctExpression(expression,ids,allowedBifFunctionsFromChain(functionChain));
+  collect(tree.children);if(mode==="sparql-block")validateDerivedSparqlBlock(expression,ids);else validateInlineFctExpression(expression,ids,allowedBifFunctionsFromChain(functionChain));
   let found=false;
   function update(nodes:FctQueryNode[]):FctQueryNode[]{return nodes.map(node=>{
     if(node.id!==id)return {...node,children:update(node.children)};
-    if(!["inline","function"].includes(node.attributes.derive??""))throw new Error("Only user-authored scalar derived facets can be edited here.");
+    if(!["inline","function","sparql-block"].includes(node.attributes.derive??""))throw new Error("Only user-authored derived facets can be edited here.");
     found=true;
     const attributes:FctQueryNode["attributes"]={...node.attributes,label:label.trim(),expression:expression.trim(),derive:mode};
     delete attributes.functionChain;

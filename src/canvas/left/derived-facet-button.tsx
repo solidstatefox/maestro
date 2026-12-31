@@ -1382,7 +1382,7 @@ typeof step.length === "string"
 
             <TabsContent value="expression" className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground">{advancedSparql ? "Advanced clauses using ?${source.id}. Use BIND, FILTER, and VALUES; bind the final value as ?output." : "A single SPARQL scalar expression."}</p>
+                <p className="text-xs text-muted-foreground">{advancedSparql ? `Advanced clauses using ?${source.id}. Use BIND, FILTER, and VALUES; bind the final value as ?output.` : "A single SPARQL scalar expression."}</p>
                 <Button type="button" size="sm" variant={advancedSparql ? "secondary" : "outline"} aria-pressed={advancedSparql}
                   onClick={() => {setAdvancedSparql(value=>!value);setPreview(null);}}>Advanced</Button>
               </div>

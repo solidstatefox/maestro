@@ -75,7 +75,7 @@ export function validateDerivedSparqlBlock(raw: string, availableIds: ReadonlySe
   const normalized: string[] = [];
   let outputCount = 0;
   for (const statement of statements) {
-    const bind = statement.match(/^BIND\s*\(([\s\S]*)\s+AS\s+(\?[a-z][a-z0-9_]*)\s*\)$/i);
+    const bind = statement.match(/^BIND\s*\(([\s\S]*)\s+AS\s+(\?[a-z][a-z0-9]*)\s*\)$/i);
     if (bind) {
       const alias = bind[2].slice(1);
       validateInlineFctExpression(bind[1], permitted);
@@ -91,7 +91,7 @@ export function validateDerivedSparqlBlock(raw: string, availableIds: ReadonlySe
       normalized.push(statement);
       continue;
     }
-    const values = statement.match(/^VALUES\s+(\?[a-z][a-z0-9_]*|\(\s*\?[a-z][a-z0-9_]*(?:\s+\?[a-z][a-z0-9_]*)*\s*\))\s*\{([\s\S]*)\}$/i);
+    const values = statement.match(/^VALUES\s+(\?[a-z][a-z0-9]*|\(\s*\?[a-z][a-z0-9]*(?:\s+\?[a-z][a-z0-9]*)*\s*\))\s*\{([\s\S]*)\}$/i);
     if (values) {
       const variables = [...values[1].matchAll(/\?([a-z][a-z0-9_]*)/gi)].map(match => match[1]);
       if (!variables.length || variables.some(name => permitted.has(name)))

@@ -550,7 +550,7 @@ const next = goToParent
       if(!pageTerms.length)throw new Error("The current Results page has no resources to sample.");
       const xml=serializeFctQuery(tree);
       const previewBifNames = bifCatalog.flatMap(item => [item.canonicalName, ...item.aliases.map(alias => alias.value)]);
-      const sampleQuery=compileFctAnalysisObservations(xml,source.id,pageTerms,advancedSparql?undefined:currentFormula,previewInputExpression,previewBifNames,advancedSparql?currentFormula:undefined);
+      const sampleQuery=compileFctAnalysisObservations(xml,source.id,pageTerms,advancedSparql?undefined:currentFormula,previewInputExpression,previewBifNames,advancedSparql?currentFormula:undefined,advancedSparql?editNode?.id:undefined);
       const sampleResponse=await maestroQueryFetch("/proxy/api/sparql",{method:"POST",signal,cache:"no-store",
         headers:{"Content-Type":"application/json","x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon,
           ...proxyDebugHeaders("derived-function-sample","DerivedFunctionSample")},

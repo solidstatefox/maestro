@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { CalendarDateRangePicker } from "@/components/ui/date-time-picker";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { FacetWidgetPagination } from "@/canvas/left/facet-widget-layout";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { changeProviderScriptPermission } from "@/lib/approval-update";
@@ -52,6 +53,53 @@ function mountProviderGalleryPagination(target: HTMLElement, pagination?: Provid
     providerGalleryPaginationMounts.set(target, mounts);
   }
 }
+
+type ProviderCalendarTabsProps = { element: HTMLElement };
+function ProviderCalendarTabs({ element }: ProviderCalendarTabsProps) {
+  const [value, setValue] = useState<"years" | "months" | "weeks" | "days">(
+    ((element.closest("[data-maestro-calendar]") as HTMLElement | null)?.dataset.resolution as "years" | "months" | "weeks" | "days") || "years"
+  );
+  const panels = useRef<Record<string, HTMLDivElement | null>>({});
+  useLayoutEffect(() => {
+    const grid = element.closest("[data-maestro-calendar]")?.querySelector<HTMLElement>("[data-grid]");
+    const panel = panels.current[value];
+    if (grid && panel) panel.appendChild(grid);
+  }, [element, value]);
+  const change = (next: string) => {
+    if (!["years", "months", "weeks", "days"].includes(next)) return;
+    element.closest("[data-maestro-calendar]")?.querySelector<HTMLButtonElement>('[data-zoom="' + next + '"]')?.click();
+    setValue(next as typeof value);
+  };
+  return <Tabs value={value} onValueChange={change} className="w-full">
+    <TabsList className="grid h-9 w-full grid-cols-4">
+      <TabsTrigger value="years" className="px-2 text-xs">Year</TabsTrigger>
+      <TabsTrigger value="months" className="px-2 text-xs">Month</TabsTrigger>
+      <TabsTrigger value="weeks" className="px-2 text-xs">Week</TabsTrigger>
+      <TabsTrigger value="days" className="px-2 text-xs">Day</TabsTrigger>
+    </TabsList>
+    {(["years", "months", "weeks", "days"] as const).map(tab =>
+      <TabsContent key={tab} value={tab} ref={node => { panels.current[tab] = node; }} className="pt-2" />
+    )}
+  </Tabs>;
+}
+const providerCalendarTabsMounts = new WeakMap<HTMLElement, Root[]>();
+function unmountProviderCalendarTabs(target: HTMLElement | null) {
+  if (!target) return;
+  for (const root of providerCalendarTabsMounts.get(target) ?? []) deferUnmount(root);
+  providerCalendarTabsMounts.delete(target);
+}
+function mountProviderCalendarTabs(componentUrn: string) {
+  const target = document.getElementById(componentUrn);
+  if (!target) return;
+  const roots: Root[] = [];
+  for (const element of Array.from(target.querySelectorAll<HTMLElement>("[data-maestro-calendar-tabs]"))) {
+    const root = createRoot(element);
+    root.render(<ProviderCalendarTabs element={element} />);
+    roots.push(root);
+  }
+  providerCalendarTabsMounts.set(target, roots);
+}
+
 const providerCalendarMounts = new WeakMap<HTMLElement, ProviderCalendarMount[]>();
 
 function unmountProviderCalendarPickers(target: HTMLElement | null) {
@@ -97,9 +145,11 @@ function mountProviderCalendarPickers(componentUrn: string) {
 function mountProviderMarkup(componentUrn: string, markup: string, galleryPagination?: ProviderGalleryPagination) {
   const target = document.getElementById(componentUrn);
   unmountProviderCalendarPickers(target);
+  unmountProviderCalendarTabs(target);
   unmountProviderGalleryPagination(target);
   mountMaestroProviderHtml(componentUrn, markup);
   mountProviderCalendarPickers(componentUrn);
+  mountProviderCalendarTabs(componentUrn);
   if (target) mountProviderGalleryPagination(target, galleryPagination);
 }
 
@@ -209,6 +259,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       const cleanup = () => {
         try {
           unmountProviderCalendarPickers(target);
+          unmountProviderCalendarTabs(target);
           unmountProviderGalleryPagination(target);
           const wasCurrent = window.MaestroProvider?.getMountSignal(componentUrn) === signal;
           if(mountedLease.current===signal)mountedLease.current=null;

@@ -128,11 +128,12 @@
       <span data-warning="true" role="alert" class="text-xs text-destructive"/>
       <div><button type="button" data-clear="true" hidden="hidden" class="rounded-md border px-2 py-1 text-xs hover:bg-accent">Clear</button></div>
       <div class="mt-2 flex flex-col gap-2 border-t pt-2" aria-label="Temporal calendar">
-        <div class="flex w-full gap-1" role="group" aria-label="Calendar resolution">
-          <button type="button" data-zoom="years" class="flex-1 rounded-md border px-2 py-1 text-xs hover:bg-accent aria-pressed:bg-muted">Year</button>
-          <button type="button" data-zoom="months" class="flex-1 rounded-md border px-2 py-1 text-xs hover:bg-accent aria-pressed:bg-muted">Month</button>
-          <button type="button" data-zoom="weeks" class="flex-1 rounded-md border px-2 py-1 text-xs hover:bg-accent aria-pressed:bg-muted">Week</button>
-          <button type="button" data-zoom="days" class="flex-1 rounded-md border px-2 py-1 text-xs hover:bg-accent aria-pressed:bg-muted">Day</button>
+        <div data-maestro-calendar-tabs="true"></div>
+        <div hidden="hidden" aria-hidden="true">
+          <button type="button" data-zoom="years">Year</button>
+          <button type="button" data-zoom="months">Month</button>
+          <button type="button" data-zoom="weeks">Week</button>
+          <button type="button" data-zoom="days">Day</button>
         </div>
         <div class="flex items-center justify-between gap-2 text-xs">
           <button type="button" data-previous="true" aria-label="Previous" class="rounded px-2 py-1 hover:bg-accent disabled:opacity-30">‹</button>

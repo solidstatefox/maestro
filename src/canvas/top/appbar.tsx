@@ -37,7 +37,7 @@ export function endpointHealthDetails(status?: EndpointStatus): string {
 
 export type EndpointUrlParameterMapping = { variable: string; property: string; required: boolean };
 export type EndpointUrlParameters = { template: string; mappings: EndpointUrlParameterMapping[] };
-export type EndpointOption = { id: string; label: string; url: string; group: string; isPersonal?: boolean; schemeInferred?: boolean; metadata?: GraphServerMetadata; software?: GraphServerSoftware; metadataStatus?: "loading" | "ready" | "failed" | "cancelled"; metadataError?: string; urlParameters?: EndpointUrlParameters };
+export type EndpointOption = { id: string; label: string; url: string; editorUrl?: string; group: string; isPersonal?: boolean; schemeInferred?: boolean; metadata?: GraphServerMetadata; software?: GraphServerSoftware; metadataStatus?: "loading" | "ready" | "failed" | "cancelled"; metadataError?: string; urlParameters?: EndpointUrlParameters };
 
 /** Interpolate the endpoint cooldown from red at its start to blue at expiry. */
 export function endpointCooldownColor(status?: EndpointStatus, now = Date.now()): string {

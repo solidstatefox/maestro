@@ -73,7 +73,8 @@ type CodeBlockProps = Omit<HTMLAttributes<HTMLDivElement>, "children" | "onChang
   language?: "xml" | "sparql" | "regex" | string;
   filename?: string;
   /** Graph@endpoint of this particular displayed query; never inferred from Browse. */
-  executionAddr?: string;\n  sparqlHydraEndpoint?: SparqlHydraEndpoint;
+  executionAddr?: string;
+  sparqlHydraEndpoint?: SparqlHydraEndpoint;
   /** Opt into a CodeMirror 6 editor; read-only source viewers remain unchanged. */
   editable?: boolean;
   onChange?: (value: string) => void;
@@ -86,6 +87,7 @@ export function CodeBlock({
   language = "xml",
   filename = "query.txt",
   executionAddr,
+  sparqlHydraEndpoint,
   editable = false,
   onChange,
   ...props
@@ -193,7 +195,10 @@ export function CodeBlock({
     catch { return code; }
   }, [code, language]);
   const lines = useMemo(() => {
-    const sourceLines = displayedCode.replace(/\r\n?/g, "\n").split("\n");
+    const sourceLines = displayedCode.replace(/\r
+?/g, "
+").split("
+");
     const languageName = language.trim().toLowerCase();
     const supported = Boolean(hljs.getLanguage(languageName));
     const escapeText = (text:string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

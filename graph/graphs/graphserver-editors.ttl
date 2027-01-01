@@ -2,6 +2,7 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix schema: <https://schema.org/> .
 @prefix hydra: <http://www.w3.org/ns/hydra/core#> .
+@prefix sd: <http://www.w3.org/ns/sparql-service-description#> .
 @prefix maestro: <gttp://ggg.maestro.ecosys/ns/maestro#> .
 
 # A Graph Server's editor is distinct from its SPARQL service endpoint.
@@ -17,7 +18,61 @@ maestro:sparqlEditor
 maestro:sparqlQuery
     a rdf:Property ;
     rdfs:label "SPARQL query text"@en ;
-    rdfs:comment "The SPARQL query text preloaded into an interactive editor."@en .
+    rdfs:comment "The SPARQL query text submitted to a SPARQL endpoint or preloaded into an interactive editor."@en .
+
+# Shared Hydra profiles are applied to Graph Servers that do not declare a
+# more specific interface. The endpoint profile describes URL construction
+# only; it does not prescribe Maestro's HTTP GET/POST transport.
+maestro:defaultSparqlEndpointProfile
+    hydra:search <gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#virtuoso-endpoint> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#virtuoso-endpoint>
+    a hydra:IriTemplate ;
+    hydra:template "{endpoint}{?default-graph-uri,query}" ;
+    hydra:mapping
+        <gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#endpoint-url>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#endpoint-default-graph>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#endpoint-query> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#endpoint-url>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "endpoint" ;
+    hydra:property schema:url ;
+    hydra:required true .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#endpoint-default-graph>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "default-graph-uri" ;
+    hydra:property sd:defaultGraph ;
+    hydra:required false .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#endpoint-query>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "query" ;
+    hydra:property maestro:sparqlQuery ;
+    hydra:required true .
+
+maestro:defaultSparqlEditorProfile
+    hydra:search <gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#virtuoso-editor> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#virtuoso-editor>
+    a hydra:IriTemplate ;
+    hydra:template "{editor}{?qtxt}" ;
+    hydra:mapping
+        <gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#editor-url>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#editor-query> .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#editor-url>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "editor" ;
+    hydra:property maestro:sparqlEditor ;
+    hydra:required true .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/interfaces#editor-query>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "qtxt" ;
+    hydra:property maestro:sparqlQuery ;
+    hydra:required true .
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata>
     maestro:sparqlEditor <https://query-next.wikidata.org/> .

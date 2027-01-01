@@ -105,11 +105,12 @@ export async function resolveGraphServerHydraMetadata(endpointUrl: string): Prom
     }
     return { template: variables.length ? `${current.template.split("{?")[0]}{?${variables.join(",")}}` : current.template, mappings };
   };
-  const editorUrl = selected.editorUrl ?? selected.url;
+  const baseUrl = selected?.url ?? normalized;
+  const editorUrl = selected?.editorUrl ?? baseUrl;
   return {
-    url: selected.url, editorUrl,
-    urlParameters: merge(selected.urlParameters, profile?.urlParameters, selected.url),
-    editorUrlParameters: merge(selected.editorUrlParameters, profile?.editorUrlParameters, editorUrl),
+    url: baseUrl, editorUrl,
+    urlParameters: merge(selected?.urlParameters, profile?.urlParameters, baseUrl),
+    editorUrlParameters: merge(selected?.editorUrlParameters, profile?.editorUrlParameters, editorUrl),
   };
 }
 

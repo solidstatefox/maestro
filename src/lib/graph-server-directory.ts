@@ -89,10 +89,10 @@ export async function resolveGraphServerHydraMetadata(endpointUrl: string): Prom
   if (!normalized) return null;
   const selected = rows.find(row => row.url === normalized ||
     (() => { try { const a = new URL(row.url), b = new URL(normalized); return a.origin === b.origin && a.pathname.replace(/\/$/, "") === b.pathname.replace(/\/$/, ""); } catch { return false; } })());
-  if (!selected) return null;
   const profile = rows.find(row =>
     row.urlParameters?.mappings.some(mapping => mapping.property === "gttp://ggg.maestro.ecosys/ns/maestro#sparqlQuery") &&
     row.editorUrlParameters?.mappings.some(mapping => mapping.variable === "qtxt" && mapping.property === "gttp://ggg.maestro.ecosys/ns/maestro#sparqlQuery"));
+  if (!selected && !profile) return null;
   const merge = (current: EndpointUrlParameters | undefined, fallback: EndpointUrlParameters | undefined, base: string) => {
     if (!fallback) return current;
     if (!current) return { ...fallback, template: fallback.template.replace(fallback.template.split("{?")[0], base) };

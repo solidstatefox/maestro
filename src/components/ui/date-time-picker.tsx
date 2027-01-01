@@ -27,7 +27,7 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
   const [shown, setShown] = useState<Date>(() => selected ? new Date(`${selected}T12:00:00`) : new Date());
   const [open, setOpen] = useState(false);
   const [draftDate, setDraftDate] = useState(selected);
-  const [draftTime, setDraftTime] = useState(time);
+  const [draftTime, setDraftTime] = useState(() => value.slice(11, 16) || "00:00");
 
   useEffect(() => {
     if (selected) setShown(new Date(`${selected}T12:00:00`));

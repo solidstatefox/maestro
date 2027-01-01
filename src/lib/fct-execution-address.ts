@@ -29,39 +29,71 @@ export function updateFctExecutionAddress(current: string, change: Partial<FctEx
   return `${graph}@${endpoint}`;
 }
 
-/** SPARQL Code Blocks must use an explicit execution address. Never fall back
- * to the currently active Browse query or infer a server from SERVICE clauses. */
-function sparqlCodeUrl(executionAddr: string | undefined, query: string, parameter: "qtxt" | "query", dispatchedRequestUrl?: string): string | null {
-  if (!executionAddr || !query.trim()) return null;
+const SPARQL_QUERY_PROPERTY = "gttp://ggg.maestro.ecosys/ns/maestro#sparqlQuery";
+const DEFAULT_GRAPH_PROPERTY = "http://www.w3.org/ns/sparql-service-description#defaultGraph";
+export type SparqlHydraInterface = {
+  template: string;
+  mappings: Array<{ variable: string; property: string; required: boolean }>;
+};
+export type SparqlHydraEndpoint = {
+  url: string;
+  editorUrl?: string;
+  urlParameters?: SparqlHydraInterface;
+  editorUrlParameters?: SparqlHydraInterface;
+};
+
+/** Build a URL from the selected interface's own Hydra mapping. */
+function sparqlCodeUrl(
+  executionAddr: string | undefined,
+  query: string,
+  endpointMetadata: SparqlHydraEndpoint | undefined,
+  interfaceKind: "endpoint" | "editor",
+  dispatchedRequestUrl?: string,
+): string | null {
+  if (!executionAddr || !query.trim() || !endpointMetadata) return null;
   const parsed = parseFctExecutionAddress(executionAddr);
   if (!parsed) return null;
-  const endpoint = new URL(parsed.endpoint);
-  if (!/\/sparql(?:-auth)?\/?$/i.test(endpoint.pathname)) return null;
-  let url = endpoint;
-  if (dispatchedRequestUrl) {
+  const parameters = interfaceKind === "editor" ? endpointMetadata.editorUrlParameters : endpointMetadata.urlParameters;
+  if (!parameters) return null;
+  const queryMapping = parameters.mappings.find(mapping => mapping.property === SPARQL_QUERY_PROPERTY);
+  if (!queryMapping) return null;
+  const base = parameters.template.split("{?")[0];
+  let url: URL;
+  try { url = new URL(base); } catch { return null; }
+  if (interfaceKind === "endpoint" && dispatchedRequestUrl) {
     try {
       const dispatched = new URL(dispatchedRequestUrl);
-      // Reuse only parameters from the actual request to this exact execution
-      // endpoint. Never carry query parameters across Graph Servers.
-      if (dispatched.origin === endpoint.origin && dispatched.pathname === endpoint.pathname) url = dispatched;
-    } catch { /* Use the explicit execution address without request parameters. */ }
+      const endpoint = new URL(parsed.endpoint);
+      if (dispatched.origin === endpoint.origin && dispatched.pathname === endpoint.pathname) {
+        for (const [name, value] of dispatched.searchParams) {
+          if (name !== queryMapping.variable && !parameters.mappings.some(mapping => mapping.variable === name &&
+              (mapping.property === SPARQL_QUERY_PROPERTY || mapping.property === DEFAULT_GRAPH_PROPERTY))) {
+            url.searchParams.set(name, value);
+          }
+        }
+      }
+    } catch { /* Ignore an unavailable request trace. */ }
   }
-  url.searchParams.delete("query");
-  url.searchParams.delete("qtxt");
+  for (const mapping of parameters.mappings) {
+    if (mapping.property === SPARQL_QUERY_PROPERTY) url.searchParams.set(mapping.variable, query);
+    else if (mapping.property === DEFAULT_GRAPH_PROPERTY && parsed.graph && parsed.graph !== "$ALL$")
+      url.searchParams.set(mapping.variable, parsed.graph);
+  }
   url.hash = "";
-  url.searchParams.set(parameter, query);
-  // The default dataset graph is part of the same execution address.
-  // $ALL$ is Maestro's unbound FCT graph sentinel, not an RDF graph IRI.
-  if (parsed.graph && parsed.graph !== "$ALL$") url.searchParams.set("default-graph-uri", parsed.graph);
   return url.toString();
 }
 
-/** Open the endpoint's query editor with the query loaded, without executing it. */
-export function sparqlEditorUrl(executionAddr: string | undefined, query: string, dispatchedRequestUrl?: string): string | null {
-  return sparqlCodeUrl(executionAddr, query, "qtxt", dispatchedRequestUrl);
+/** Open the selected Graph Server's interactive editor, without executing. */
+export function sparqlEditorUrl(
+  executionAddr: string | undefined, query: string, endpointMetadata?: SparqlHydraEndpoint,
+): string | null {
+  return sparqlCodeUrl(executionAddr, query, endpointMetadata, "editor");
 }
 
-/** Preserve direct SPARQL Protocol execution for Shift+click. */
-export function sparqlResultsUrl(executionAddr: string | undefined, query: string, dispatchedRequestUrl?: string): string | null {
-  return sparqlCodeUrl(executionAddr, query, "query", dispatchedRequestUrl);
+/** Construct the endpoint's Hydra-described GET representation of direct execution. */
+export function sparqlResultsUrl(
+  executionAddr: string | undefined, query: string, endpointMetadata?: SparqlHydraEndpoint,
+  dispatchedRequestUrl?: string,
+): string | null {
+  return sparqlCodeUrl(executionAddr, query, endpointMetadata, "endpoint", dispatchedRequestUrl);
 }

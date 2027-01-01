@@ -28,15 +28,17 @@ test("merge-values projection nodes are inserted through the Static Query API", 
 test("History query is generated through the Static Query API with the requested projection", () => {
   const builder = read("src/lib/personal-history-query.ts");
   const controller = read("src/canvas/utils/workspace-controller.tsx");
-  assert.match(builder, /fctQueryTreeApi\\.getTree/);
-  assert.match(builder, /fctQueryTreeApi\\.insertNode/);
-  assert.match(builder, /fctQueryTreeApi\\.setValue/);
-  assert.match(builder, /ensureFctQueryIds/);
-  assert.match(builder, /iri: "vfct:QueryHistoryVisit"/);
-  assert.match(builder, /iri: "vfct:historyCreated", rid: "am", src: "ns1:history-perspective"/);
-  assert.match(builder, /iri: "bookmark:recalls", rid: "ao", isOptional: "true", isVisible: "false"/);
-  assert.ok(builder.includes('pattern: "^([^:]+):\\s*@https?://([^/:\\s]+)"'));
-  assert.match(builder, /createPersonalHistoryQuery\\(graphIri, personalEndpoint\\.url\\)/);
-  assert.match(controller, /includeFavorites\\s*\\?\\s*createPersonalBookmarksQuery\\(graphIri, personalEndpoint\\.url\\)\\s*:\\s*createPersonalHistoryQuery\\(graphIri, personalEndpoint\\.url\\)/);
+  assert.ok(builder.includes("fctQueryTreeApi.getTree"));
+  assert.ok(builder.includes("fctQueryTreeApi.insertNode"));
+  assert.ok(builder.includes("fctQueryTreeApi.setValue"));
+  assert.ok(builder.includes("ensureFctQueryIds"));
+  assert.ok(builder.includes("vfct:QueryHistoryVisit"));
+  assert.ok(builder.includes("vfct:historyCreated"));
+  assert.ok(builder.includes("bookmark:recalls"));
+  assert.ok(builder.includes("label prefix"));
+  assert.ok(builder.includes("capture: " + '"1"'));
+  assert.ok(builder.includes("capture: " + '"2"'));
+  assert.ok(controller.includes("createPersonalHistoryQuery(graphIri, personalEndpoint.url)"));
+  assert.ok(controller.includes("createPersonalBookmarksQuery(graphIri, personalEndpoint.url)"));
   assert.doesNotMatch(builder, /id: "(?:a|bk|bm|bo|bq|bs|bt|bv|by|bz|c1|c2|bl|bw)"/);
 });

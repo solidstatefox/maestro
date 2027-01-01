@@ -311,6 +311,7 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       const editorUrlParameters = hydrateParameters(editorSearchNode, editorUrl, "editor");
       return [{ label, url, editorUrl, schemeInferred: !/^https?:\/\//i.test(rawUrl), group: groupName,
         ...(urlParameters ? { urlParameters } : {}),
+        ...(editorUrlParameters ? { editorUrlParameters } : {}),
         groupOrder: group ? order(group, `${SCHEMA_NS}position`) : 9999,
         serverOrder: order(server, `${SCHEMA_NS}position`) }];
     });
@@ -419,6 +420,10 @@ export async function buildGraphServerRequestUrl(endpoint: string, sheetTimeoutM
     throw new Error("Hydra URL template does not match the configured Graph Server endpoint.");
 
   for (const mapping of parameters.mappings) {
+    // Query text and default graph are supplied by the SPARQL operation itself;
+    // this builder only applies endpoint URL extensions such as timeout.
+    if (mapping.property === `${MAESTRO_NS}sparqlQuery` ||
+        mapping.property === "http://www.w3.org/ns/sparql-service-description#defaultGraph") continue;
     let value: string | undefined = overrides[mapping.variable];
     let valueOrigin: "override" | "source" | undefined = value === undefined ? undefined : "override";
     if (value === undefined && url.searchParams.has(mapping.variable)) continue;

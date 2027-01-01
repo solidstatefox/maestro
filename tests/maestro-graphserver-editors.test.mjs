@@ -24,7 +24,7 @@ test('only Wikidata Graph Servers override their editor URL, with independent Hy
   assert.match(editors, /hydra:template "\\{editor\\}\\{\\?qtxt\\}"/);
   assert.match(editors, /hydra:variable "qtxt"/);
   assert.equal((editors.match(/hydra:variable "query"/g) ?? []).length, 3);
-  assert.equal((editors.match(/hydra:property maestro:sparqlQuery/g) ?? []).length, 3);
+  assert.equal((editors.match(/hydra:property maestro:sparqlQuery/g) ?? []).length, 4);
   assert.doesNotMatch(editors, /hydra:variable "timeout"/);
 
   assert.match(endpointParameters, /uriburner-search[\\s\\S]*?\\{\\?timeout,default-graph-uri,query\\}/);

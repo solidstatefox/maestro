@@ -78,6 +78,7 @@ export function createPersonalHistoryQuery(graphIri: string, endpointUrl: string
   tree = fctQueryTreeApi.setValue(tree, "history-label", [{ text: "text", datatype: "string" }], { replaceExisting: true });
   tree = fctQueryTreeApi.setValue(tree, "history-label-prefix", [{ text: "addr", datatype: "string" }], { replaceExisting: true });
   tree = fctQueryTreeApi.insertNode(tree, null, node("history-view", "view", { type: "text", limit: "30", offset: "0" }));
+
   const identifiedTree = ensureFctQueryIds(tree);
   const findNodeByUiKey = (nodes: FctQueryNode[], uiKey: string): FctQueryNode | undefined => {
     for (const item of nodes) {
@@ -90,7 +91,8 @@ export function createPersonalHistoryQuery(graphIri: string, endpointUrl: string
   const valueNode = findNodeByUiKey(identifiedTree.children, "history-value");
   const domainNode = findNodeByUiKey(identifiedTree.children, "history-domain");
   if (!valueNode || !domainNode) throw new Error("Could not resolve the History link targets.");
-  let linkedTree = fctQueryTreeApi.insertNode(identifiedTree, null, node("history-view-link", "a", { href: valueNode.id }));
+
+  let linkedTree = fctQueryTreeApi.insertNode(identifiedTree, null, node("history-value-link", "a", { href: valueNode.id }));
   linkedTree = fctQueryTreeApi.insertNode(linkedTree, null, node("history-domain-link", "a", { href: domainNode.id }));
 
   return serializeFctQuery(linkedTree);

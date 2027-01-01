@@ -35,7 +35,12 @@ test("History query is generated through the Static Query API with the requested
   assert.ok(builder.includes("vfct:QueryHistoryVisit"));
   assert.ok(builder.includes("vfct:historyCreated"));
   assert.ok(builder.includes("bookmark:recalls"));
-  assert.ok(builder.includes(String.raw`pattern: "^([^:]+):\\s*@https?://([^/:\\s]+)"`));
+  assert.ok(builder.includes(String.raw`pattern: "^([^:]+):\\s*@https?://([^/:\\s]+).*$"`));
+  assert.ok(builder.includes(`setValue(tree, "history-label-prefix", [{ text: "addr", datatype: "string" }]`));
+  assert.ok(builder.includes(`insertNode(tree, null, node("history-view", "view", { type: "text", limit: "30", offset: "0" }))`));
+  assert.ok(builder.includes(`node("history-domain-link", "a", { href: domainNode.id })`));
+  assert.ok(builder.includes(`isOptional: "true", isVisible: "false"`));
+  assert.doesNotMatch(builder, /history-attribute-view/);
   assert.ok(builder.includes("label prefix"));
   assert.ok(builder.includes("capture: " + '"1"'));
   assert.ok(builder.includes("capture: " + '"2"'));

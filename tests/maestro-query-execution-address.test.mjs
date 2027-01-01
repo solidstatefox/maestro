@@ -109,8 +109,10 @@ test('Wikidata Hydra metadata declares timeout and the shared builder resolves i
   const builder = read('graph/builder/url/builder.ttl');
   const sparql = read('src/lib/personal-sparql.ts');
   for (const ttl of [main, scholarly]) {
-    assert.match(ttl, /hydra:template "[^"]*\\{\\?timeout\\}"/);
+    assert.match(ttl, /hydra:template "[^"]*\\{\\?timeout,default-graph-uri,query\\}"/);
     assert.match(ttl, /hydra:variable "timeout"/);
+    assert.match(ttl, /hydra:variable "query"/);
+    assert.match(ttl, /hydra:property maestro:sparqlQuery/);
     assert.match(ttl, /maestro:urlParameterBuilder url:WikidataQueryTimeout/);
   }
   assert.match(builder, /maestro:source <urn:maestro:component:sheet:timeouts>/);

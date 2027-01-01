@@ -43,6 +43,8 @@ import { isRibbonQueryFormat, RIBBON_QUERY_FORMATS, PROVIDER_QUERY_KINDS, ribbon
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 import { ValidationNotice } from "@/components/ui/validation-notice";
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
+import { resolveGraphServerHydraMetadata } from "@/lib/graph-server-directory";
+import type { SparqlHydraEndpoint } from "@/lib/fct-execution-address";
 
 import xmlFormat from "xml-formatter";
 
@@ -136,6 +138,7 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
   const [liveQueryXmlEditing, setLiveQueryXmlEditing] = useState(false);
   const [liveQueryXmlDraft, setLiveQueryXmlDraft] = useState("");
   const [liveQueryXmlError, setLiveQueryXmlError] = useState("");
+  const [sparqlHydraEndpoint, setSparqlHydraEndpoint] = useState<SparqlHydraEndpoint>();
   const {
     activeBreadcrumbIndex,
     activeLeafId,
@@ -279,6 +282,19 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
     : null;
   const isLiveBrowseQueryXml = workspaceTab === "browse" && centralTab === "view-query" &&
     querySourceFormat === "xml" && !ribbonSource;
+  const displayedExecutionAddr = querySourceFormat === "sparql" ? sparqlExecutionAddr : ribbonSource ? ribbonSource.addr : queryTree.attributes.addr;
+  const displayedCodeLanguage = ((ribbonSource?.xml && ribbonInspectorXml) || querySourceFormat === "xml" || querySourceFormat === "alphabet-xml" || querySourceFormat === "list-values-xml" || querySourceFormat === "response") ? "xml" : "sparql";
+  useEffect(() => {
+    let live = true;
+    setSparqlHydraEndpoint(undefined);
+    if (displayedCodeLanguage !== "sparql" || !displayedExecutionAddr) return () => { live = false; };
+    const endpoint = displayedExecutionAddr.slice(displayedExecutionAddr.lastIndexOf("@") + 1);
+    void resolveGraphServerHydraMetadata(endpoint).then(metadata => {
+      if (live && metadata?.urlParameters && metadata.editorUrlParameters)
+        setSparqlHydraEndpoint(metadata as SparqlHydraEndpoint);
+    }).catch(() => { if (live) setSparqlHydraEndpoint(undefined); });
+    return () => { live = false; };
+  }, [displayedCodeLanguage, displayedExecutionAddr]);
   const urlBuilderAvailable = (() => {
     const rawAddr = querySourceFormat === "sparql" ? sparqlExecutionAddr : ribbonSource ? ribbonSource.addr : queryTree.attributes.addr;
     const endpointAddr = typeof rawAddr === "string" && rawAddr.includes("@") ? rawAddr.slice(rawAddr.indexOf("@") + 1) : rawAddr;
@@ -449,8 +465,9 @@ export function CenterCanvasPanel({ workspace }: { workspace: WorkspaceControlle
                     title={isLiveBrowseQueryXml && !liveQueryXmlEditing ? "Click to edit the live FCT query XML" : undefined}
                     editable={isLiveBrowseQueryXml && liveQueryXmlEditing}
                     onChange={isLiveBrowseQueryXml && liveQueryXmlEditing ? setLiveQueryXmlDraft : undefined}
-                    executionAddr={querySourceFormat === "sparql" ? sparqlExecutionAddr : ribbonSource ? ribbonSource.addr : queryTree.attributes.addr}
-                    language={((ribbonSource?.xml && ribbonInspectorXml) || querySourceFormat === "xml" || querySourceFormat === "alphabet-xml" || querySourceFormat === "list-values-xml" || querySourceFormat === "response") ? "xml" : "sparql"}
+                    executionAddr={displayedExecutionAddr}
+                    sparqlHydraEndpoint={sparqlHydraEndpoint}
+                    language={displayedCodeLanguage}
                     code={isLiveBrowseQueryXml && liveQueryXmlEditing ? liveQueryXmlDraft : ribbonSource ? (ribbonInspectorXml && ribbonSource.xml ? ribbonSource.xml : ribbonSource.code) : querySourceFormat === "xml" ? prettyQueryXml
                       : querySourceFormat === "sparql" ? sourceSparql
                       : querySourceFormat === "alphabet-xml" ? xmlFormat(alphabetQueryXml, { indentation: "  " })

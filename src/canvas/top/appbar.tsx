@@ -35,9 +35,14 @@ export function endpointHealthDetails(status?: EndpointStatus): string {
       a.durationMs === undefined ? "" : `${a.durationMs} ms`].filter(Boolean).join(" · "))].filter(Boolean).join("\n");
 }
 
-export type EndpointUrlParameterMapping = { variable: string; property: string; required: boolean };
+export type EndpointUrlParameterMapping = {
+  variable: string; property: string; required: boolean;
+  builder?: string; source?: string; sourceUnit?: string; formatter?: string; locale?: string;
+  style?: string; formatUnit?: string; unitDisplay?: string; useGrouping?: boolean;
+  maximumFractionDigits?: number; quantityUnit?: string;
+};
 export type EndpointUrlParameters = { template: string; mappings: EndpointUrlParameterMapping[] };
-export type EndpointOption = { id: string; label: string; url: string; editorUrl?: string; group: string; isPersonal?: boolean; schemeInferred?: boolean; metadata?: GraphServerMetadata; software?: GraphServerSoftware; metadataStatus?: "loading" | "ready" | "failed" | "cancelled"; metadataError?: string; urlParameters?: EndpointUrlParameters };
+export type EndpointOption = { id: string; label: string; url: string; editorUrl?: string; group: string; isPersonal?: boolean; schemeInferred?: boolean; metadata?: GraphServerMetadata; software?: GraphServerSoftware; metadataStatus?: "loading" | "ready" | "failed" | "cancelled"; metadataError?: string; urlParameters?: EndpointUrlParameters; editorUrlParameters?: EndpointUrlParameters };
 
 /** Interpolate the endpoint cooldown from red at its start to blue at expiry. */
 export function endpointCooldownColor(status?: EndpointStatus, now = Date.now()): string {

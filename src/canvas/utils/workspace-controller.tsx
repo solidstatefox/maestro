@@ -61,6 +61,7 @@ import { usesPerspectiveProviderHost } from "@/lib/provider-workspace-furniture"
 import { providerCatalogGraph, historyGraph } from "@/lib/graph-context";
 import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveFromUri, personalPerspectiveMatchesQuery } from "@/lib/personal-perspective-ids";
 import { createPersonalBookmarksQuery } from "@/lib/personal-bookmarks-query";
+import { createPersonalHistoryQuery } from "@/lib/personal-history-query";
 import { parseFctSortExpressions, serializeFctSortExpressions, type FctSortKind } from "@/lib/fct-sort-kind";
 
 
@@ -8880,7 +8881,7 @@ useEffect(() => {
       };
       const historyQueryXml = includeFavorites
         ? createPersonalBookmarksQuery(graphIri, personalEndpoint.url)
-        : serializeFctQuery(historyTree);
+        : createPersonalHistoryQuery(graphIri, personalEndpoint.url);
       // Sheet's Show actions enter an actual, SHACL-discovered Perspective.
       // As with View ribbon entry, preserve the original Browse context once,
       // before replacing the authoritative FCT query. A later ribbon action

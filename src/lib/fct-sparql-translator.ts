@@ -1201,8 +1201,17 @@ function compileConstraints(
       }
       const operators: Record<string, string> = { "": "=", "=": "=", eq: "=", equal: "=", "!=": "!=", ne: "!=", "<>": "!=", ">": ">", gt: ">", ">=": ">=", gte: ">=", "<": "<", lt: "<", "<=": "<=", lte: "<=" };
       if (operators[op]) patterns.push({ kind: "filter", expression: binary(operators[op], termExpr(subject), termExpr(term)), ...(operators[op] === "=" && term.kind === "iri" && subject.kind === "variable" ? {mandatoryIriEquality:true as const} : {}) });
-      else if (["contains", "starts-with", "starts_with", "ends-with", "ends_with"].includes(op)) {
-        const fn = op === "contains" ? "CONTAINS" : op.startsWith("starts") ? "STRSTARTS" : "STRENDS";
+      else if (op === "contains") {
+        const searchText = normalizeFctValue(node.text);
+        const plan = createSparqlBuilder(state.serverProfile).buildTextSearch(searchText, serializeTerm(subject, node.iriContext));
+        const search = plan.kind === "virtuoso" ? searchTerms(plan.searchText) : null;
+        if (search) patterns.push({ kind: "full-text", value: subject, search });
+        else patterns.push({ kind: "filter", expression: { kind: "function", name: "CONTAINS", args: [
+          { kind: "function", name: "LCASE", args: [{ kind: "function", name: "STR", args: [termExpr(subject)] }] },
+          { kind: "function", name: "LCASE", args: [{ kind: "function", name: "STR", args: [termExpr(term)] }] },
+        ] } });
+      } else if (["starts-with", "starts_with", "ends-with", "ends_with"].includes(op)) {
+        const fn = op.startsWith("starts") ? "STRSTARTS" : "STRENDS";
         patterns.push({ kind: "filter", expression: { kind: "function", name: fn, args: [
           { kind: "function", name: "LCASE", args: [{ kind: "function", name: "STR", args: [termExpr(subject)] }] },
           { kind: "function", name: "LCASE", args: [{ kind: "function", name: "STR", args: [termExpr(term)] }] },

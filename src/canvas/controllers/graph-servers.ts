@@ -9,6 +9,31 @@ import { collectSharedGraphServer, flattenGraphServerDirectory, readGraphServerD
 import type { EndpointOption, EndpointStatus } from "@/canvas/top/appbar";
 import type { GraphServerMetadata, GraphServerSoftware } from "@/lib/server-metadata";
 
+const MAESTRO_SPARQL_QUERY = "gttp://ggg.maestro.ecosys/ns/maestro#sparqlQuery";
+
+function withDefaultHydraParameters(
+  current: EndpointOption["urlParameters"],
+  fallback: EndpointOption["urlParameters"],
+  targetUrl: string,
+): EndpointOption["urlParameters"] {
+  if (!fallback) return current;
+  if (!current) {
+    const base = fallback.template.split("{?")[0];
+    return { ...fallback, template: fallback.template.replace(base, targetUrl) };
+  }
+  const existing = new Set(current.mappings.map(mapping => mapping.variable));
+  const missing = fallback.mappings.filter(mapping => !existing.has(mapping.variable));
+  if (!missing.length) return current;
+  const base = current.template.split("{?")[0];
+  const variables = current.template.match(/\\{\\?([^}]+)\\}/)?.[1]?.split(",") ?? [];
+  for (const mapping of missing) if (!variables.includes(mapping.variable)) variables.push(mapping.variable);
+  return {
+    ...current,
+    template: `${base}{?${variables.join(",")}}`,
+    mappings: [...current.mappings, ...missing],
+  };
+}
+
 /** State owned by the graph-servers subsystem. Query-tree mutations still use the authoritative FCT store. */
 export function useGraphServersState() {
   const [endpointReloadRevision, setEndpointReloadRevision] = useState(0);
@@ -25,7 +50,21 @@ export function useGraphServersState() {
   const [graphServerDirectoryHydrated, setGraphServerDirectoryHydrated] = useState(false);
   const fctEndpoints = useMemo(() => {
     const seen = new Set<string>();
-    return [...managedEndpoints, ...courtesyEndpoints, ...sharedEndpoints].map(entry => {
+    const defaultProfile = courtesyEndpoints.find(entry =>
+      entry.urlParameters?.mappings.length === 2 &&
+      entry.urlParameters.mappings.some(mapping => mapping.property === MAESTRO_SPARQL_QUERY) &&
+      entry.editorUrlParameters?.mappings.length === 1 &&
+      entry.editorUrlParameters.mappings.some(mapping => mapping.variable === "qtxt" && mapping.property === MAESTRO_SPARQL_QUERY));
+    return [...managedEndpoints, ...courtesyEndpoints, ...sharedEndpoints].map(rawEntry => {
+      const editorUrl = rawEntry.editorUrl ?? rawEntry.url;
+      const entry: EndpointOption = {
+        ...rawEntry,
+        editorUrl,
+        ...(defaultProfile ? {
+          urlParameters: withDefaultHydraParameters(rawEntry.urlParameters, defaultProfile.urlParameters, rawEntry.url),
+          editorUrlParameters: withDefaultHydraParameters(rawEntry.editorUrlParameters, defaultProfile.editorUrlParameters, editorUrl),
+        } : {}),
+      };
       const metadata = [...graphServerMetadataByUrlRef.current.entries()].find(([url]) =>
         graphServerUrlMatches(entry.url, url, entry.schemeInferred))?.[1];
       const software = [...graphServerSoftwareByUrlRef.current.entries()].find(([url]) =>

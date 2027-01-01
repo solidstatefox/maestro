@@ -124,7 +124,7 @@ export function NamedRegexCreateButton({relationship,propertyUri,sampleValues,ed
     <Dialog open={open} onOpenChange={setOpen}><DialogContent aria-label="Regular expression" className="w-full max-w-2xl space-y-3 p-4">
       <header className="flex items-center justify-between gap-2"><h2 className="text-sm font-semibold">Regular expression</h2><button type="button" aria-label="Cancel regex dialog" onClick={close}><X className="size-4"/></button></header>
       <Tabs value={tab} onValueChange={value=>{setTab(value as "match"|"derived");setError("");}}>
-        {!editNode&&<TabsList className="grid w-full grid-cols-2"><TabsTrigger value="match">Match</TabsTrigger><TabsTrigger value="derived">Derived</TabsTrigger></TabsList>}
+        <TabsList className={editNode?"w-full":"grid w-full grid-cols-2"}>{!editNode&&<TabsTrigger value="match">Match</TabsTrigger>}<TabsTrigger value="derived">Derived</TabsTrigger></TabsList>
         {!editNode&&<TabsContent value="match" className="space-y-3">
           <label className="block space-y-1 text-sm">Name<input className="w-full rounded border bg-background px-2 py-1.5" value={name} onChange={e=>setName(e.target.value)} maxLength={120} placeholder="e.g. University domains"/></label>
           <div className="space-y-1 text-sm"><label>Regex pattern</label><CodeBlock code={matchPattern} language="regex" filename="match.regex" editable onChange={setMatchPattern} className="h-36 w-full"/></div>

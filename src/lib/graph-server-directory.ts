@@ -24,7 +24,7 @@ export function validGraphServerUrl(input: string): string | null {
 }
 
 function sharedEndpoint(url: string): EndpointOption {
-  return { id: `shared:${encodeURIComponent(url)}`, label: url, url, group: "Shared" };
+  return { id: `shared:${encodeURIComponent(url)}`, label: url, url, editorUrl: url, group: "Shared" };
 }
 function normalizeUrlParameters(value: unknown): EndpointUrlParameters | undefined {
   if (!value || typeof value !== "object") return undefined;
@@ -56,10 +56,11 @@ export function parseGraphServerDirectory(raw: string | null): GraphServerDirect
         if (!url || seen.has(url)) continue;
         seen.add(url);
         const urlParameters = normalizeUrlParameters(item.urlParameters);
-        if (group === "Shared") groups[group].push({ ...sharedEndpoint(url), ...(urlParameters ? { urlParameters } : {}) });
+        const editorUrl = typeof item.editorUrl === "string" ? validGraphServerUrl(item.editorUrl) ?? url : url;
+        if (group === "Shared") groups[group].push({ ...sharedEndpoint(url), editorUrl, ...(urlParameters ? { urlParameters } : {}) });
         else groups[group].push({ id: typeof item.id === "string" && item.id ? item.id : `courtesy:${encodeURIComponent(url)}`,
           label: typeof item.label === "string" && item.label ? item.label : url, url, group,
-          schemeInferred: item.schemeInferred === true, ...(urlParameters ? { urlParameters } : {}) });
+          schemeInferred: item.schemeInferred === true, editorUrl, ...(urlParameters ? { urlParameters } : {}) });
       }
     }
     return { courtesyDigest: typeof source.courtesyDigest === "string" ? source.courtesyDigest : "", groups };
@@ -334,7 +335,7 @@ export function flattenGraphServerDirectory(directory: GraphServerDirectory): En
     const url = validGraphServerUrl(entry.url);
     if (!url || seen.has(url)) continue;
     seen.add(url);
-    const original = group === "Shared" ? { ...sharedEndpoint(url), ...(entry.urlParameters ? { urlParameters: entry.urlParameters } : {}) } : { ...entry, group };
+    const original = group === "Shared" ? { ...sharedEndpoint(url), editorUrl: entry.editorUrl ?? url, ...(entry.urlParameters ? { urlParameters: entry.urlParameters } : {}) } : { ...entry, group };
     let id = original.id;
     for (let suffix = 2; ids.has(id); suffix++) id = `${original.id}-${suffix}`;
     ids.add(id);

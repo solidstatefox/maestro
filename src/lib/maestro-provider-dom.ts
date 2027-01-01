@@ -1,5 +1,5 @@
 "use client";
-import { mountProviderSlider } from "./maestro-provider-ui";
+import { mountProviderDonutChart, mountProviderSlider } from "./maestro-provider-ui";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { executeProviderDerivedQuery, executeProviderEvidenceQuery, ProviderFctExecutionError, sparqlBindingsToXml, type ProviderQueryRequest } from "@/lib/maestro-provider-query-executor";
 import { transformWithMaestroSaxon } from "@/lib/maestro-browser-xslt";
@@ -241,6 +241,7 @@ export type MaestroProviderBrowserApi = {
   /** The facet widget element that hosts this provider mount. */
   getFacetWidgetContainer: (signal: AbortSignal) => HTMLElement;
   mountSlider: typeof mountProviderSlider;
+  mountDonutChart: typeof mountProviderDonutChart;
   getFacetValues: (signal:AbortSignal)=>ProviderFacetValues;
   subscribeFacetValues: (listener:(values:ProviderFacetValues)=>void,signal:AbortSignal)=>()=>void;
   executeQuery: (query: ProviderQueryRequest, mountSignal?: AbortSignal, requestSignal?: AbortSignal) => Promise<string>;
@@ -283,6 +284,10 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
       const queryXml = providerQueryContexts.get(signal);
       if (!queryXml) throw new Error("The current FCT query is unavailable to this provider mount.");
       return queryXml;
+    },
+    mountDonutChart: (element, props, signal) => {
+      requireMountScope(signal);
+      mountProviderDonutChart(element, props, signal);
     },
     mountSlider: (element, props, signal) => {
       requireMountScope(signal);

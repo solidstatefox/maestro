@@ -1,0 +1,83 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix graphic: <http://www.opengis.net/ont/portrayal/graphic#> .
+
+<gttp://ggg.maestro.ecosys/shacl/provider/rainbow-donut> a mui:FacetProvider ;
+  rdfs:label "Rainbow donut"@en ;
+  mui:icon "chart-pie" ;
+  mui:accepts <gttp://ggg.maestro.ecosys/shacl/provider/rainbow-donut-input> ;
+  mui:widget <gttp://ggg.maestro.ecosys/shacl/widget#RainbowDonut> .
+
+<gttp://ggg.maestro.ecosys/shacl/provider/rainbow-donut-input>
+  a mui:InputShape ;
+  mui:datatype graphic:cssColorLiteral .
+
+<gttp://ggg.maestro.ecosys/shacl/widget#RainbowDonut> a mui:FacetWidget ;
+  rdfs:label "Rainbow donut"@en ;
+  mui:templateContent """<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="3.0"
+  xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+  xmlns:mctx="gttp://ggg.maestro.ui/context"
+  xmlns:fct="http://openlinksw.com/services/facets/1.0"
+  exclude-result-prefixes="mctx fct">
+  <xsl:output method="html" omit-xml-declaration="yes"/>
+  <xsl:template match="/mctx:context">
+    <section data-rainbow-donut="true" data-component-urn="{mctx:component/@uri}"
+      data-property="{string(mctx:metadata/mctx:entry[@name='property'][1])}"
+      data-node-id="{string(mctx:metadata/mctx:entry[@name='nodeId'][1])}" class="min-w-0 p-2">
+      <div data-chart="true"/>
+      <!-- Facet rows from the normal FCT aggregation; nothing else is queried. -->
+      <xsl:for-each select="//fct:row">
+        <span hidden="hidden" data-row="true" data-value="{normalize-space(fct:column[1])}"
+          data-datatype="{fct:column[1]/@datatype}" data-selected="{fct:column[1]/@selected}"
+          data-count="{(fct:column[@var='ct'], fct:column[2])[1]}"/>
+      </xsl:for-each>
+      <button type="button" hidden="hidden" data-select="true"
+        mui:action="fctQueryTreeApi.setPropertyValue(undefined, null, event.currentTarget.dataset.property, event.currentTarget.dataset.jsonTerm, event.currentTarget.dataset.checked, event.currentTarget.dataset.nodeId)"
+        xmlns:mui="gttp://ggg.maestro.ecosys/ns/ui#"/>
+      <script><![CDATA[
+(function () {
+  const script = document.currentScript;
+  const root = script && script.closest('[data-rainbow-donut]');
+  const api = window.MaestroProvider;
+  if (!root || !api) return;
+  const urn = root.dataset.componentUrn;
+  const signal = api.getMountSignal(urn);
+  if (!signal || signal.aborted) return;
+  const datatype = 'http://www.opengis.net/ont/portrayal/graphic#cssColorLiteral';
+  const categories = [
+    ['#FF0000', 'Red'], ['#FF8000', 'Orange'], ['#FFFF00', 'Yellow'], ['#00FF00', 'Green'],
+    ['#0000FF', 'Blue'], ['#4B0082', 'Indigo'], ['#EE82EE', 'Violet'], ['#808080', 'Unclassified']
+  ];
+  const rows = new Map();
+  for (const row of root.querySelectorAll('[data-row]')) rows.set(row.dataset.value.toUpperCase(), row.dataset);
+  const slices = categories.map(([color, label]) => {
+    const row = rows.get(color);
+    return { key: color, label, color, value: Number(row && row.count) || 0, selected: !!row && row.selected === 'true' };
+  });
+  try {
+    api.mountDonutChart(root.querySelector('[data-chart]'), {
+      title: 'Colour spectrum', description: 'Facet values by colour', centerLabel: 'Total', slices,
+      onSelect: key => {
+        const slice = slices.find(item => item.key === key);
+        if (!slice) return;
+        const row = rows.get(key);
+        const button = root.querySelector('[data-select]');
+        Object.assign(button.dataset, {
+          property: root.dataset.property,
+          jsonTerm: JSON.stringify({ text: row ? row.value : key, datatype }),
+          checked: String(!slice.selected),
+          nodeId: root.dataset.nodeId
+        });
+        button.click();
+      }
+    }, signal);
+  } catch (error) {
+    root.dispatchEvent(new CustomEvent('maestro:provider-error', { bubbles: true, detail: { message: error.message } }));
+  }
+  root.dispatchEvent(new CustomEvent('maestro:provider-rendered', { bubbles: true, detail: { componentUrn: urn } }));
+})();
+      ]]></script>
+    </section>
+  </xsl:template>
+</xsl:stylesheet>""" .

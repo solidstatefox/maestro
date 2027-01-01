@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Slider } from "@/components/ui/slider";
+import { ProviderDonutChart, type ProviderDonutChartProps } from "@/components/ui/provider-donut-chart";
 
 export type ProviderSliderProps = {
   orientation?: "horizontal" | "vertical";
@@ -28,4 +29,12 @@ export function mountProviderSlider(element: HTMLElement, props: ProviderSliderP
   // Deferred: abort can arrive while the host React tree is committing.
   signal.addEventListener("abort", () => setTimeout(() => root.unmount()), { once: true });
   return { setValue(next: number[]) { current = next; render(); } };
+}
+
+/** Mount the application's donut chart (shadcn Card and Chart) into provider-owned markup. */
+export function mountProviderDonutChart(element: HTMLElement, props: ProviderDonutChartProps, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const root = createRoot(element);
+  root.render(createElement(ProviderDonutChart, props));
+  signal.addEventListener("abort", () => setTimeout(() => root.unmount()), { once: true });
 }

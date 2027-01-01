@@ -2,6 +2,7 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix schema: <https://schema.org/> .
 @prefix hydra: <http://www.w3.org/ns/hydra/core#> .
+@prefix sd: <http://www.w3.org/ns/sparql-service-description#> .
 @prefix maestro: <gttp://ggg.maestro.ecosys/ns/maestro#> .
 @prefix url: <https://w3id.org/maestro/url-builder#> .
 
@@ -21,8 +22,11 @@
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-scholarly-search>
     a hydra:IriTemplate ;
-    hydra:template "https://query-scholarly-next.wikidata.org/sparql{?timeout}" ;
-    hydra:mapping <gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-scholarly-timeout-mapping> .
+    hydra:template "https://query-scholarly-next.wikidata.org/sparql{?timeout,default-graph-uri,query}" ;
+    hydra:mapping
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-scholarly-timeout-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-scholarly-default-graph-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-scholarly-query-mapping> .
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-scholarly-timeout-mapping>
     a hydra:IriTemplateMapping ;
@@ -31,3 +35,15 @@
     hydra:required false ;
     maestro:urlParameterBuilder url:WikidataQueryTimeout ;
     rdfs:comment "The URL parameter value is constructed by the linked Maestro URL builder." .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-scholarly-default-graph-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "default-graph-uri" ;
+    hydra:property sd:defaultGraph ;
+    hydra:required false .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#wikidata-scholarly-query-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "query" ;
+    hydra:property maestro:sparqlQuery ;
+    hydra:required true .

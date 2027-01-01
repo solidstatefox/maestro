@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Popover } from "@base-ui/react/popover";
 import { CalendarDays } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fctQueryTreeApi } from "@/lib/fct-query-api";
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -44,32 +44,28 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
 
   return <div className="flex min-w-0 flex-col gap-1">
     <span className="text-xs text-muted-foreground">{label}</span>
-    <Popover.Root>
-      <Popover.Trigger disabled={disabled} aria-label={`Choose ${label.toLowerCase()} date${showTime ? " and time" : ""}`} className="flex h-9 min-w-0 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40">
+    <Popover>
+      <PopoverTrigger disabled={disabled} aria-label={`Choose ${label.toLowerCase()} date${showTime ? " and time" : ""}`} className="flex h-9 min-w-0 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40">
         <CalendarDays className="size-4 shrink-0"/><span className="truncate">{value ? value.replace("T", " · ") : (showTime ? "Select date and time" : "Select date")}</span>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner sideOffset={6} className="z-50">
-          <Popover.Popup className="w-auto rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg outline-none">
-            <Calendar
-              mode="single"
-              selected={selectedDate}
-              month={shown}
-              onMonthChange={setShown}
-              onSelect={date => { if (date) emit(toDateKey(date)); }}
-              disabled={date => !isAllowed(date)}
-              className="p-0"
-            />
-            {showTime && <div className="mt-3 flex items-center gap-2 border-t pt-3">
-              <label className="flex flex-1 items-center gap-2 text-xs text-muted-foreground">
-                Time
-                <Input type="time" step="60" value={time} onChange={event => { setTime(event.target.value); if (selected) emit(selected, event.target.value); }} className="h-8 min-w-0"/>
-              </label>
-            </div>}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+      </PopoverTrigger>
+      <PopoverContent sideOffset={6} className="w-auto p-3">
+        <Calendar
+          mode="single"
+          selected={selectedDate}
+          month={shown}
+          onMonthChange={setShown}
+          onSelect={date => { if (date) emit(toDateKey(date)); }}
+          disabled={date => !isAllowed(date)}
+          className="p-0"
+        />
+        {showTime && <div className="mt-3 flex items-center gap-2 border-t pt-3">
+          <label className="flex flex-1 items-center gap-2 text-xs text-muted-foreground">
+            Time
+            <Input type="time" step="60" value={time} onChange={event => { setTime(event.target.value); if (selected) emit(selected, event.target.value); }} className="h-8 min-w-0"/>
+          </label>
+        </div>}
+      </PopoverContent>
+    </Popover>
   </div>;
 }
 
@@ -123,36 +119,32 @@ export function CalendarDateRangePicker({ nodeId, minDate, maxDate, start, end }
   };
 
   return <div className="min-w-0 px-2 py-2">
-    <Popover.Root>
-      <Popover.Trigger aria-label="Choose date and time range" className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs hover:bg-accent">
+    <Popover>
+      <PopoverTrigger aria-label="Choose date and time range" className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs hover:bg-accent">
         <CalendarDays className="size-4 shrink-0"/>
         <span className="truncate">{startDay && endDay ? `${startDay} ${localStart.slice(11, 16)} – ${endDay} ${localEnd.slice(11, 16)}` : "Select date and time range"}</span>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner sideOffset={6} className="z-50">
-          <Popover.Popup className="w-auto rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg outline-none">
-            <Calendar
-              mode="range"
-              selected={selectedRange}
-              month={shown}
-              onMonthChange={setShown}
-              onSelect={updateRange}
-              disabled={date => !isAllowed(date)}
-              className="p-0"
-            />
-            <div className="mt-3 grid grid-cols-2 gap-3 border-t pt-3">
-              <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-                Start Time
-                <Input type="time" step="60" value={localStart.slice(11, 16) || "00:00"} onChange={event => updateTime("start", event.target.value)} className="h-8 min-w-0"/>
-              </label>
-              <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-                End Time
-                <Input type="time" step="60" value={localEnd.slice(11, 16) || "00:00"} onChange={event => updateTime("end", event.target.value)} className="h-8 min-w-0"/>
-              </label>
-            </div>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+      </PopoverTrigger>
+      <PopoverContent sideOffset={6} className="w-auto p-3">
+        <Calendar
+          mode="range"
+          selected={selectedRange}
+          month={shown}
+          onMonthChange={setShown}
+          onSelect={updateRange}
+          disabled={date => !isAllowed(date)}
+          className="p-0"
+        />
+        <div className="mt-3 grid grid-cols-2 gap-3 border-t pt-3">
+          <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+            Start Time
+            <Input type="time" step="60" value={localStart.slice(11, 16) || "00:00"} onChange={event => updateTime("start", event.target.value)} className="h-8 min-w-0"/>
+          </label>
+          <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+            End Time
+            <Input type="time" step="60" value={localEnd.slice(11, 16) || "00:00"} onChange={event => updateTime("end", event.target.value)} className="h-8 min-w-0"/>
+          </label>
+        </div>
+      </PopoverContent>
+    </Popover>
   </div>;
 }

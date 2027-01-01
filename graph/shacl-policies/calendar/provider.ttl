@@ -260,6 +260,12 @@
     render();
   };
   const render = () => {
+    root.querySelectorAll('[data-tab]').forEach(tab => {
+      const selected = tab.dataset.tab === resolution;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.classList.toggle('bg-background', selected);
+      tab.classList.toggle('shadow-sm', selected);
+    });
     part('title').textContent = resolution === 'years' ? String(year)
       : resolution === 'weeks' ? 'Week of ' + iso(weekStart)
       : format(dateAt(year, month), { month: 'long', year: 'numeric' });

@@ -83,7 +83,7 @@
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-search>
     a hydra:IriTemplate ;
-    hydra:template "https://virtuoso.isric.org/sparql{?timeout,maxrows,debug,format,qtxt,default-graph-uri,query}" ;
+    hydra:template "https://virtuoso.isric.org/sparql{?timeout,maxrows,debug,format,default-graph-uri,query}" ;
     hydra:mapping
         <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-timeout-mapping>,
         <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-maxrows-mapping>,
@@ -132,6 +132,18 @@
     hydra:required false .
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-query-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "query" ;
+    hydra:property maestro:sparqlQuery ;
+    hydra:required true .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#uriburner-default-graph-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "default-graph-uri" ;
+    hydra:property sd:defaultGraph ;
+    hydra:required false .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#uriburner-query-mapping>
     a hydra:IriTemplateMapping ;
     hydra:variable "query" ;
     hydra:property maestro:sparqlQuery ;

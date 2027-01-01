@@ -63,7 +63,7 @@ test('all SPARQL Code Blocks use explicit provenance, never the current Browse q
   assert.doesNotMatch(block,/useFctQuery|tree\.attributes\.addr/);
   assert.match(block,/sparqlEditorUrl\(executionAddr, code, sparqlHydraEndpoint/);
   assert.match(inspector,/addr: displayedExecutionAddr/);
-  assert.match(inspector,/resolveGraphServerHydraMetadata\\(endpoint\\)/);
+  assert.match(inspector,/resolveGraphServerHydraMetadata\(endpoint\)/);
   assert.match(inspector,/withFctQueryExecutionAddress\(selectedCode, displayedExecutionAddr\)/);
   assert.match(inspector,/executionAddr=\{displayedExecutionAddr\}/);
   assert.match(read('src/canvas/top/root-autocomplete-query-inspector.tsx'),/executionAddr=\{addr\}/);

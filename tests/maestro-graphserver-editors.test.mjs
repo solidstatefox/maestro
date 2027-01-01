@@ -17,19 +17,19 @@ test('only Wikidata Graph Servers override their editor URL, with independent Hy
   assert.match(editors, /featured#wikidata-scholarly>\s+maestro:sparqlEditor <https:\/\/query-scholarly-next\.wikidata\.org\/>/);
   assert.match(editors, /hydra:template "https:\/\/query-next\.wikidata\.org\/\{\?query\}"/);
   assert.match(editors, /hydra:template "https:\/\/query-scholarly-next\.wikidata\.org\/\{\?query\}"/);
-  assert.match(editors, /maestro:defaultSparqlEndpointProfile\\s+hydra:search/);
-  assert.match(editors, /hydra:template "\\{endpoint\\}\\{\\?default-graph-uri,query\\}"/);
+  assert.match(editors, /maestro:defaultSparqlEndpointProfile\s+hydra:search/);
+  assert.match(editors, /hydra:template "\{endpoint\}\{\?default-graph-uri,query\}"/);
   assert.match(editors, /hydra:property sd:defaultGraph/);
-  assert.match(editors, /maestro:defaultSparqlEditorProfile\\s+hydra:search/);
-  assert.match(editors, /hydra:template "\\{editor\\}\\{\\?qtxt\\}"/);
+  assert.match(editors, /maestro:defaultSparqlEditorProfile\s+hydra:search/);
+  assert.match(editors, /hydra:template "\{editor\}\{\?qtxt\}"/);
   assert.match(editors, /hydra:variable "qtxt"/);
   assert.equal((editors.match(/hydra:variable "query"/g) ?? []).length, 3);
   assert.equal((editors.match(/hydra:property maestro:sparqlQuery/g) ?? []).length, 4);
   assert.doesNotMatch(editors, /hydra:variable "timeout"/);
 
-  assert.match(endpointParameters, /uriburner-search[\\s\\S]*?\\{\\?timeout,default-graph-uri,query\\}/);
-  assert.match(endpointParameters, /isric-search[\\s\\S]*?\\{\\?timeout,maxrows,debug,format,default-graph-uri,query\\}/);
-  assert.match(endpointParameters, /hydra:variable "query"[\\s\\S]*?hydra:property maestro:sparqlQuery/);
+  assert.match(endpointParameters, /uriburner-search[\s\S]*?\{\?timeout,default-graph-uri,query\}/);
+  assert.match(endpointParameters, /isric-search[\s\S]*?\{\?timeout,maxrows,debug,format,default-graph-uri,query\}/);
+  assert.match(endpointParameters, /hydra:variable "query"[\s\S]*?hydra:property maestro:sparqlQuery/);
   assert.doesNotMatch(endpointParameters, /isric-qtxt-mapping/);
 
   assert.match(personalSparql, /defaultEndpointSearch/);

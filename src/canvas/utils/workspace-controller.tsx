@@ -8862,23 +8862,6 @@ useEffect(() => {
       // Do not publish a different toolbar server before restoring the query.
       const baseHistoryGraph = payload.historyGraph.replace(/#.*$/, "");
       const graphIri = `${baseHistoryGraph}#${includeFavorites ? "bookmarks" : "history"}`;
-      const addrAttr = `${graphIri}@${personalEndpoint.url}`;
-      const classIri = includeFavorites
-        ? "http://www.w3.org/2002/01/bookmark#Bookmark"
-        : "https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#QueryHistoryVisit";
-
-      const historyTree: FctQueryTree = {
-        ...queryTree,
-        attributes: {
-          ...queryTree.attributes,
-          graph: graphIri,
-          addr: addrAttr,
-                  },
-        children: [
-          { id: "history-bookmark-class", name: "class", attributes: { iri: classIri }, children: [] },
-          { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.TEXT, limit: "30", offset: "0" }, children: [] },
-        ],
-      };
       const historyQueryXml = includeFavorites
         ? createPersonalBookmarksQuery(graphIri, personalEndpoint.url)
         : createPersonalHistoryQuery(graphIri, personalEndpoint.url);

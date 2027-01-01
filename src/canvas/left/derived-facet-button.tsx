@@ -151,7 +151,6 @@ export function InlineDerivedFacetButton({
   generation: number;
   pageTerms: readonly SparqlBindingTerm[];
   fctEndpoints: EndpointOption[];
-  sampleValues: readonly import("@/canvas/utils/fct-response").FctResult[];
 }) {
   const {tree,replaceTree}=useFctQuery();
 const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@").trim();
@@ -1696,7 +1695,6 @@ export function PersonalFacetButtonTray({
   generation,
   foregroundReady,
   fctEndpoints,
-  sampleValues,
 }: DiscoveryAuthority & {
   source?: FctQueryNode;
   pageTerms: readonly SparqlBindingTerm[];
@@ -1705,6 +1703,7 @@ export function PersonalFacetButtonTray({
   sessionActive: boolean;
   foregroundReady: boolean;
   fctEndpoints: EndpointOption[];
+  sampleValues: readonly import("@/canvas/utils/fct-response").FctResult[];
 }) {
   const property = source?.attributes.iri ?? "";
   const [regexProviderEnabled, setRegexProviderEnabled] = useState<Record<string, boolean>>({});

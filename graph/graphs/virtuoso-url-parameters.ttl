@@ -65,8 +65,11 @@
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#uriburner-search>
     a hydra:IriTemplate ;
-    hydra:template "https://linkeddata.uriburner.com/sparql{?timeout}" ;
-    hydra:mapping <gttp://ggg.maestro.ecosys/ids/dataservers/featured#uriburner-timeout-mapping> .
+    hydra:template "https://linkeddata.uriburner.com/sparql{?timeout,default-graph-uri,query}" ;
+    hydra:mapping
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#uriburner-timeout-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#uriburner-default-graph-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#uriburner-query-mapping> .
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#uriburner-timeout-mapping>
     a hydra:IriTemplateMapping ;
@@ -89,7 +92,6 @@
         <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-maxrows-mapping>,
         <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-debug-mapping>,
         <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-format-mapping>,
-        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-qtxt-mapping>,
         <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-default-graph-mapping>,
         <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-query-mapping> .
 
@@ -117,12 +119,6 @@
     a hydra:IriTemplateMapping ;
     hydra:variable "format" ;
     hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-format> ;
-    hydra:required false .
-
-<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-qtxt-mapping>
-    a hydra:IriTemplateMapping ;
-    hydra:variable "qtxt" ;
-    hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-qtxt> ;
     hydra:required false .
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-default-graph-mapping>

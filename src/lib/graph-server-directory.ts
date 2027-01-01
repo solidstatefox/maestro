@@ -88,7 +88,7 @@ export async function resolveGraphServerHydraMetadata(endpointUrl: string): Prom
   const normalized = validGraphServerUrl(endpointUrl);
   if (!normalized) return null;
   const selected = rows.find(row => row.url === normalized ||
-    (() => { try { const a = new URL(row.url), b = new URL(normalized); return a.origin === b.origin && a.pathname.replace(/\\/$/, "") === b.pathname.replace(/\\/$/, ""); } catch { return false; } })());
+    (() => { try { const a = new URL(row.url), b = new URL(normalized); return a.origin === b.origin && a.pathname.replace(/\/$/, "") === b.pathname.replace(/\/$/, ""); } catch { return false; } })());
   if (!selected) return null;
   const profile = rows.find(row =>
     row.urlParameters?.mappings.some(mapping => mapping.property === "gttp://ggg.maestro.ecosys/ns/maestro#sparqlQuery") &&
@@ -96,7 +96,7 @@ export async function resolveGraphServerHydraMetadata(endpointUrl: string): Prom
   const merge = (current: EndpointUrlParameters | undefined, fallback: EndpointUrlParameters | undefined, base: string) => {
     if (!fallback) return current;
     if (!current) return { ...fallback, template: fallback.template.replace(fallback.template.split("{?")[0], base) };
-    const variables = current.template.match(/\\{\\?([^}]+)\\}/)?.[1]?.split(",") ?? [];
+    const variables = current.template.match(/\{\?([^}]+)\}/)?.[1]?.split(",") ?? [];
     const mappings = [...current.mappings];
     for (const mapping of fallback.mappings) {
       if (mappings.some(item => item.property === mapping.property || item.variable === mapping.variable)) continue;

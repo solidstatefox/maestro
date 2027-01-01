@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
-import { CalendarDays, Clock3 } from "lucide-react";
+import { CalendarDays } from "lucide-react";
+import type { DateRange } from "react-day-picker";
 import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
 import { fctQueryTreeApi } from "@/lib/fct-query-api";
@@ -15,11 +16,14 @@ const localDateTime = (value: string) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 const localToUtc = (value: string) => value ? new Date(value).toISOString() : "";
+const dateOnly = (value: string) => /^\\d{4}-\\d{2}-\\d{2}/.test(value) ? value.slice(0, 10) : "";
+const toCalendarDate = (value: string) => value ? new Date(`${value}T12:00:00`) : undefined;
+const toDateKey = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
 export function DateTimePicker({ label, value, onChange, minDate, maxDate, disabled = false, showTime = true }: {
   label: string; value: string; onChange: (next: string) => void; minDate?: string; maxDate?: string; disabled?: boolean; showTime?: boolean;
 }) {
-  const selected = /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : "";
+  const selected = /^\\d{4}-\\d{2}-\\d{2}/.test(value) ? value.slice(0, 10) : "";
   const [shown, setShown] = useState<Date>(() => selected ? new Date(`${selected}T12:00:00`) : new Date());
   const [time, setTime] = useState(() => value.slice(11, 16) || "00:00");
 
@@ -29,7 +33,7 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
   }, [selected, value]);
 
   const isAllowed = (date: Date) => {
-    const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    const day = toDateKey(date);
     return !disabled && (!minDate || day >= minDate.slice(0, 10)) && (!maxDate || day <= maxDate.slice(0, 10));
   };
   const emit = (day: string, nextTime = time) => {
@@ -52,12 +56,11 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
               selected={selectedDate}
               month={shown}
               onMonthChange={setShown}
-              onSelect={date => { if (date) emit(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`); }}
+              onSelect={date => { if (date) emit(toDateKey(date)); }}
               disabled={date => !isAllowed(date)}
               className="p-0"
             />
             {showTime && <div className="mt-3 flex items-center gap-2 border-t pt-3">
-              <Clock3 className="size-4 text-muted-foreground"/>
               <label className="flex flex-1 items-center gap-2 text-xs text-muted-foreground">
                 Time
                 <Input type="time" step="60" value={time} onChange={event => { setTime(event.target.value); if (selected) emit(selected, event.target.value); }} className="h-8 min-w-0"/>
@@ -72,8 +75,7 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
 
 const XSD_DATE_TIME = "http://www.w3.org/2001/XMLSchema#dateTime";
 
-/** Calendar provider's bounded date-time range control. Both pickers share
- * the population domain and respect the other selected endpoint. */
+/** Calendar provider's bounded date-time range control. */
 export function CalendarDateRangePicker({ nodeId, minDate, maxDate, start, end }: {
   nodeId: string;
   minDate: string;
@@ -83,24 +85,74 @@ export function CalendarDateRangePicker({ nodeId, minDate, maxDate, start, end }
 }) {
   const localStart = localDateTime(start);
   const localEnd = localDateTime(end);
+  const startDay = dateOnly(localStart);
+  const endDay = dateOnly(localEnd);
+  const [shown, setShown] = useState<Date>(() => toCalendarDate(startDay) ?? new Date());
+  const [selectedRange, setSelectedRange] = useState<DateRange | undefined>(() => ({
+    from: toCalendarDate(startDay),
+    to: toCalendarDate(endDay),
+  }));
+
+  useEffect(() => {
+    setSelectedRange({ from: toCalendarDate(startDay), to: toCalendarDate(endDay) });
+    if (startDay) setShown(toCalendarDate(startDay)!);
+  }, [startDay, endDay]);
+
   const commit = (nextStart: string, nextEnd: string) => {
     if (!nextStart || !nextEnd || nextStart > nextEnd) return;
     fctQueryTreeApi.setPropertyRange(undefined, nodeId, localToUtc(nextStart), localToUtc(nextEnd), XSD_DATE_TIME);
   };
-  return <div className="flex min-w-0 flex-col gap-2 px-2 py-2">
-    <DateTimePicker
-      label="From"
-      value={localStart}
-      minDate={minDate}
-      maxDate={localEnd ? localEnd.slice(0, 10) : maxDate}
-      onChange={value => commit(value, localEnd)}
-    />
-    <DateTimePicker
-      label="To"
-      value={localEnd}
-      minDate={localStart ? localStart.slice(0, 10) : minDate}
-      maxDate={maxDate}
-      onChange={value => commit(localStart, value)}
-    />
+  const isAllowed = (date: Date) => {
+    const day = toDateKey(date);
+    return (!minDate || day >= minDate.slice(0, 10)) && (!maxDate || day <= maxDate.slice(0, 10));
+  };
+  const updateRange = (range: DateRange | undefined) => {
+    setSelectedRange(range);
+    if (range?.from && range.to) {
+      const nextStart = `${toDateKey(range.from)}T${localStart.slice(11, 16) || "00:00"}`;
+      const nextEnd = `${toDateKey(range.to)}T${localEnd.slice(11, 16) || "00:00"}`;
+      commit(nextStart, nextEnd);
+    }
+  };
+  const updateTime = (endpoint: "start" | "end", time: string) => {
+    if (endpoint === "start" && startDay) {
+      commit(`${startDay}T${time}`, localEnd);
+    } else if (endpoint === "end" && endDay) {
+      commit(localStart, `${endDay}T${time}`);
+    }
+  };
+
+  return <div className="min-w-0 px-2 py-2">
+    <Popover.Root>
+      <Popover.Trigger aria-label="Choose date and time range" className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs hover:bg-accent">
+        <CalendarDays className="size-4 shrink-0"/>
+        <span className="truncate">{startDay && endDay ? `${startDay} ${localStart.slice(11, 16)} – ${endDay} ${localEnd.slice(11, 16)}` : "Select date and time range"}</span>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner sideOffset={6} className="z-50">
+          <Popover.Popup className="w-auto rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg outline-none">
+            <Calendar
+              mode="range"
+              selected={selectedRange}
+              month={shown}
+              onMonthChange={setShown}
+              onSelect={updateRange}
+              disabled={date => !isAllowed(date)}
+              className="p-0"
+            />
+            <div className="mt-3 grid grid-cols-2 gap-3 border-t pt-3">
+              <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+                Start Time
+                <Input type="time" step="60" value={localStart.slice(11, 16) || "00:00"} onChange={event => updateTime("start", event.target.value)} className="h-8 min-w-0"/>
+              </label>
+              <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+                End Time
+                <Input type="time" step="60" value={localEnd.slice(11, 16) || "00:00"} onChange={event => updateTime("end", event.target.value)} className="h-8 min-w-0"/>
+              </label>
+            </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   </div>;
 }

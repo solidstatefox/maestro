@@ -315,7 +315,6 @@
   });
   root.querySelectorAll('[data-zoom]').forEach(button => button.addEventListener('click', () => {
     resolution = button.dataset.zoom;
-    if (saved.start && saved.end) commit(saved.start, saved.end, cell);
     render();
   }));
   for (const [name, step] of [['previous', -1], ['next', 1]]) part(name).addEventListener('click', () => {

@@ -25,7 +25,7 @@ test("merge-values projection nodes are inserted through the Static Query API", 
   assert.doesNotMatch(body, /createElementNS\(FCT_XML_NS, "(?:property|property-of|a)"\)/);
 });
 
-test("History query is generated through the Static Query API with the requested projection", () => {
+test("History query is generated through the Static Query API and matches the target projection", () => {
   const builder = read("src/lib/personal-history-query.ts");
   const controller = read("src/canvas/utils/workspace-controller.tsx");
   assert.ok(builder.includes("fctQueryTreeApi.getTree"));
@@ -42,8 +42,8 @@ test("History query is generated through the Static Query API with the requested
   assert.ok(builder.includes(`isOptional: "true", isVisible: "false"`));
   assert.doesNotMatch(builder, /history-attribute-view/);
   assert.ok(builder.includes("label prefix"));
-  assert.ok(builder.includes("capture: " + '"1"'));
-  assert.ok(builder.includes("capture: " + '"2"'));
+  assert.ok(builder.includes('capture: "1"'));
+  assert.ok(builder.includes('capture: "2"'));
   assert.ok(controller.includes("createPersonalHistoryQuery(graphIri, personalEndpoint.url)"));
   assert.ok(controller.includes("createPersonalBookmarksQuery(graphIri, personalEndpoint.url)"));
   assert.doesNotMatch(builder, /id: "(?:a|bk|bm|bo|bq|bs|bt|bv|by|bz|c1|c2|bl|bw)"/);

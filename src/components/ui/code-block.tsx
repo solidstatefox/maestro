@@ -195,10 +195,7 @@ export function CodeBlock({
     catch { return code; }
   }, [code, language]);
   const lines = useMemo(() => {
-    const sourceLines = displayedCode.replace(/\r
-?/g, "
-").split("
-");
+    const sourceLines = displayedCode.replace(/\r\n?/g, "\n").split("\n");
     const languageName = language.trim().toLowerCase();
     const supported = Boolean(hljs.getLanguage(languageName));
     const escapeText = (text:string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

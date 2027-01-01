@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 import { GRAPH, GRAPH_IRI, resolveGraph } from "../src/constants";
 import { createSparqlBuilder } from "../src/lib/sparql-builder";
 import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctCountSparql } from "../src/lib/fct-count-sparql";
+import type { FctQueryTree } from "../src/lib/fct-query";
 import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue } from "../src/lib/sparql-builder-catalogue-store";
 
 const root=process.cwd();
@@ -71,6 +73,26 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   assert.deepEqual(virtuoso.buildLanguageFilter("en",{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}),{kind:"coalesce",language:"en"});
   assert.deepEqual(virtuoso.buildLanguageFilter("en",{includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:false}),{kind:"if",language:"en",options:{includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:false}});
   assert.deepEqual(createSparqlBuilder(profile("QLever","0.6.0")).buildLanguageFilter("fr",{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}),{kind:"if",language:"fr",options:{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}});
+  const containsXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><property iri="http://www.w3.org/2000/01/rdf-schema#label" id="l"><value datatype="literal" op="contains">math</value></property><view type="list" id="v"/></query>`;
+  const virtuosoContains=compileFctXmlToSparql(containsXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
+  assert.match(virtuosoContains, /\\?l bif:contains/);
+  assert.doesNotMatch(virtuosoContains, /FILTER CONTAINS\\(/);
+  const portableProfile=profile("QLever","0.6.0");
+  const portableContains=compileFctXmlToSparql(containsXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,portableProfile).query;
+  assert.match(portableContains, /FILTER CONTAINS\\(/);
+  const countTree:FctQueryTree={name:"query",attributes:{id:"a",addr:"@https://example.test/sparql"},children:[
+   {name:"property",id:"l",attributes:{iri:"http://www.w3.org/2000/01/rdf-schema#label"},children:[
+    {name:"value",id:"v",attributes:{datatype:"literal",op:"contains"},text:"math",children:[]},
+   ]},
+   {name:"view",id:"c",attributes:{type:"list"},children:[]},
+  ]};
+  const virtuosoCount=buildFctCountSparql(countTree,undefined,undefined,"en",virtuosoProfile);
+  assert.ok(virtuosoCount);
+  assert.match(virtuosoCount, /\\?l bif:contains/);
+  assert.doesNotMatch(virtuosoCount, /FILTER \\(CONTAINS\\(/);
+  const portableCount=buildFctCountSparql(countTree,undefined,undefined,"en",portableProfile);
+  assert.ok(portableCount);
+  assert.match(portableCount, /FILTER \\(CONTAINS\\(/);
   const inclusiveXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><view type="count-distinct" id="c"/></query>`;
   const inclusiveQuery=compileFctXmlToSparql(inclusiveXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
   assert.ok(inclusiveQuery.includes('COALESCE(LANG(?a_language_anchor), "")'));

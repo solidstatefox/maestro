@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { cn } from "cn"
-import { DayPicker, getDefaultClassNames, type DayButton, type Locale } from "@daypicker/react"
+import { DayPicker, getDefaultClassNames, type DayButton, type Locale } from "react-day-picker"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 

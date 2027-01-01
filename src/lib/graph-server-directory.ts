@@ -73,7 +73,7 @@ export function parseGraphServerDirectory(raw: string | null): GraphServerDirect
         if (group === "Shared") groups[group].push({ ...sharedEndpoint(url), editorUrl, ...(urlParameters ? { urlParameters } : {}), ...(editorUrlParameters ? { editorUrlParameters } : {}) });
         else groups[group].push({ id: typeof item.id === "string" && item.id ? item.id : `courtesy:${encodeURIComponent(url)}`,
           label: typeof item.label === "string" && item.label ? item.label : url, url, group,
-          schemeInferred: item.schemeInferred === true, editorUrl, ...(urlParameters ? { urlParameters } : {}) });
+          schemeInferred: item.schemeInferred === true, editorUrl, ...(urlParameters ? { urlParameters } : {}), ...(editorUrlParameters ? { editorUrlParameters } : {}) });
       }
     }
     return { courtesyDigest: typeof source.courtesyDigest === "string" ? source.courtesyDigest : "", groups };
@@ -348,7 +348,7 @@ export function flattenGraphServerDirectory(directory: GraphServerDirectory): En
     const url = validGraphServerUrl(entry.url);
     if (!url || seen.has(url)) continue;
     seen.add(url);
-    const original = group === "Shared" ? { ...sharedEndpoint(url), editorUrl: entry.editorUrl ?? url, ...(entry.urlParameters ? { urlParameters: entry.urlParameters } : {}), ...(entry.editorUrlParameters ? { editorUrlParameters: entry.editorUrlParameters } : {}) } : { ...entry, group };
+    const original = group === "Shared" ? { ...sharedEndpoint(url), editorUrl: entry.editorUrl ?? url, ...(entry.urlParameters ? { urlParameters: entry.urlParameters } : {}), ...(entry.editorUrlParameters ? { editorUrlParameters: entry.editorUrlParameters } : {}), ...(entry.editorUrlParameters ? { editorUrlParameters: entry.editorUrlParameters } : {}) } : { ...entry, group };
     let id = original.id;
     for (let suffix = 2; ids.has(id); suffix++) id = `${original.id}-${suffix}`;
     ids.add(id);

@@ -44,7 +44,7 @@ if (!hljs.getLanguage("turtle")) {
 }
 import { Download, WrapText, Play, Table, Copy, Check } from "lucide-react";
 import { createCopyButton } from "@/components/ui/copy-button";
-import { sparqlEditorUrl, sparqlResultsUrl } from "@/lib/fct-execution-address";
+import { sparqlEditorUrl, sparqlResultsUrl, type SparqlHydraEndpoint } from "@/lib/fct-execution-address";
 import type { HTMLAttributes } from "react";
 const CopyCodeButton = createCopyButton(<Copy className="size-4" aria-hidden="true" />, <Check className="size-4" aria-hidden="true" />);
 const CODE_TOOL_BUTTON_CLASS = "inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -73,7 +73,7 @@ type CodeBlockProps = Omit<HTMLAttributes<HTMLDivElement>, "children" | "onChang
   language?: "xml" | "sparql" | "regex" | string;
   filename?: string;
   /** Graph@endpoint of this particular displayed query; never inferred from Browse. */
-  executionAddr?: string;
+  executionAddr?: string;\n  sparqlHydraEndpoint?: SparqlHydraEndpoint;
   /** Opt into a CodeMirror 6 editor; read-only source viewers remain unchanged. */
   editable?: boolean;
   onChange?: (value: string) => void;
@@ -116,11 +116,11 @@ export function CodeBlock({
     };
   }, [executeHovered]);
   const editorUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
-    ? sparqlEditorUrl(executionAddr, code, urlBuilderRequest?.source === "network" ? urlBuilderRequest.url : undefined)
-    : null, [executionAddr, language, code, urlBuilderRequest]);
+    ? sparqlEditorUrl(executionAddr, code, sparqlHydraEndpoint)
+    : null, [executionAddr, language, code, sparqlHydraEndpoint]);
   const resultsUrl = useMemo(() => language.trim().toLowerCase() === "sparql"
-    ? sparqlResultsUrl(executionAddr, code, urlBuilderRequest?.source === "network" ? urlBuilderRequest.url : undefined)
-    : null, [executionAddr, language, code, urlBuilderRequest]);
+    ? sparqlResultsUrl(executionAddr, code, sparqlHydraEndpoint, urlBuilderRequest?.source === "network" ? urlBuilderRequest.url : undefined)
+    : null, [executionAddr, language, code, sparqlHydraEndpoint, urlBuilderRequest]);
   const editorHost = useRef<HTMLDivElement | null>(null);
   const editorView = useRef<EditorView | null>(null);
   const wrapCompartment = useMemo(() => new Compartment(), []);

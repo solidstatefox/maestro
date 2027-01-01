@@ -69,11 +69,26 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
  try{
   const virtuosoProfile=profile("Virtuoso","7.2.11",{bifContains:true,bifVector:true,bifSearchExcerpt:true,iriRank:true,inferenceRuleSets:["RDFS"],sameAsValues:["SAME_AS_S_O"],ifpValues:["IFP"],spongerModes:["soft"],spongerOnModes:["describe"]});
   const virtuoso=createSparqlBuilder(virtuosoProfile);
+  assert.deepEqual(virtuoso.buildPrologue({"disable-void-variable-checking":"yes"}),[
+   {name:"sql:signal-void-variables",value:"0",raw:true},
+  ]);
+  assert.deepEqual(virtuoso.buildPrologue({}),[]);
+  assert.deepEqual(createSparqlBuilder(profile("QLever","0.6.0")).buildPrologue({"disable-void-variable-checking":"yes"}),[]);
   assert.equal(virtuoso.buildTextSearch("Oxford University","?value").kind,"virtuoso");
   assert.deepEqual(virtuoso.buildLanguageFilter("en",{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}),{kind:"coalesce",language:"en"});
   assert.deepEqual(virtuoso.buildLanguageFilter("en",{includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:false}),{kind:"if",language:"en",options:{includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:false}});
   assert.deepEqual(createSparqlBuilder(profile("QLever","0.6.0")).buildLanguageFilter("fr",{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}),{kind:"if",language:"fr",options:{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}});
   const containsXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><property iri="http://www.w3.org/2000/01/rdf-schema#label" id="l"><value datatype="literal" op="contains">math</value></property><view type="list" id="v"/></query>`;
+  const voidCheckingXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql" disable-void-variable-checking="yes"><property iri="http://www.w3.org/2000/01/rdf-schema#label" id="l"/><view type="list" id="v"/></query>`;
+  const voidCheckingQuery=compileFctXmlToSparql(voidCheckingXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
+  assert.match(voidCheckingQuery,/DEFINE sql:signal-void-variables 0/);
+  const defaultVoidCheckingQuery=compileFctXmlToSparql(containsXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
+  assert.doesNotMatch(defaultVoidCheckingQuery,/signal-void-variables/);
+  const voidCheckingCountTree:FctQueryTree={name:"query",attributes:{id:"a",addr:"@https://example.test/sparql","disable-void-variable-checking":"yes"},children:[
+   {name:"property",id:"l",attributes:{iri:"http://www.w3.org/2000/01/rdf-schema#label"},children:[]},
+   {name:"view",id:"v",attributes:{type:"list"},children:[]},
+  ]};
+  assert.match(buildFctCountSparql(voidCheckingCountTree,undefined,undefined,"en",virtuosoProfile)??"",/DEFINE sql:signal-void-variables 0/);
   const bifOnlyProfile=profile("Virtuoso","7.2.11",{bifContains:true});
   const virtuosoContains=compileFctXmlToSparql(containsXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,bifOnlyProfile).query;
   assert.match(virtuosoContains, /\?l bif:contains/);

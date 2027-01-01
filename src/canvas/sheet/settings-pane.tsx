@@ -920,6 +920,16 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                 <div className="space-y-1">
                   <h3 className="text-sm font-semibold">Inference and Sponger</h3>
                   <p className="text-xs text-muted-foreground">Options are limited to capabilities probed on {(selectedGraphServer?.label ?? graphMetadataEndpoint) || "the selected graph server"}.</p>
+                  {isVirtuosoProfile && <div className="flex items-center justify-between gap-3 rounded-md border p-3">
+                    <div className="min-w-0">
+                      <Label htmlFor="fct-disable-void-variable-checking">Disable strict void-variable checking</Label>
+                      <p className="mt-1 text-xs text-muted-foreground">Allow Virtuoso to execute queries that project variables which may be unbound. Adds DEFINE sql:signal-void-variables 0 only when enabled.</p>
+                    </div>
+                    <Switch id="fct-disable-void-variable-checking"
+                      checked={queryTree.attributes["disable-void-variable-checking"] === "yes"}
+                      onCheckedChange={(checked) => setQueryAttribute("disable-void-variable-checking", checked ? "yes" : null)}
+                      aria-label="Disable strict void-variable checking"/>
+                  </div>}
                   {effectiveGraphMetadata?.software && isVirtuosoProfile && reasoningCapabilities && !reasoningCapabilities.complete && (
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <Button type="button" size="sm" variant="outline" disabled={optionalProbeBusy || graphMetadataStatus !== "ready"}

@@ -184,8 +184,8 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
     },
     buildPrologue(attributes:Readonly<Record<string,string>>,includeSponger=false):readonly SparqlBuilderDirective[] {
       const directives:SparqlBuilderDirective[]=[];
-      // This opt-in compatibility directive is independent of the discovered
-      // reasoning/Sponger options, but is emitted only for a verified Virtuoso profile.
+      // Strict void-variable checking is enabled by default for verified
+      // Virtuoso profiles; the query can explicitly opt out with "no".
       if(virtuoso&&attributes["strict-void-variable-checking"]!=="no")
         directives.push({name:"sql:signal-void-variables",value:"1",raw:true});
       if(!allowVendorDirectives)return Object.freeze(directives);

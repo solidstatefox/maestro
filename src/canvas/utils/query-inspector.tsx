@@ -16,7 +16,9 @@ const CopyExecutionResultButton = createCopyButton(<Copy className="size-4" aria
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import { WidgetButtonFactory } from "@/components/ui/widget-button-factory";
-import { fctQueryExecutionAddress, withFctQueryExecutionAddress } from "@/lib/fct-query-clone";\nimport { resolveGraphServerHydraMetadata } from "@/lib/graph-server-directory";\nimport type { SparqlHydraEndpoint } from "@/lib/fct-execution-address";
+import { fctQueryExecutionAddress, withFctQueryExecutionAddress } from "@/lib/fct-query-clone";
+import { resolveGraphServerHydraMetadata } from "@/lib/graph-server-directory";
+import type { SparqlHydraEndpoint } from "@/lib/fct-execution-address";
 import { subscribeProviderInspectorQueries } from "@/lib/provider-xslt-sparql-registry";
 
 export type LazyCodeQuery = { key: string; resolve: () => string };
@@ -126,7 +128,8 @@ export function QueryInspectorButton({
     });
   }, [providerComponentUrn]);
   const allExtraQueries = useMemo<InspectorExtraQuery[]>(() => [...extraQueries, ...providerQueries], [extraQueries, providerQueries]);
-  const [execution, setExecution] = useState<{ code: string; error: string; loading: boolean }>({ code: "", error: "", loading: false });\n  const [sparqlHydraEndpoint, setSparqlHydraEndpoint] = useState<SparqlHydraEndpoint>();
+  const [execution, setExecution] = useState<{ code: string; error: string; loading: boolean }>({ code: "", error: "", loading: false });
+  const [sparqlHydraEndpoint, setSparqlHydraEndpoint] = useState<SparqlHydraEndpoint>();
   const queryIdentity = displayedQueryIdentity(query, allExtraQueries, addr, countAddr, countQuery);
   const [resolvedQuery, setResolvedQuery] = useState<{ key: string; code: string }>({ key: "", code: "" });
   useEffect(() => { setExecution({ code: "", error: "", loading: false }); }, [activeTab, queryIdentity]);
@@ -139,7 +142,8 @@ export function QueryInspectorButton({
   useEffect(() => {
     if (activeTab !== "widget" && !showingCount && !selectedExtraQuery) setActiveTab("widget");
   }, [activeTab, showingCount, selectedExtraQuery]);
-  const displayedExecutionAddr = selectedExtraQuery && "executable" in selectedExtraQuery && selectedExtraQuery.executable === false ? undefined : (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;\n  const selectedSource: CodeQuerySource = showingCount ? countQuery! : selectedExtraQuery?.query ?? query;
+  const displayedExecutionAddr = selectedExtraQuery && "executable" in selectedExtraQuery && selectedExtraQuery.executable === false ? undefined : (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;
+  const selectedSource: CodeQuerySource = showingCount ? countQuery! : selectedExtraQuery?.query ?? query;
   const selectedSourceKey = `${queryIdentity}\u0000${activeTab}`;
   const selectedSourceRef = useRef(selectedSource);
   selectedSourceRef.current = selectedSource;
@@ -155,7 +159,8 @@ export function QueryInspectorButton({
   }, [open, activeTab, queryIdentity]);
   const isResolved = typeof selectedSource === "string" || resolvedQuery.key === selectedSourceKey;
   const selectedCode = typeof selectedSource === "string" ? selectedSource : isResolved ? resolvedQuery.code : "# Select this tab to prepare its query.";
-  const displayedLanguage = showingCount ? "sparql" : selectedExtraQuery?.language ?? language;\n  useEffect(() => {
+  const displayedLanguage = showingCount ? "sparql" : selectedExtraQuery?.language ?? language;
+  useEffect(() => {
     let live = true;
     setSparqlHydraEndpoint(undefined);
     if (!open || displayedLanguage !== "sparql" || !displayedExecutionAddr) return () => { live = false; };

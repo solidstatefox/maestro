@@ -139,18 +139,7 @@ export function QueryInspectorButton({
   useEffect(() => {
     if (activeTab !== "widget" && !showingCount && !selectedExtraQuery) setActiveTab("widget");
   }, [activeTab, showingCount, selectedExtraQuery]);
-  const displayedExecutionAddr = selectedExtraQuery && "executable" in selectedExtraQuery && selectedExtraQuery.executable === false ? undefined : (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;\n  useEffect(() => {
-    let live = true;
-    setSparqlHydraEndpoint(undefined);
-    if (!open || displayedLanguage !== "sparql" || !displayedExecutionAddr) return () => { live = false; };
-    const endpoint = displayedExecutionAddr.slice(displayedExecutionAddr.lastIndexOf("@") + 1);
-    void resolveGraphServerHydraMetadata(endpoint).then(metadata => {
-      if (live && metadata?.urlParameters && metadata.editorUrlParameters)
-        setSparqlHydraEndpoint(metadata as SparqlHydraEndpoint);
-    }).catch(() => { if (live) setSparqlHydraEndpoint(undefined); });
-    return () => { live = false; };
-  }, [open, displayedLanguage, displayedExecutionAddr]);
-  const selectedSource: CodeQuerySource = showingCount ? countQuery! : selectedExtraQuery?.query ?? query;
+  const displayedExecutionAddr = selectedExtraQuery && "executable" in selectedExtraQuery && selectedExtraQuery.executable === false ? undefined : (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;\n  const selectedSource: CodeQuerySource = showingCount ? countQuery! : selectedExtraQuery?.query ?? query;
   const selectedSourceKey = `${queryIdentity}\u0000${activeTab}`;
   const selectedSourceRef = useRef(selectedSource);
   selectedSourceRef.current = selectedSource;
@@ -166,7 +155,17 @@ export function QueryInspectorButton({
   }, [open, activeTab, queryIdentity]);
   const isResolved = typeof selectedSource === "string" || resolvedQuery.key === selectedSourceKey;
   const selectedCode = typeof selectedSource === "string" ? selectedSource : isResolved ? resolvedQuery.code : "# Select this tab to prepare its query.";
-  const displayedLanguage = showingCount ? "sparql" : selectedExtraQuery?.language ?? language;
+  const displayedLanguage = showingCount ? "sparql" : selectedExtraQuery?.language ?? language;\n  useEffect(() => {
+    let live = true;
+    setSparqlHydraEndpoint(undefined);
+    if (!open || displayedLanguage !== "sparql" || !displayedExecutionAddr) return () => { live = false; };
+    const endpoint = displayedExecutionAddr.slice(displayedExecutionAddr.lastIndexOf("@") + 1);
+    void resolveGraphServerHydraMetadata(endpoint).then(metadata => {
+      if (live && metadata?.urlParameters && metadata.editorUrlParameters)
+        setSparqlHydraEndpoint(metadata as SparqlHydraEndpoint);
+    }).catch(() => { if (live) setSparqlHydraEndpoint(undefined); });
+    return () => { live = false; };
+  }, [open, displayedLanguage, displayedExecutionAddr]);
   // A derived XML inspector and its SPARQL Execute action share one address.
   const displayedCode = (() => {
     if (displayedLanguage !== "xml" || !displayedExecutionAddr || fctQueryExecutionAddress(selectedCode)===displayedExecutionAddr) return selectedCode;

@@ -148,7 +148,13 @@ function appendValueFilter(node: FctQueryNode, subject: string, state: CompilerS
   }
   const lexical = `STR(${subject})`;
   const literal = `STR(${term})`;
-  if (op === "contains") state.patterns.push(`FILTER (CONTAINS(LCASE(${lexical}), LCASE(${literal})))`);
+  if (op === "contains") {
+    const searchText = normalizeFctValue(node.text);
+    const plan = createSparqlBuilder(state.serverProfile).buildTextSearch(searchText, subject);
+    const expression = plan.kind === "virtuoso" ? buildVirtuosoFullTextExpression(plan.searchText) : null;
+    if (expression) state.patterns.push(`${subject} bif:contains "${escapeSparqlString(expression)}" .`);
+    else state.patterns.push(`FILTER (CONTAINS(LCASE(${lexical}), LCASE(${literal})))`);
+  }
   else if (op === "regex") state.patterns.push(`FILTER (REGEX(STR(${subject}), "${escapeSparqlString(node.text ?? "")}"))`);
   else if (op === "starts-with" || op === "starts_with") state.patterns.push(`FILTER (STRSTARTS(LCASE(${lexical}), LCASE(${literal})))`);
   else if (op === "ends-with" || op === "ends_with") state.patterns.push(`FILTER (STRENDS(LCASE(${lexical}), LCASE(${literal})))`);

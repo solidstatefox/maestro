@@ -35,6 +35,7 @@ test("History query is generated through the Static Query API with the requested
   assert.ok(builder.includes("vfct:QueryHistoryVisit"));
   assert.ok(builder.includes("vfct:historyCreated"));
   assert.ok(builder.includes("bookmark:recalls"));
+  assert.ok(builder.includes(String.raw`pattern: "^([^:]+):\\s*@https?://([^/:\\s]+)"`));
   assert.ok(builder.includes("label prefix"));
   assert.ok(builder.includes("capture: " + '"1"'));
   assert.ok(builder.includes("capture: " + '"2"'));

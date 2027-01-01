@@ -59,7 +59,7 @@ export function createPersonalHistoryQuery(graphIri: string, endpointUrl: string
         derive: "regex",
         pid: "ax",
         rid: "az",
-        pattern: "^([^:]+):\\s*@https?://([^/:\\s]+)",
+        pattern: "^([^:]+):\\s*@https?://([^/:\\s]+).*$",
         capture: "1",
       }),
       node("history-domain", "property", {
@@ -77,6 +77,8 @@ export function createPersonalHistoryQuery(graphIri: string, endpointUrl: string
 
   // setValue is the supported API for authoring FCT <value> bindings.
   tree = fctQueryTreeApi.setValue(tree, "history-label", [{ text: "text", datatype: "string" }], { replaceExisting: true });
+  tree = fctQueryTreeApi.setValue(tree, "history-label-prefix", [{ text: "addr", datatype: "string" }], { replaceExisting: true });
+  tree = fctQueryTreeApi.insertNode(tree, null, node("history-view", "view", { type: "text", limit: "30", offset: "0" }));
   const identifiedTree = ensureFctQueryIds(tree);
   const findNodeByUiKey = (nodes: FctQueryNode[], uiKey: string): FctQueryNode | undefined => {
     for (const item of nodes) {
@@ -87,8 +89,10 @@ export function createPersonalHistoryQuery(graphIri: string, endpointUrl: string
     return undefined;
   };
   const valueNode = findNodeByUiKey(identifiedTree.children, "history-value");
-  if (!valueNode) throw new Error("Could not resolve the History value node.");
-  const linkedTree = fctQueryTreeApi.insertNode(identifiedTree, null, node("history-view-link", "a", { href: valueNode.id }));
+  const domainNode = findNodeByUiKey(identifiedTree.children, "history-domain");
+  if (!valueNode || !domainNode) throw new Error("Could not resolve the History link targets.");
+  let linkedTree = fctQueryTreeApi.insertNode(identifiedTree, null, node("history-view-link", "a", { href: valueNode.id }));
+  linkedTree = fctQueryTreeApi.insertNode(linkedTree, null, node("history-domain-link", "a", { href: domainNode.id }));
 
   return serializeFctQuery(linkedTree);
 }

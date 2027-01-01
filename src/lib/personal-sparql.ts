@@ -122,7 +122,7 @@ export function normalizeGraphServerUri(value: string): string {
 }
 
 export type FctEndpoint = {
-  id: string; label: string; url: string; group: string; schemeInferred?: boolean;
+  id: string; label: string; url: string; editorUrl: string; group: string; schemeInferred?: boolean;
   urlParameters?: { template: string; mappings: {
     variable: string; property: string; required: boolean;
     builder?: string; source?: string; sourceUnit?: string; formatter?: string; locale?: string;
@@ -251,6 +251,8 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       const rawUrl = first(server, `${SCHEMA_NS}url`)?.trim() ?? "";
       const url = normalizeGraphServerUri(rawUrl);
       if (!label || !permittedGraphServerTarget(url)) return [];
+      const editorResource = objects(server, `${MAESTRO_NS}sparqlEditor`)[0]?.value;
+      const editorUrl = editorResource || url;
       const group = first(server, `${DCTERMS_NS}isPartOf`);
       const groupName = (group && isType(group, `${SKOS_NS}Collection`)
         ? first(group, `${RDFS_NS}label`)?.trim() : "") || "Endpoints";
@@ -289,7 +291,7 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       const urlParameters = template && template.split("{?")[0] === url && mappings.length
         ? { template, mappings }
         : undefined;
-      return [{ label, url, schemeInferred: !/^https?:\/\//i.test(rawUrl), group: groupName,
+      return [{ label, url, editorUrl, schemeInferred: !/^https?:\/\//i.test(rawUrl), group: groupName,
         ...(urlParameters ? { urlParameters } : {}),
         groupOrder: group ? order(group, `${SCHEMA_NS}position`) : 9999,
         serverOrder: order(server, `${SCHEMA_NS}position`) }];
@@ -305,7 +307,7 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       let id = base;
       for (let suffix=2;usedIds.has(id);suffix++) id = `${base}-${suffix}`;
       usedIds.add(id);
-      endpoints.push({id,label:row.label,url:row.url,group:row.group,schemeInferred:row.schemeInferred,...(row.urlParameters ? { urlParameters: row.urlParameters } : {})});
+      endpoints.push({id,label:row.label,url:row.url,editorUrl:row.editorUrl,group:row.group,schemeInferred:row.schemeInferred,...(row.urlParameters ? { urlParameters: row.urlParameters } : {})});
     }
     return {endpoints,digest};
   })();

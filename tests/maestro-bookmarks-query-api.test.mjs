@@ -35,7 +35,7 @@ test("History query is generated through the Static Query API with the requested
   assert.match(builder, /iri: "vfct:QueryHistoryVisit"/);
   assert.match(builder, /iri: "vfct:historyCreated", rid: "am", src: "ns1:history-perspective"/);
   assert.match(builder, /iri: "bookmark:recalls", rid: "ao", isOptional: "true", isVisible: "false"/);
-  assert.match(builder, /pattern: "\\^\\(\\[\\^:\\]\\+\\):\\\\s\\*\\@https\\?:\\/\\/\\(\\[\\^\\/:\\\\s\\]\\+\\)"/);
+  assert.ok(builder.includes('pattern: "^([^:]+):\\s*@https?://([^/:\\s]+)"'));
   assert.match(builder, /createPersonalHistoryQuery\\(graphIri, personalEndpoint\\.url\\)/);
   assert.match(controller, /includeFavorites\\s*\\?\\s*createPersonalBookmarksQuery\\(graphIri, personalEndpoint\\.url\\)\\s*:\\s*createPersonalHistoryQuery\\(graphIri, personalEndpoint\\.url\\)/);
   assert.doesNotMatch(builder, /id: "(?:a|bk|bm|bo|bq|bs|bt|bv|by|bz|c1|c2|bl|bw)"/);

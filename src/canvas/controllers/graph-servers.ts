@@ -54,9 +54,9 @@ export function useGraphServersState() {
     const seen = new Set<string>();
     const defaultProfile = courtesyEndpoints.find(entry =>
       entry.urlParameters?.mappings.length === 2 &&
-      entry.urlParameters.mappings.some(mapping => mapping.property === MAESTRO_SPARQL_QUERY) &&
+      entry.urlParameters?.mappings.some(mapping => mapping.property === MAESTRO_SPARQL_QUERY) &&
       entry.editorUrlParameters?.mappings.length === 1 &&
-      entry.editorUrlParameters.mappings.some(mapping => mapping.variable === "qtxt" && mapping.property === MAESTRO_SPARQL_QUERY));
+      entry.editorUrlParameters?.mappings.some(mapping => mapping.variable === "qtxt" && mapping.property === MAESTRO_SPARQL_QUERY));
     return [...managedEndpoints, ...courtesyEndpoints, ...sharedEndpoints].map(rawEntry => {
       const editorUrl = rawEntry.editorUrl ?? rawEntry.url;
       const entry: EndpointOption = {

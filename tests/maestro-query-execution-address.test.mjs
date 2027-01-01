@@ -62,7 +62,7 @@ test('all SPARQL Code Blocks use explicit provenance, never the current Browse q
   const inspector=read('src/canvas/utils/query-inspector.tsx');
   assert.doesNotMatch(block,/useFctQuery|tree\.attributes\.addr/);
   assert.match(block,/sparqlEditorUrl\(executionAddr, code, urlBuilderRequest/);
-  assert.match(inspector,/addr: displayedExecutionAddr/);
+  assert.match(inspector,/addr: displayedExecutionAddr/);\n  assert.match(inspector,/resolveGraphServerHydraMetadata\\(endpoint\\)/);
   assert.match(inspector,/withFctQueryExecutionAddress\(selectedCode, displayedExecutionAddr\)/);
   assert.match(inspector,/executionAddr=\{displayedExecutionAddr\}/);
   assert.match(read('src/canvas/top/root-autocomplete-query-inspector.tsx'),/executionAddr=\{addr\}/);
@@ -106,13 +106,22 @@ test('Status uses read-only ODS+remote operations while preserving provenance an
 });
 
 
-test('personal discovery Code Blocks open the authenticated query editor', () => {
+test('personal discovery Code Blocks use the shared Virtuoso editor Hydra mapping', () => {
   const query = 'SELECT * WHERE { GRAPH <urn:policies> { ?s ?p ?o } }';
-  const url = new URL(sparqlEditorUrl('urn:policies@https://personal.example/sparql-auth',query));
+  const endpoint = 'https://personal.example/sparql-auth';
+  const metadata = { url:endpoint, editorUrl:endpoint,
+    editorUrlParameters:{template:`${endpoint}{?qtxt}`,mappings:[
+      {variable:'qtxt',property:'gttp://ggg.maestro.ecosys/ns/maestro#sparqlQuery',required:true},
+    ]},
+    urlParameters:{template:`${endpoint}{?default-graph-uri,query}`,mappings:[
+      {variable:'default-graph-uri',property:'http://www.w3.org/ns/sparql-service-description#defaultGraph',required:false},
+      {variable:'query',property:'gttp://ggg.maestro.ecosys/ns/maestro#sparqlQuery',required:true},
+    ]},
+  };
+  const url = new URL(sparqlEditorUrl('urn:policies@https://personal.example/sparql-auth',query,metadata));
   assert.equal(url.pathname,'/sparql-auth');
-  assert.equal(url.searchParams.get('query'),query);
-  assert.equal(url.searchParams.has('qtxt'),false);
-  assert.equal(url.searchParams.get('default-graph-uri'),'urn:policies');
+  assert.equal(url.searchParams.get('qtxt'),query);
+  assert.equal(url.searchParams.has('query'),false);
 });
 
 test('Wikidata Hydra metadata declares timeout and the shared builder resolves its Sheet source', () => {

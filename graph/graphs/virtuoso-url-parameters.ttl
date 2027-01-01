@@ -2,6 +2,7 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix schema: <https://schema.org/> .
 @prefix hydra: <http://www.w3.org/ns/hydra/core#> .
+@prefix sd: <http://www.w3.org/ns/sparql-service-description#> .
 @prefix maestro: <gttp://ggg.maestro.ecosys/ns/maestro#> .
 @prefix qudt: <http://qudt.org/schema/qudt/> .
 @prefix unit: <http://qudt.org/vocab/unit/> .
@@ -82,13 +83,15 @@
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-search>
     a hydra:IriTemplate ;
-    hydra:template "https://virtuoso.isric.org/sparql{?timeout,maxrows,debug,format,qtxt}" ;
+    hydra:template "https://virtuoso.isric.org/sparql{?timeout,maxrows,debug,format,qtxt,default-graph-uri,query}" ;
     hydra:mapping
         <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-timeout-mapping>,
         <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-maxrows-mapping>,
         <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-debug-mapping>,
         <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-format-mapping>,
-        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-qtxt-mapping> .
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-qtxt-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-default-graph-mapping>,
+        <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-query-mapping> .
 
 <gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-timeout-mapping>
     a hydra:IriTemplateMapping ;
@@ -121,3 +124,15 @@
     hydra:variable "qtxt" ;
     hydra:property <gttp://ggg.maestro.ecosys/ids/dataservers/parameters#virtuoso-qtxt> ;
     hydra:required false .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-default-graph-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "default-graph-uri" ;
+    hydra:property sd:defaultGraph ;
+    hydra:required false .
+
+<gttp://ggg.maestro.ecosys/ids/dataservers/featured#isric-query-mapping>
+    a hydra:IriTemplateMapping ;
+    hydra:variable "query" ;
+    hydra:property maestro:sparqlQuery ;
+    hydra:required true .

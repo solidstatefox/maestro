@@ -16,14 +16,14 @@ const localDateTime = (value: string) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 const localToUtc = (value: string) => value ? new Date(value).toISOString() : "";
-const dateOnly = (value: string) => /^\\d{4}-\\d{2}-\\d{2}/.test(value) ? value.slice(0, 10) : "";
+const dateOnly = (value: string) => /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : "";
 const toCalendarDate = (value: string) => value ? new Date(`${value}T12:00:00`) : undefined;
 const toDateKey = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
 export function DateTimePicker({ label, value, onChange, minDate, maxDate, disabled = false, showTime = true }: {
   label: string; value: string; onChange: (next: string) => void; minDate?: string; maxDate?: string; disabled?: boolean; showTime?: boolean;
 }) {
-  const selected = /^\\d{4}-\\d{2}-\\d{2}/.test(value) ? value.slice(0, 10) : "";
+  const selected = /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : "";
   const [shown, setShown] = useState<Date>(() => selected ? new Date(`${selected}T12:00:00`) : new Date());
   const [open, setOpen] = useState(false);
   const [draftDate, setDraftDate] = useState(selected);

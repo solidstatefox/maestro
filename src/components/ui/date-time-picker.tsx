@@ -53,6 +53,8 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
           mode="single"
           selected={selectedDate}
           month={shown}
+          startMonth={toCalendarDate(minDate?.slice(0, 10) ?? "")}
+          endMonth={toCalendarDate(maxDate?.slice(0, 10) ?? "")}
           onMonthChange={setShown}
           onSelect={date => { if (date) emit(toDateKey(date)); }}
           disabled={date => !isAllowed(date)}
@@ -129,6 +131,8 @@ export function CalendarDateRangePicker({ nodeId, minDate, maxDate, start, end }
           mode="range"
           selected={selectedRange}
           month={shown}
+          startMonth={toCalendarDate(minDate.slice(0, 10))}
+          endMonth={toCalendarDate(maxDate.slice(0, 10))}
           onMonthChange={setShown}
           onSelect={updateRange}
           disabled={date => !isAllowed(date)}

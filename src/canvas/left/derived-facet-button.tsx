@@ -18,6 +18,7 @@ import { CodeBlock } from "@/components/ui/code-block";
 
 import { LeftWidgetButtonTray, type LeftWidgetTrayAction } from "@/components/ui/left-widget-button-tray";
 import type { DerivedRegexField } from "@/lib/fct-derived-facets";
+import { NamedRegexCreateButton } from "@/canvas/left/named-regex-facet";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { ProviderIcon } from "@/components/ui/provider-icon";
 import { useFctQuery, type FctQueryNode } from "@/lib/fct-query";
@@ -150,6 +151,7 @@ export function InlineDerivedFacetButton({
   generation: number;
   pageTerms: readonly SparqlBindingTerm[];
   fctEndpoints: EndpointOption[];
+  sampleValues: readonly import("@/canvas/utils/fct-response").FctResult[];
 }) {
   const {tree,replaceTree}=useFctQuery();
 const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@").trim();
@@ -1694,6 +1696,7 @@ export function PersonalFacetButtonTray({
   generation,
   foregroundReady,
   fctEndpoints,
+  sampleValues,
 }: DiscoveryAuthority & {
   source?: FctQueryNode;
   pageTerms: readonly SparqlBindingTerm[];
@@ -1734,12 +1737,14 @@ export function PersonalFacetButtonTray({
   // Editing replaces the action that originally opened this editor: regex
   // and split facets replace the provider-derived action; inline/function/
   // SPARQL-block facets replace the ordinary Derive action.
-  const editTriggerId = ["regex","split"].includes(source?.attributes.derive ?? "") ? "derived" : "inline";
+  const editTriggerId = source?.attributes.derive === "regex" ? "regex" : source?.attributes.derive === "split" ? "derived" : "inline";
   const editAction: LeftWidgetTrayAction | undefined = editSource && source ? {
     id: editTriggerId,
     label: "Edit derived facet",
     icon: <Pencil className="size-4"/>,
-    render: <InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>,
+    render: source.attributes.derive === "regex"
+      ? <NamedRegexCreateButton relationship={editSource} propertyUri={editSource.attributes.iri??property} sampleValues={sampleValues} editNode={source}/>
+      : <InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>,
   } : undefined;
   const inlineDeriveAction: LeftWidgetTrayAction = editAction?.id === "inline" ? editAction : {
     id: "inline",
@@ -1763,7 +1768,7 @@ export function PersonalFacetButtonTray({
         pressed:enabled,onSelect:()=>setRegexProviderEnabled(current=>({...current,[provider.uri]:!enabled}))};
     }),
     ...actions,
-  ].map(action => action.id === "derived" ? editAction?.id === "derived" ? editAction : {
+  ].map(action => action.id === "regex" && editAction?.id === "regex" ? editAction : action.id === "derived" ? editAction?.id === "derived" ? editAction : {
     ...action, when: Boolean(source && enabledRegexFields.length),
     render: source && enabledRegexFields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} enabledProviderUris={enabledRegexProviderUris} /> : undefined,
   } : action);

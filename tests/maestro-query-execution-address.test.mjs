@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseFctExecutionAddress, updateFctExecutionAddress, sparqlEditorUrl } from '../src/lib/fct-execution-address.ts';
+import { parseFctExecutionAddress, updateFctExecutionAddress, sparqlEditorUrl, sparqlResultsUrl } from '../src/lib/fct-execution-address.ts';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const oldAddr = 'https://example.org/old-graph@https://vec.demo.openlinksw.com/sparql';
@@ -17,23 +17,35 @@ test('the one execution-address utility independently updates graph and server',
   assert.equal(parseFctExecutionAddress('x@https://username:pass@example.org/sparql'), null);
 });
 
-test('SPARQL Execute points to the displayed execution target, including the selected graph', () => {
+test('Code Inspector builds editor and results URLs from independent Hydra mappings', () => {
   const query='SELECT ?s WHERE { ?s ?p ?o } LIMIT 1';
-  const uri=sparqlEditorUrl(`${newGraph}@${newEndpoint}`,query);
-  assert.ok(uri);
-  const url=new URL(uri);
-  assert.equal(url.origin, 'https://demo.openlinksw.com');
-  assert.equal(url.searchParams.get('query'),query);
-  assert.equal(url.searchParams.has('qtxt'),false);
-  assert.equal(url.searchParams.get('default-graph-uri'),newGraph);
-  const dispatched = sparqlEditorUrl(`${newGraph}@${newEndpoint}`, query, `${newEndpoint}?timeout=35s&format=json`);
+  const endpointHydra = {
+    url: newEndpoint,
+    urlParameters: { template: `${newEndpoint}{?timeout,default-graph-uri,query}`, mappings: [
+      { variable:'timeout', property:'urn:test:timeout', required:false },
+      { variable:'default-graph-uri', property:'http://www.w3.org/ns/sparql-service-description#defaultGraph', required:false },
+      { variable:'query', property:'gttp://ggg.maestro.ecosys/ns/maestro#sparqlQuery', required:true },
+    ] },
+    editorUrl: newEndpoint,
+    editorUrlParameters: { template: `${newEndpoint}{?qtxt}`, mappings: [
+      { variable:'qtxt', property:'gttp://ggg.maestro.ecosys/ns/maestro#sparqlQuery', required:true },
+    ] },
+  };
+  const editor = new URL(sparqlEditorUrl(`${newGraph}@${newEndpoint}`,query,endpointHydra));
+  assert.equal(editor.searchParams.get('qtxt'),query);
+  assert.equal(editor.searchParams.has('query'),false);
+  assert.equal(editor.searchParams.has('default-graph-uri'),false);
+  const results = new URL(sparqlResultsUrl(`${newGraph}@${newEndpoint}`,query,endpointHydra));
+  assert.equal(results.searchParams.get('query'),query);
+  assert.equal(results.searchParams.get('default-graph-uri'),newGraph);
+  assert.equal(results.searchParams.has('qtxt'),false);
+  const dispatched = sparqlResultsUrl(`${newGraph}@${newEndpoint}`,query,endpointHydra,`${newEndpoint}?timeout=35s&format=json`);
   const dispatchedUrl = new URL(dispatched);
-  assert.equal(dispatchedUrl.searchParams.get('timeout'), '35s');
-  assert.equal(dispatchedUrl.searchParams.get('format'), 'json');
-  assert.equal(dispatchedUrl.searchParams.get('query'), query);
-  assert.equal(dispatchedUrl.searchParams.has('qtxt'), false);
-  assert.equal(sparqlEditorUrl(undefined,query),null);
-  assert.equal(sparqlEditorUrl(oldAddr.replace('/sparql','/not-a-sparql-editor'),query),null);
+  assert.equal(dispatchedUrl.searchParams.get('timeout'),'35s');
+  assert.equal(dispatchedUrl.searchParams.get('format'),'json');
+  assert.equal(dispatchedUrl.searchParams.get('query'),query);
+  assert.equal(sparqlEditorUrl(undefined,query,endpointHydra),null);
+  assert.equal(sparqlEditorUrl(oldAddr.replace('/sparql','/not-a-sparql-editor'),query,endpointHydra),null);
 });
 
 test('all query cloners share an optional target address; the live query remains detached', () => {

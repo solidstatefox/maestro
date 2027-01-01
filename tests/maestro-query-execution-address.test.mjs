@@ -70,6 +70,9 @@ test('all SPARQL Code Blocks use explicit provenance, never the current Browse q
   assert.match(center,/resolveGraphServerHydraMetadata\(endpoint\)/);
   assert.match(center,/sparqlHydraEndpoint=\{sparqlHydraEndpoint\}/);
   assert.match(center,/executionAddr=\{displayedExecutionAddr\}/);
+  const directory = read('src/lib/graph-server-directory.ts');
+  assert.match(directory,/rows\.find\(row => matchesEndpoint\(row\) &&\s*\(row\.urlParameters !== undefined \|\| row\.editorUrlParameters !== undefined\)\)/);
+  assert.match(directory,/rows\.find\(matchesEndpoint\)/);
   assert.match(read('src/canvas/top/root-autocomplete-query-inspector.tsx'),/executionAddr=\{addr\}/);
   assert.match(read('src/canvas/workspace.tsx'),/executionAddr=\{fctQueryExecutionAddress\(bookmarkQueryDebug.xml\)\}/);
 });

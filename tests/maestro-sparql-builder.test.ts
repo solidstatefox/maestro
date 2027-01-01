@@ -74,7 +74,8 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   assert.deepEqual(virtuoso.buildLanguageFilter("en",{includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:false}),{kind:"if",language:"en",options:{includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:false}});
   assert.deepEqual(createSparqlBuilder(profile("QLever","0.6.0")).buildLanguageFilter("fr",{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}),{kind:"if",language:"fr",options:{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}});
   const containsXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><property iri="http://www.w3.org/2000/01/rdf-schema#label" id="l"><value datatype="literal" op="contains">math</value></property><view type="list" id="v"/></query>`;
-  const virtuosoContains=compileFctXmlToSparql(containsXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
+  const bifOnlyProfile=profile("Virtuoso","7.2.11",{bifContains:true});
+  const virtuosoContains=compileFctXmlToSparql(containsXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,bifOnlyProfile).query;
   assert.match(virtuosoContains, /\\?l bif:contains/);
   assert.doesNotMatch(virtuosoContains, /FILTER CONTAINS\\(/);
   const portableProfile=profile("QLever","0.6.0");
@@ -86,7 +87,7 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
    ]},
    {name:"view",id:"c",attributes:{type:"list"},children:[]},
   ]};
-  const virtuosoCount=buildFctCountSparql(countTree,undefined,undefined,"en",virtuosoProfile);
+  const virtuosoCount=buildFctCountSparql(countTree,undefined,undefined,"en",bifOnlyProfile);
   assert.ok(virtuosoCount);
   assert.match(virtuosoCount, /\\?l bif:contains/);
   assert.doesNotMatch(virtuosoCount, /FILTER \\(CONTAINS\\(/);

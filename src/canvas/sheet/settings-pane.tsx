@@ -926,7 +926,7 @@ export function SettingsPane({ workspace }: { workspace: SettingsPaneWorkspace }
                       <p className="mt-1 text-xs text-muted-foreground">Require Virtuoso to reject queries containing variables it determines cannot be bound. Adds DEFINE sql:signal-void-variables 1 when enabled.</p>
                     </div>
                     <Switch id="fct-enable-void-variable-checking"
-                      checked={queryTree.attributes["strict-void-variable-checking"] !== "no" && queryTree.attributes["disable-void-variable-checking"] !== "yes"}
+                      checked={queryTree.attributes["strict-void-variable-checking"] !== "no"}
                       onCheckedChange={(checked) => {
                         setQueryAttribute("strict-void-variable-checking", checked ? null : "no");
                         setQueryAttribute("disable-void-variable-checking", null);

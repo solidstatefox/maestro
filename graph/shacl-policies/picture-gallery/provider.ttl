@@ -106,7 +106,7 @@
         <img src="{$uri}" alt="{$filename}" loading="lazy"
           class="block h-auto w-full bg-white object-contain transition-transform group-hover:scale-[1.02]"/>
       </button>
-      <figcaption class="flex min-w-0 items-center gap-2 border-t bg-white px-2 py-1.5 text-xs">
+      <figcaption class="flex min-w-0 items-center gap-2 border-t bg-muted/50 px-2 py-1.5 text-xs">
         <a href="{$uri}" target="_blank" rel="noopener noreferrer"
           class="min-w-0 flex-1 truncate text-muted-foreground hover:text-foreground hover:underline"
           title="Open {$filename} in a new tab">

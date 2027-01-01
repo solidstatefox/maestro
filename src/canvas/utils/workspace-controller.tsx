@@ -61,6 +61,7 @@ import { usesPerspectiveProviderHost } from "@/lib/provider-workspace-furniture"
 import { providerCatalogGraph, historyGraph } from "@/lib/graph-context";
 import { PERSONAL_PERSPECTIVE_URI, personalPerspectiveFromUri, personalPerspectiveMatchesQuery } from "@/lib/personal-perspective-ids";
 import { createPersonalBookmarksQuery } from "@/lib/personal-bookmarks-query";
+import { createPersonalHistoryQuery } from "@/lib/personal-history-query";
 import { parseFctSortExpressions, serializeFctSortExpressions, type FctSortKind } from "@/lib/fct-sort-kind";
 
 
@@ -8861,26 +8862,9 @@ useEffect(() => {
       // Do not publish a different toolbar server before restoring the query.
       const baseHistoryGraph = payload.historyGraph.replace(/#.*$/, "");
       const graphIri = `${baseHistoryGraph}#${includeFavorites ? "bookmarks" : "history"}`;
-      const addrAttr = `${graphIri}@${personalEndpoint.url}`;
-      const classIri = includeFavorites
-        ? "http://www.w3.org/2002/01/bookmark#Bookmark"
-        : "https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#QueryHistoryVisit";
-
-      const historyTree: FctQueryTree = {
-        ...queryTree,
-        attributes: {
-          ...queryTree.attributes,
-          graph: graphIri,
-          addr: addrAttr,
-                  },
-        children: [
-          { id: "history-bookmark-class", name: "class", attributes: { iri: classIri }, children: [] },
-          { id: "query-view", name: "view", attributes: { type: FCT_VIEW_TYPES.TEXT, limit: "30", offset: "0" }, children: [] },
-        ],
-      };
       const historyQueryXml = includeFavorites
         ? createPersonalBookmarksQuery(graphIri, personalEndpoint.url)
-        : serializeFctQuery(historyTree);
+        : createPersonalHistoryQuery(graphIri, personalEndpoint.url);
       // Sheet's Show actions enter an actual, SHACL-discovered Perspective.
       // As with View ribbon entry, preserve the original Browse context once,
       // before replacing the authoritative FCT query. A later ribbon action

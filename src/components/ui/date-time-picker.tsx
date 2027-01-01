@@ -16,35 +16,52 @@ const localDateTime = (value: string) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 const localToUtc = (value: string) => value ? new Date(value).toISOString() : "";
-const dateOnly = (value: string) => /^\\d{4}-\\d{2}-\\d{2}/.test(value) ? value.slice(0, 10) : "";
+const dateOnly = (value: string) => /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : "";
 const toCalendarDate = (value: string) => value ? new Date(`${value}T12:00:00`) : undefined;
 const toDateKey = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
 export function DateTimePicker({ label, value, onChange, minDate, maxDate, disabled = false, showTime = true }: {
   label: string; value: string; onChange: (next: string) => void; minDate?: string; maxDate?: string; disabled?: boolean; showTime?: boolean;
 }) {
-  const selected = /^\\d{4}-\\d{2}-\\d{2}/.test(value) ? value.slice(0, 10) : "";
+  const selected = /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : "";
   const [shown, setShown] = useState<Date>(() => selected ? new Date(`${selected}T12:00:00`) : new Date());
-  const [time, setTime] = useState(() => value.slice(11, 16) || "00:00");
+  const [open, setOpen] = useState(false);
+  const [draftDate, setDraftDate] = useState(selected);
+  const [draftTime, setDraftTime] = useState(() => value.slice(11, 16) || "00:00");
 
   useEffect(() => {
     if (selected) setShown(new Date(`${selected}T12:00:00`));
-    if (value.length >= 16) setTime(value.slice(11, 16));
-  }, [selected, value]);
+    if (!open) {
+      setDraftDate(selected);
+      setDraftTime(value.slice(11, 16) || "00:00");
+    }
+  }, [selected, value, open]);
 
   const isAllowed = (date: Date) => {
     const day = toDateKey(date);
     return !disabled && (!minDate || day >= minDate.slice(0, 10)) && (!maxDate || day <= maxDate.slice(0, 10));
   };
-  const emit = (day: string, nextTime = time) => {
+  const selectDate = (day: string) => {
     const date = new Date(`${day}T12:00:00`);
-    if (isAllowed(date)) onChange(showTime ? `${day}T${nextTime}` : day);
+    if (isAllowed(date)) setDraftDate(day);
   };
-  const selectedDate = selected ? new Date(`${selected}T12:00:00`) : undefined;
+  const selectedDate = draftDate ? new Date(`${draftDate}T12:00:00`) : undefined;
 
   return <div className="flex min-w-0 flex-col gap-1">
     <span className="text-xs text-muted-foreground">{label}</span>
-    <Popover>
+    <Popover open={open} onOpenChange={nextOpen => {
+      if (nextOpen) {
+        setDraftDate(selected);
+        setDraftTime(value.slice(11, 16) || "00:00");
+        setOpen(true);
+        return;
+      }
+      if (draftDate) {
+        const next = showTime ? `${draftDate}T${draftTime}` : draftDate;
+        onChange(next);
+      }
+      setOpen(false);
+    }}>
       <PopoverTrigger disabled={disabled} aria-label={`Choose ${label.toLowerCase()} date${showTime ? " and time" : ""}`} className="flex h-9 min-w-0 items-center gap-2 rounded-md border bg-background px-2 text-left text-xs hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40">
         <CalendarDays className="size-4 shrink-0"/><span className="truncate">{value ? value.replace("T", " · ") : (showTime ? "Select date and time" : "Select date")}</span>
       </PopoverTrigger>
@@ -56,14 +73,14 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
           startMonth={toCalendarDate(minDate?.slice(0, 10) ?? "")}
           endMonth={toCalendarDate(maxDate?.slice(0, 10) ?? "")}
           onMonthChange={setShown}
-          onSelect={date => { if (date) emit(toDateKey(date)); }}
+          onSelect={date => { if (date) selectDate(toDateKey(date)); }}
           disabled={date => !isAllowed(date)}
           className="p-0"
         />
         {showTime && <div className="mt-3 flex items-center gap-2 border-t pt-3">
           <label className="flex flex-1 items-center gap-2 text-xs text-muted-foreground">
             Time
-            <Input type="time" step="60" value={time} onChange={event => { setTime(event.target.value); if (selected) emit(selected, event.target.value); }} className="h-8 min-w-0"/>
+            <Input type="time" step="60" value={draftTime} onChange={event => setDraftTime(event.target.value)} className="h-8 min-w-0"/>
           </label>
         </div>}
       </PopoverContent>

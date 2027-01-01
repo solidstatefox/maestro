@@ -34,7 +34,20 @@ function normalizeUrlParameters(value: unknown): EndpointUrlParameters | undefin
     !!item && typeof item.variable === "string" && /^[A-Za-z][A-Za-z0-9._~-]*$/.test(item.variable) &&
     typeof item.property === "string" && /^[A-Za-z][A-Za-z0-9+.-]*:/.test(item.property) &&
     typeof item.required === "boolean"
-      ? [{ variable: item.variable, property: item.property, required: item.required }]
+      ? [{
+          variable: item.variable, property: item.property, required: item.required,
+          ...(typeof item.builder === "string" ? { builder: item.builder } : {}),
+          ...(typeof item.source === "string" ? { source: item.source } : {}),
+          ...(typeof item.sourceUnit === "string" ? { sourceUnit: item.sourceUnit } : {}),
+          ...(typeof item.formatter === "string" ? { formatter: item.formatter } : {}),
+          ...(typeof item.locale === "string" ? { locale: item.locale } : {}),
+          ...(typeof item.style === "string" ? { style: item.style } : {}),
+          ...(typeof item.formatUnit === "string" ? { formatUnit: item.formatUnit } : {}),
+          ...(typeof item.unitDisplay === "string" ? { unitDisplay: item.unitDisplay } : {}),
+          ...(typeof item.useGrouping === "boolean" ? { useGrouping: item.useGrouping } : {}),
+          ...(typeof item.maximumFractionDigits === "number" ? { maximumFractionDigits: item.maximumFractionDigits } : {}),
+          ...(typeof item.quantityUnit === "string" ? { quantityUnit: item.quantityUnit } : {}),
+        }]
       : []);
   if (!mappings.length) return undefined;
   return { template: source.template, mappings };
@@ -55,9 +68,9 @@ export function parseGraphServerDirectory(raw: string | null): GraphServerDirect
         const url = validGraphServerUrl(item.url);
         if (!url || seen.has(url)) continue;
         seen.add(url);
-        const urlParameters = normalizeUrlParameters(item.urlParameters);
+        const urlParameters = normalizeUrlParameters(item.urlParameters);\n        const editorUrlParameters = normalizeUrlParameters(item.editorUrlParameters);
         const editorUrl = typeof item.editorUrl === "string" ? validGraphServerUrl(item.editorUrl) ?? url : url;
-        if (group === "Shared") groups[group].push({ ...sharedEndpoint(url), editorUrl, ...(urlParameters ? { urlParameters } : {}) });
+        if (group === "Shared") groups[group].push({ ...sharedEndpoint(url), editorUrl, ...(urlParameters ? { urlParameters } : {}), ...(editorUrlParameters ? { editorUrlParameters } : {}) });
         else groups[group].push({ id: typeof item.id === "string" && item.id ? item.id : `courtesy:${encodeURIComponent(url)}`,
           label: typeof item.label === "string" && item.label ? item.label : url, url, group,
           schemeInferred: item.schemeInferred === true, editorUrl, ...(urlParameters ? { urlParameters } : {}) });
@@ -335,7 +348,7 @@ export function flattenGraphServerDirectory(directory: GraphServerDirectory): En
     const url = validGraphServerUrl(entry.url);
     if (!url || seen.has(url)) continue;
     seen.add(url);
-    const original = group === "Shared" ? { ...sharedEndpoint(url), editorUrl: entry.editorUrl ?? url, ...(entry.urlParameters ? { urlParameters: entry.urlParameters } : {}) } : { ...entry, group };
+    const original = group === "Shared" ? { ...sharedEndpoint(url), editorUrl: entry.editorUrl ?? url, ...(entry.urlParameters ? { urlParameters: entry.urlParameters } : {}), ...(entry.editorUrlParameters ? { editorUrlParameters: entry.editorUrlParameters } : {}) } : { ...entry, group };
     let id = original.id;
     for (let suffix = 2; ids.has(id); suffix++) id = `${original.id}-${suffix}`;
     ids.add(id);

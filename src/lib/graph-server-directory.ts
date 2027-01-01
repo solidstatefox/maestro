@@ -81,6 +81,38 @@ export function parseGraphServerDirectory(raw: string | null): GraphServerDirect
   } catch { return { courtesyDigest: "", groups: { Shared: [] } }; }
 }
 export const readGraphServerDirectory = (): GraphServerDirectory => parseGraphServerDirectory(maestroStorageGet(GRAPH_SERVER_DIRECTORY_KEY));
+export async function resolveGraphServerHydraMetadata(endpointUrl: string): Promise<Pick<EndpointOption, "url" | "editorUrl" | "urlParameters" | "editorUrlParameters"> | null> {
+  await initializeMaestroStorage();
+  const directory = readGraphServerDirectory();
+  const rows = Object.values(directory.groups).flat();
+  const normalized = validGraphServerUrl(endpointUrl);
+  if (!normalized) return null;
+  const selected = rows.find(row => row.url === normalized ||
+    (() => { try { const a = new URL(row.url), b = new URL(normalized); return a.origin === b.origin && a.pathname.replace(/\\/$/, "") === b.pathname.replace(/\\/$/, ""); } catch { return false; } })());
+  if (!selected) return null;
+  const profile = rows.find(row =>
+    row.urlParameters?.mappings.some(mapping => mapping.property === "gttp://ggg.maestro.ecosys/ns/maestro#sparqlQuery") &&
+    row.editorUrlParameters?.mappings.some(mapping => mapping.variable === "qtxt" && mapping.property === "gttp://ggg.maestro.ecosys/ns/maestro#sparqlQuery"));
+  const merge = (current: EndpointUrlParameters | undefined, fallback: EndpointUrlParameters | undefined, base: string) => {
+    if (!fallback) return current;
+    if (!current) return { ...fallback, template: fallback.template.replace(fallback.template.split("{?")[0], base) };
+    const variables = current.template.match(/\\{\\?([^}]+)\\}/)?.[1]?.split(",") ?? [];
+    const mappings = [...current.mappings];
+    for (const mapping of fallback.mappings) {
+      if (mappings.some(item => item.property === mapping.property || item.variable === mapping.variable)) continue;
+      mappings.push(mapping);
+      if (!variables.includes(mapping.variable)) variables.push(mapping.variable);
+    }
+    return { template: variables.length ? `${current.template.split("{?")[0]}{?${variables.join(",")}}` : current.template, mappings };
+  };
+  const editorUrl = selected.editorUrl ?? selected.url;
+  return {
+    url: selected.url, editorUrl,
+    urlParameters: merge(selected.urlParameters, profile?.urlParameters, selected.url),
+    editorUrlParameters: merge(selected.editorUrlParameters, profile?.editorUrlParameters, editorUrl),
+  };
+}
+
 function save(directory: GraphServerDirectory): GraphServerDirectory {
   maestroStorageSet(GRAPH_SERVER_DIRECTORY_KEY, JSON.stringify(directory));
   return directory;

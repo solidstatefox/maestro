@@ -131,10 +131,10 @@
       <div><button type="button" data-clear="true" hidden="hidden" class="rounded-md border px-2 py-1 text-xs hover:bg-accent">Clear</button></div>
       <div class="mt-2 flex flex-col gap-2 border-t pt-2" aria-label="Temporal calendar">
         <div role="tablist" aria-label="Calendar resolution" class="grid h-9 w-full grid-cols-4 rounded-md bg-muted p-1">
-          <button type="button" role="tab" aria-selected="true" data-tab="years" class="rounded-sm px-2 text-xs">Year</button>
-          <button type="button" role="tab" aria-selected="false" data-tab="months" class="rounded-sm px-2 text-xs">Month</button>
-          <button type="button" role="tab" aria-selected="false" data-tab="weeks" class="rounded-sm px-2 text-xs">Week</button>
-          <button type="button" role="tab" aria-selected="false" data-tab="days" class="rounded-sm px-2 text-xs">Day</button>
+          <button type="button" role="tab" aria-selected="true" data-tab="years" disabled="disabled" class="rounded-sm px-2 text-xs">Year</button>
+          <button type="button" role="tab" aria-selected="false" data-tab="months" disabled="disabled" class="rounded-sm px-2 text-xs">Month</button>
+          <button type="button" role="tab" aria-selected="false" data-tab="weeks" disabled="disabled" class="rounded-sm px-2 text-xs">Week</button>
+          <button type="button" role="tab" aria-selected="false" data-tab="days" disabled="disabled" class="rounded-sm px-2 text-xs">Day</button>
         </div>
         <section role="tabpanel" data-tab-content="true" class="flex flex-col gap-2 pt-2">
           <div class="flex items-center justify-between gap-2 text-xs">
@@ -352,7 +352,11 @@
     const evidence = await api.executeEvidenceQuery({
       addr: source.documentElement.getAttribute('addr') || '', sparql: compiled.sparql,
       timeoutMs: compiled.timeoutMs, maxResponseBytes: 4000000, allowPartial: true
-    }, signal);
+    }, signal, state => {
+      if (state !== 'success') {
+        root.querySelectorAll('[data-tab]').forEach(tab => { tab.disabled = true; });
+      }
+    });
     signal.throwIfAborted();
     if (evidence.status < 200 || evidence.status >= 300) throw new Error('Calendar query returned HTTP ' + evidence.status + '.');
     const payload = JSON.parse(new TextDecoder().decode(evidence.bytes));
@@ -376,6 +380,8 @@
     part('status').textContent = evidence.partial || payload.results.bindings.length >= 10000 ? 'Counts are incomplete (query limit reached).' : '';
     focus();
     render();
+    signal.throwIfAborted();
+    root.querySelectorAll('[data-tab]').forEach(tab => { tab.disabled = false; });
   } catch (error) {
     if (signal.aborted) return;
     part('status').textContent = '';

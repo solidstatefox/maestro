@@ -231,6 +231,8 @@ export function unregisterMaestroProviderMount(urn: string, signal: AbortSignal)
 
 /** A thin bridge to the EXISTING proxy, XSLT and FCT value-projection systems.
  * The provider's XSLT/embedded code decides what to query and what to render. */
+export type ProviderQueryLifecycleState = "pending" | "success" | "error" | "cancelled";
+
 export type MaestroProviderBrowserApi = {
   getComponent: typeof resolveMaestroComponent;
   getMountSignal: (urn: string) => AbortSignal | undefined;
@@ -269,7 +271,7 @@ export type MaestroProviderBrowserApi = {
   bindQueryNodeResource: (nodeId:string,featureId:string,uri:string,signal:AbortSignal)=>void;
   setResultsPage: (page:number,signal:AbortSignal) => void;
   getWorkspaceContext: (signal:AbortSignal) => {queryXml:string; scope:MaestroQueryScope};
-  executeEvidenceQuery: (query:Parameters<typeof executeProviderEvidenceQuery>[0], signal:AbortSignal) => ReturnType<typeof executeProviderEvidenceQuery>;
+  executeEvidenceQuery: (query:Parameters<typeof executeProviderEvidenceQuery>[0], signal:AbortSignal, onState?:(state:ProviderQueryLifecycleState)=>void) => ReturnType<typeof executeProviderEvidenceQuery>;
   bindingsToXml: typeof sparqlBindingsToXml;
   mountWorkspaceLibrary: (name:"resemblance"|"graph-manager",signal:AbortSignal) => Promise<void>;
 };
@@ -390,9 +392,28 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
       if (!furniture.queryXml) throw new Error("No workspace authoring snapshot.");
       return {queryXml:furniture.queryXml,scope};
     },
-    executeEvidenceQuery: (query,signal) => {
+    executeEvidenceQuery: async (query,signal,onState) => {
+      const scope = requireMountScope(signal);
+      const report = (state:ProviderQueryLifecycleState) => {
+        // An aborted or replaced mount must never notify its former UI.
+        if (!signal.aborted && [...mountedSignals.values()].includes(signal)) onState?.(state);
+      };
       publishProviderInspectorQuery(signal, "sparql", query.sparql, query.label, query.addr);
-      return executeProviderEvidenceQuery(query,signal,requireMountScope(signal));
+      report("pending");
+      try {
+        const result = await executeProviderEvidenceQuery(query,signal,scope);
+        signal.throwIfAborted();
+        requireMountScope(signal);
+        report("success");
+        return result;
+      } catch (error) {
+        if (signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+          report("cancelled");
+        } else {
+          report("error");
+        }
+        throw error;
+      }
     },
     bindingsToXml: sparqlBindingsToXml,
     mountWorkspaceLibrary: async (name,signal) => {

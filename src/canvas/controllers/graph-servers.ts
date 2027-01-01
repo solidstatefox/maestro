@@ -21,8 +21,10 @@ function withDefaultHydraParameters(
     const base = fallback.template.split("{?")[0];
     return { ...fallback, template: fallback.template.replace(base, targetUrl) };
   }
-  const existing = new Set(current.mappings.map(mapping => mapping.variable));
-  const missing = fallback.mappings.filter(mapping => !existing.has(mapping.variable));
+  const existingVariables = new Set(current.mappings.map(mapping => mapping.variable));
+  const existingProperties = new Set(current.mappings.map(mapping => mapping.property));
+  const missing = fallback.mappings.filter(mapping =>
+    !existingVariables.has(mapping.variable) && !existingProperties.has(mapping.property));
   if (!missing.length) return current;
   const base = current.template.split("{?")[0];
   const variables = current.template.match(/\{\?([^}]+)\}/)?.[1]?.split(",") ?? [];

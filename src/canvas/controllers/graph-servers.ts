@@ -25,7 +25,7 @@ function withDefaultHydraParameters(
   const missing = fallback.mappings.filter(mapping => !existing.has(mapping.variable));
   if (!missing.length) return current;
   const base = current.template.split("{?")[0];
-  const variables = current.template.match(/\\{\\?([^}]+)\\}/)?.[1]?.split(",") ?? [];
+  const variables = current.template.match(/\{\?([^}]+)\}/)?.[1]?.split(",") ?? [];
   for (const mapping of missing) if (!variables.includes(mapping.variable)) variables.push(mapping.variable);
   return {
     ...current,

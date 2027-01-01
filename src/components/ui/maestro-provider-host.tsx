@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { CalendarDateRangePicker } from "@/components/ui/date-time-picker";
+import { CalendarDateRangePicker, DateTimePicker } from "@/components/ui/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { FacetWidgetPagination } from "@/canvas/left/facet-widget-layout";
@@ -100,6 +100,48 @@ function mountProviderCalendarTabs(componentUrn: string) {
   providerCalendarTabsMounts.set(target, roots);
 }
 
+const providerCalendarInputMounts = new WeakMap<HTMLElement, ProviderCalendarMount[]>();
+
+function unmountProviderCalendarDateTimeInputs(target: HTMLElement | null) {
+  if (!target) return;
+  for (const mount of providerCalendarInputMounts.get(target) ?? []) {
+    mount.element.removeEventListener("maestro:calendar-input-state", mount.listener);
+    deferUnmount(mount.root);
+  }
+  providerCalendarInputMounts.delete(target);
+}
+
+function mountProviderCalendarDateTimeInputs(componentUrn: string) {
+  const target = document.getElementById(componentUrn);
+  if (!target) return;
+  const mounts: ProviderCalendarMount[] = [];
+  for (const element of Array.from(target.querySelectorAll<HTMLElement>("[data-maestro-calendar-input]"))) {
+    const field = element.dataset.maestroCalendarInput;
+    if (field !== "from" && field !== "to") continue;
+    const root = createRoot(element);
+    const render = () => root.render(<DateTimePicker
+      label={element.dataset.label ?? (field === "from" ? "From" : "To")}
+      value={element.dataset.value ?? ""}
+      minDate={element.dataset.minDate}
+      maxDate={element.dataset.maxDate}
+      onChange={next => {
+        element.dataset.value = next;
+        const input = element.parentElement?.querySelector<HTMLInputElement>(`input[data-${field}]`);
+        if (input) {
+          input.value = next;
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        render();
+      }}
+    />);
+    const listener: EventListener = () => render();
+    element.addEventListener("maestro:calendar-input-state", listener);
+    mounts.push({ element, root, listener });
+    render();
+  }
+  providerCalendarInputMounts.set(target, mounts);
+}
+
 const providerCalendarMounts = new WeakMap<HTMLElement, ProviderCalendarMount[]>();
 
 function unmountProviderCalendarPickers(target: HTMLElement | null) {
@@ -145,10 +187,12 @@ function mountProviderCalendarPickers(componentUrn: string) {
 function mountProviderMarkup(componentUrn: string, markup: string, galleryPagination?: ProviderGalleryPagination) {
   const target = document.getElementById(componentUrn);
   unmountProviderCalendarPickers(target);
+  unmountProviderCalendarDateTimeInputs(target);
   unmountProviderCalendarTabs(target);
   unmountProviderGalleryPagination(target);
   mountMaestroProviderHtml(componentUrn, markup);
   mountProviderCalendarPickers(componentUrn);
+  mountProviderCalendarDateTimeInputs(componentUrn);
   mountProviderCalendarTabs(componentUrn);
   if (target) mountProviderGalleryPagination(target, galleryPagination);
 }
@@ -259,6 +303,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
       const cleanup = () => {
         try {
           unmountProviderCalendarPickers(target);
+          unmountProviderCalendarDateTimeInputs(target);
           unmountProviderCalendarTabs(target);
           unmountProviderGalleryPagination(target);
           const wasCurrent = window.MaestroProvider?.getMountSignal(componentUrn) === signal;
@@ -306,6 +351,7 @@ export function MaestroProviderHost({ providerUri, componentUrn, stylesheet, que
           const message = error instanceof Error ? error.message : "Provider rendering failed.";
           setProviderError(message);
           unmountProviderCalendarPickers(target);
+          unmountProviderCalendarDateTimeInputs(target);
           unmountProviderGalleryPagination(target);
           target.replaceChildren();
           target.removeAttribute("role");

@@ -87,8 +87,14 @@ export async function resolveGraphServerHydraMetadata(endpointUrl: string): Prom
   const rows = Object.values(directory.groups).flat();
   const normalized = validGraphServerUrl(endpointUrl);
   if (!normalized) return null;
-  const selected = rows.find(row => row.url === normalized ||
-    (() => { try { const a = new URL(row.url), b = new URL(normalized); return a.origin === b.origin && a.pathname.replace(/\/$/, "") === b.pathname.replace(/\/$/, ""); } catch { return false; } })());
+  const matchesEndpoint = (row: EndpointOption) => row.url === normalized ||
+    (() => { try { const a = new URL(row.url), b = new URL(normalized); return a.origin === b.origin && a.pathname.replace(/\/$/, "") === b.pathname.replace(/\/$/, ""); } catch { return false; } })();
+  // A browser-collected Shared row can duplicate a courtesy endpoint URL but
+  // has no Hydra metadata. Prefer the richer endpoint-specific row so that
+  // Wikidata/QLever editor mappings are not shadowed by the Shared fallback.
+  const selected = rows.find(row => matchesEndpoint(row) &&
+    (row.urlParameters !== undefined || row.editorUrlParameters !== undefined)) ??
+    rows.find(matchesEndpoint);
   const profile = rows.find(row =>
     row.urlParameters?.mappings.some(mapping => mapping.property === "gttp://ggg.maestro.ecosys/ns/maestro#sparqlQuery") &&
     row.editorUrlParameters?.mappings.some(mapping => mapping.variable === "qtxt" && mapping.property === "gttp://ggg.maestro.ecosys/ns/maestro#sparqlQuery"));

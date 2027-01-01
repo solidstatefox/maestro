@@ -168,7 +168,7 @@
   const dateAt = (y, m, d = 1) => new Date(Date.UTC(y, m, d));
   const iso = date => date.toISOString().slice(0, 10);
   const plus = (date, days) => new Date(date.getTime() + days * DAY);
-  const monday = date => plus(date, -((date.getUTCDay() + 6) % 7));
+  const sunday = date => plus(date, -date.getUTCDay());
   const stamp = date => date.toISOString().slice(0, 19) + 'Z';
   const local = value => {
     const d = new Date(value || '');
@@ -197,7 +197,7 @@
     if (domain && day < domain.min) day = domain.min;
     if (domain && day > domain.max) day = domain.max;
     const date = new Date(day + 'T00:00:00Z');
-    year = date.getUTCFullYear(); month = date.getUTCMonth(); weekStart = monday(date);
+    year = date.getUTCFullYear(); month = date.getUTCMonth(); weekStart = sunday(date);
   };
   const clampNavigationFocus = () => {
     let date = resolution === 'weeks' ? weekStart : dateAt(year, resolution === 'years' ? 0 : month);
@@ -207,7 +207,7 @@
     }
     year = date.getUTCFullYear();
     month = date.getUTCMonth();
-    weekStart = monday(date);
+    weekStart = sunday(date);
   };
   const intersects = (start, end) => !domain || (iso(start) <= domain.max && iso(plus(end, -1)) >= domain.min);
   const commit = (start, end, selected) => {
@@ -296,7 +296,7 @@
         addCell('month:' + year + '-' + m, dateAt(year, m), dateAt(year, m + 1), format(dateAt(year, m), { month: 'short' }), total);
       }
     } else if (resolution === 'months') {
-      for (let start = monday(dateAt(year, month)); start < dateAt(year, month + 1); start = plus(start, 7)) {
+      for (let start = sunday(dateAt(year, month)); start < dateAt(year, month + 1); start = plus(start, 7)) {
         let total = 0;
         for (let i = 0; i < 7; i++) if (plus(start, i).getUTCMonth() === month) total += count(plus(start, i));
         addCell('week:' + iso(start), start, plus(start, 7), iso(start).slice(5), total);
@@ -309,7 +309,7 @@
       }
     } else {
       const weekdays = Array.from({ length: 7 }, (_, i) =>
-        format(dateAt(2024, 0, 1 + i), { weekday: 'short' }));
+        format(dateAt(2024, 0, 7 + i), { weekday: 'short' }));
       for (const weekday of weekdays) {
         const heading = document.createElement('div');
         heading.className = 'py-1 text-center text-xs font-medium text-muted-foreground';
@@ -319,8 +319,8 @@
       }
       const monthStart = dateAt(year, month);
       const monthEnd = dateAt(year, month + 1, 0);
-      const first = monday(monthStart);
-      const last = plus(monday(monthEnd), 6);
+      const first = sunday(monthStart);
+      const last = plus(sunday(monthEnd), 6);
       const facetStart = dayBound(saved.start, 'min');
       const facetEnd = dayBound(saved.end, 'max');
       for (let day = first; day <= last; day = plus(day, 1)) {
@@ -373,7 +373,7 @@
   for (const [name, step] of [['previous', -1], ['next', 1]]) part(name).addEventListener('click', () => {
     const start = page(step)[0];
     year = start.getUTCFullYear(); month = start.getUTCMonth();
-    if (resolution === 'weeks') weekStart = start; else weekStart = monday(start);
+    if (resolution === 'weeks') weekStart = start; else weekStart = sunday(start);
     render();
   });
   focus();

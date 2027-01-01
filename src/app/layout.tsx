@@ -36,7 +36,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Script src="/vendor/saxon-js/SaxonJS2.js" strategy="beforeInteractive" />
         <Script id="maestro-theme-bootstrap" strategy="beforeInteractive">
           {`const root = document.documentElement;
-          const validThemes = ["default","nexus","tally","moxie","muse","quanta","wander"];
+          const validThemes = ["default","nexus","tally","moxie","muse","quanta","wander","snoopy","lassie","toto"];
           const validModes = ["light","dark","system"];
           const apply = (storedTheme, storedMode) => {
             const visualTheme = validThemes.includes(storedTheme) ? storedTheme : "moxie";

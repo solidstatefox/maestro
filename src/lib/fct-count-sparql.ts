@@ -8,6 +8,7 @@ import { normalizeFctValue } from "./fct-value-policy";
 import { buildVirtuosoFullTextExpression } from "./virtuoso-full-text";
 import { guardedNumericRangeFilter } from "./virtuoso-numeric-coercion";
 import { fctCountVar, validateInlineFctExpression, allowedBifFunctionsFromChain } from "./fct-inline-expressions";
+import { validateDerivedSparqlBlock } from "./fct-sparql-block";
 import { createFctIriContext } from "./fct-iri";
 import { getCachedGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
@@ -196,6 +197,20 @@ function compileNodes(nodes: FctQueryNode[], subject: string, state: CompilerSta
       }
       case "property":
       case "property-of": {
+        if (node.attributes.derive === "sparql-block") {
+          const source=state.relationBindings.get(node.attributes.pid || "");
+          if(!source){state.errors.push("SPARQL Block derived facet requires a source relationship.");break;}
+          const permitted=new Set<string>([state.references?.rootId || "",...Array.from(state.relationBindings.values()).map(v=>v.slice(1)),...Array.from(state.variableOverrides?.keys() ?? [])]);
+          try {
+            const validated=validateDerivedSparqlBlock(node.attributes.expression || "",permitted);
+            const relatedId=state.variableOverrides?.get(node.id) ?? node.id;
+            state.patterns.push(validated.block.replace(/\?output\b/g,"?"+relatedId));
+            if(state.variableOverrides?.has(node.id))state.patterns.push("BIND(?"+relatedId+" AS ?"+node.id+")");
+            if(node.attributes.rid)state.relationBindings.set(node.attributes.rid,"?"+relatedId);
+            compileNodes(node.children,"?"+relatedId,state);
+          } catch(error) { state.errors.push(error instanceof Error?error.message:String(error)); }
+          break;
+        }
         if (["inline","function"].includes(node.attributes.derive ?? "")) {
           const source=state.relationBindings.get(node.attributes.pid || "");
           if(!source){state.errors.push("Inline derived facet requires a source relationship.");break;}

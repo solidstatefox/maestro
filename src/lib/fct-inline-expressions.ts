@@ -61,14 +61,14 @@ export function validateInlineFctExpression(raw: string, availableIds: ReadonlyS
   if (raw.length > 4096 || !raw.trim()) throw new Error("Inline expression must contain 1–4096 characters.");
   const ids = new Set<string>();
   const tokens: string[] = [];
-  const lex = /\s*(\?[a-z][a-z0-9]*|\"(?:[^\"\\\x00-\x1f]|\\[\"\\nrt])*\"|'(?:[^'\\\x00-\x1f]|\\['\\nrt])*'|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|(?:[a-zA-Z][a-zA-Z0-9_]*:)?[a-zA-Z_][a-zA-Z0-9_]*|!=|<=|>=|&&|\|\||[()+*\/,%<>=!-])/gy;
+  const lex = /\s*(\?[a-z0-9][a-z0-9_]*|\"(?:[^\"\\\x00-\x1f]|\\[\"\\nrt])*\"|'(?:[^'\\\x00-\x1f]|\\['\\nrt])*'|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|(?:[a-zA-Z][a-zA-Z0-9_]*:)?[a-zA-Z_][a-zA-Z0-9_]*|!=|<=|>=|&&|\|\||[()+*\/,%<>=!-])/gy;
   for(let at=0;at<raw.length;) {
     if (!raw.slice(at).trim()) break;
     lex.lastIndex=at; const match=lex.exec(raw);
     if(!match || tokens.length>1024) throw new Error("Inline function contains unsupported SPARQL syntax.");
     tokens.push(match[1]);at=lex.lastIndex;
   }
-  const fns=new Set(["if","coalesce","bound","str","strlen","substr","concat","replace","regex","contains","strstarts","strends","lcase","ucase","lang","datatype","iri","isiri","isliteral","isnumeric","isblank","sameTerm","abs","ceil","floor","round","rand","year","month","day","hours","minutes","seconds","now","encode_for_uri","xsd:double","xsd:decimal","xsd:integer","xsd:float","xsd:string","xsd:boolean","xsd:date","xsd:datetime","bif:log","bif:log10","bif:exp","bif:power","bif:sqrt","bif:sin","bif:cos","bif:tan","bif:floor","bif:ceiling","bif:round","bif:asin","bif:acos","bif:atan","bif:sinh","bif:cosh","bif:tanh","bif:mod","bif:pi","bif:encode_b32_num","bif:decode_b32_num","bif:base36dec","bif:base36enc","bif:bin2hex","bif:hex2bin","bif:aref","bif:sprintf_inverse","bif:sprintf"]);
+  const fns=new Set(["if","coalesce","bound","str","strlen","strdt","substr","concat","replace","regex","contains","strstarts","strends","lcase","ucase","lang","datatype","iri","isiri","isliteral","isnumeric","isblank","sameTerm","abs","ceil","floor","round","rand","year","month","day","hours","minutes","seconds","now","encode_for_uri","xsd:double","xsd:decimal","xsd:integer","xsd:float","xsd:string","xsd:boolean","xsd:date","xsd:datetime","bif:log","bif:log10","bif:exp","bif:power","bif:sqrt","bif:sin","bif:cos","bif:tan","bif:floor","bif:ceiling","bif:round","bif:asin","bif:acos","bif:atan","bif:sinh","bif:cosh","bif:tanh","bif:mod","bif:pi","bif:encode_b32_num","bif:decode_b32_num","bif:base36dec","bif:base36enc","bif:bin2hex","bif:hex2bin","bif:aref","bif:sprintf_inverse","bif:sprintf"]);
   let depth=0;
   for(let i=0;i<tokens.length;i++) {
     const token=tokens[i], lower=token.toLowerCase();

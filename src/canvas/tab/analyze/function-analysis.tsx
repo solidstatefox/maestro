@@ -79,7 +79,7 @@ function GraphCurve({curve,domainKey,xLabel,yLabel,onLayout}:{curve:string;domai
   },[curve,domainKey,xLabel,yLabel,onLayout]);
   return <div ref={host} className="pointer-events-none absolute left-[5%] right-0 top-0 bottom-[9.5238095%] overflow-hidden [&_svg]:h-full [&_svg]:w-full" aria-label={`Mathematical curve ${curve}`}/>;
 }
-const isDerived=(n:FctQueryNode)=>["inline","function"].includes(n.attributes.derive??"");
+const isDerived=(n:FctQueryNode)=>["inline","function","sparql-block"].includes(n.attributes.derive??"");
 const facetLabel=(n:FctQueryNode|undefined,fallback:string)=>n?.attributes.label||(n?toLabel(n.attributes.iri||n.id):fallback);
 function findNode(nodes:FctQueryNode[],predicate:(n:FctQueryNode)=>boolean):FctQueryNode|undefined{
   for(const n of nodes){if(predicate(n))return n;const child=findNode(n.children,predicate);if(child)return child;}
@@ -152,7 +152,7 @@ export function AnalyzeFunctionAnalysis({workspace}:{workspace:WorkspaceControll
       {current?.incomplete&&<div>Partial observations — counts may be incomplete</div>}
     </div>;
   };
-  const functionNode=["inline","function"].includes(node?.attributes.derive??"");
+  const functionNode=["inline","function","sparql-block"].includes(node?.attributes.derive??"");
   const availableInput=rows.filter(s=>number(s.input)!==null&&number(s.value)!==null);
   const inputVariable=(node?.attributes.expression||"").match(/\?([a-z][a-z0-9]*)/g)?.map(v=>v.slice(1)).filter((v,i,a)=>a.indexOf(v)===i)||[];
   const canGraph=Boolean(functionNode&&inputVariable.length===1&&availableInput.length);

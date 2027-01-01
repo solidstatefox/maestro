@@ -6,6 +6,7 @@ import { Braces, SquareFunction, Pencil, Check, Copy, ArrowRight, ArrowUp, Arrow
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { createCopyButton } from "@/components/ui/copy-button";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
@@ -26,6 +27,7 @@ import {
   spawnRegexDerivedFacets,
   spawnInlineDerivedFacet,
   editInlineDerivedFacet,
+  editRegexDerivedFacet,
   moveDerivedFacetViewToParent,
 } from "@/lib/fct-derived-facets";
 import {
@@ -51,6 +53,7 @@ import { serializeFctQuery } from "@/lib/fct-query";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { derivedPipelineInputExpression } from "@/lib/derived-function-preview";
+import { buildDerivedSwitchExpression, type DerivedSwitchCase } from "@/lib/derived-switch";
 import { buildBifFunctionExpression, defaultBifArguments, type DerivedBifStage } from "@/lib/derived-bif-catalog";
 import { loadGraphServerBifCatalog, type BifFunctionMetadata, type BifCatalogProgress } from "@/lib/server-metadata";
 import { compileFctAnalysisObservations, compileFctScopeToSparql, type SparqlBindingTerm, type SparqlJsonResults } from "@/lib/fct-sparql-translator";
@@ -182,9 +185,15 @@ const queryServerUrl = (tree.attributes.addr ?? "").split("@").slice(1).join("@"
     ? `Graph server: ${graphServer.label}${graphServer.group ? ` (${graphServer.group})` : ""} | ${serverSoftware?.product ?? "Metadata pending"}${serverSoftware?.version ? ` (${serverSoftware.version})` : ""}`
     : "";
 
-type DerivedPassMode = "functions" | "strings" | "expression" | "bif";
+type DerivedPassMode = "functions" | "strings" | "expression" | "switch" | "bif";
 
-const [mode,setMode]=useState<DerivedPassMode | "pipeline">("functions");
+const [mode,setMode]=useState<DerivedPassMode | "pipeline" | "regex">("functions");
+const [regexPattern,setRegexPattern]=useState("");
+const [regexCapture,setRegexCapture]=useState("1");
+const [regexSplitPattern,setRegexSplitPattern]=useState("");
+const [regexSourcePredicate,setRegexSourcePredicate]=useState("");
+const [advancedSparql,setAdvancedSparql]=useState(false);
+const [sparqlBlock,setSparqlBlock]=useState("");
 const [bifSearch,setBifSearch]=useState("");
 const [bifStage,setBifStage]=useState<DerivedBifStage|null>(null);
 const [refreshingBif,setRefreshingBif]=useState(false);
@@ -198,7 +207,7 @@ const bifCatalog: BifFunctionMetadata[] = !bifProbeRequested ? [] : (activeBifPr
   : graphServer?.metadata?.bif.complete ? graphServer.metadata.bif.functions : [])
   .filter(item=>item.maxArgCount!==0);
 const selectedBif = bifCatalog.find(item => item.canonicalName === bifStage?.canonicalName);
-const matchingBifs = bifCatalog.filter(item => [item.canonicalName,...item.aliases.map(alias=>alias.value),item.returnType?.value ?? ""].join(" ").toLowerCase().includes(bifSearch.trim().toLowerCase()));
+const matchingBifs = bifCatalog.filter(item => item.canonicalName.toLowerCase().includes(bifSearch.trim().toLowerCase()));
 useEffect(() => {
   bifController.current?.abort();
   bifController.current = null;
@@ -261,6 +270,9 @@ useEffect(() => {
 }, [graphServer?.url]);
 
 const [pipeline,setPipeline]=useState<DerivedPassMode[]>([]);
+const [switchCases,setSwitchCases]=useState<(DerivedSwitchCase & {id:string})[]>([]);
+const [switchElse,setSwitchElse]=useState("");
+const switchCaseCounter=useRef(0);
 const [nextPipelineMode,setNextPipelineMode]=useState<DerivedPassMode>("functions");
   const [expression,setExpression]=useState(""),[error,setError]=useState("");
   const [textSteps,setTextSteps]=useState<DerivedTextStep[]>([]);
@@ -330,6 +342,7 @@ const pipelineModes: { value: DerivedPassMode; label: string }[] = [
   { value: "functions", label: "Math" },
   { value: "strings", label: "Text" },
   { value: "expression", label: "SPARQL" },
+  { value: "switch", label: "Switch" },
   ...(virtuosoBifSupported ? [{ value: "bif" as const, label: "BIF" }] : []),
 ];
 
@@ -338,7 +351,7 @@ const availablePipelineModes = pipelineModes.filter(
 );
 
 const addPipelinePass = () => {
-  if (pipeline.length >= 3 || pipeline.includes(nextPipelineMode)) return;
+  if (pipeline.length >= 5 || pipeline.includes(nextPipelineMode)) return;
 
   setPipeline(current => [...current, nextPipelineMode]);
 
@@ -394,6 +407,9 @@ const buildPipelinePass = (
         ? expression.replaceAll("{{input}}", `(${inputExpression})`)
         : inputExpression;
 
+    case "switch":
+      return switchCases.length && switchElse.trim() ? buildDerivedSwitchExpression(inputExpression, switchCases, switchElse) : inputExpression;
+
     case "bif":
       return bifStage && selectedBif
         ? buildBifFunctionExpression(selectedBif, bifStage, inputExpression)
@@ -417,7 +433,7 @@ const previewInputExpression = (() => {
     return derivedPipelineInputExpression(
       source.id,
       pipeline,
-      mode === "pipeline" ? null : mode,
+      mode === "pipeline" || mode === "regex" ? null : mode,
       buildPipelinePass,
     );
   } catch (problem) {
@@ -425,7 +441,13 @@ const previewInputExpression = (() => {
   }
 })();
 
-const expressionText = pipelineExpression;
+const expressionText = mode === "regex"
+  ? `?${source.id}`
+  : mode === "expression" && advancedSparql
+    ? sparqlBlock
+    : mode === "pipeline"
+      ? pipelineExpression
+      : buildPipelinePass(mode, previewInputExpression);
 
 
 
@@ -484,40 +506,37 @@ length: "1",
   const apply=(goToParent: boolean)=>{
     try{
       if(!name.trim())throw new Error("Facet name is required.");
+      if(mode==="pipeline"&&!pipeline.length)throw new Error("Add at least one pipeline pass.");
+      if(mode==="regex" && (!editNode || !["regex","split"].includes(editNode.attributes.derive??""))) throw new Error("Regex editing requires a regex-derived facet.");
+      if(mode==="functions"&&!steps.length)throw new Error("Add at least one function.");
+      if(mode==="strings"&&!textSteps.length)throw new Error("Add at least one text operation.");
+      if(mode==="expression"&&advancedSparql&&!sparqlBlock.trim())throw new Error("Enter a SPARQL Block.");
+      if(mode==="expression"&&!advancedSparql&&!expression.trim())throw new Error("Enter a SPARQL expression.");
       if(mode==="bif"&&!pipeline.includes("bif"))throw new Error("Add a BIF pass in Pipeline before configuring this tab.");
+      if((mode==="switch"||pipeline.includes("switch"))&&(!switchCases.length||!switchElse.trim()))throw new Error("Add at least one Switch case and an ELSE output.");
       if(pipeline.includes("bif")&&(!bifStage||!selectedBif))throw new Error("Select a BIF function from the active Graph Server catalog.");
       if(expressionText.startsWith("ERROR:"))throw new Error(expressionText.slice(6).trim());
-      if(!expressionText.trim())throw new Error(
+      if(mode!=="regex"&&!expressionText.trim())throw new Error(
   mode==="functions"
     ? "Add at least one function."
     : mode==="strings"
       ? "Add at least one text operation."
       : "Enter a SPARQL expression."
 );
-      const metadata=pipeline.includes("bif")
-        ? JSON.stringify({kind:"pipeline",passes:pipeline,bifStage,mathSteps:steps.map(({functionId,parameter,srcRadix,tarRadix})=>({functionId,parameter,...(functionId==="toRadix"?{srcRadix,tarRadix}:{})})),textSteps})
+      const effectivePipeline=mode==="switch"&&!pipeline.includes("switch")?[...pipeline,"switch" as const]:pipeline;
+      const metadata=effectivePipeline.length
+        ? JSON.stringify({kind:"pipeline",passes:effectivePipeline,bifStage,mathSteps:steps.map(({functionId,parameter,srcRadix,tarRadix})=>({functionId,parameter,...(functionId==="toRadix"?{srcRadix,tarRadix}:{})})),textSteps,switchCases:switchCases.map(({operator,value,output})=>({operator,value,output})),switchElse})
         : mode==="functions"
           ? JSON.stringify(steps.map(({functionId,parameter,srcRadix,tarRadix})=>({functionId,parameter,...(functionId==="toRadix"?{srcRadix,tarRadix}:{})})))
           : mode==="strings"
             ? JSON.stringify(textSteps.map(({operation,pattern,replacement,flags,start,length})=>({operation,pattern,replacement,flags,start,length})))
             : undefined;
-      const structured=editNode
-  ? editInlineDerivedFacet(
-      tree,
-      editNode.id,
-      name.trim(),
-      expressionText,
-      mode==="functions"&&!pipeline.includes("bif")?"function":"inline",
-      metadata,
-    )
-  : spawnInlineDerivedFacet(
-      tree,
-      source.id,
-      name.trim(),
-      expressionText,
-      mode==="functions"&&!pipeline.includes("bif")?"function":"inline",
-      metadata,
-    );
+      const derivedMode = mode==="expression" && advancedSparql ? "sparql-block" : mode==="functions"&&!pipeline.includes("bif")?"function":"inline";
+      const structured=mode==="regex" && editNode
+        ? editRegexDerivedFacet(tree,editNode.id,name.trim(),editNode.attributes.derive==="split"?"split":"regex",regexPattern,regexCapture,regexSplitPattern,regexSourcePredicate)
+        : editNode
+          ? editInlineDerivedFacet(tree,editNode.id,name.trim(),expressionText,derivedMode,metadata)
+          : spawnInlineDerivedFacet(tree,source.id,name.trim(),expressionText,derivedMode,metadata);
 
 const next = goToParent
   ? moveDerivedFacetViewToParent(structured, source.id)
@@ -525,7 +544,7 @@ const next = goToParent
       // Compile against the current graph before committing an invalid or forward reference.
       compileFctScopeToSparql(serializeFctQuery(next));
       replaceTree(next);
-      setError("");setOpen(false);setName("");setExpression("");setSteps([]);setPreview(null);
+      setError("");setOpen(false);setName("");setExpression("");setSteps([]);setSwitchCases([]);setSwitchElse("");setPreview(null);
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}
   };
 
@@ -542,7 +561,7 @@ const next = goToParent
       if(!pageTerms.length)throw new Error("The current Results page has no resources to sample.");
       const xml=serializeFctQuery(tree);
       const previewBifNames = bifCatalog.flatMap(item => [item.canonicalName, ...item.aliases.map(alias => alias.value)]);
-      const sampleQuery=compileFctAnalysisObservations(xml,source.id,pageTerms,currentFormula,previewInputExpression,previewBifNames);
+      const sampleQuery=compileFctAnalysisObservations(xml,source.id,pageTerms,advancedSparql?undefined:currentFormula,previewInputExpression,previewBifNames,advancedSparql?currentFormula:undefined,advancedSparql?editNode?.id:undefined);
       const sampleResponse=await maestroQueryFetch("/proxy/api/sparql",{method:"POST",signal,cache:"no-store",
         headers:{"Content-Type":"application/json","x-maestro-view-tab":scope.tab,"x-maestro-view-ribbon":scope.ribbon,
           ...proxyDebugHeaders("derived-function-sample","DerivedFunctionSample")},
@@ -571,15 +590,22 @@ const openEditor=()=>{
   setTextSteps([]);
   textStepCounter.current=0;
   setPipeline([]);
+  setSwitchCases([]);setSwitchElse("");switchCaseCounter.current=0;
   setBifStage(null);
   setBifSearch("");
   setError("");
   setName(editNode?.attributes.label??"");
   setNameTouched(false);
-  setExpression(editNode?.attributes.expression??"");
+  setRegexPattern(editNode?.attributes.pattern??"");
+  setRegexCapture(editNode?.attributes.capture??"1");
+  setRegexSplitPattern(editNode?.attributes.splitPattern??"");
+  setRegexSourcePredicate(editNode?.attributes.sourceValuePredicate??"");
+  setExpression(editNode?.attributes.derive==="sparql-block"?"":editNode?.attributes.expression??"");
+  setSparqlBlock(editNode?.attributes.derive==="sparql-block"?(editNode.attributes.expression??""):"");
+  setAdvancedSparql(editNode?.attributes.derive==="sparql-block");
   setSteps([]);
   stepCounter.current=0;
-  setMode(editNode?"expression":"functions");
+  setMode(editNode && ["regex","split"].includes(editNode.attributes.derive??"") ? "regex" : editNode?"expression":"functions");
 
   if(editNode?.attributes.functionChain){
     try{
@@ -587,12 +613,14 @@ const openEditor=()=>{
 
       if(saved && !Array.isArray(saved) && saved.kind==="pipeline" &&
         Array.isArray(saved.passes) && saved.passes.every((pass:string)=>pipelineModes.some(item=>item.value===pass)) &&
-        saved.passes.length<=3 &&
+        saved.passes.length<=5 &&
         (!saved.bifStage || (typeof saved.bifStage.canonicalName==="string" && Array.isArray(saved.bifStage.arguments) && saved.bifStage.arguments.every((value:unknown)=>typeof value==="string")))) {
         setPipeline(saved.passes);
         if(saved.bifStage)setBifStage(saved.bifStage);
         if(Array.isArray(saved.mathSteps))setSteps(saved.mathSteps.map((step:{functionId:string;parameter:string;srcRadix?:DerivedRadix;tarRadix?:DerivedRadix},index:number)=>({...step,id:String(index+1)})));
         if(Array.isArray(saved.textSteps))setTextSteps(saved.textSteps.map((step:DerivedTextStep,index:number)=>({...step,id:String(index+1)})));
+        if(Array.isArray(saved.switchCases))setSwitchCases(saved.switchCases.map((item:DerivedSwitchCase,index:number)=>({...item,id:String(index+1)})));
+        if(typeof saved.switchElse==="string")setSwitchElse(saved.switchElse);
         setMode("pipeline");
       } else if (
         Array.isArray(saved) && editNode.attributes.derive==="function" &&
@@ -758,7 +786,9 @@ typeof step.length === "string"
   value === "functions" ||
   value === "strings" ||
   value === "expression" ||
+  value === "regex" ||
   (value === "bif" && virtuosoBifSupported) ||
+  value === "switch" ||
   value === "pipeline"
 ) {
   setMode(value);
@@ -766,14 +796,17 @@ typeof step.length === "string"
             }}
           >
             <TabsList>
+              {editNode && ["regex","split"].includes(editNode.attributes.derive??"") && <TabsTrigger value="regex">Regex</TabsTrigger>}
               <TabsTrigger value="functions">Math</TabsTrigger>
               <TabsTrigger value="strings">Text</TabsTrigger>
               <TabsTrigger value="expression">SPARQL</TabsTrigger>
+              <TabsTrigger value="switch">Switch</TabsTrigger>
               {virtuosoBifSupported && <TabsTrigger value="bif">BIF</TabsTrigger>}
 			  <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
             </TabsList>
 
 
+<TabsContent value="regex" className="min-h-0 min-w-0 flex-1 overflow-y-auto space-y-3 px-1 py-2"><div className="space-y-3 rounded border p-3 text-sm">{editNode?.attributes.derive==="split" ? <Label className="block space-y-1 text-xs">Split pattern<Input value={regexSplitPattern} onChange={event=>setRegexSplitPattern(event.target.value)} className="font-mono text-xs"/></Label> : <><Label className="block space-y-1 text-xs">Regular expression pattern<Textarea value={regexPattern} onChange={event=>setRegexPattern(event.target.value)} rows={4} className="font-mono text-xs"/></Label><Label className="block space-y-1 text-xs">Capture group<Input value={regexCapture} onChange={event=>setRegexCapture(event.target.value)} className="font-mono text-xs"/></Label></>}<Label className="block space-y-1 text-xs">Source value predicate (optional)<Input value={regexSourcePredicate} onChange={event=>setRegexSourcePredicate(event.target.value)} className="font-mono text-xs"/></Label></div></TabsContent>
 <TabsContent value="functions" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-1 py-2">
   <div className="min-w-0 space-y-3 rounded border p-3 text-sm">
     <div className="text-xs text-muted-foreground">
@@ -1365,15 +1398,21 @@ typeof step.length === "string"
 
             </TabsContent>
 
-            <TabsContent value="expression" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              <CodeBlock
-                code={expression}
-                language="sparql"
-                filename="derived-facet.sparql"
-                editable
-                onChange={setExpression}
-                className="h-full min-h-0 w-full min-w-0 max-w-full flex-1"
-              />
+            <TabsContent value="expression" className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">{advancedSparql ? `Advanced clauses using ?${source.id}. Use BIND, FILTER, and VALUES; bind the final value as ?output.` : "A single SPARQL scalar expression."}</p>
+                <label className="inline-flex shrink-0 items-center gap-2 text-sm font-medium">
+                  <span>Advanced</span>
+                  <Switch
+                    checked={advancedSparql}
+                    onCheckedChange={value => {setAdvancedSparql(value);setPreview(null);}}
+                    aria-label="Advanced SPARQL Block"
+                  />
+                </label>
+              </div>
+              {advancedSparql
+                ? <CodeBlock code={sparqlBlock} language="sparql" filename="derived-facet-block.sparql" editable onChange={setSparqlBlock} className="h-full min-h-0 w-full min-w-0 max-w-full flex-1"/>
+                : <CodeBlock code={expression} language="sparql" filename="derived-facet.sparql" editable onChange={setExpression} className="h-full min-h-0 w-full min-w-0 max-w-full flex-1"/>}
             </TabsContent>
 
 
@@ -1382,6 +1421,19 @@ typeof step.length === "string"
 
 
 
+
+<TabsContent value="switch" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-1 py-2">
+<div className="space-y-3 rounded border p-3 text-sm">
+<p className="text-xs text-muted-foreground">Cases are evaluated in order. The first matching case supplies the output; ELSE supplies the default. Enter SPARQL scalar expressions so numeric, string, and RDF terms retain their types.</p>
+<div className="rounded border bg-muted/30 px-3 py-2 text-xs">Switch input: <code>?{source.id}</code></div>
+<div className="flex items-center justify-between gap-2"><span className="font-medium">Cases ({switchCases.length})</span><Button type="button" size="sm" variant="outline" disabled={switchCases.length>=32} onClick={()=>setSwitchCases(current=>[...current,{id:String(++switchCaseCounter.current),operator:"=",value:"",output:""}])}><Plus className="mr-1 size-4"/>Add Case</Button></div>
+<ol className="space-y-2">{switchCases.map((item,index)=><li key={item.id} className="space-y-2 rounded border p-2"><div className="flex items-center justify-between"><span className="text-xs font-medium">Case {index+1}</span><Button type="button" size="sm" variant="ghost" onClick={()=>setSwitchCases(current=>current.filter(row=>row.id!==item.id))}><Trash2 className="mr-1 size-4"/>Remove</Button></div>
+<div className="grid gap-2 sm:grid-cols-[110px_minmax(0,1fr)]"><Label className="space-y-1 text-xs">Operator<StyledSelect aria-label={`Switch case ${index+1} operator`} className="w-full" value={item.operator} onChange={event=>setSwitchCases(current=>current.map(row=>row.id===item.id?{...row,operator:event.target.value as DerivedSwitchCase["operator"]}:row))}><option value="=">=</option><option value="!=">!=</option><option value=">">&gt;</option><option value=">=">&gt;=</option><option value="<">&lt;</option><option value="<=">&lt;=</option></StyledSelect></Label>
+<Label className="space-y-1 text-xs">Comparison value<Input value={item.value} onChange={event=>setSwitchCases(current=>current.map(row=>row.id===item.id?{...row,value:event.target.value}:row))} placeholder={'e.g. 7.5 or "critical"'} className="font-mono text-xs"/></Label></div>
+<Label className="block space-y-1 text-xs">Output expression<Input value={item.output} onChange={event=>setSwitchCases(current=>current.map(row=>row.id===item.id?{...row,output:event.target.value}:row))} placeholder={'e.g. "high" or ?output'} className="font-mono text-xs"/></Label></li>)}</ol>
+<Label className="block space-y-1 text-xs">ELSE output<Input value={switchElse} onChange={event=>setSwitchElse(event.target.value)} placeholder={'e.g. "low"'} className="font-mono text-xs"/></Label>
+<div className="space-y-1"><div className="text-xs font-medium">Generated SPARQL</div><Textarea readOnly rows={5} value={switchCases.length&&switchElse.trim()?buildDerivedSwitchExpression(pipeline.includes("switch")?pipeline.slice(0,pipeline.indexOf("switch")).reduce((input,pass)=>buildPipelinePass(pass,input),`?${source.id}`):`?${source.id}`,switchCases,switchElse):"Complete at least one case and the ELSE output."} className="font-mono text-xs"/></div>
+</div></TabsContent>
 
 {virtuosoBifSupported && <TabsContent value="bif" className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden space-y-3 px-1 py-2">
   <div className="space-y-3 rounded border p-3 text-sm">
@@ -1395,7 +1447,7 @@ typeof step.length === "string"
       </Button>
       {bifRefreshError && <ErrorDetails prefix="BIF catalog probe" error={bifRefreshError}/>}
     </div> : <>
-    <Input aria-label="Search BIF functions" value={bifSearch} onChange={event=>setBifSearch(event.target.value)} placeholder="Search canonical names and aliases…" />
+    <Input aria-label="Filter BIF functions" value={bifSearch} onChange={event=>setBifSearch(event.target.value)} placeholder="Filter by function name…" />
     <div className="flex items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground">{activeBifProgress ? `${activeBifProgress.completedCount.toLocaleString()} of ${activeBifProgress.functionCount.toLocaleString()} functions loaded` : graphServer?.metadata?.bif.complete ? `${graphServer.metadata.bif.functionCount.toLocaleString()} functions · ${graphServer.metadata.discoveredAt}` : "Catalog not loaded"}</span>
       <InputGroup className="w-auto flex-nowrap">
@@ -1418,7 +1470,7 @@ typeof step.length === "string"
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="outline" className="w-full justify-between" aria-label="Virtuoso BIF function">
-          <span className="min-w-0 truncate">{selectedBif ? `bif:${selectedBif.canonicalName}` : "Choose a BIF function…"}</span>
+          <span className="min-w-0 truncate">{selectedBif ? selectedBif.canonicalName : "Choose a BIF function…"}</span>
           <ChevronDown className="ml-2 size-4 shrink-0 opacity-60" aria-hidden="true"/>
         </Button>
       </DropdownMenuTrigger>
@@ -1432,7 +1484,7 @@ typeof step.length === "string"
           setBifStage({canonicalName:item.canonicalName,arguments:defaultBifArguments(item,"{{input}}")});
           setError("");
         }}>
-          <span className="min-w-0 flex-1 truncate font-mono">bif:{item.canonicalName}</span>
+          <span className="min-w-0 flex-1 truncate font-mono">{item.canonicalName}</span>
           <span className="shrink-0 text-xs text-muted-foreground">{item.minArgCount ?? "?"}–{item.maxArgCount ?? "?"}</span>
           {selectedBif?.canonicalName===item.canonicalName && <Check className="size-3.5 shrink-0" aria-hidden="true"/>}
         </DropdownMenuItem>) : <DropdownMenuItem disabled>No matching BIF functions</DropdownMenuItem>}
@@ -1493,7 +1545,7 @@ typeof step.length === "string"
       <Button variant="outline"
         type="button"
         size="sm"
-        disabled={!availablePipelineModes.length || pipeline.length >= 3}
+        disabled={!availablePipelineModes.length || pipeline.length >= 5}
         onClick={addPipelinePass}
       >
         <Plus className="mr-1 size-4" aria-hidden="true"/> Add
@@ -1534,18 +1586,6 @@ typeof step.length === "string"
 
 
           </Tabs>
-
-          <div className="min-w-0 space-y-1 rounded border p-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-xs font-medium">Generated SPARQL expression</div>
-              <div className="[&>button]:inline-flex [&>button]:h-7 [&>button]:items-center [&>button]:gap-1 [&>button]:rounded [&>button]:border [&>button]:border-input [&>button]:bg-background [&>button]:px-2.5 [&>button]:text-xs [&>button]:hover:bg-accent [&>button]:focus-visible:outline-none [&>button]:focus-visible:ring-2 [&>button]:focus-visible:ring-ring">
-                <CopyExpressionButton text={expressionText} disabled={!expressionText.trim()}/>
-              </div>
-            </div>
-            <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">
-              {expressionText || `?${source.id}`}
-            </pre>
-          </div>
 
           <div className="min-w-0 space-y-2 rounded border p-3 text-xs" aria-live="polite">
             <div className="flex items-center justify-between gap-2">
@@ -1690,8 +1730,18 @@ export function PersonalFacetButtonTray({
   const enabledRegexFields = useMemo(() => fields.filter(field => enabledRegexProviderUris.includes(field.providerUri ?? "")), [fields, enabledRegexProviderUris]);
   const {tree}=useFctQuery();
   function byRid(nodes:FctQueryNode[],rid:string):FctQueryNode|undefined{for(const n of nodes){if(n.attributes.rid===rid)return n;const found=byRid(n.children,rid);if(found)return found;}}
-  const editSource=source&&["inline","function"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
-  const inlineDeriveAction: LeftWidgetTrayAction = {
+  const editSource=source&&["inline","function","sparql-block","regex","split"].includes(source.attributes.derive??"")&&source.attributes.pid?byRid(tree.children,source.attributes.pid):undefined;
+  // Editing replaces the action that originally opened this editor: regex
+  // and split facets replace the provider-derived action; inline/function/
+  // SPARQL-block facets replace the ordinary Derive action.
+  const editTriggerId = ["regex","split"].includes(source?.attributes.derive ?? "") ? "derived" : "inline";
+  const editAction: LeftWidgetTrayAction | undefined = editSource && source ? {
+    id: editTriggerId,
+    label: "Edit derived facet",
+    icon: <Pencil className="size-4"/>,
+    render: <InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>,
+  } : undefined;
+  const inlineDeriveAction: LeftWidgetTrayAction = editAction?.id === "inline" ? editAction : {
     id: "inline",
     label: "Derive…",
     icon: <SquareFunction className="size-4"/>,
@@ -1706,7 +1756,6 @@ export function PersonalFacetButtonTray({
   };
   const available = [
     inlineDeriveAction,
-    ...(editSource&&source?[{id:"edit-derived",label:"Edit derived facet",icon:<Pencil className="size-4"/>,render:<InlineDerivedFacetButton source={editSource} fctEndpoints={fctEndpoints} editNode={source} pageTerms={pageTerms} coordinator={coordinator} scope={scope} generation={generation}/>}]:[]),
     ...regexProviders.map((provider,index) => {
       const enabled = regexProviderEnabled[provider.uri] !== false;
       return {id:`regex-provider-${index}`,label:`${enabled ? "Disable" : "Enable"} ${provider.label}`,
@@ -1714,7 +1763,7 @@ export function PersonalFacetButtonTray({
         pressed:enabled,onSelect:()=>setRegexProviderEnabled(current=>({...current,[provider.uri]:!enabled}))};
     }),
     ...actions,
-  ].map(action => action.id === "derived" ? {
+  ].map(action => action.id === "derived" ? editAction?.id === "derived" ? editAction : {
     ...action, when: Boolean(source && enabledRegexFields.length),
     render: source && enabledRegexFields.length ? <DerivedFacetButton source={source} coordinator={coordinator} scope={scope} generation={generation} sessionKey={sessionKey} approvalRevision={approvalRevision} enabledProviderUris={enabledRegexProviderUris} /> : undefined,
   } : action);

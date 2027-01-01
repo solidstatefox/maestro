@@ -117,22 +117,25 @@
       data-property="{$property}" data-node-id="{$node-id}"
       data-start="{$range/@rangeStart}" data-end="{$range/@rangeEnd}"
       data-resolution="{$range/@uiResolution}" data-cell="{$range/@uiCell}">
-      <label class="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-        <span data-from-label="true">From</span>
-        <input type="datetime-local" data-from="true" class="h-9 min-w-0 rounded-md border bg-background px-2 text-xs text-foreground"/>
-      </label>
-      <label class="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-        <span data-to-label="true">To</span>
-        <input type="datetime-local" data-to="true" class="h-9 min-w-0 rounded-md border bg-background px-2 text-xs text-foreground"/>
-      </label>
+      <div class="flex min-w-0 flex-col gap-1">
+        <span class="sr-only" data-from-label="true">From</span>
+        <div data-maestro-calendar-input="from" data-value="" data-label="From"></div>
+        <input type="hidden" data-from="true"/>
+      </div>
+      <div class="flex min-w-0 flex-col gap-1">
+        <span class="sr-only" data-to-label="true">To</span>
+        <div data-maestro-calendar-input="to" data-value="" data-label="To"></div>
+        <input type="hidden" data-to="true"/>
+      </div>
       <span data-warning="true" role="alert" class="text-xs text-destructive"/>
       <div><button type="button" data-clear="true" hidden="hidden" class="rounded-md border px-2 py-1 text-xs hover:bg-accent">Clear</button></div>
       <div class="mt-2 flex flex-col gap-2 border-t pt-2" aria-label="Temporal calendar">
-        <div class="flex w-full gap-1" role="group" aria-label="Calendar resolution">
-          <button type="button" data-zoom="years" class="flex-1 rounded-md border px-2 py-1 text-xs hover:bg-accent aria-pressed:bg-muted">Year</button>
-          <button type="button" data-zoom="months" class="flex-1 rounded-md border px-2 py-1 text-xs hover:bg-accent aria-pressed:bg-muted">Month</button>
-          <button type="button" data-zoom="weeks" class="flex-1 rounded-md border px-2 py-1 text-xs hover:bg-accent aria-pressed:bg-muted">Week</button>
-          <button type="button" data-zoom="days" class="flex-1 rounded-md border px-2 py-1 text-xs hover:bg-accent aria-pressed:bg-muted">Day</button>
+        <div data-maestro-calendar-tabs="true"></div>
+        <div hidden="hidden" aria-hidden="true">
+          <button type="button" data-zoom="years">Year</button>
+          <button type="button" data-zoom="months">Month</button>
+          <button type="button" data-zoom="weeks">Week</button>
+          <button type="button" data-zoom="days">Day</button>
         </div>
         <div class="flex items-center justify-between gap-2 text-xs">
           <button type="button" data-previous="true" aria-label="Previous" class="rounded px-2 py-1 hover:bg-accent disabled:opacity-30">‹</button>
@@ -291,6 +294,18 @@
   };
   part('from').value = local(saved.start);
   part('to').value = local(saved.end);
+  const syncDateTimePickers = () => {
+    for (const name of ['from', 'to']) {
+      const picker = root.querySelector('[data-maestro-calendar-input="' + name + '"]');
+      if (!picker) continue;
+      picker.dataset.value = part(name).value;
+      picker.dataset.minDate = part(name).min || '';
+      picker.dataset.maxDate = part(name).max || '';
+      picker.dataset.label = part(name + '-label').textContent || (name === 'from' ? 'From' : 'To');
+      picker.dispatchEvent(new Event('maestro:calendar-input-state'));
+    }
+  };
+  syncDateTimePickers();
   part('from').addEventListener('change', edited);
   part('to').addEventListener('change', edited);
   part('clear').hidden = !(saved.start || saved.end);
@@ -300,7 +315,6 @@
   });
   root.querySelectorAll('[data-zoom]').forEach(button => button.addEventListener('click', () => {
     resolution = button.dataset.zoom;
-    if (saved.start && saved.end) commit(saved.start, saved.end, cell);
     render();
   }));
   for (const [name, step] of [['previous', -1], ['next', 1]]) part(name).addEventListener('click', () => {
@@ -344,6 +358,7 @@
     part('from-label').textContent = 'From (min: ' + min + ')';
     part('to-label').textContent = 'To (max: ' + max + ')';
     for (const name of ['from', 'to']) { part(name).min = min + 'T00:00'; part(name).max = max + 'T23:59'; }
+    syncDateTimePickers();
     part('status').textContent = evidence.partial || payload.results.bindings.length >= 10000 ? 'Counts are incomplete (query limit reached).' : '';
     focus();
     render();

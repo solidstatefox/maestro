@@ -122,7 +122,7 @@ export function normalizeGraphServerUri(value: string): string {
 }
 
 export type FctEndpoint = {
-  id: string; label: string; url: string; editorUrl: string; group: string; schemeInferred?: boolean;
+  id: string; label: string; url: string; editorUrl?: string; group: string; schemeInferred?: boolean;
   urlParameters?: { template: string; mappings: {
     variable: string; property: string; required: boolean;
     builder?: string; source?: string; sourceUnit?: string; formatter?: string; locale?: string;

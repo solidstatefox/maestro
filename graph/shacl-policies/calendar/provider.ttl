@@ -199,6 +199,16 @@
     const date = new Date(day + 'T00:00:00Z');
     year = date.getUTCFullYear(); month = date.getUTCMonth(); weekStart = monday(date);
   };
+  const clampNavigationFocus = () => {
+    let date = resolution === 'weeks' ? weekStart : dateAt(year, resolution === 'years' ? 0 : month);
+    if (domain) {
+      if (iso(date) < domain.min) date = new Date(domain.min + 'T00:00:00Z');
+      else if (iso(date) > domain.max) date = new Date(domain.max + 'T00:00:00Z');
+    }
+    year = date.getUTCFullYear();
+    month = date.getUTCMonth();
+    weekStart = monday(date);
+  };
   const intersects = (start, end) => !domain || (iso(start) <= domain.max && iso(plus(end, -1)) >= domain.min);
   const commit = (start, end, selected) => {
     let node = saved.nodeId;
@@ -251,6 +261,7 @@
   const setResolution = next => {
     if (!['years', 'months', 'weeks', 'days'].includes(next)) return;
     resolution = next;
+    clampNavigationFocus();
     root.querySelectorAll('[data-tab]').forEach(tab => {
       const selected = tab.dataset.tab === resolution;
       tab.setAttribute('aria-selected', String(selected));

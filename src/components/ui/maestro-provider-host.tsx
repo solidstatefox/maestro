@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { CalendarDateRangePicker, DateTimePicker } from "@/components/ui/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -94,7 +95,7 @@ function mountProviderCalendarTabs(componentUrn: string) {
   const roots: Root[] = [];
   for (const element of Array.from(target.querySelectorAll<HTMLElement>("[data-maestro-calendar-tabs]"))) {
     const root = createRoot(element);
-    root.render(<ProviderCalendarTabs element={element} />);
+    flushSync(() => root.render(<ProviderCalendarTabs element={element} />));
     roots.push(root);
   }
   providerCalendarTabsMounts.set(target, roots);
@@ -119,7 +120,7 @@ function mountProviderCalendarDateTimeInputs(componentUrn: string) {
     const field = element.dataset.maestroCalendarInput;
     if (field !== "from" && field !== "to") continue;
     const root = createRoot(element);
-    const render = () => root.render(<DateTimePicker
+    const render = () => flushSync(() => root.render(<DateTimePicker
       label={element.dataset.label ?? (field === "from" ? "From" : "To")}
       value={element.dataset.value ?? ""}
       minDate={element.dataset.minDate}
@@ -133,7 +134,7 @@ function mountProviderCalendarDateTimeInputs(componentUrn: string) {
         }
         render();
       }}
-    />);
+    />));
     const listener: EventListener = () => render();
     element.addEventListener("maestro:calendar-input-state", listener);
     mounts.push({ element, root, listener });

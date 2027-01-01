@@ -62,9 +62,14 @@ function ProviderCalendarTabs({ element }: ProviderCalendarTabsProps) {
   );
   const panels = useRef<Record<string, HTMLDivElement | null>>({});
   useLayoutEffect(() => {
-    const grid = element.closest("[data-maestro-calendar]")?.querySelector<HTMLElement>("[data-grid]");
+    const calendar = element.closest("[data-maestro-calendar]");
+    const navigation = calendar?.querySelector<HTMLElement>("[data-title]")?.parentElement;
+    const grid = calendar?.querySelector<HTMLElement>("[data-grid]");
     const panel = panels.current[value];
-    if (grid && panel) panel.appendChild(grid);
+    if (panel) {
+      if (navigation) panel.appendChild(navigation);
+      if (grid) panel.appendChild(grid);
+    }
   }, [element, value]);
   const change = (next: string) => {
     if (!["years", "months", "weeks", "days"].includes(next)) return;
@@ -79,7 +84,7 @@ function ProviderCalendarTabs({ element }: ProviderCalendarTabsProps) {
       <TabsTrigger value="days" className="px-2 text-xs">Day</TabsTrigger>
     </TabsList>
     {(["years", "months", "weeks", "days"] as const).map(tab =>
-      <TabsContent key={tab} value={tab} ref={node => { panels.current[tab] = node; }} className="pt-2" />
+      <TabsContent key={tab} value={tab} ref={node => { panels.current[tab] = node; }} className="flex flex-col gap-2 pt-2" />
     )}
   </Tabs>;
 }

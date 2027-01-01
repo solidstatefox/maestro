@@ -121,14 +121,17 @@ export function normalizeGraphServerUri(value: string): string {
   } catch { return raw; }
 }
 
+export type FctUrlParameterMapping = {
+  variable: string; property: string; required: boolean;
+  builder?: string; source?: string; sourceUnit?: string; formatter?: string; locale?: string;
+  style?: string; formatUnit?: string; unitDisplay?: string; useGrouping?: boolean;
+  maximumFractionDigits?: number; quantityUnit?: string;
+};
+export type FctUrlParameters = { template: string; mappings: FctUrlParameterMapping[] };
 export type FctEndpoint = {
   id: string; label: string; url: string; editorUrl?: string; group: string; schemeInferred?: boolean;
-  urlParameters?: { template: string; mappings: {
-    variable: string; property: string; required: boolean;
-    builder?: string; source?: string; sourceUnit?: string; formatter?: string; locale?: string;
-    style?: string; formatUnit?: string; unitDisplay?: string; useGrouping?: boolean;
-    maximumFractionDigits?: number; quantityUnit?: string;
-  }[] };
+  urlParameters?: FctUrlParameters;
+  editorUrlParameters?: FctUrlParameters;
 };
 
 /** HTTP fallback is permitted only for host-only registry entries whose HTTPS probe returned 404. */
@@ -244,22 +247,20 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       const n = Number(first(subject, predicate)); return Number.isFinite(n) ? n : 9999;
     };
     const isType = (subject: string, type: string) => objects(subject, `${RDF_NS}type`).some(o => o.value === type);
-    const servers = [...new Set(triples.map(t => t.subject.value))]
-      .filter(subject => isType(subject, `${SCHEMA_NS}EntryPoint`));
-    const rows = servers.flatMap(server => {
-      const label = first(server, `${RDFS_NS}label`)?.trim() ?? "";
-      const rawUrl = first(server, `${SCHEMA_NS}url`)?.trim() ?? "";
-      const url = normalizeGraphServerUri(rawUrl);
-      if (!label || !permittedGraphServerTarget(url)) return [];
-      const editorResource = objects(server, `${MAESTRO_NS}sparqlEditor`)[0]?.value;
-      const editorUrl = editorResource || url;
-      const group = first(server, `${DCTERMS_NS}isPartOf`);
-      const groupName = (group && isType(group, `${SKOS_NS}Collection`)
-        ? first(group, `${RDFS_NS}label`)?.trim() : "") || "Endpoints";
-      const searchNode = objects(server, `${HYDRA_NS}search`)[0]?.value;
-      const template = searchNode ? first(searchNode, `${HYDRA_NS}template`) : undefined;
-      const mappings = searchNode ? objects(searchNode, `${HYDRA_NS}mapping`).map(mappingNode => {
+    const defaultEndpointSearch = objects(`${MAESTRO_NS}defaultSparqlEndpointProfile`, `${HYDRA_NS}search`)[0]?.value;
+    const defaultEditorSearch = objects(`${MAESTRO_NS}defaultSparqlEditorProfile`, `${HYDRA_NS}search`)[0]?.value;
+    const hydrateParameters = (searchNode: string | undefined, baseUrl: string, placeholder: "endpoint" | "editor"): FctUrlParameters | undefined => {
+      if (!searchNode) return undefined;
+      const rawTemplate = first(searchNode, `${HYDRA_NS}template`);
+      if (!rawTemplate) return undefined;
+      const template = rawTemplate.replace(`{${placeholder}}`, baseUrl);
+      if (template.split("{?")[0] !== baseUrl) return undefined;
+      const mappings = objects(searchNode, `${HYDRA_NS}mapping`).flatMap(mappingNode => {
         const field = (predicate: string) => first(mappingNode.value, predicate);
+        const variable = field(`${HYDRA_NS}variable`) ?? "";
+        const property = field(`${HYDRA_NS}property`) ?? "";
+        if (variable === placeholder || !/^[A-Za-z][A-Za-z0-9._~-]*$/.test(variable) ||
+            !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(property)) return [];
         const builder = field(`${MAESTRO_NS}urlParameterBuilder`);
         if (builder && !isType(builder, `${URL_BUILDER_NS}ParameterValueBuilder`))
           throw new Error(`Hydra mapping references an untyped URL parameter builder: ${builder}`);
@@ -270,8 +271,8 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
           if (unsupportedIcu) throw new Error(`Unsupported RDF-declared ICU NumberFormat option: ${unsupportedIcu.predicate.value}`);
         }
         const grouping = builderField(`${ICU_NS}useGrouping`);
-        return { variable: field(`${HYDRA_NS}variable`) ?? "",
-          property: field(`${HYDRA_NS}property`) ?? "",
+        return [{
+          variable, property,
           required: ["true","1"].includes(field(`${HYDRA_NS}required`) ?? ""),
           ...(builder ? { builder } : {}),
           ...(field(`${MAESTRO_NS}source`) || builderField(`${MAESTRO_NS}source`)
@@ -285,12 +286,29 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
           ...(grouping !== undefined ? { useGrouping: ["true","1"].includes(grouping) } : {}),
           ...(builderField(`${ICU_NS}maximumFractionDigits`) !== undefined
             ? { maximumFractionDigits: Number(builderField(`${ICU_NS}maximumFractionDigits`)) } : {}),
-          ...(builderField(`${QUDT_NS}unit`) ?? field(`${QUDT_NS}unit`) ? { quantityUnit: builderField(`${QUDT_NS}unit`) ?? field(`${QUDT_NS}unit`) } : {}) };
-      }).filter(mapping => /^[A-Za-z][A-Za-z0-9._~-]*$/.test(mapping.variable) &&
-        /^[A-Za-z][A-Za-z0-9+.-]*:/.test(mapping.property)) : [];
-      const urlParameters = template && template.split("{?")[0] === url && mappings.length
-        ? { template, mappings }
-        : undefined;
+          ...(builderField(`${QUDT_NS}unit`) ?? field(`${QUDT_NS}unit`) ? { quantityUnit: builderField(`${QUDT_NS}unit`) ?? field(`${QUDT_NS}unit`) } : {}),
+        }];
+      });
+      return mappings.length ? { template, mappings } : undefined;
+    };
+    const servers = [...new Set(triples.map(t => t.subject.value))]
+      .filter(subject => isType(subject, `${SCHEMA_NS}EntryPoint`));
+    const rows = servers.flatMap(server => {
+      const label = first(server, `${RDFS_NS}label`)?.trim() ?? "";
+      const rawUrl = first(server, `${SCHEMA_NS}url`)?.trim() ?? "";
+      const url = normalizeGraphServerUri(rawUrl);
+      if (!label || !permittedGraphServerTarget(url)) return [];
+      const editorResource = objects(server, `${MAESTRO_NS}sparqlEditor`)[0]?.value;
+      const editorUrl = editorResource || url;
+      const group = first(server, `${DCTERMS_NS}isPartOf`);
+      const groupName = (group && isType(group, `${SKOS_NS}Collection`)
+        ? first(group, `${RDFS_NS}label`)?.trim() : "") || "Endpoints";
+      const searchNode = objects(server, `${HYDRA_NS}search`)[0]?.value ?? defaultEndpointSearch;
+      const urlParameters = hydrateParameters(searchNode, url, "endpoint");
+      const editorSearchNode = editorResource
+        ? objects(editorResource, `${HYDRA_NS}search`)[0]?.value
+        : defaultEditorSearch;
+      const editorUrlParameters = hydrateParameters(editorSearchNode, editorUrl, "editor");
       return [{ label, url, editorUrl, schemeInferred: !/^https?:\/\//i.test(rawUrl), group: groupName,
         ...(urlParameters ? { urlParameters } : {}),
         groupOrder: group ? order(group, `${SCHEMA_NS}position`) : 9999,
@@ -307,7 +325,7 @@ async function publicSeedSnapshot(): Promise<PublicSeedSnapshot> {
       let id = base;
       for (let suffix=2;usedIds.has(id);suffix++) id = `${base}-${suffix}`;
       usedIds.add(id);
-      endpoints.push({id,label:row.label,url:row.url,editorUrl:row.editorUrl,group:row.group,schemeInferred:row.schemeInferred,...(row.urlParameters ? { urlParameters: row.urlParameters } : {})});
+      endpoints.push({id,label:row.label,url:row.url,editorUrl:row.editorUrl,group:row.group,schemeInferred:row.schemeInferred,...(row.urlParameters ? { urlParameters: row.urlParameters } : {}),...(row.editorUrlParameters ? { editorUrlParameters: row.editorUrlParameters } : {})});
     }
     return {endpoints,digest};
   })();

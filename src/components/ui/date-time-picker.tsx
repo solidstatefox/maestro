@@ -25,14 +25,12 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
 }) {
   const selected = /^\\d{4}-\\d{2}-\\d{2}/.test(value) ? value.slice(0, 10) : "";
   const [shown, setShown] = useState<Date>(() => selected ? new Date(`${selected}T12:00:00`) : new Date());
-  const [time, setTime] = useState(() => value.slice(11, 16) || "00:00");
   const [open, setOpen] = useState(false);
   const [draftDate, setDraftDate] = useState(selected);
   const [draftTime, setDraftTime] = useState(time);
 
   useEffect(() => {
     if (selected) setShown(new Date(`${selected}T12:00:00`));
-    if (value.length >= 16) setTime(value.slice(11, 16));
     if (!open) {
       setDraftDate(selected);
       setDraftTime(value.slice(11, 16) || "00:00");
@@ -43,7 +41,7 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
     const day = toDateKey(date);
     return !disabled && (!minDate || day >= minDate.slice(0, 10)) && (!maxDate || day <= maxDate.slice(0, 10));
   };
-  const emit = (day: string, nextTime = draftTime) => {
+  const selectDate = (day: string) => {
     const date = new Date(`${day}T12:00:00`);
     if (isAllowed(date)) setDraftDate(day);
   };
@@ -61,7 +59,6 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
       if (draftDate) {
         const next = showTime ? `${draftDate}T${draftTime}` : draftDate;
         onChange(next);
-        setTime(draftTime);
       }
       setOpen(false);
     }}>
@@ -76,7 +73,7 @@ export function DateTimePicker({ label, value, onChange, minDate, maxDate, disab
           startMonth={toCalendarDate(minDate?.slice(0, 10) ?? "")}
           endMonth={toCalendarDate(maxDate?.slice(0, 10) ?? "")}
           onMonthChange={setShown}
-          onSelect={date => { if (date) emit(toDateKey(date)); }}
+          onSelect={date => { if (date) selectDate(toDateKey(date)); }}
           disabled={date => !isAllowed(date)}
           className="p-0"
         />

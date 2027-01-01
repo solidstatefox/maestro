@@ -396,7 +396,9 @@ export function installMaestroProviderBridge(): MaestroProviderBrowserApi {
       const scope = requireMountScope(signal);
       const report = (state:ProviderQueryLifecycleState) => {
         // An aborted or replaced mount must never notify its former UI.
-        if (!signal.aborted && [...mountedSignals.values()].includes(signal)) onState?.(state);
+        if (!signal.aborted && [...mountedSignals.values()].includes(signal)) {
+          try { onState?.(state); } catch { /* UI observers cannot change query execution. */ }
+        }
       };
       publishProviderInspectorQuery(signal, "sparql", query.sparql, query.label, query.addr);
       report("pending");

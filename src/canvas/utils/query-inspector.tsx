@@ -16,7 +16,7 @@ const CopyExecutionResultButton = createCopyButton(<Copy className="size-4" aria
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import { WidgetButtonFactory } from "@/components/ui/widget-button-factory";
-import { fctQueryExecutionAddress, withFctQueryExecutionAddress } from "@/lib/fct-query-clone";
+import { fctQueryExecutionAddress, withFctQueryExecutionAddress } from "@/lib/fct-query-clone";\nimport { resolveGraphServerHydraMetadata } from "@/lib/graph-server-directory";\nimport type { SparqlHydraEndpoint } from "@/lib/fct-execution-address";
 import { subscribeProviderInspectorQueries } from "@/lib/provider-xslt-sparql-registry";
 
 export type LazyCodeQuery = { key: string; resolve: () => string };
@@ -126,7 +126,7 @@ export function QueryInspectorButton({
     });
   }, [providerComponentUrn]);
   const allExtraQueries = useMemo<InspectorExtraQuery[]>(() => [...extraQueries, ...providerQueries], [extraQueries, providerQueries]);
-  const [execution, setExecution] = useState<{ code: string; error: string; loading: boolean }>({ code: "", error: "", loading: false });
+  const [execution, setExecution] = useState<{ code: string; error: string; loading: boolean }>({ code: "", error: "", loading: false });\n  const [sparqlHydraEndpoint, setSparqlHydraEndpoint] = useState<SparqlHydraEndpoint>();
   const queryIdentity = displayedQueryIdentity(query, allExtraQueries, addr, countAddr, countQuery);
   const [resolvedQuery, setResolvedQuery] = useState<{ key: string; code: string }>({ key: "", code: "" });
   useEffect(() => { setExecution({ code: "", error: "", loading: false }); }, [activeTab, queryIdentity]);
@@ -139,7 +139,17 @@ export function QueryInspectorButton({
   useEffect(() => {
     if (activeTab !== "widget" && !showingCount && !selectedExtraQuery) setActiveTab("widget");
   }, [activeTab, showingCount, selectedExtraQuery]);
-  const displayedExecutionAddr = selectedExtraQuery && "executable" in selectedExtraQuery && selectedExtraQuery.executable === false ? undefined : (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;
+  const displayedExecutionAddr = selectedExtraQuery && "executable" in selectedExtraQuery && selectedExtraQuery.executable === false ? undefined : (showingCount ? countAddr : selectedExtraQuery?.addr) ?? addr ?? sourceAddr;\n  useEffect(() => {
+    let live = true;
+    setSparqlHydraEndpoint(undefined);
+    if (!open || displayedLanguage !== "sparql" || !displayedExecutionAddr) return () => { live = false; };
+    const endpoint = displayedExecutionAddr.slice(displayedExecutionAddr.lastIndexOf("@") + 1);
+    void resolveGraphServerHydraMetadata(endpoint).then(metadata => {
+      if (live && metadata?.urlParameters && metadata.editorUrlParameters)
+        setSparqlHydraEndpoint(metadata as SparqlHydraEndpoint);
+    }).catch(() => { if (live) setSparqlHydraEndpoint(undefined); });
+    return () => { live = false; };
+  }, [open, displayedLanguage, displayedExecutionAddr]);
   const selectedSource: CodeQuerySource = showingCount ? countQuery! : selectedExtraQuery?.query ?? query;
   const selectedSourceKey = `${queryIdentity}\u0000${activeTab}`;
   const selectedSourceRef = useRef(selectedSource);
@@ -261,7 +271,7 @@ export function QueryInspectorButton({
             </div>
             {execution.error && <ErrorDetails prefix="Query execution" error={execution.error} />}
             {execution.code && <div className="max-h-44 overflow-auto rounded border p-2"><div className="mb-2 flex justify-end"><CopyExecutionResultButton text={execution.code} className="inline-flex size-7 items-center justify-center rounded border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" /></div><pre className="whitespace-pre-wrap break-all text-xs">{execution.code}</pre></div>}
-            {(selectedExtraQuery && "content" in selectedExtraQuery ? selectedExtraQuery.content : undefined) ?? <CodeBlock className="min-h-0 flex-1" code={displayedCode} language={displayedLanguage} filename={displayedFilename} executionAddr={displayedExecutionAddr} />}
+            {(selectedExtraQuery && "content" in selectedExtraQuery ? selectedExtraQuery.content : undefined) ?? <CodeBlock className="min-h-0 flex-1" code={displayedCode} language={displayedLanguage} filename={displayedFilename} executionAddr={displayedExecutionAddr} sparqlHydraEndpoint={sparqlHydraEndpoint} />}
         <DialogFooter className="-mx-3 -mb-3"><Button variant="outline" onClick={()=>setOpen(false)}>Close</Button></DialogFooter>
     </DialogContent>
       </Dialog>

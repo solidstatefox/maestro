@@ -301,13 +301,41 @@
         for (let i = 0; i < 7; i++) if (plus(start, i).getUTCMonth() === month) total += count(plus(start, i));
         addCell('week:' + iso(start), start, plus(start, 7), iso(start).slice(5), total);
       }
-    } else {
-      const first = resolution === 'weeks' ? weekStart : dateAt(year, month);
-      const length = resolution === 'weeks' ? 7 : dateAt(year, month + 1, 0).getUTCDate();
-      for (let i = 0; i < length; i++) {
-        const day = plus(first, i);
+    } else if (resolution === 'weeks') {
+      for (let i = 0; i < 7; i++) {
+        const day = plus(weekStart, i);
         addCell('day:' + iso(day), day, plus(day, 1),
-          resolution === 'weeks' ? format(day, { weekday: 'short' }) : String(day.getUTCDate()), count(day));
+          format(day, { weekday: 'short' }), count(day));
+      }
+    } else {
+      const weekdays = Array.from({ length: 7 }, (_, i) =>
+        format(dateAt(2024, 0, 1 + i), { weekday: 'short' }));
+      for (const weekday of weekdays) {
+        const heading = document.createElement('div');
+        heading.className = 'py-1 text-center text-xs font-medium text-muted-foreground';
+        heading.textContent = weekday;
+        heading.setAttribute('aria-hidden', 'true');
+        grid.appendChild(heading);
+      }
+      const monthStart = dateAt(year, month);
+      const monthEnd = dateAt(year, month + 1, 0);
+      const first = monday(monthStart);
+      const last = plus(monday(monthEnd), 6);
+      const facetStart = dayBound(saved.start, 'min');
+      const facetEnd = dayBound(saved.end, 'max');
+      for (let day = first; day <= last; day = plus(day, 1)) {
+        const dayKey = iso(day);
+        const inFacetInterval = (!facetStart || dayKey >= facetStart)
+          && (!facetEnd || dayKey <= facetEnd);
+        const inDomain = intersects(day, plus(day, 1));
+        if (!inFacetInterval || !inDomain) {
+          const blank = document.createElement('div');
+          blank.className = 'min-h-10';
+          blank.setAttribute('aria-hidden', 'true');
+          grid.appendChild(blank);
+          continue;
+        }
+        addCell('day:' + dayKey, day, plus(day, 1), String(day.getUTCDate()), count(day));
       }
     }
   };

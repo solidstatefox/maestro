@@ -142,14 +142,14 @@ export function NamedRegexCreateButton({relationship,propertyUri,sampleValues,ed
           <div className="space-y-1 text-sm"><label>Regex pattern with capture groups</label><CodeBlock code={derivedPattern} language="regex" filename="derived.regex" editable onChange={value=>{setDerivedPattern(value);setError("");}} className="h-36 w-full"/></div>
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>{captureGroups.length} facet{captureGroups.length===1?"":"s"} detected</span><span>Facets 1–9 supported</span></div>
           {captureGroups.map(group=><label key={group} className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-2 text-sm"><span className="font-mono text-xs text-muted-foreground">Facet {group}</span><input className="min-w-0 rounded border bg-background px-2 py-1.5" value={captureNames[group]??""} onChange={e=>setCaptureNames(current=>({...current,[group]:e.target.value}))} maxLength={120} placeholder={group===1?"e.g. First name":"e.g. Last name"}/></label>)}
-          {!editNode&&<section className="space-y-2 rounded-md border p-3" aria-label="Derived capture preview">
+          <section className="space-y-2 rounded-md border p-3" aria-label="Derived capture preview">
             <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold">Preview from facet values</h3><span className="text-xs text-muted-foreground">Sample of {Math.min(sampleValues.length,8)} / {sampleValues.length}</span></div>
             {preview.error?<p className="text-xs text-muted-foreground">{preview.error}</p>:preview.rows.length===0?<p className="text-xs text-muted-foreground">No facet values are available to preview.</p>:
               <ul className="space-y-2">{preview.rows.map((row,index)=><li key={index} className="min-w-0 space-y-1 text-xs">
                 <code className="block break-all">{row.source}</code>
                 {row.matched?<div className="grid grid-cols-[minmax(4rem,auto)_minmax(0,1fr)] gap-x-2 gap-y-1 pl-3">{captureGroups.map((group,captureIndex)=><Fragment key={group}><span className="text-muted-foreground">{captureNames[group]?.trim()||`Facet ${group}`}</span><code className="break-all">{row.captures[captureIndex]||"—"}</code></Fragment>)}</div>:<span className="pl-3 text-muted-foreground">No match</span>}
               </li>)}</ul>}
-          </section>}
+          </section>
           {!editNode&&!relationship&&<p className="text-xs text-muted-foreground">Select a property or role to create derived facets.</p>}
           <p className="text-xs text-muted-foreground">Each named capture becomes a separate derived facet; the source facet remains unchanged.</p>
         </TabsContent>

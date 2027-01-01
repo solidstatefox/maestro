@@ -1,4 +1,5 @@
 import { fctQueryTreeApi, serializeFctQuery, type FctQueryNode, type FctQueryTree } from "@/lib/fct-query-api";
+import { ensureFctQueryIds } from "@/lib/fct-node-identity";
 
 const FCT_NS = "http://openlinksw.com/services/facets/1.0";
 const VFCT_NS = "https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#";
@@ -76,7 +77,18 @@ export function createPersonalHistoryQuery(graphIri: string, endpointUrl: string
 
   // setValue is the supported API for authoring FCT <value> bindings.
   tree = fctQueryTreeApi.setValue(tree, "history-label", [{ text: "text", datatype: "string" }], { replaceExisting: true });
-  tree = fctQueryTreeApi.insertNode(tree, null, node("history-view-link", "a", { href: "history-value" }));
+  const identifiedTree = ensureFctQueryIds(tree);
+  const findNodeByUiKey = (nodes: FctQueryNode[], uiKey: string): FctQueryNode | undefined => {
+    for (const item of nodes) {
+      if (item.uiKey === uiKey) return item;
+      const nested = findNodeByUiKey(item.children, uiKey);
+      if (nested) return nested;
+    }
+    return undefined;
+  };
+  const valueNode = findNodeByUiKey(identifiedTree.children, "history-value");
+  if (!valueNode) throw new Error("Could not resolve the History value node.");
+  const linkedTree = fctQueryTreeApi.insertNode(identifiedTree, null, node("history-view-link", "a", { href: valueNode.id }));
 
-  return serializeFctQuery(tree);
+  return serializeFctQuery(linkedTree);
 }

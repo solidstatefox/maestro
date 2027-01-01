@@ -7116,6 +7116,17 @@ setGraphFacets(graphs);
             templateHistoryFlushRef.current = false;
           }
         }
+        // Live template calls are based on a snapshot captured before their
+        // asynchronous sandbox queries. Preserve the current root-level strict
+        // void-variable setting so a Sheet edit made while the formatter was
+        // running cannot be overwritten when its queued tree is published.
+        const currentLiveTree = workbenchQueryTreeApi.getTree();
+        const queuedAttributes = { ...queuedLiveTree.attributes };
+        delete queuedAttributes["strict-void-variable-checking"];
+        delete queuedAttributes["disable-void-variable-checking"];
+        const currentStrictSetting = currentLiveTree.attributes["strict-void-variable-checking"];
+        if (currentStrictSetting !== undefined) queuedAttributes["strict-void-variable-checking"] = currentStrictSetting;
+        queuedLiveTree = { ...queuedLiveTree, attributes: queuedAttributes };
         replaceQueryTree(queuedLiveTree);
       }
 

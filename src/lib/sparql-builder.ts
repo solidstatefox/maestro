@@ -186,8 +186,8 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
       const directives:SparqlBuilderDirective[]=[];
       // This opt-in compatibility directive is independent of the discovered
       // reasoning/Sponger options, but is emitted only for a verified Virtuoso profile.
-      if(virtuoso&&attributes["disable-void-variable-checking"]==="yes")
-        directives.push({name:"sql:signal-void-variables",value:"0",raw:true});
+      if(virtuoso&&attributes["strict-void-variable-checking"]!=="no"&&attributes["disable-void-variable-checking"]!=="yes")
+        directives.push({name:"sql:signal-void-variables",value:"1",raw:true});
       if(!allowVendorDirectives)return Object.freeze(directives);
       const inference=(attributes.inference??"").trim();
       if(inference&&inference.toLowerCase()!=="none"&&(caps?.inferenceRuleSets.includes(inference)||Boolean(caps?.customInferenceRuleSets&&!isKnownVirtuosoInferenceRuleSet(inference))))

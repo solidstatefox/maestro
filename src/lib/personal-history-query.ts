@@ -68,10 +68,9 @@ export function createPersonalHistoryQuery(graphIri: string, endpointUrl: string
         derive: "regex",
         pid: "ax",
         rid: "b0",
-        pattern: "^([^:]+):\\s*@https?://([^/:\\s]+)",
+        pattern: "^([^:]+):\\s*@https?://([^/:\\s]+).*$",
         capture: "2",
       }),
-      node("history-attribute-view", "view", { type: "text", limit: "30", offset: "0" }),
     ]),
   ]));
 

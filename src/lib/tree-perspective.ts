@@ -145,19 +145,21 @@ export function validateAggregateExpression(expression:string):string{
 export type TreePerspectiveData=Readonly<{hierarchy:TreeHierarchy;numericFacets:readonly string[];numericOwn:ReadonlyMap<string,ReadonlyMap<string,readonly TreeNumericValue[]>>;numericRollups:TreeNumericRollups;aggregates:ReadonlyMap<string,string|null>;incomplete:boolean;incompleteMessage:string}>;
 export type TreeAggregateColumn=Readonly<{id:string;column:string}>;
 export type TreePerspectiveQueries=Readonly<{addr:string;hierarchyQuery:string;numericQuery:string;aggregateQuery:string|null;aggregateColumns:readonly TreeAggregateColumn[];aggregateErrors:Map<string,string>}>;
-function queryScope(queryXml:string):{prefix:string;scope:string;addr:string}{
+function queryScope(queryXml:string):{prefix:string;prologue:string[];scope:string;addr:string}{
  const compiled=compileFctScopeToSparql(queryXml);
  if(!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))throw new Error("The active FCT view must focus resources.");
  const {prefix,where}=splitCompiledSelect(compiled.query),addr=new DOMParser().parseFromString(queryXml,"application/xml").documentElement.getAttribute("addr")??"";
  if(!parseFctExecutionAddress(addr))throw new Error("The active FCT query has no valid graph-server execution address.");
- return {prefix,scope:"{ SELECT DISTINCT ("+compiled.target+" AS ?focus) WHERE { "+where+" } }",addr};
+ const prologue=prefix.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+ const population=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["("+compiled.target+" AS ?focus)"],where:[where]});
+ return {prefix,prologue,scope:"{ "+population+" }",addr};
 }
 export type TreeHierarchyDiscoveryQuery=Readonly<{addr:string;query:string}>;
 export function buildTreeHierarchyDiscoveryQuery(queryXml:string):TreeHierarchyDiscoveryQuery{
- const {prefix,addr}=queryScope(queryXml);
- const query=prefix+" SELECT DISTINCT ?hierarchyPredicate ?hierarchyRoot ?hierarchyLabel WHERE { "+
-  " { ?hierarchyPredicate <http://www.w3.org/2000/01/rdf-schema#subPropertyOf>+ ?hierarchyRoot . VALUES ?hierarchyRoot { "+hierarchyRootValues+" } } "+
-  " UNION { ?hierarchyPredicate <http://www.w3.org/2000/01/rdf-schema#label> ?hierarchyLabel . FILTER(REGEX(LCASE(STR(?hierarchyLabel)), \"(broader|narrower|parent|child|part of|has part|subclass|subproperty|member of|has member|contains|contained in|suborganization|organizational unit|falls within|consists of|composed of)\")) } } LIMIT 2000";
+ const {prologue,addr}=queryScope(queryXml);
+ const pattern="{ ?hierarchyPredicate <http://www.w3.org/2000/01/rdf-schema#subPropertyOf>+ ?hierarchyRoot . VALUES ?hierarchyRoot { "+hierarchyRootValues+" } } UNION "+
+  "{ ?hierarchyPredicate <http://www.w3.org/2000/01/rdf-schema#label> ?hierarchyLabel . FILTER(REGEX(LCASE(STR(?hierarchyLabel)), \"(broader|narrower|parent|child|part of|has part|subclass|subproperty|member of|has member|contains|contained in|suborganization|organizational unit|falls within|consists of|composed of)\")) }";
+ const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?hierarchyPredicate","?hierarchyRoot","?hierarchyLabel"],prologue,where:[pattern],limit:2000});
  return {addr,query};
 }
 function inferSubjectIsParent(iri:string,label:string):boolean{
@@ -177,27 +179,29 @@ function discoveredRelationDefinitions(bindings:ReadonlyArray<Record<string,Bind
 }
 
 export function buildTreePerspectiveQueries(queryXml:string,aggregateCards:readonly TreeAggregateCard[]=[],additionalRelations:readonly HierarchyRelationDefinition[]=[]):TreePerspectiveQueries{
- const {prefix,scope,addr}=queryScope(queryXml);
+ const {prologue,scope,addr}=queryScope(queryXml),builder=createSparqlBuilder();
  const relations=[...TREE_HIERARCHY_RELATIONS,...additionalRelations];
  const relationValues=relationValuesFor(relations),hierarchyPath=hierarchyPathFor(relations);
  const relation="{ ?concept ?relation ?related . BIND(true AS ?outgoing) } UNION { ?related ?relation ?concept . BIND(false AS ?outgoing) }";
- const hierarchyQuery=prefix+" SELECT DISTINCT ?concept ?relation ?related ?outgoing ?labelPredicate ?label WHERE { "+scope+
-  " ?focus ("+hierarchyPath+")* ?concept . OPTIONAL { "+relation+" FILTER(?relation IN ("+relationValues+")) }"+
-  " OPTIONAL { ?concept ?labelPredicate ?label . VALUES ?labelPredicate { "+iriValues(labelPredicates)+" } FILTER(LANG(?label) = \"\" || LANGMATCHES(LANG(?label), \"en\")) } }";
- const numericQuery=prefix+" SELECT DISTINCT ?concept ?numericPredicate ?numericValue WHERE { "+scope+
-  " ?focus ("+hierarchyPath+")* ?concept . ?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue)) }";
+ const hierarchyPattern="?focus ("+hierarchyPath+")* ?concept . OPTIONAL { "+relation+" FILTER(?relation IN ("+relationValues+")) }"+
+  " OPTIONAL { ?concept ?labelPredicate ?label . VALUES ?labelPredicate { "+iriValues(labelPredicates)+" } FILTER(LANG(?label) = \"\" || LANGMATCHES(LANG(?label), \"en\")) }";
+ const hierarchyQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?relation","?related","?outgoing","?labelPredicate","?label"],prologue,where:[scope,hierarchyPattern]});
+ const numericQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?numericPredicate","?numericValue"],prologue,where:[scope,"?focus ("+hierarchyPath+")* ?concept . ?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue))"]});
  let aggregateQuery:string|null=null;const aggregateColumns:TreeAggregateColumn[]=[],aggregateErrors=new Map<string,string>();
  if(aggregateCards.length>4)throw new Error("At most four custom aggregate cards are supported.");
- const projections=aggregateCards.flatMap(card=>{try{const column="aggregate"+(aggregateColumns.length+1);aggregateColumns.push({id:card.id,column});return ["("+validateAggregateExpression(card.expression)+" AS ?"+column+")"];}catch(error){aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));return [];}}).join(" ");
- if(projections)aggregateQuery=prefix+" SELECT "+projections+" WHERE { "+scope+" }";
+ const projections=aggregateCards.flatMap(card=>{try{const column="aggregate"+(aggregateColumns.length+1);aggregateColumns.push({id:card.id,column});return ["("+validateAggregateExpression(card.expression)+" AS ?"+column+")"];}catch(error){aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));return [];}});
+ if(projections.length)aggregateQuery=builder.buildQuery({kind:"select",projections,prologue,where:[scope]});
  return {addr,hierarchyQuery,numericQuery,aggregateQuery,aggregateColumns:Object.freeze(aggregateColumns),aggregateErrors};
 }
 export type TreeFeatureAskQueries=Readonly<{addr:string;hierarchyAsk:string;hierarchyKnownAsk:string;webDavAsk:string}>;
 export function buildTreeFeatureAskQueries(queryXml:string):TreeFeatureAskQueries{
- const {prefix,scope,addr}=queryScope(queryXml);
- const hierarchyAsk=prefix+" ASK WHERE { "+scope+" { ?focus ?hierarchyPredicate ?hierarchyRelated } UNION { ?hierarchyRelated ?hierarchyPredicate ?focus } { "+hierarchyPredicateCandidates+" } }";
- const hierarchyKnownAsk=prefix+" ASK WHERE { "+scope+" { ?focus ?hierarchyPredicate ?hierarchyRelated } UNION { ?hierarchyRelated ?hierarchyPredicate ?focus } FILTER(?hierarchyPredicate IN ("+iriValues(TREE_HIERARCHY_RELATIONS.map(item=>item.iri))+")) }";
- const webDavAsk=prefix+" ASK WHERE { "+scope+" { ?focus ?davPredicate ?davObject } UNION { ?davSubject ?davPredicate ?focus } FILTER(REGEX(LCASE(STR(?davPredicate)), \"(^dav:|webdav|/ns/dav#|/ns/ldp#|davcollection|davresource)\") || (isIRI(?davObject) && REGEX(LCASE(STR(?davObject)), \"(^dav:|webdav|/ns/dav#|/ns/ldp#)\"))) }";
+ const {prologue,scope,addr}=queryScope(queryXml),builder=createSparqlBuilder();
+ const connected="{ ?focus ?hierarchyPredicate ?hierarchyRelated } UNION { ?hierarchyRelated ?hierarchyPredicate ?focus }";
+ const hierarchyAsk=builder.buildQuery({kind:"ask",prologue,where:[scope,connected,"{ "+hierarchyPredicateCandidates+" }"]});
+ const hierarchyKnownAsk=builder.buildQuery({kind:"ask",prologue,where:[scope,connected,"FILTER(?hierarchyPredicate IN ("+iriValues(TREE_HIERARCHY_RELATIONS.map(item=>item.iri))+"))"]});
+ const webDavAsk=builder.buildQuery({kind:"ask",prologue,where:[scope,
+  "{ ?focus ?davPredicate ?davObject } UNION { ?davSubject ?davPredicate ?focus }",
+  "FILTER(REGEX(LCASE(STR(?davPredicate)), \"(^dav:|webdav|/ns/dav#|/ns/ldp#|davcollection|davresource)\") || (isIRI(?davObject) && REGEX(LCASE(STR(?davObject)), \"(^dav:|webdav|/ns/dav#|/ns/ldp#)\")))"]});
  return {addr,hierarchyAsk,hierarchyKnownAsk,webDavAsk};
 }
 async function askTreeQuery(addr:string,query:string,signal:AbortSignal,transport:Transport,label:string):Promise<boolean>{
@@ -233,8 +237,8 @@ export async function readTreePerspectiveData(queryXml:string,aggregateCards:rea
  const additionalRelations=discoveredRelationDefinitions(discoveryBindings);
  const relationDefinitions=[...TREE_HIERARCHY_RELATIONS,...additionalRelations];
  const relationValues=iriValues(relationDefinitions.map(item=>item.iri));
- const {prefix,scope,addr}=queryScope(queryXml);
- const focusQuery=prefix+" SELECT DISTINCT ?focus WHERE { "+scope+" }";
+ const {prefix,prologue,scope,addr}=queryScope(queryXml),builder=createSparqlBuilder();
+ const focusQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?focus"],prologue,where:[scope]});
  const focusResult=await selectTreeQuery(addr,focusQuery,signal,transport,"focus resources");
  const focusNodes=new Set<string>();
  for(const row of focusResult.bindings){const iri=row.focus?.value??"";if(validIri(iri))focusNodes.add(iri);}
@@ -248,9 +252,7 @@ export async function readTreePerspectiveData(queryXml:string,aggregateCards:rea
   for(let offset=0;offset<frontier.length;offset+=BATCH_SIZE){
    signal.throwIfAborted();
    const batch=frontier.slice(offset,offset+BATCH_SIZE);
-   const edgeQuery=prefix+" SELECT DISTINCT ?focus ?relation ?related ?outgoing WHERE { VALUES ?focus { "+iriValues(batch)+" } "+
-    " { ?focus ?relation ?related . BIND(true AS ?outgoing) } UNION { ?related ?relation ?focus . BIND(false AS ?outgoing) } "+
-    " FILTER(?relation IN ("+relationValues+")) } LIMIT 50000";
+   const edgeQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?focus","?relation","?related","?outgoing"],prologue,where:["VALUES ?focus { "+iriValues(batch)+" }","{ ?focus ?relation ?related . BIND(true AS ?outgoing) } UNION { ?related ?relation ?focus . BIND(false AS ?outgoing) }","FILTER(?relation IN ("+relationValues+"))"],limit:50000});
    const edgeResult=await selectTreeQuery(addr,edgeQuery,signal,transport,"hierarchy edges");
    if(edgeResult.incomplete){incomplete=true;if(edgeResult.message)incompleteMessages.push(edgeResult.message);}
    for(const row of edgeResult.bindings){
@@ -273,9 +275,7 @@ export async function readTreePerspectiveData(queryXml:string,aggregateCards:rea
  for(let offset=0;offset<conceptList.length;offset+=BATCH_SIZE){
   signal.throwIfAborted();
   const batch=conceptList.slice(offset,offset+BATCH_SIZE);
-  const labelQuery=prefix+" SELECT DISTINCT ?concept ?labelPredicate ?label WHERE { VALUES ?concept { "+iriValues(batch)+" } "+
-   " ?concept ?labelPredicate ?label . VALUES ?labelPredicate { "+iriValues(labelPredicates)+" } "+
-   " FILTER(LANG(?label) = \"\" || LANGMATCHES(LANG(?label), \"en\")) }";
+  const labelQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?labelPredicate","?label"],prologue,where:["VALUES ?concept { "+iriValues(batch)+" }","?concept ?labelPredicate ?label . VALUES ?labelPredicate { "+iriValues(labelPredicates)+" } FILTER(LANG(?label) = \"\" || LANGMATCHES(LANG(?label), \"en\"))"]});
   const labels=await selectTreeQuery(addr,labelQuery,signal,transport,"hierarchy labels");
   if(labels.incomplete){incomplete=true;if(labels.message)incompleteMessages.push(labels.message);}
   for(const row of labels.bindings){
@@ -288,8 +288,7 @@ export async function readTreePerspectiveData(queryXml:string,aggregateCards:rea
  for(let offset=0;offset<conceptList.length;offset+=BATCH_SIZE){
   signal.throwIfAborted();
   const batch=conceptList.slice(offset,offset+BATCH_SIZE);
-  const numericQuery=prefix+" SELECT DISTINCT ?concept ?numericPredicate ?numericValue WHERE { VALUES ?concept { "+iriValues(batch)+" } "+
-   " ?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue)) }";
+  const numericQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?numericPredicate","?numericValue"],prologue,where:["VALUES ?concept { "+iriValues(batch)+" }","?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue))"]});
   const numericResult=await selectTreeQuery(addr,numericQuery,signal,transport,"numeric facets");
   if(numericResult.incomplete){incomplete=true;if(numericResult.message)incompleteMessages.push(numericResult.message);}
   for(const row of numericResult.bindings){

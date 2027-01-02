@@ -10,6 +10,7 @@ import { matchRegisteredOpenApiGet } from "@/lib/openapi-registry";
 import { callOpenApiService } from "@/lib/service-client";
 import { executeServiceXslt, serviceJsonToXml } from "@/lib/maestro-service-xslt";
 import { safeRecordServiceIri } from "@/lib/record-service-discovery-query";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 const SVC = "gttp://ggg.maestro.ecosys/ns/service#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -31,16 +32,15 @@ function envelope(queryXml:string,fctXml:string,args:Record<string,string>,respo
 async function describeOperation(service:string,operation:string,signal?:AbortSignal,operationClockId?:string):Promise<Operation> {
   const ctx=await personalContext();
   const graph=`${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
-  const query=`PREFIX svc: <${SVC}> PREFIX rdf: <${RDF}>
-SELECT ?endpoint ?method ?inputXslt ?outputXslt ?requires ?queryParam ?paramName ?pointer ?bindingFormat WHERE {
-  GRAPH <${graph}> {
-    <${service}> a svc:Service ; svc:operation <${operation}> .
-    <${operation}> svc:endpoint ?endpoint ; svc:method ?method ; svc:inputTransform/rdf:value ?inputXslt ; svc:outputTransform/rdf:value ?outputXslt .
-    OPTIONAL { <${operation}> svc:requires ?requires }
-    OPTIONAL { <${operation}> svc:queryParameter ?queryParam }
-    OPTIONAL { <${operation}> svc:extract ?param . ?param svc:name ?paramName ; svc:pointer ?pointer . OPTIONAL { ?param svc:format ?bindingFormat } }
-  }
-} LIMIT 150`;
+  const query=createSparqlBuilder().buildQuery({kind:"select",projections:["?endpoint","?method","?inputXslt","?outputXslt","?requires","?queryParam","?paramName","?pointer","?bindingFormat"],
+    prefixes:[{prefix:"svc",iri:SVC},{prefix:"rdf",iri:RDF}],
+    where:[`GRAPH <${graph}> {
+      <${service}> a svc:Service ; svc:operation <${operation}> .
+      <${operation}> svc:endpoint ?endpoint ; svc:method ?method ; svc:inputTransform/rdf:value ?inputXslt ; svc:outputTransform/rdf:value ?outputXslt .
+      OPTIONAL { <${operation}> svc:requires ?requires }
+      OPTIONAL { <${operation}> svc:queryParameter ?queryParam }
+      OPTIONAL { <${operation}> svc:extract ?param . ?param svc:name ?paramName ; svc:pointer ?pointer . OPTIONAL { ?param svc:format ?bindingFormat } }
+    }`],limit:150});
   const rows=await selectPersonal(query,ctx,signal,"client-record-service-invocation:describeOperation","view",{tab:"record",ribbon:"session"},undefined,undefined,operationClockId);
   if(!rows.length)throw new Error("Service operation is not described in the personal policy graph.");
   const first=rows[0], op:Operation={uri:operation,endpoint:first.endpoint?.value??"",method:first.method?.value??"",

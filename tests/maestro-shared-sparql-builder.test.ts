@@ -30,6 +30,8 @@ test("shared query builder owns SELECT, ASK, DESCRIBE, compiler prologues and up
   assert.match(select,/^DEFINE sql:signal-void-variables 0\nDEFINE input:grab-seealso <http:\/\/example\.test\/seeAlso>\nPREFIX ex: <https:\/\/example\.test\/ns#>\nSELECT DISTINCT/);
   assert.equal(builder.buildQuery({kind:"ask",where:["?s ?p ?o ."]}),"ASK WHERE {\n  ?s ?p ?o .\n}");
   assert.equal(builder.buildQuery({kind:"describe",describe:"?s",where:["?s ?p ?o ."]}),"DESCRIBE ?s WHERE {\n  ?s ?p ?o .\n}");
+  const datasetQuery=builder.buildQuery({kind:"select",projections:["?s"],from:["<https://example.test/g>"],where:["?s ?p ?o ."]});
+  assert.ok(datasetQuery.includes("FROM <https://example.test/g>"));
   assert.match(builder.buildQuery({kind:"update",insertData:'GRAPH <https://example.test/g> { <https://example.test/s> <https://example.test/p> "v" }',where:[]}),/^INSERT DATA/);
   assert.equal(builder.buildQuery({kind:"update",clearGraph:"<https://example.test/g>",where:[]}),"CLEAR GRAPH <https://example.test/g>");
   assert.throws(()=>builder.buildQuery({kind:"select",projections:["?s"],prologue:["SELECT * WHERE {}"],where:[]}),/Invalid SPARQL compiler prologue/);
@@ -79,7 +81,7 @@ test("remaining generated query families compose through the shared builder",()=
   assert.match(listValuesProjectionSparql([{value:target+"/s",type:"uri"}],[{property:"https://example.test/p",direction:"forward"}],target),/^SELECT/);
   const native=makeNodeAnalyticsQuery({uris:[target+"/s"],predicate:"https://example.test/p",metric:"pagerank",graph:target,direction:"property",nativeEnabled:true});
   assert.ok(native);
-  assert.match(native,/FROM <https:\\/\\/user\\.example\\/ods\\/home\\/acme\\/query\\/graph>/);
+  assert.ok(native?.includes("FROM <"+target+">"));
 
 });
 
@@ -91,7 +93,6 @@ test("application-generated query modules no longer serialize whole SPARQL docum
     "src/lib/paged-rdf-archive.ts","src/lib/personal-graph-index.ts","src/lib/approval-update.ts",
     "src/lib/server-metadata.ts","src/lib/predicate-synset.ts","src/lib/client-otc-runner.ts","src/lib/client-rdf-ingest.ts",
     "src/lib/provider-shape.ts","src/lib/shacl-shape-batch.ts","src/lib/client-otc-discovery.ts","src/lib/client-query-shacl.ts",
-    "src/lib/client-personal-sparql.ts","src/lib/overview-node-metrics.ts","src/lib/list-values-inspector.ts",
     "src/lib/client-personal-sparql.ts","src/lib/overview-node-metrics.ts","src/lib/list-values-inspector.ts",
   ];
   for(const path of modules){

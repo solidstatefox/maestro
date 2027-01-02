@@ -19,7 +19,8 @@ export type SparqlBuilderOrder = Readonly<{expression:string;direction:"ASC"|"DE
 
 export type SparqlQueryPrefix = Readonly<{prefix:string;iri:string}>;
 export type SparqlQueryPlan = Readonly<{
-  kind:"select"|"ask"|"update";
+  kind:"select"|"ask"|"describe"|"update";
+  describe?:string;
   where:readonly string[];
   projections?:readonly string[];
   distinct?:boolean;
@@ -137,8 +138,10 @@ function safeVariable(value:string):string {
 function serializeQueryPlan(plan:SparqlQueryPlan):string {
   if(plan.kind==="select"&&(!plan.projections?.length||plan.projections.some(value=>!value.trim())))
     throw new Error("SPARQL SELECT requires at least one projection.");
-  if(plan.kind==="ask"&&(plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))
-    throw new Error("SPARQL ASK does not accept SELECT modifiers.");
+  if((plan.kind==="ask"||plan.kind==="describe")&&(plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))
+    throw new Error(`SPARQL ${plan.kind.toUpperCase()} does not accept SELECT modifiers.`);
+  if(plan.kind==="describe"&&(!plan.describe?.trim()||/[\\r\\n]/.test(plan.describe)))
+    throw new Error("SPARQL DESCRIBE requires one target term.");
   if(plan.kind==="update"&&(!plan.delete&&!plan.insert||plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))
     throw new Error("SPARQL UPDATE requires DELETE or INSERT patterns and does not accept SELECT modifiers.");
   for(const value of [plan.limit,plan.offset]) if(value!==undefined&&(!Number.isSafeInteger(value)||value<0))
@@ -167,7 +170,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
     if(plan.insert)lines.push("INSERT {\n  "+plan.insert+"\n}");
     lines.push("WHERE {\n  "+plan.where.join("\n  ")+"\n}");
   }else{
-    const head=plan.kind==="ask"?"ASK":"SELECT "+(plan.distinct?"DISTINCT ":"")+plan.projections!.join(" ");
+    const head=plan.kind==="ask"?"ASK":plan.kind==="describe"?"DESCRIBE "+plan.describe:"SELECT "+(plan.distinct?"DISTINCT ":"")+plan.projections!.join(" ");
     lines.push(head+" WHERE {\n  "+plan.where.join("\n  ")+"\n}");
     if(plan.groupBy?.length)lines.push("GROUP BY "+plan.groupBy.join(" "));
     if(plan.orderBy?.length)lines.push("ORDER BY "+plan.orderBy.join(" "));

@@ -580,44 +580,37 @@ function isolateExistentialConstraints(query: SparqlSelectQuery): SparqlSelectQu
 function serializeSparqlQuery(document: SparqlDocument, optimize = true, includePrologue = true): string {
   const iriContext = document.iriContext;
   const query = optimize ? isolateExistentialConstraints(propagateMandatoryIris(document.query)) : document.query;
-  const lines = query.directives.map((directive) => `DEFINE ${directive.name} ${directive.raw ? directive.value : serializeTerm(literalTerm(directive.value), iriContext)}`);
-  // SPARQL 1.1 requires parenthesized SELECT expressions with AS aliases.
-  // SAMPLE(...) aggregates remain supported for explicit badge projections;
-  // ordinary FCT lists no longer add ancestry aggregation.
-  const projection = query.projections.map((item) => item.as
-    ? `(${serializeExpression(item.expression, iriContext)} AS ${serializeTerm(item.as, iriContext)})`
-    : serializeExpression(item.expression, iriContext)).join("\n       ");
-  if (query.kind === "describe") {
-    if (!query.describe) throw new Error("A DESCRIBE query requires a target term.");
-    lines.push(`DESCRIBE ${serializeTerm(query.describe, iriContext)}`);
-  } else if (query.kind === "ask") {
-    lines.push("ASK");
-  } else {
-    lines.push(`SELECT${query.distinct ? " DISTINCT" : ""} ${projection}`);
-  }
-  lines.push("WHERE {");
-  lines.push(serializePatterns(query.where, 1, iriContext));
-  lines.push("}");
-  if (query.groupBy?.length) lines.push(`GROUP BY ${query.groupBy.map(expression => `(${serializeExpression(expression, iriContext)})`).join(" ")}`);
-  if (query.orderBy?.length) lines.push(`ORDER BY ${query.orderBy.map((item) => `${item.direction} (${serializeExpression(item.expression, iriContext)})`).join(" ")}`);
-  if (query.limit !== undefined) lines.push(`LIMIT ${query.limit}`);
-  if (query.offset !== undefined) lines.push(`OFFSET ${query.offset}`);
-  const directiveLines = lines.splice(0, query.directives.length);
-  const body = lines.join("\n");
+  // The FCT-specific AST owns RDF/SPARQL pattern semantics; the shared builder
+  // owns complete query-document serialization for every Graph Server.
+  const builder=createSparqlBuilder();
+  const projections=query.projections.map(item=>item.as
+    ? `(${serializeExpression(item.expression,iriContext)} AS ${serializeTerm(item.as,iriContext)})`
+    : serializeExpression(item.expression,iriContext));
+  const where=serializePatterns(query.where,0,iriContext);
+  const groupBy=query.groupBy?.map(expression=>`(${serializeExpression(expression,iriContext)})`);
+  const orderBy=query.orderBy?.map(item=>`${item.direction} (${serializeExpression(item.expression,iriContext)})`);
+  const prefixSource=[projections.join("\\n"),where,groupBy?.join(" "),orderBy?.join(" ")].filter(Boolean).join("\\n");
   // The context tracks CURIEs emitted while serializing the complete AST.
-  // Prefixes can be discovered while examining candidate expressions or
-  // datatype metadata that is not ultimately serialized. Emit only QNames
-  // present in the final query body, excluding literals and IRI references.
-  const serializedPrefixes = new Set(iriContext.collectExpressionPrefixes(body));
-  // Every Virtuoso BIF QName must carry the canonical schema namespace,
-  // including functions used by projections without bif:contains.
-  const hasVirtuosoBif = /\bbif:[A-Za-z_][A-Za-z0-9_]*/i.test(body);
+  // Emit only QNames present in the final query, excluding literals and IRIs.
+  const serializedPrefixes = new Set(iriContext.collectExpressionPrefixes(prefixSource));
+  const hasVirtuosoBif = /\\bbif:[A-Za-z_][A-Za-z0-9_]*/i.test(prefixSource);
   const declarations = { ...iriContext.declarations(), ...(hasVirtuosoBif ? { bif: "http://www.openlinksw.com/schemas/bif#" } : {}) };
-  const prologue = Object.entries(declarations)
+  const prefixes = includePrologue ? Object.entries(declarations)
     .filter(([prefix]) => serializedPrefixes.has(prefix) || (prefix === "bif" && hasVirtuosoBif))
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([prefix, namespace]) => `PREFIX ${prefix}: <${namespace}>`);
-  return [...directiveLines, ...(includePrologue ? prologue : []), body].filter(Boolean).join("\n");
+    .map(([prefix, iri]) => ({prefix,iri})) : [];
+  return builder.buildQuery({
+    kind:query.kind==="describe"?"describe":query.kind,
+    ...(query.kind==="describe"&&query.describe?{describe:serializeTerm(query.describe,iriContext)}:{}),
+    ...(query.kind==="select"?{projections,distinct:query.distinct}:{}),
+    directives:query.directives,
+    prefixes,
+    where:[where],
+    ...(groupBy?.length?{groupBy}:{}),
+    ...(orderBy?.length?{orderBy}:{}),
+    ...(query.limit!==undefined?{limit:query.limit}:{}),
+    ...(query.offset!==undefined?{offset:query.offset}:{}),
+  });
 }
 
 function asArray<T>(value: T | T[] | undefined): T[] {

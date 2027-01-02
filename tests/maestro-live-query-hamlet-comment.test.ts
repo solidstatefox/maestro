@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctSparql } from "../src/lib/fct-sparql-translator";
 
 const queryXml = `<?xml version="1.0" encoding="UTF-8"?>
 <query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" version="0.8" addr="@https://query-next.wikidata.org/sparql" id="a" ctr="k" uctr="a" rctr="f" inference="" same-as="SAME_AS_OFF" ifp="IFP_OFF" sponger="off" sponger-on="describe">
@@ -9,7 +9,7 @@ const queryXml = `<?xml version="1.0" encoding="UTF-8"?>
 </query>`;
 
 test("target ?a root LIST filters the label value while projecting the root resource", () => {
-  const compiled = compileFctXmlToSparql(queryXml, undefined, false, false, false, false, undefined, "en");
+  const compiled = buildFctSparql(queryXml, undefined, false, false, false, false, undefined, "en");
   assert.equal(compiled.target, "?a");
   assert.match(compiled.query, /LANG\(\?i\)/);
   assert.doesNotMatch(compiled.query, /LANG\(\?a\)/);

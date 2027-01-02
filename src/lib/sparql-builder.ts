@@ -1,4 +1,3 @@
-import { renderPattern, type SparqlGroupPattern } from "./sparql-patterns";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { getActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderMethod, type SparqlBuilderSortMetadata } from "./sparql-builder-catalogue-store";
 import { isKnownVirtuosoInferenceRuleSet } from "./virtuoso-inference-candidates";
@@ -28,7 +27,7 @@ export type SparqlQueryPlan = Readonly<{
   from?:readonly string[];
   /** Typed patterns are preferred. Strings remain only for callers not yet migrated;
    * tests/maestro-sparql-raw-ratchet.test.ts keeps their number from growing. */
-  where:readonly (string|SparqlGroupPattern)[];
+  where:readonly string[];
   projections?:readonly string[];
   distinct?:boolean;
   groupBy?:readonly string[];
@@ -151,7 +150,7 @@ function safeVariable(value:string):string {
 }
 
 function serializeQueryPlan(plan:SparqlQueryPlan, options:{supportsDescendingOrder:boolean;supportsIriRank:boolean}):string {
-  const where=plan.where.map(item=>typeof item==="string"?item:renderPattern(item));
+  const where=plan.where;
   if(plan.kind==="select"&&(!plan.projections?.length||plan.projections.some(value=>!value.trim())))
     throw new Error("SPARQL SELECT requires at least one projection.");
   if((plan.kind==="ask"||plan.kind==="describe")&&(plan.projections?.length||plan.groupBy?.length||plan.having||plan.extensions?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))

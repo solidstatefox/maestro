@@ -90,22 +90,23 @@ export type CompiledFctQuery = {
  * forms. Query generation must go through serializeSparqlQuery(); compiler
  * code must not assemble SPARQL text fragments itself.
  */
-type SparqlTerm =
+export type SparqlTerm =
   | { kind: "variable"; name: string }
   | { kind: "iri"; value: string }
   | { kind: "literal"; value: string; language?: string; datatype?: SparqlTerm }
   | { kind: "raw-term"; value: string };
 
-type SparqlExpression =
+export type SparqlExpression =
   | { kind: "term"; term: SparqlTerm }
   | { kind: "binary"; operator: string; left: SparqlExpression; right: SparqlExpression; diagnosticCallerId?: string }
   | { kind: "function"; name: string; args: SparqlExpression[] }
   | { kind: "aggregate"; name: "COUNT" | "SAMPLE" | "MAX" | "SUM"; distinct: boolean; expression: SparqlExpression }
   | { kind: "in"; value: SparqlExpression; options: SparqlTerm[] };
 
-type SparqlPattern =
+export type SparqlPattern =
   | { kind: "triple"; subject: SparqlTerm; predicate: SparqlTerm; object: SparqlTerm; options?: SparqlDirective[] }
   | { kind: "path"; subject: SparqlTerm; predicate: SparqlTerm; modifier: "*"; object: SparqlTerm }
+  | { kind: "property-path"; subject: SparqlTerm; steps: readonly { iri: string; inverse: boolean }[]; modifier: "*" | "+"; object: SparqlTerm }
   | { kind: "bind"; expression: SparqlExpression; as: SparqlTerm }
   | { kind: "full-text"; value: SparqlTerm; search: SparqlTerm }
   | { kind: "filter"; expression: SparqlExpression; mandatoryIriEquality?: true; diagnosticCallerId?: string }
@@ -178,6 +179,27 @@ const variable = (name: string): SparqlTerm => ({ kind: "variable", name: name.r
 const iriTerm = (value: string): SparqlTerm => ({ kind: "iri", value });
 const literalTerm = (value: string, language?: string, datatype?: SparqlTerm): SparqlTerm => ({ kind: "literal", value, ...(language ? { language } : {}), ...(datatype ? { datatype } : {}) });
 const termExpr = (term: SparqlTerm): SparqlExpression => ({ kind: "term", term });
+export type SparqlExpr = SparqlExpression;
+export type SparqlGroupPattern = SparqlPattern;
+export type SparqlPath = Readonly<{kind:"any-path";iris:readonly SparqlTerm[]}> | Readonly<{kind:"one-or-more";iri:SparqlTerm}>;
+export const literal = (value:string|boolean):SparqlExpression => termExpr(literalTerm(String(value)));
+export const call = (name:string,...args:SparqlExpression[]):SparqlExpression => ({kind:"function",name,args});
+export const filter = (expression:SparqlExpression):SparqlPattern => ({kind:"filter",expression});
+export const bind = (expression:SparqlExpression,as:SparqlTerm):SparqlPattern => ({kind:"bind",expression,as});
+export const values = (target:SparqlTerm,terms:readonly SparqlTerm[]):SparqlPattern => ({kind:"values",variable:target,values:[...terms]});
+export const optional = (...patterns:SparqlPattern[]):SparqlPattern => ({kind:"optional",patterns});
+export const union = (...branches:SparqlPattern[][]):SparqlPattern => ({kind:"union",branches});
+export function triple(subject:SparqlTerm,predicate:SparqlTerm|SparqlPath,object:SparqlTerm):SparqlPattern {
+ if("kind" in predicate && predicate.kind==="any-path") return {kind:"property-path",subject,steps:predicate.iris.flatMap(item=>[{iri:(item as Extract<SparqlTerm,{kind:"iri"}>).value,inverse:false},{iri:(item as Extract<SparqlTerm,{kind:"iri"}>).value,inverse:true}]),modifier:"*",object};
+ if("kind" in predicate && predicate.kind==="one-or-more") return {kind:"property-path",subject,steps:[{iri:(predicate.iri as Extract<SparqlTerm,{kind:"iri"}>).value,inverse:false}],modifier:"+",object};
+ return {kind:"triple",subject,predicate:predicate as SparqlTerm,object};
+}
+export const fctVariable = variable;
+export const fctIri = iriTerm;
+export const fctLiteral = literalTerm;
+export const fctBinary = binary;
+export const fctIn = (value:SparqlExpression,options:readonly SparqlTerm[]):SparqlExpression => ({kind:"in",value,options:[...options]});
+
 const binary = (operator: string, left: SparqlExpression, right: SparqlExpression): SparqlExpression => ({ kind: "binary", operator, left, right });
 
 /** Parse producer-supplied SPARQL ORDER BY expressions.
@@ -430,6 +452,10 @@ class SparqlFilter {
   }
 }
 
+export function serializeFctPatterns(patterns: readonly SparqlPattern[], iriContext: FctIriContext = createFctIriContext()): string {
+  return serializePatterns(patterns, 0, iriContext);
+}
+
 function serializePatterns(patterns: readonly SparqlPattern[], depth = 0, iriContext: FctIriContext = createFctIriContext()): string {
   const lines: string[] = [];
   let filters = new SparqlFilter();
@@ -460,6 +486,11 @@ function serializePattern(pattern: SparqlPattern, depth = 0, iriContext: FctIriC
       return `${indent}${serializeTerm(pattern.subject, iriContext)} ${serializeTerm(pattern.predicate, iriContext)} ${serializeTerm(pattern.object, iriContext)}${options} .`;
     }
     case "path": return `${indent}${serializeTerm(pattern.subject, iriContext)} ${serializeTerm(pattern.predicate, iriContext)}${pattern.modifier} ${serializeTerm(pattern.object, iriContext)} .`;
+    case "property-path": {
+      if (!pattern.steps.length) throw new Error("A SPARQL property path requires at least one step.");
+      const path = pattern.steps.map(step => (step.inverse ? "^" : "") + serializeTerm(iriTerm(step.iri), iriContext)).join("|");
+      return `${indent}${serializeTerm(pattern.subject, iriContext)} (${path})${pattern.modifier} ${serializeTerm(pattern.object, iriContext)} .`;
+    }
     case "bind": return `${indent}BIND(${serializeExpression(pattern.expression, iriContext)} AS ${serializeTerm(pattern.as, iriContext)})`;
     case "full-text": return `${indent}${serializeTerm(pattern.value, iriContext)} bif:contains ${serializeTerm(pattern.search, iriContext)} .`;
     case "filter": return `${indent}FILTER ${serializeExpression(pattern.expression, iriContext)}`;

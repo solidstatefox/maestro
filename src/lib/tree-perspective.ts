@@ -1,5 +1,5 @@
-import {createSparqlBuilder} from "./sparql-builder";
-import {bind,binary,call,filter,iri,isIn,literal,optional,triple,union,values,variable,type SparqlExpr,type SparqlGroupPattern} from "./sparql-patterns";
+import {createSparqlBuilder, type SparqlBuilder, type SparqlQueryPlan} from "./sparql-builder";
+import {bind, fctBinary as binary, call, filter, fctIri as iri, fctIn as isIn, literal, optional, triple, union, values, fctVariable as variable, serializeFctPatterns, type SparqlExpr, type SparqlGroupPattern} from "./fct-sparql-translator";
 import {getCachedGraphServerCompilerProfile} from "./graph-server-compiler-profile-cache";
 import {compileFctScopeToSparql} from "./fct-sparql-translator";
 import {splitCompiledSelect} from "./provider-fct-context";
@@ -58,6 +58,10 @@ const labelPriority=new Map<string,number>(labelPredicates.map((iri,index)=>[iri
 const freezeMap=<K,V>(map:Map<K,V>)=>map as ReadonlyMap<K,V>;
 const iris=(list:readonly string[])=>list.map(iri);
 const RDFS_LABEL=iri(RDFS+"label"),SUB_PROPERTY_OF=iri(RDFS+"subPropertyOf");
+type TreeQueryPlan = Omit<SparqlQueryPlan,"where"> & {where:readonly SparqlGroupPattern[]};
+function buildTreeQuery(builder:SparqlBuilder,plan:TreeQueryPlan):string {
+ return buildTreeQuery(builder,{...plan,where:[serializeFctPatterns(plan.where as import("./fct-sparql-translator").SparqlPattern[])]});
+}
 const HIERARCHY_IRIS=iris(TREE_HIERARCHY_RELATIONS.map(item=>item.iri));
 const hierarchyPathFor=(relations:readonly HierarchyRelationDefinition[])=>({kind:"any-path" as const,iris:iris([...relations.map(item=>item.iri),...metadataRelations.filter(item=>item!==RDF+"type")])});
 const HIERARCHY_LABEL_WORDS="(broader|narrower|parent|child|part of|has part|subclass|subproperty|member of|has member|contains|contained in|suborganization|organizational unit|falls within|consists of|composed of)";
@@ -164,14 +168,14 @@ function queryScope(queryXml:string){
  if(!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))throw new Error("The active FCT view must focus resources.");
  const {prefix,where}=splitCompiledSelect(compiled.query);
  const prologue=prefix.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
- const scope:SparqlGroupPattern={kind:"subquery",distinct:true,projections:[{from:variable(compiled.target),as:variable("focus")}],compiledWhere:where};
+ const scope:SparqlGroupPattern={kind:"raw-pattern",value:"{ SELECT DISTINCT ("+`?${compiled.target.slice(1)}`+" AS ?focus) WHERE { "+where+" } }"};
  return {prologue,scope,addr,builder:createSparqlBuilder(profile)};
 }
 export type TreeHierarchyDiscoveryQuery=Readonly<{addr:string;query:string}>;
 export function buildTreeHierarchyDiscoveryQuery(queryXml:string):TreeHierarchyDiscoveryQuery{
  const {prologue,addr,builder}=queryScope(queryXml);
  const pattern=union(subPropertyBranch("hierarchyPredicate","hierarchyRoot"),hierarchyLabelBranch("hierarchyPredicate","hierarchyLabel"));
- const query=builder.buildQuery({kind:"select",distinct:true,projections:["?hierarchyPredicate","?hierarchyRoot","?hierarchyLabel"],prologue,where:[pattern],limit:2000});
+ const query=buildTreeQuery(builder,{kind:"select",distinct:true,projections:["?hierarchyPredicate","?hierarchyRoot","?hierarchyLabel"],prologue,where:[pattern],limit:2000});
  return {addr,query};
 }
 function inferSubjectIsParent(iri:string,label:string):boolean{
@@ -195,15 +199,15 @@ export function buildTreePerspectiveQueries(queryXml:string,aggregateCards:reado
  const relations=[...TREE_HIERARCHY_RELATIONS,...additionalRelations];
  const relationIris=iris([...relations.map(item=>item.iri),...metadataRelations]),path=hierarchyPathFor(relations);
  const reachable=triple(variable("focus"),path,variable("concept"));
- const hierarchyQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?relation","?related","?outgoing","?labelPredicate","?label"],prologue,where:[scope,reachable,
+ const hierarchyQuery=buildTreeQuery(builder,{kind:"select",distinct:true,projections:["?concept","?relation","?related","?outgoing","?labelPredicate","?label"],prologue,where:[scope,reachable,
   optional(eitherDirection("concept"),filter(isIn(variable("relation"),relationIris))),
   optional(triple(variable("concept"),variable("labelPredicate"),variable("label")),values(variable("labelPredicate"),iris(labelPredicates)),englishOrUntagged("label"))]});
- const numericQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?numericPredicate","?numericValue"],prologue,where:[scope,reachable,
+ const numericQuery=buildTreeQuery(builder,{kind:"select",distinct:true,projections:["?concept","?numericPredicate","?numericValue"],prologue,where:[scope,reachable,
   triple(variable("concept"),variable("numericPredicate"),variable("numericValue")),filter(call("isNumeric",variable("numericValue")))]});
  let aggregateQuery:string|null=null;const aggregateColumns:TreeAggregateColumn[]=[],aggregateErrors=new Map<string,string>();
  if(aggregateCards.length>4)throw new Error("At most four custom aggregate cards are supported.");
  const projections=aggregateCards.flatMap(card=>{try{const column="aggregate"+(aggregateColumns.length+1);aggregateColumns.push({id:card.id,column});return ["("+validateAggregateExpression(card.expression)+" AS ?"+column+")"];}catch(error){aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));return [];}});
- if(projections.length)aggregateQuery=builder.buildQuery({kind:"select",projections,prologue,where:[scope]});
+ if(projections.length)aggregateQuery=buildTreeQuery(builder,{kind:"select",projections,prologue,where:[scope]});
  return {addr,hierarchyQuery,numericQuery,aggregateQuery,aggregateColumns:Object.freeze(aggregateColumns),aggregateErrors};
 }
 export type TreeFeatureAskQueries=Readonly<{addr:string;hierarchyAsk:string;hierarchyKnownAsk:string;webDavAsk:string}>;
@@ -212,7 +216,7 @@ export function buildTreeFeatureAskQueries(queryXml:string):TreeFeatureAskQuerie
  const connected=(predicate:string,subjectEnd:string,objectEnd:string)=>union(
   [triple(variable("focus"),variable(predicate),variable(objectEnd))],
   [triple(variable(subjectEnd),variable(predicate),variable("focus"))]);
- const ask=(...patterns:SparqlGroupPattern[])=>builder.buildQuery({kind:"ask",prologue,where:[scope,...patterns]});
+ const ask=(...patterns:SparqlGroupPattern[])=>buildTreeQuery(builder,{kind:"ask",prologue,where:[scope,...patterns]});
  const hierarchyEdge=connected("hierarchyPredicate","hierarchyRelated","hierarchyRelated");
  const hierarchyAsk=ask(hierarchyEdge,union(
   [values(variable("hierarchyPredicate"),HIERARCHY_IRIS)],
@@ -259,7 +263,7 @@ export async function readTreePerspectiveData(queryXml:string,aggregateCards:rea
  const relationDefinitions=[...TREE_HIERARCHY_RELATIONS,...additionalRelations];
  const relationIris=iris(relationDefinitions.map(item=>item.iri));
  const {prologue,scope,addr,builder}=queryScope(queryXml);
- const focusQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?focus"],prologue,where:[scope]});
+ const focusQuery=buildTreeQuery(builder,{kind:"select",distinct:true,projections:["?focus"],prologue,where:[scope]});
  const focusResult=await selectTreeQuery(addr,focusQuery,signal,transport,"focus resources");
  const focusNodes=new Set<string>();
  for(const row of focusResult.bindings){const iri=row.focus?.value??"";if(validIri(iri))focusNodes.add(iri);}
@@ -273,7 +277,7 @@ export async function readTreePerspectiveData(queryXml:string,aggregateCards:rea
   for(let offset=0;offset<frontier.length;offset+=BATCH_SIZE){
    signal.throwIfAborted();
    const batch=frontier.slice(offset,offset+BATCH_SIZE);
-   const edgeQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?focus","?relation","?related","?outgoing"],prologue,where:[values(variable("focus"),iris(batch)),eitherDirection("focus"),filter(isIn(variable("relation"),relationIris))],limit:50000});
+   const edgeQuery=buildTreeQuery(builder,{kind:"select",distinct:true,projections:["?focus","?relation","?related","?outgoing"],prologue,where:[values(variable("focus"),iris(batch)),eitherDirection("focus"),filter(isIn(variable("relation"),relationIris))],limit:50000});
    const edgeResult=await selectTreeQuery(addr,edgeQuery,signal,transport,"hierarchy edges");
    if(edgeResult.incomplete){incomplete=true;if(edgeResult.message)incompleteMessages.push(edgeResult.message);}
    for(const row of edgeResult.bindings){
@@ -296,7 +300,7 @@ export async function readTreePerspectiveData(queryXml:string,aggregateCards:rea
  for(let offset=0;offset<conceptList.length;offset+=BATCH_SIZE){
   signal.throwIfAborted();
   const batch=conceptList.slice(offset,offset+BATCH_SIZE);
-  const labelQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?labelPredicate","?label"],prologue,where:[values(variable("concept"),iris(batch)),triple(variable("concept"),variable("labelPredicate"),variable("label")),values(variable("labelPredicate"),iris(labelPredicates)),englishOrUntagged("label")]});
+  const labelQuery=buildTreeQuery(builder,{kind:"select",distinct:true,projections:["?concept","?labelPredicate","?label"],prologue,where:[values(variable("concept"),iris(batch)),triple(variable("concept"),variable("labelPredicate"),variable("label")),values(variable("labelPredicate"),iris(labelPredicates)),englishOrUntagged("label")]});
   const labels=await selectTreeQuery(addr,labelQuery,signal,transport,"hierarchy labels");
   if(labels.incomplete){incomplete=true;if(labels.message)incompleteMessages.push(labels.message);}
   for(const row of labels.bindings){
@@ -309,7 +313,7 @@ export async function readTreePerspectiveData(queryXml:string,aggregateCards:rea
  for(let offset=0;offset<conceptList.length;offset+=BATCH_SIZE){
   signal.throwIfAborted();
   const batch=conceptList.slice(offset,offset+BATCH_SIZE);
-  const numericQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?numericPredicate","?numericValue"],prologue,where:[values(variable("concept"),iris(batch)),triple(variable("concept"),variable("numericPredicate"),variable("numericValue")),filter(call("isNumeric",variable("numericValue")))]});
+  const numericQuery=buildTreeQuery(builder,{kind:"select",distinct:true,projections:["?concept","?numericPredicate","?numericValue"],prologue,where:[values(variable("concept"),iris(batch)),triple(variable("concept"),variable("numericPredicate"),variable("numericValue")),filter(call("isNumeric",variable("numericValue")))]});
 const numericResult=await selectTreeQuery(addr,numericQuery,signal,transport,"numeric facets");
   if(numericResult.incomplete){incomplete=true;if(numericResult.message)incompleteMessages.push(numericResult.message);}
   for(const row of numericResult.bindings){

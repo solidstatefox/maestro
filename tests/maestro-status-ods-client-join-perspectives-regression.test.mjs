@@ -55,13 +55,13 @@ function statusHarness({match=['urn:A','urn:C'],incomplete=false, headerIncomple
     },
     '@/lib/fct-status-projection': {cloneFctListStatusView:() => '<query><view type="list-status"/></query>'},
     '@/lib/fct-query-clone': {withFctQueryExecutionAddress:(query, addr) => query},
-    '@/lib/fct-sparql-translator': {compileFctXmlToSparql:() => ({})},
+    '@/lib/fct-sparql-translator': {buildFctSparql:() => ({})},
     '@/lib/client-provider-provenance': {isClientQueryBookmarked:async()=>true},
     '@/lib/upstream-error': {describeUpstreamError:()=>'',sanitizeUpstreamDiagnostic:x=>x},
     '@/canvas/utils/fct-response': {parseFctResponse:()=>({}),parseListValuesXml:()=>new Map(),mergeValuesQueryClone:()=>''},
   };
   // Compile an actual VALUES-headed source projection for the test transport.
-  mocks['@/lib/fct-sparql-translator'].compileFctXmlToSparql = (...args) => {
+  mocks['@/lib/fct-sparql-translator'].buildFctSparql = (...args) => {
     const candidates=args[8];compilations.push(candidates);
     return {view:'list-status',query:`SELECT DISTINCT (?s1 AS ?c1) WHERE { VALUES ?s1 { ${candidates.map(uri=>`<${uri}>`).join(' ')} } ?s1 ?p ?o . }`};
   };
@@ -158,7 +158,7 @@ test('fullscreen Wand renders inline semantic groups without the old top selecti
 test('Status inspector previews the direct remote population query, not a federated ODS query', () => {
   const widget = read('src/canvas/left/status-widget.tsx');
   const effect = widget.slice(widget.indexOf('  // The inspector must show'), widget.indexOf('  // Checked statuses belong'));
-  assert.match(effect, /compileFctXmlToSparql\(inspectorXml\)/);
+  assert.match(effect, /buildFctSparql\(inspectorXml\)/);
   assert.match(effect, /addr:tree\.attributes\.addr/);
   assert.doesNotMatch(effect, /defaultStatusAddr|executionEndpoint|personalContext|kind: "service"/);
 });

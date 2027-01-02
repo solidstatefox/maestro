@@ -129,9 +129,9 @@ type FctValueReferenceResolver = {
   ancestors?: ReadonlySet<string>;
 };
 
-type SparqlProjection = { expression: SparqlExpression; as?: SparqlTerm };
-type SparqlOrder = { expression: SparqlExpression; direction: "ASC" | "DESC" };
-type SparqlDirective = SparqlBuilderDirective;
+export type SparqlProjection = { expression: SparqlExpression; as?: SparqlTerm };
+export type SparqlOrder = { expression: SparqlExpression; direction: "ASC" | "DESC" };
+export type SparqlDirective = SparqlBuilderDirective;
 export type SparqlSelectQuery = {
   kind: "select" | "describe" | "ask";
   describe?: SparqlTerm;
@@ -195,19 +195,19 @@ export function triple(subject:SparqlTerm,predicate:SparqlTerm|SparqlPath,object
  return {kind:"triple",subject,predicate:predicate as SparqlTerm,object};
 }
 export function fctVariable(name:string):SparqlTerm {
- const bare=name.replace(/^\\?/,"");
+ const bare=name.replace(/^\?/,"");
  if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(bare))throw new Error("Invalid SPARQL variable name.");
  return variable(bare);
 }
 export function fctIri(value:string):SparqlTerm {
- if(!/^[A-Za-z][A-Za-z0-9+.-]*:[^<>"{}|^`\\\\\\u0000-\\u0020]*$/.test(value))throw new Error("Invalid SPARQL IRI.");
+ if(!isSafeAbsoluteIri(value))throw new Error("Invalid SPARQL IRI.");
  return iriTerm(value);
 }
 export const fctLiteral = literalTerm;
-export const fctBinary = binary;
 export const fctIn = (value:SparqlExpression,options:readonly SparqlTerm[]):SparqlExpression => ({kind:"in",value,options:[...options]});
 
 const binary = (operator: string, left: SparqlExpression, right: SparqlExpression): SparqlExpression => ({ kind: "binary", operator, left, right });
+export const fctBinary = binary;
 
 /** Parse producer-supplied SPARQL ORDER BY expressions.
  * sort-asc/sort-desc are an opaque producer contract: the compiler does not

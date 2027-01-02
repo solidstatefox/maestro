@@ -157,7 +157,7 @@ export async function loadSharedUriLabels(args: { addr: string; uris: readonly s
     predicates,
     preferredLanguage: requestedLanguages.length ? requestedLanguages.join(",") : "en",
   });
-  const query = 'SELECT ?s ?p ?label WHERE { VALUES ?s { ' + safe.map(uri => '<' + uri + '>').join(' ') + ' } ' + labelPattern + ' } ORDER BY STR(?s)';
+  const query=builder.buildQuery({kind:"select",projections:["?s","?p","?label"],where:[`VALUES ?s { ${safe.map(uri => `<${uri}>`).join(" ")} }`,labelPattern],orderBy:["STR(?s)"]});
   const response = await fetch('/proxy/api/sparql', { method:'POST', cache:'no-store', signal:args.signal, headers:{'Content-Type':'application/json','x-maestro-language':args.preferredLanguage}, body:JSON.stringify({addr:args.addr,query}) });
   if (!response.ok) return;
   const data = await response.json() as {results?:{bindings?:Array<Record<string,{type:string;value:string;[key:string]:unknown}>>}};

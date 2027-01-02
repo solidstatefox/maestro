@@ -92,13 +92,12 @@ export async function readShaclShapeTriples(shapeUri: string, request: Request):
   const shapesGraph = getShapesGraph(request);
   if (!goodIri(shapesGraph)) throw new Error("Invalid personal SHACL graph IRI.");
   const max = 5000;
-  const sparql = `PREFIX sh: <${SH}> PREFIX rdf: <${RDF}>
-SELECT DISTINCT ?s ?p ?o WHERE {
-  GRAPH <${shapesGraph}> {
-    <${shapeUri}> (sh:property|sh:in|sh:or|sh:and|sh:xone|sh:not|sh:node|sh:qualifiedValueShape|sh:path|sh:alternativePath|sh:inversePath|sh:zeroOrMorePath|sh:oneOrMorePath|sh:zeroOrOnePath|rdf:first|rdf:rest)* ?s .
-    ?s ?p ?o .
-  }
-} LIMIT ${max + 1}`;
+  const sparql=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?s","?p","?o"],
+    prefixes:[{prefix:"sh",iri:SH},{prefix:"rdf",iri:RDF}],
+    where:[`GRAPH <${shapesGraph}> {
+      <${shapeUri}> (sh:property|sh:in|sh:or|sh:and|sh:xone|sh:not|sh:node|sh:qualifiedValueShape|sh:path|sh:alternativePath|sh:inversePath|sh:zeroOrMorePath|sh:oneOrMorePath|sh:zeroOrOnePath|rdf:first|rdf:rest)* ?s .
+      ?s ?p ?o .
+    }`],limit:max+1});
   const rows = (await queryPersonalSparql(sparql, 20000, request)).results?.bindings as BindingRow[] | undefined ?? [];
   if (!rows.length) throw new Error(`SHACL shape ${shapeUri} is missing or inaccessible in ${shapesGraph}.`);
   if (rows.length > max) throw new Error("SHACL shape exceeds the 5000-triple validation limit.");

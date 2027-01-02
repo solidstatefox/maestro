@@ -3,6 +3,7 @@ import { XMLParser } from "fast-xml-parser";
 import type { FctQueryNode, FctQueryTree } from "../fct-query";
 import { requireFctExecutionAddress } from "../fct-execution-address";
 import { personalContext, selectPersonal, updatePersonal } from "../client-personal-sparql";
+import { createSparqlBuilder } from "../sparql-builder";
 import { GRAPH, resolveGraph } from "../constants/graphs";
 import type { MaestroProviderBrowserApi } from "../maestro-provider-dom";
 import type { MaestroQueryScope } from "../app-lifecycle/query-view-ownership";
@@ -81,7 +82,7 @@ function validateDefinition(def:MathFormulaDefinition):MathFormulaDefinition {
   return Object.freeze({...def,parameters:Object.freeze([...def.parameters].sort((a,b)=>a.order-b.order).map(p=>Object.freeze({...p})))});
 }
 function queryFor(graph:string,subject:string):string {
-  return `SELECT ?p ?o ?pp ?po WHERE { GRAPH <${graph}> { <${subject}> ?p ?o . OPTIONAL { ?o ?pp ?po . } } } LIMIT 256`;
+  return createSparqlBuilder().buildQuery({kind:"select",projections:["?p","?o","?pp","?po"],where:[`GRAPH <${graph}> { <${subject}> ?p ?o . OPTIONAL { ?o ?pp ?po . } }`],limit:256});
 }
 function definitionFromRows(subject:string,rows:readonly BindingRow[]):MathFormulaDefinition {
   const direct=new Map<string,Cell[]>(),parameters=new Map<string,Map<string,Cell>>();
@@ -134,7 +135,7 @@ function insertDefinition(graph:string,definition:MathFormulaDefinition):string 
     const parameter="<"+definition.iri+"/parameter/"+p.name+">";
     triples.push(`${s} <${M.parameter}> ${parameter}`,`${parameter} <${M.name}> ${sparqlLiteral(p.name)}`,`${parameter} <${M.order}> "${p.order}"^^<${XSD}integer>`,`${parameter} <${M.comment}> ${sparqlLiteral(p.comment)}`);
   }
-  return `INSERT { GRAPH <${graph}> { ${triples.join(" . ")} . } } WHERE { FILTER NOT EXISTS { GRAPH <${graph}> { ${s} <${RDF}type> <${M.Formula}> } } }`;
+  return createSparqlBuilder().buildQuery({kind:"update",insert:`GRAPH <${graph}> { ${triples.join(" . ")} . }`,where:[`FILTER NOT EXISTS { GRAPH <${graph}> { ${s} <${RDF}type> <${M.Formula}> } }`]});
 }
 function sameDefinition(a:MathFormulaDefinition,b:MathFormulaDefinition):boolean {
   return a.iri===b.iri&&a.version===b.version&&a.kind===b.kind&&a.latex===b.latex&&JSON.stringify(a.parameters)===JSON.stringify(b.parameters);
@@ -194,10 +195,11 @@ export async function personalMathAddress():Promise<string>{return (await person
 async function loadMathDefinitionsFromGraph(graph:string,runner:QueryRunner):Promise<readonly MathFormulaDefinition[]> {
   if(!/^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>"{}|^\x60\\]+$/.test(graph))throw new Error("Math registry: auxiliary graph must be an absolute RDF IRI.");
   const pattern=`GRAPH <${graph}> { ?s <${RDF}type> <${M.Formula}> ; ?p ?o . OPTIONAL { ?o ?pp ?po . } }`;
-  const countRows=await runner(`SELECT (COUNT(*) AS ?count) WHERE { ${pattern} }`);
+  const builder=createSparqlBuilder();
+  const countRows=await runner(builder.buildQuery({kind:"select",projections:["(COUNT(*) AS ?count)"],where:[pattern]}));
   const count=Number(countRows[0]?.count?.value);
   if(!Number.isSafeInteger(count)||count<0||count>10000)throw new Error("Math registry: definition graph exceeds the complete 10,000-row loading limit.");
-  const rows=await runner(`SELECT ?s ?p ?o ?pp ?po WHERE { ${pattern} } LIMIT 10001`);
+  const rows=await runner(builder.buildQuery({kind:"select",projections:["?s","?p","?o","?pp","?po"],where:[pattern],limit:10001}));
   if(rows.length!==count)throw new Error("Math registry: incomplete auxiliary graph read; refusing a partial catalog.");
   const grouped=new Map<string,BindingRow[]>();
   for(const row of rows){const subject=row.s?.type==="uri"?row.s.value:undefined;if(!subject)throw new Error("Math registry: malformed formula subject.");const list=grouped.get(subject)??[];list.push(row);grouped.set(subject,list);}

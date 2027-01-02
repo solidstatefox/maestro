@@ -2,6 +2,7 @@
 import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal, type PersonalRows, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
 import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderProfile, type SparqlBuilderTemplate, type SparqlBuilderSortMetadata } from "./sparql-builder-catalogue-store";
+import { createSparqlBuilder } from "./sparql-builder";
 
 const NS="https://w3id.org/maestro/sparql-builder#";
 const RDF_TYPE="http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -131,10 +132,9 @@ function catalogueFromTriples(triples:readonly Triple[],digest:string):SparqlBui
 }
 async function readPersonalCatalogue(signal?:AbortSignal,authority:PersonalTransportAuthority="view"):Promise<CacheRecord>{
  const ctx=await personalContext(),graph=resolveGraph(GRAPH.BUILDER,ctx.base),key=keyFor(ctx.session.graphStore,graph,ctx.session.username??ctx.session.userName??"",ctx.session.authType);
- const query=`SELECT ?s ?p ?o ?total WHERE {
-  { SELECT (COUNT(*) AS ?total) WHERE { GRAPH <${graph}> { ?s ?p ?o } } }
-  UNION { GRAPH <${graph}> { ?s ?p ?o } }
- } LIMIT ${MAX_TRIPLES+1}`;
+ const builder=createSparqlBuilder();
+ const count=builder.buildQuery({kind:"select",projections:["(COUNT(*) AS ?total)"],where:[`GRAPH <${graph}> { ?s ?p ?o }`]});
+ const query=builder.buildQuery({kind:"select",projections:["?s","?p","?o","?total"],where:[`{ ${count} } UNION { GRAPH <${graph}> { ?s ?p ?o } }`],limit:MAX_TRIPLES+1});
  const rows=await selectPersonal(query,ctx,signal,"SparqlBuilderCatalogue:hydrate",authority,{tab:"personal",ribbon:"session"});
  const triples=validateTriples(rows),digest=await digestTriples(triples);
  return {key,endpoint:ctx.session.graphStore,graph,digest,triples,storedAt:Date.now()};

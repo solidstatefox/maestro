@@ -3,6 +3,7 @@
 import type {Metadata} from "./value-domain";
 import {requireFctExecutionAddress} from "../fct-execution-address";
 import {unscopedGraph} from "../graph-address-mode";
+import {createSparqlBuilder} from "../sparql-builder";
 export const GRAPH_COMPARISONS = ["graph.equivalence","graph.sharedClass","graph.neighborhoodJaccard","graph.shortestPath","graph.taxonomy"] as const;
 export type GraphComparison = typeof GRAPH_COMPARISONS[number];
 export type OperandPair = readonly [unknown,unknown];
@@ -15,36 +16,57 @@ const RDF_TYPE="http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 function rowIndex(row:ComparisonRows[number],size:number){const raw=row.i?.value;if(!raw||!/^\d+$/.test(raw))throw new Error("Invalid comparison row index");const i=Number(raw);if(i>=size)throw new Error("Unexpected comparison row index");return i;}
 function number(row:ComparisonRows[number],name:string):number{const t=row[name];if(!t||!['literal','typed-literal'].includes(t.type??'')||!t.value?.trim()||!Number.isFinite(Number(t.value)))throw new Error(`Missing or invalid comparison ${name}`);return Number(t.value);}
 function count(row:ComparisonRows[number],name:string){const n=number(row,name);if(!Number.isSafeInteger(n)||n<0)throw new Error("Invalid complete set count");return n;}
-function scope(addr:string){const graph=unscopedGraph(requireFctExecutionAddress(addr).graph);return graph?`FROM ${iri(graph)}`:"";}
+function dataset(addr:string){const graph=unscopedGraph(requireFctExecutionAddress(addr).graph);return graph?[iri(graph)]:[];}
 export function buildGraphComparisonQuery(entry:GraphComparison,addr:string,pairs:readonly OperandPair[],m:Metadata):string {
   if(!pairs.length||pairs.length>32)throw new Error("Expected a bounded graph comparison batch");
-  const dataset=scope(addr), branches=pairs.map(([av,bv],i)=>{const a=iri(av),b=iri(bv);
+  const builder=createSparqlBuilder(),from=dataset(addr);
+  const branches=pairs.map(([av,bv],i)=>{
+    const a=iri(av),b=iri(bv);
     if(entry==="graph.equivalence"){
       const p=iri(m.predicate);return `{ BIND(${i} AS ?i) BIND(IF(${a} = ${b} || EXISTS { ${a} (${p})+ ${b} }, 1, 0) AS ?score) }`;
     }
     if(entry==="graph.sharedClass"||entry==="graph.neighborhoodJaccard"){
       const p=entry==="graph.sharedClass"?iri(RDF_TYPE):iri(m.predicate);
       const depth=entry==="graph.sharedClass"?1:bounded(m.maxDepth,8);
-      // Bounded positive path alternatives, no unbounded expansion or invented empty-set score.
       const path=depth===1?p:`(${Array.from({length:depth},(_,j)=>Array(j+1).fill(p).join("/")).join("|")})`;
       const total=`{ ${a} ${path} ?n } UNION { ${b} ${path} ?n }`;
       const common=`${a} ${path} ?n . ${b} ${path} ?n .`;
-      return `{ { SELECT (COUNT(DISTINCT ?n) AS ?total) WHERE { ${total} } } { SELECT (COUNT(DISTINCT ?n) AS ?common) WHERE { ${common} } } BIND(${i} AS ?i) }`;
+      const totalQuery=builder.buildQuery({kind:"select",projections:["(COUNT(DISTINCT ?n) AS ?total)"],where:[total]});
+      const commonQuery=builder.buildQuery({kind:"select",projections:["(COUNT(DISTINCT ?n) AS ?common)"],where:[common]});
+      return `{ { ${totalQuery} } { ${commonQuery} } BIND(${i} AS ?i) }`;
     }
     const p=iri(m.predicate),depth=bounded(m.maxDepth);
     if(entry==="graph.shortestPath"){
       if(a===b)return `{ BIND(${i} AS ?i) BIND(0 AS ?score) }`;
-      return `{ { SELECT (MAX(?step) AS ?score) WHERE { { SELECT ?s ?o WHERE { ?s ${p} ?o } } OPTION (TRANSITIVE, t_in(?s), t_out(?o), t_distinct, t_no_cycles, t_shortest_only, t_min(1), t_max(${depth}), t_step('step_no') AS ?step) FILTER(?s=${a} && ?o=${b}) } HAVING (COUNT(?step)>0) } BIND(${i} AS ?i) }`;
+      const edgeQuery=builder.buildQuery({kind:"select",projections:["?s","?o"],where:[`?s ${p} ?o`]});
+      const pathQuery=builder.buildQuery({kind:"select",projections:["(MAX(?step) AS ?score)"],
+        where:[`{ ${edgeQuery} }`],
+        extensions:[`OPTION (TRANSITIVE, t_in(?s), t_out(?o), t_distinct, t_no_cycles, t_shortest_only, t_min(1), t_max(${depth}), t_step('step_no') AS ?step)`,
+          `FILTER(?s=${a} && ?o=${b})`],
+        having:"(COUNT(?step)>0)"});
+      return `{ { ${pathQuery} } BIND(${i} AS ?i) }`;
     }
     if(entry!=="graph.taxonomy")throw new Error("Unsupported graph comparison");
     const up=weight(m.upWeight),down=weight(m.downWeight);
     if(a===b)return `{ BIND(${i} AS ?i) BIND(0 AS ?score) }`;
-    // Reach a common ancestor through two upward traversals; candidate-side
-    // upward steps are downward steps from the prototype's perspective.
-    const ancestors=(start:string,suffix:string,steps:string)=>`{ { BIND(${start} AS ?ancestor) BIND(0 AS ${steps}) } UNION { { SELECT ?ancestor (MIN(?length${suffix}) AS ${steps}) WHERE { { SELECT ?ancestor ?path${suffix} (MAX(?step${suffix}) AS ?length${suffix}) WHERE { { SELECT ?s${suffix} ?ancestor WHERE { ?s${suffix} ${p} ?ancestor } } OPTION (TRANSITIVE, t_in(?s${suffix}), t_out(?ancestor), t_distinct, t_no_cycles, t_min(1), t_max(${depth}), t_step('step_no') AS ?step${suffix}, t_step('path_id') AS ?path${suffix}) FILTER(?s${suffix}=${start}) } GROUP BY ?ancestor ?path${suffix} } } GROUP BY ?ancestor } } }`;
-    return `{ { SELECT (MIN(${up}*?u + ${down}*?v) AS ?score) WHERE { ${ancestors(a,"A","?u")} ${ancestors(b,"B","?v")} FILTER(?u + ?v <= ${depth}) } HAVING(COUNT(*)>0) } BIND(${i} AS ?i) }`;
+    const ancestors=(start:string,suffix:string,steps:string)=>{
+      const subject="?s"+suffix,path="?path"+suffix,step="?step"+suffix,length="?length"+suffix;
+      const traversal=builder.buildQuery({kind:"select",projections:[subject,"?ancestor"],where:[`${subject} ${p} ?ancestor`],
+        extensions:[`OPTION (TRANSITIVE, t_in(${subject}), t_out(?ancestor), t_distinct, t_no_cycles, t_min(1), t_max(${depth}), t_step('step_no') AS ${step}, t_step('path_id') AS ${path})`,
+          `FILTER(${subject}=${start})`]});
+      const pathLengths=builder.buildQuery({kind:"select",projections:["?ancestor",path,`(MAX(${step}) AS ${length})`],
+        where:[`{ ${traversal} }`],groupBy:["?ancestor",path]});
+      const minimum=builder.buildQuery({kind:"select",projections:["?ancestor",`(MIN(${length}) AS ${steps})`],
+        where:[`{ ${pathLengths} }`],groupBy:["?ancestor"]});
+      return `{ { BIND(${start} AS ?ancestor) BIND(0 AS ${steps}) } UNION { ${minimum} } }`;
+    };
+    const score=builder.buildQuery({kind:"select",projections:[`(MIN(${up}*?u + ${down}*?v) AS ?score)`],
+      where:[ancestors(a,"A","?u"),ancestors(b,"B","?v"),`FILTER(?u + ?v <= ${depth})`],having:"(COUNT(*)>0)"});
+    return `{ { ${score} } BIND(${i} AS ?i) }`;
   });
-  return `SELECT ?i ${entry==="graph.sharedClass"||entry==="graph.neighborhoodJaccard"?"?total ?common":"?score"} ${dataset} WHERE { ${branches.join(" UNION ")} }`;
+  return builder.buildQuery({kind:"select",
+    projections:["?i",...(entry==="graph.sharedClass"||entry==="graph.neighborhoodJaccard"?["?total","?common"]:["?score"])],
+    from,where:[branches.join(" UNION ")]});
 }
 export async function compareGraphBatch(entry:GraphComparison,addr:string,pairs:readonly OperandPair[],m:Metadata,read:CompleteGraphRead):Promise<number[]> {
   // Deduplicate only exact ordered pairs; directional traversal remains directional.

@@ -1,6 +1,7 @@
 import { retryAfterDeadline } from "./endpoint-cooldown";
 import { executeGraphServerSparql } from "./server-sparql-endpoint";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
+import { createSparqlBuilder } from "./sparql-builder";
 /** Read-only SPARQL Protocol checks. A reachable HTML editor is not sufficient
  * evidence of a functioning SPARQL endpoint, and a single unsupported request
  * method/format must not label a working endpoint unavailable. */
@@ -48,9 +49,10 @@ export async function probeSparqlEndpoint(
   const timeoutMs = options.timeoutMs ?? 6000;
   const attempts: SparqlHealthAttempt[] = [];
   const accept = "application/sparql-results+json, application/sparql-results+xml;q=0.9, application/json;q=0.8, text/plain;q=0.5";
+  const builder=createSparqlBuilder();
   const queries = [
-    { kind: "ASK" as const, query: "ASK WHERE { }" },
-    { kind: "SELECT" as const, query: "SELECT * WHERE { } LIMIT 1" },
+    { kind: "ASK" as const, query: builder.buildQuery({kind:"ask",where:[]}) },
+    { kind: "SELECT" as const, query: builder.buildQuery({kind:"select",projections:["*"],where:[],limit:1}) },
   ];
   for (const { kind, query } of queries) {
     for (const method of ["GET", "POST"] as const) {

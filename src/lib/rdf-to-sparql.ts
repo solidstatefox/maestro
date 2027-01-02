@@ -1,4 +1,5 @@
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
+import { createSparqlBuilder } from "./sparql-builder";
 /**
  * Converts an RDF document (Turtle, N-Triples, N3, TriG, N-Quads, RDF/XML) into a single SPARQL
  * `INSERT DATA { GRAPH <g> { ... } }` update.
@@ -122,7 +123,7 @@ export function buildInsertData(graph: string, triples: RdfTriple[]): string {
   const lines = triples.map((triple) =>
     `${serializeTerm(triple.subject, bnodeId)} ${serializeTerm(triple.predicate, bnodeId)} ${serializeTerm(triple.object, bnodeId)} .`,
   );
-  const update = `INSERT DATA { GRAPH <${safeGraph}> {\n${lines.join("\n")}\n} }`;
+  const update = createSparqlBuilder().buildQuery({ kind: "update", insertData: `GRAPH <${safeGraph}> {\n${lines.join("\n")}\n}`, where: [] });
   if (Buffer.byteLength(update, "utf8") > MAX_UPDATE_BYTES) {
     throw new Error(`The document is too large (${Buffer.byteLength(update, "utf8")} bytes) to load with a single SPARQL INSERT DATA request.`);
   }

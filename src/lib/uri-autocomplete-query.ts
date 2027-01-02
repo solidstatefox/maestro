@@ -63,16 +63,16 @@ export function createRootUriAutocompleteQuery(
     ? builder.buildOrderByClause([
         {expression:"?uri",direction:"DESC",resourceRank:true},
         {expression:"STR(?uri)",direction:"ASC"},
-      ]).map(order=>\`\${order.direction}(\${order.expression})\`)
+      ]).map(order=>order.direction+"("+order.expression+")")
     : ["ASC(STR(?uri))"];
   const innerQuery=builder.buildQuery({
     kind:"select",
     projections:["?uri","(SAMPLE(?matchedLabel) AS ?label)"],
     where:[
       candidate,
-      \`FILTER(?matchedPredicate IN (\${allowed}))\`,
+      "FILTER(?matchedPredicate IN ("+allowed+"))",
       "FILTER(isIRI(?uri) && isLiteral(?matchedLabel))",
-      \`FILTER(LCASE(STR(?matchedLabel)) = \${JSON.stringify(text.toLowerCase())})\`,
+      "FILTER(LCASE(STR(?matchedLabel)) = "+JSON.stringify(text.toLowerCase())+")",
     ],
     groupBy:["?uri"],
     orderBy:rankOrders,
@@ -81,12 +81,12 @@ export function createRootUriAutocompleteQuery(
   const classEnrichment=[
     types,
     "FILTER(isIRI(?type))",
-    \`FILTER NOT EXISTS { \${subClasses} FILTER(?moreSpecificType != ?type) }\`,
+    "FILTER NOT EXISTS { "+subClasses+" FILTER(?moreSpecificType != ?type) }",
   ].join("\n");
   return builder.buildQuery({
     kind:"select",
     projections:["?uri","?label","?type"],
-    where:[\`{ \${innerQuery} }\`,\`OPTIONAL {\n\${classEnrichment}\n}\`],
+    where:["{ "+innerQuery+" }","OPTIONAL {\n"+classEnrichment+"\n}"],
     orderBy:[...rankOrders,"ASC(STR(?type))"],
     prefixes:useBif?[{prefix:"bif",iri:"http://www.openlinksw.com/schemas/bif#"}]:[],
   });

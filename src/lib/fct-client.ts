@@ -124,7 +124,8 @@ export async function fctStatusFacet(liveXml: string, signal?: AbortSignal, oper
   const graph = `<${resolveGraph(GRAPH.STATUS, ctx.base)}>`;
   const predicate = `<gttp://ggg.maestro.ecosys/ns/ui#status>`;
   const where = `GRAPH ${graph} { ?s ${predicate} ?status } FILTER(isIRI(?s) && isIRI(?status))`;
-  const countQuery = `SELECT (COUNT(*) AS ?ct) WHERE { ${where} }`;
+  const builder=createSparqlBuilder();
+  const countQuery=builder.buildQuery({kind:"select",projections:["(COUNT(*) AS ?ct)"],where:[where]});
   const totalRows = await selectPersonal(countQuery, ctx, signal, "status-facet-count","view",{tab:"shared",ribbon:"query"},undefined,undefined,operationClockId);
   const total = Number(totalRows[0]?.ct?.value ?? NaN);
   if (!Number.isSafeInteger(total) || total < 0)
@@ -135,7 +136,7 @@ export async function fctStatusFacet(liveXml: string, signal?: AbortSignal, oper
   let received = 0;
   const batchSize = 400;
   while (received < total) {
-    const query = `SELECT ?s ?status WHERE { ${where} } ORDER BY ?s ?status LIMIT ${batchSize} OFFSET ${received}`;
+    const query=builder.buildQuery({kind:"select",projections:["?s","?status"],where:[where],orderBy:["?s","?status"],limit:batchSize,offset:received});
     const rows = await selectPersonal(query, ctx, signal, "status-facet-personal","view",{tab:"shared",ribbon:"query"},undefined,undefined,operationClockId);
     if (!rows.length) throw new Error(`Personal Status pagination ended after ${received} of ${total} assertions.`);
     received += rows.length;

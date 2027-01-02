@@ -589,11 +589,11 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true, include
   const where=serializePatterns(query.where,0,iriContext);
   const groupBy=query.groupBy?.map(expression=>`(${serializeExpression(expression,iriContext)})`);
   const orderBy=query.orderBy?.map(item=>`${item.direction} (${serializeExpression(item.expression,iriContext)})`);
-  const prefixSource=[projections.join("\\n"),where,groupBy?.join(" "),orderBy?.join(" ")].filter(Boolean).join("\\n");
+  const prefixSource=[projections.join("\n"),where,groupBy?.join(" "),orderBy?.join(" ")].filter(Boolean).join("\n");
   // The context tracks CURIEs emitted while serializing the complete AST.
   // Emit only QNames present in the final query, excluding literals and IRIs.
   const serializedPrefixes = new Set(iriContext.collectExpressionPrefixes(prefixSource));
-  const hasVirtuosoBif = /\\bbif:[A-Za-z_][A-Za-z0-9_]*/i.test(prefixSource);
+  const hasVirtuosoBif = /\bbif:[A-Za-z_][A-Za-z0-9_]*/i.test(prefixSource);
   const declarations = { ...iriContext.declarations(), ...(hasVirtuosoBif ? { bif: "http://www.openlinksw.com/schemas/bif#" } : {}) };
   const prefixes = includePrologue ? Object.entries(declarations)
     .filter(([prefix]) => serializedPrefixes.has(prefix) || (prefix === "bif" && hasVirtuosoBif))

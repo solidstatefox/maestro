@@ -2,6 +2,7 @@
 import { GRAPH, resolveGraph } from "@/constants";
 /** RDF/SHACL-discovered, effective-approval-gated regex facet derivations. */
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import { digestSessionSignal } from "./client-digest-session";
@@ -28,10 +29,10 @@ export async function discoverApprovedRegexDerivations(property: string,
     const sessionSignal = digestSessionSignal(ctx.session, sharedSignal);
     sessionSignal.throwIfAborted();
     const graph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
-    return selectPersonal(`PREFIX mui: <${MUI}> PREFIX sh: <${SH}>
-    PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-    SELECT DISTINCT ?provider ?providerLabel ?icon ?pattern ?splitPattern ?sourceValuePredicate ?resultIri ?fieldLabel ?capture WHERE {
-      GRAPH <${graph}> {
+    const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,
+      projections:["?provider","?providerLabel","?icon","?pattern","?splitPattern","?sourceValuePredicate","?resultIri","?fieldLabel","?capture"],
+      prefixes:[{prefix:"mui",iri:MUI},{prefix:"sh",iri:SH},{prefix:"rdf",iri:RDF},{prefix:"rdfs",iri:RDFS}],
+      where:[`GRAPH <${graph}> {
         ?provider a mui:Provider ; mui:icon ?icon ; mui:accepts ?shape ; mui:derivedField ?field .
         OPTIONAL { ?provider rdfs:label ?providerLabel }
         OPTIONAL { ?provider mui:sourcePattern ?pattern }
@@ -42,8 +43,8 @@ export async function discoverApprovedRegexDerivations(property: string,
         UNION { ?shape sh:or/rdf:rest*/rdf:first/sh:property/sh:path <${property}> }
         ?field mui:resultPredicate ?resultIri ; rdfs:label ?fieldLabel .
         OPTIONAL { ?field mui:capture ?capture }
-      }
-    } ORDER BY ?provider ?capture LIMIT 100`, ctx, sessionSignal,"client-derived-facet-providers:discoverApprovedRegexDerivations","view",scope);
+      }`],orderBy:["?provider","?capture"],limit:100});
+    return selectPersonal(query,ctx,sessionSignal,"client-derived-facet-providers:discoverApprovedRegexDerivations","view",scope);
   }, sessionSignal, "providers");
   sessionSignal.throwIfAborted();
   const candidates = [...new Set(rows.filter(row => isProviderIconName(row.icon?.value)).map(row => row.provider?.value || "").filter(validIri))];

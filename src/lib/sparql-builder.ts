@@ -36,6 +36,7 @@ export type SparqlQueryPlan = Readonly<{
   deleteData?:string;
   insertData?:string;
   clearGraph?:string;
+  clearSilent?:boolean;
   directives?:readonly SparqlBuilderDirective[];
   prefixes?:readonly SparqlQueryPrefix[];
   /** Validated PREFIX/DEFINE lines retained from the authoritative FCT compiler. */
@@ -152,7 +153,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
     const dataCount=Number(Boolean(plan.deleteData))+Number(Boolean(plan.insertData));
     const standard=Boolean(plan.delete||plan.insert), clear=Boolean(plan.clearGraph);
     if(plan.projections?.length||plan.groupBy?.length||plan.having||plan.extensions?.length||plan.orderBy?.length||plan.from?.length||plan.limit!==undefined||plan.offset!==undefined||
-      Number(standard)+Number(dataCount>0)+Number(clear)!==1||dataCount>1||
+      Number(standard)+Number(dataCount>0)+Number(clear)!==1||dataCount>1||(plan.clearSilent&&!clear)||
       (dataCount>0&&(plan.where.length||standard||clear))||(clear&&(plan.where.length||standard||dataCount))||
       (standard&&!plan.where.length))
       throw new Error("SPARQL UPDATE requires one valid DELETE/INSERT WHERE, DATA, or CLEAR operation.");
@@ -175,14 +176,14 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
     const prefixLine=/^PREFIX\s+[A-Za-z][A-Za-z0-9_-]*:\s*<[A-Za-z][A-Za-z0-9+.-]*:[^<>\s]+>$/i.test(value);
     const baseLine=/^BASE\s+<[^<>\s]+>$/i.test(value);
     const defineLine=/^DEFINE\s+[A-Za-z][A-Za-z0-9:_-]*\s+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|<[^<>\s]+>|[A-Za-z0-9_:.+-]+)$/i.test(value);
-    if(!value||/[\r\n]/.test(value)||(!prefixLine&&!defineLine))
+    if(!value||/[\r\n]/.test(value)||(!prefixLine&&!defineLine&&!baseLine))
       throw new Error("Invalid SPARQL compiler prologue line.");
     return value;
   });
   const dataset=(plan.from??[]).map(value=>{if(!/^<[^<>\s]+>$/.test(value))throw new Error("SPARQL FROM requires a validated graph IRI.");return "FROM "+value;});
   const lines=[...prologue,...directives,...prefixes];
   if(plan.kind==="update"){
-    if(plan.clearGraph)lines.push("CLEAR GRAPH "+plan.clearGraph);
+    if(plan.clearGraph)lines.push("CLEAR "+(plan.clearSilent?"SILENT ":"")+"GRAPH "+plan.clearGraph);
     else if(plan.deleteData)lines.push("DELETE DATA {\n  "+plan.deleteData+"\n}");
     else if(plan.insertData)lines.push("INSERT DATA {\n  "+plan.insertData+"\n}");
     else {

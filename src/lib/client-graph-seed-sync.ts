@@ -6,6 +6,7 @@ import { GRAPH_SEED_SINKS, graphSeedArchiveName, resolveGraph } from "@/constant
 import { graphForPrefix } from "@/lib/personal-auth";
 import { clientRdfInsertBatches, parseClientRdf, type ClientRdfTriple } from "@/lib/client-rdf-ingest";
 import { extractGraphTarGzip } from "@/lib/graph-seed-tar";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 export const ODS_BRIEFCASE_STATUS_EVENT = "maestro:ods-briefcase-status";
 function reportGraphSeedSyncStatus(status:"checking"|"ready"|"failed",message=""):void{
@@ -38,8 +39,9 @@ async function withGraphSeedLock<T>(name:string,task:()=>Promise<T>):Promise<T>{
 async function readAppliedMarker(session:PersonalAuthSession,stateGraph:string,subject:string,signal:AbortSignal):Promise<string|null>{
   const ctx=await personalContext();
   if(ctx.session!==session)throw new Error("Personal user session changed during graph seed provisioning.");
+  const query=createSparqlBuilder().buildQuery({kind:"select",projections:["?etag"],where:[`GRAPH <${stateGraph}> { <${subject}> <${SEED_STATE_PREDICATE}> ?etag }`],limit:1});
   const rows=await selectPersonal(
-    `SELECT ?etag WHERE { GRAPH <${stateGraph}> { <${subject}> <${SEED_STATE_PREDICATE}> ?etag } } LIMIT 1`,
+    query,
     ctx,signal,"GraphSeed:CheckRecoveryMarker","personal-initialization",
   );
   const value=rows[0]?.etag?.value;
@@ -206,20 +208,18 @@ export async function provisionGraphSeedSinks(session:PersonalAuthSession,signal
           };
           // Invalidate any marker for the previous representation before
           // changing the destination; its ETag can no longer certify this graph.
-          await runSeedUpdate(
-            `DELETE WHERE { GRAPH <${stateGraph}> { <${subject}> <${SEED_STATE_PREDICATE}> ?oldEtag } }`,
-            "GraphSeed:ClearRecoveryMarker",
-          );
-          await runSeedUpdate(`CLEAR SILENT GRAPH <${targetGraph}>`,"GraphSeed:ClearGraph");
+          const clearMarker=createSparqlBuilder().buildQuery({kind:"update",delete:`GRAPH <${stateGraph}> { <${subject}> <${SEED_STATE_PREDICATE}> ?oldEtag }`,where:[`GRAPH <${stateGraph}> { <${subject}> <${SEED_STATE_PREDICATE}> ?oldEtag }`]});
+          await runSeedUpdate(clearMarker,"GraphSeed:ClearRecoveryMarker");
+          const clearGraph=createSparqlBuilder().buildQuery({kind:"update",clearGraph:`<${targetGraph}>`,clearSilent:true,where:[]});
+          await runSeedUpdate(clearGraph,"GraphSeed:ClearGraph");
           let updates:string[];
           try{
-            updates=clientRdfInsertBatches(targetGraph,graphTriples);
+            updates=clientRdfInsertBatches(targetGraph,graphTriples,`GRAPH <${stateGraph}> { <${subject}> <${SEED_STATE_PREDICATE}> ${JSON.stringify(etag)} . }`);
           }catch(batchError){
             const cause=batchError instanceof Error?batchError:new Error(String(batchError));
             throw new Error("Failed to generate graph-seed INSERT DATA batches. Archive: "+archive+"; graph: "+targetGraph+"; source members: "+JSON.stringify(sourceDiagnostics)+"; triples: "+graphTriples.length+"; cause: "+cause.message,{cause:batchError});
           }
           const finalIndex=updates.length-1;
-          updates[finalIndex]=updates[finalIndex].replace(/\s*}\s*$/, " GRAPH <"+stateGraph+"> { <"+subject+"> <"+SEED_STATE_PREDICATE+"> "+JSON.stringify(etag)+" } }");
           for(const [batchIndex,update] of updates.entries()){
             await runSeedUpdate(update,"GraphSeed:Synchronize",batchIndex,updates.length);
           }

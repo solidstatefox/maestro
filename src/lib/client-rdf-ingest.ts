@@ -123,17 +123,17 @@ const escapedLiteral=(t:Term)=>{
   const value=t.value.replace(/[\\"\n\r\t\u0000-\u001f\u007f]/g,char=>({"\\":"\\\\",'"':'\\"',"\n":"\\n","\r":"\\r","\t":"\\t"} as Record<string,string>)[char]??hex4(char));
   return `"${value}"${t.language?`@${t.language}`:t.datatype?.value&&t.datatype.value!==`${XSD}string`&&t.datatype.value!==`${RDF}langString`?`^^${escapedIri(t.datatype.value)}`:""}`;
 };
-export function clientRdfInsert(graph:string,triples:ClientRdfTriple[]):string{
+export function clientRdfInsert(graph:string,triples:ClientRdfTriple[],extraInsertData=""):string{
   const blank=createBlankNodeLabelAllocator("rdf");
   const term=(t:Term)=>t.termType==="BlankNode"?`_:${blank(t.value)}`:t.termType==="Literal"?escapedLiteral(t):escapedIri(t.value);
-  return createSparqlBuilder().buildQuery({kind:"update",insertData:`GRAPH ${escapedIri(graph)} { ${triples.map(t=>`${term(t.subject)} ${term(t.predicate)} ${term(t.object)} .`).join("\n")} }`,where:[]});
+  return createSparqlBuilder().buildQuery({kind:"update",insertData:`GRAPH ${escapedIri(graph)} { ${triples.map(t=>`${term(t.subject)} ${term(t.predicate)} ${term(t.object)} .`).join("\n")} } ${extraInsertData}`,where:[]});
 }
 
 /** Build sequential INSERT DATA requests of at most 1,000 triples. Blank
  * nodes are skolemized once across the source document so references remain
  * connected when their triples land in different SPARQL requests. */
 export const CLIENT_RDF_INSERT_BATCH_SIZE=1000;
-export function clientRdfInsertBatches(graph:string,triples:readonly ClientRdfTriple[]):string[]{
+export function clientRdfInsertBatches(graph:string,triples:readonly ClientRdfTriple[],finalInsertData=""):string[]{
   const blankNodes=new Map<string,string>();
   const skolemize=(value:Term):Term=>{
     if(value.termType!=="BlankNode")return value;
@@ -146,7 +146,7 @@ export function clientRdfInsertBatches(graph:string,triples:readonly ClientRdfTr
     const part=triples.slice(offset,offset+CLIENT_RDF_INSERT_BATCH_SIZE).map(t=>({
       subject:skolemize(t.subject),predicate:skolemize(t.predicate),object:skolemize(t.object),
     }));
-    updates.push(clientRdfInsert(graph,part));
+    updates.push(clientRdfInsert(graph,part,offset+CLIENT_RDF_INSERT_BATCH_SIZE>=triples.length?finalInsertData:""));
   }
   return updates;
 }

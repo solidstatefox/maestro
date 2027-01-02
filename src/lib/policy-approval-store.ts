@@ -5,6 +5,7 @@ import { STATUS_MUI, effectiveStatus, machineForTarget } from "@/lib/status-mach
 import { createHash } from "node:crypto";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { getUserGraph, getShapesGraph, graphForFile, askPersonalSparql, queryPersonalSparql, updatePersonalSparql } from "@/lib/personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SCHEMA = "https://schema.org/identifier";
@@ -31,7 +32,8 @@ export async function verifyApprovalBookmark(queryXml: string, request: Request)
   const canonical = canonicalQueryIdentityXml(queryXml);
   const hash = `sha256:${createHash("sha256").update(canonical, "utf8").digest("hex")}`;
   const graph = resolveGraph(GRAPH.BOOKMARKS, getUserGraph(request));
-  return askPersonalSparql(`ASK WHERE { GRAPH ${iri(graph)} { ?bookmark <${SCHEMA}> ${JSON.stringify(hash)} } }`, 15000, request);
+  const query=createSparqlBuilder().buildQuery({kind:"ask",where:[`GRAPH ${iri(graph)} { ?bookmark <${SCHEMA}> ${JSON.stringify(hash)} }`]});
+  return askPersonalSparql(query,15000,request);
 }
 
 export async function readPolicyApprovals(uris: string[], request: Request): Promise<PolicyApprovalEntry[]> {
@@ -43,27 +45,36 @@ export async function readPolicyApprovals(uris: string[], request: Request): Pro
   const values = distinct.map(iri).join(" ");
   const shapes = iri(getShapesGraph(request));
   const otc = iri(graphForFile("otc-transcoders.rdf", request));
-  const query = `SELECT ?policy ?status ?curated ?isProvider ?isOtcProvider ?isCurator ?isClassPolicy ?trigger ?lastRequestedBy ?lastRequestDate ?matchedRecord ?lastRequestHistory ?lastRequestComponent WHERE {
-    VALUES ?policy { ${values} }
-    OPTIONAL { GRAPH ${status} { ?policy <${MUI}status> ?status } }
-    OPTIONAL { GRAPH ${shapes} { ?policy a <${MUI}Provider> } BIND(true AS ?isProvider) }
-    OPTIONAL { GRAPH ${otc} { ?policy a <${MUI}Provider> } BIND(true AS ?isOtcProvider) }
-    OPTIONAL { GRAPH ${shapes} { ?policy a <${MUI}CurationProvider> } BIND(true AS ?isCurator) }
-    OPTIONAL { GRAPH ${shapes} { ?policy a <${MUI}ClassPolicy> } BIND(true AS ?isClassPolicy) }
-    OPTIONAL {
-      GRAPH ${shapes} {
-        ?curator a <${MUI}CurationProvider> ; <${MUI}widget>/<http://www.w3.org/1999/02/22-rdf-syntax-ns#rest>*/<http://www.w3.org/1999/02/22-rdf-syntax-ns#first> ?policy .
-      }
-      { GRAPH ${shapes} { ?policy <${MUI}implementationDigest> ?currentDigest } }
-      UNION { GRAPH ${otc} { ?policy <${MUI}implementationDigest> ?currentDigest } }
-      GRAPH ${status} {
-        ?curator <${MUI}status> <${MUI}Approved> ; <${MUI}approvedDigest> ?grant .
-        ?grant <${MUI}forProvider> ?policy ; <${MUI}implementationDigest> ?currentDigest .
-      }
-      BIND(true AS ?curated)
-    }
-    OPTIONAL { GRAPH ${graph} { OPTIONAL { ?policy <${MUI}triggeredBy> ?trigger } OPTIONAL { ?policy <${MUI}lastRequestedBy> ?lastRequestedBy } OPTIONAL { ?policy <${MUI}lastRequestDate> ?lastRequestDate } OPTIONAL { ?policy <${MUI}matchedRecord> ?matchedRecord } OPTIONAL { ?policy <${MUI}lastRequestHistory> ?lastRequestHistory } OPTIONAL { ?policy <${MUI}lastRequestComponent> ?lastRequestComponent } } }
-  }`;
+  const query=createSparqlBuilder().buildQuery({kind:"select",
+    projections:["?policy","?status","?curated","?isProvider","?isOtcProvider","?isCurator","?isClassPolicy","?trigger","?lastRequestedBy","?lastRequestDate","?matchedRecord","?lastRequestHistory","?lastRequestComponent"],
+    where:[
+      `VALUES ?policy { ${values} }`,
+      `OPTIONAL { GRAPH ${status} { ?policy <${MUI}status> ?status } }`,
+      `OPTIONAL { GRAPH ${shapes} { ?policy a <${MUI}Provider> } BIND(true AS ?isProvider) }`,
+      `OPTIONAL { GRAPH ${otc} { ?policy a <${MUI}Provider> } BIND(true AS ?isOtcProvider) }`,
+      `OPTIONAL { GRAPH ${shapes} { ?policy a <${MUI}CurationProvider> } BIND(true AS ?isCurator) }`,
+      `OPTIONAL { GRAPH ${shapes} { ?policy a <${MUI}ClassPolicy> } BIND(true AS ?isClassPolicy) }`,
+      `OPTIONAL {
+        GRAPH ${shapes} {
+          ?curator a <${MUI}CurationProvider> ; <${MUI}widget>/<http://www.w3.org/1999/02/22-rdf-syntax-ns#rest>*/<http://www.w3.org/1999/02/22-rdf-syntax-ns#first> ?policy .
+        }
+        { GRAPH ${shapes} { ?policy <${MUI}implementationDigest> ?currentDigest } }
+        UNION { GRAPH ${otc} { ?policy <${MUI}implementationDigest> ?currentDigest } }
+        GRAPH ${status} {
+          ?curator <${MUI}status> <${MUI}Approved> ; <${MUI}approvedDigest> ?grant .
+          ?grant <${MUI}forProvider> ?policy ; <${MUI}implementationDigest> ?currentDigest .
+        }
+        BIND(true AS ?curated)
+      }`,
+      `OPTIONAL { GRAPH ${graph} {
+        OPTIONAL { ?policy <${MUI}triggeredBy> ?trigger }
+        OPTIONAL { ?policy <${MUI}lastRequestedBy> ?lastRequestedBy }
+        OPTIONAL { ?policy <${MUI}lastRequestDate> ?lastRequestDate }
+        OPTIONAL { ?policy <${MUI}matchedRecord> ?matchedRecord }
+        OPTIONAL { ?policy <${MUI}lastRequestHistory> ?lastRequestHistory }
+        OPTIONAL { ?policy <${MUI}lastRequestComponent> ?lastRequestComponent }
+      } }`,
+    ]});
   const payload = await queryPersonalSparql(query, 20000, request);
   const rows = payload.results?.bindings ?? [];
   const machines = await loadServerStatusMachines(request);
@@ -110,10 +121,8 @@ export async function discoverPolicyApprovals(uris: string[], context: PolicyMat
   // A History ID can lag discovery while the visit is being saved. Record it
   // only if the URI genuinely exists in this user's own History graph.
   const historyGraph = iri(resolveGraph(GRAPH.HISTORY, getUserGraph(request)));
-  const historyIsValid = context.history && context.queryXml.length <= 200000 ? await askPersonalSparql(`ASK WHERE { GRAPH ${historyGraph} {
-    ${iri(context.history)} a <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#QueryHistoryVisit> ;
-      <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#historyQueryXML> ${JSON.stringify(context.queryXml)} .
-  } }`, 15000, request) : false;
+  const historyQuery=context.history && context.queryXml.length<=200000 ? createSparqlBuilder().buildQuery({kind:"ask",where:[`GRAPH ${historyGraph} { ${iri(context.history)} a <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#QueryHistoryVisit> ; <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#historyQueryXML> ${JSON.stringify(context.queryXml)} . }`]}) : null;
+  const historyIsValid=historyQuery?await askPersonalSparql(historyQuery,15000,request):false;
   const match = context.record ? iri(context.record) : iri(context.component);
   const metadata = [
     `<${MUI}lastRequestedBy> ${match}`,
@@ -123,11 +132,11 @@ export async function discoverPolicyApprovals(uris: string[], context: PolicyMat
     ...(historyIsValid && context.history ? [`<${MUI}lastRequestHistory> ${iri(context.history)}`] : []),
   ];
   const remove = ["lastRequestedBy", "lastRequestDate", "lastRequestComponent", "lastRequestHistory", "matchedRecord"];
-  await updatePersonalSparql(`DELETE { GRAPH ${graph} { ${remove.map((name, index) => `?policy <${MUI}${name}> ?old${index} .`).join(" ")} } }
-    INSERT { GRAPH ${graph} { ?policy ${metadata.join(" ; ")} . } }
-    WHERE { VALUES ?policy { ${values} } BIND(NOW() AS ?now)
-      ${remove.map((name, index) => `OPTIONAL { GRAPH ${graph} { ?policy <${MUI}${name}> ?old${index} } }`).join(" ")}
-    }`, 20000, request);
+  const update=createSparqlBuilder().buildQuery({kind:"update",
+    delete:`GRAPH ${graph} { ${remove.map((name,index)=>`?policy <${MUI}${name}> ?old${index} .`).join(" ")} }`,
+    insert:`GRAPH ${graph} { ?policy ${metadata.join(" ; ")} . }`,
+    where:[`VALUES ?policy { ${values} }`,"BIND(NOW() AS ?now)",...remove.map((name,index)=>`OPTIONAL { GRAPH ${graph} { ?policy <${MUI}${name}> ?old${index} } }`)]});
+  await updatePersonalSparql(update,20000,request);
   // Discovery records provenance only. Pending is the machine's effective
   // initial state; curated approval is evaluated from the live RDF list and
   // the curator's versioned grant, never copied to provider status triples.

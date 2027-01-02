@@ -275,7 +275,7 @@ export async function ensureCourtesyDirectoryInPersonalGraphServer(directory: Gr
     const ctx = await personalContext();
     const { graph, subject } = personalDirectoryNames(ctx.base);
     const read = () => selectPersonal(
-      `SELECT ?json ?digest WHERE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?json ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?digest . } } LIMIT 2`,
+      createSparqlBuilder().buildQuery({kind:"select",projections:["?json","?digest"],where:[`GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?json ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?digest . }`],limit:2}),
       ctx, signal, "GraphServerDirectory:EnsureRead", "view", PERSONAL_DIRECTORY_SCOPE,
     );
     const rows = await read();
@@ -338,7 +338,7 @@ export async function persistCourtesyGraphServers(digest: string, entries: reado
       where:[`OPTIONAL { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?oldJson . } }`,`OPTIONAL { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?oldDigest . } }`]});
     await updatePersonal(update, signal, undefined, "GraphServerDirectory:Persist", ctx.session, "view", PERSONAL_DIRECTORY_SCOPE);
     const verified = await selectPersonal(
-      `SELECT ?json ?digest WHERE { GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?json ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?digest . } } LIMIT 2`,
+      createSparqlBuilder().buildQuery({kind:"select",projections:["?json","?digest"],where:[`GRAPH <${graph}> { <${subject}> <${PERSONAL_DIRECTORY_PREDICATE}> ?json ; <${PERSONAL_DIRECTORY_DIGEST_PREDICATE}> ?digest . }`],limit:2}),
       ctx, signal, "GraphServerDirectory:VerifyPersist", "view", PERSONAL_DIRECTORY_SCOPE,
     );
     if (verified.length !== 1 || verified[0]?.json?.type !== "literal" ||

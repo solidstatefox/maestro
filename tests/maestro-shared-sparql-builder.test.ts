@@ -75,7 +75,7 @@ test("remaining generated query families compose through the shared builder",()=
   assert.match(inserted,/^INSERT DATA/);
   assert.match(catalogDrop(base,target),/^DELETE \{/);
   assert.match(graphCountSelect(base,target),/^SELECT/);
-  assert.match(buildShapeBatchQuery(target,["${target}/shape"],10),/^PREFIX sh:/);
+  assert.match(buildShapeBatchQuery(target,[target+"/shape"],10),/^PREFIX sh:/);
   assert.match(listValuesProjectionSparql([{value:target+"/s",type:"uri"}],[{property:"https://example.test/p",direction:"forward"}],target),/^SELECT/);
   const native=makeNodeAnalyticsQuery({uris:[target+"/s"],predicate:"https://example.test/p",metric:"pagerank",graph:target,direction:"property",nativeEnabled:true});
   assert.ok(native);
@@ -91,6 +91,7 @@ test("application-generated query modules no longer serialize whole SPARQL docum
     "src/lib/paged-rdf-archive.ts","src/lib/personal-graph-index.ts","src/lib/approval-update.ts",
     "src/lib/server-metadata.ts","src/lib/predicate-synset.ts","src/lib/client-otc-runner.ts","src/lib/client-rdf-ingest.ts",
     "src/lib/provider-shape.ts","src/lib/shacl-shape-batch.ts","src/lib/client-otc-discovery.ts","src/lib/client-query-shacl.ts",
+    "src/lib/client-personal-sparql.ts","src/lib/overview-node-metrics.ts","src/lib/list-values-inspector.ts",
     "src/lib/client-personal-sparql.ts","src/lib/overview-node-metrics.ts","src/lib/list-values-inspector.ts",
   ];
   for(const path of modules){

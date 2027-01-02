@@ -3,6 +3,7 @@ import { GRAPH, resolveGraph } from "@/constants";
 /** Personal graph-server registry: browser-owned RDF/SPARQL, separate from the
  * statically reseeded /graph and from the public courtesy endpoints. */
 import { personalContext, selectPersonal, updatePersonal, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 import { updateSessionSnapshot } from "@/lib/client-digest-session";
 import { personalReadEndpoint } from "@/lib/personal-auth";
 import { validGraphServerUrl } from "@/lib/graph-server-directory";
@@ -42,9 +43,8 @@ function groupSubject(base: string, name: string): string {
 }
 export async function listPersonalGraphServerGroups(signal?: AbortSignal): Promise<string[]> {
   const ctx=await personalContext();const names=graphNames(ctx.base);
-  const rows=await selectPersonal(`SELECT DISTINCT ?group ?label WHERE { GRAPH ${iri(names.graph)} {
-    ?group ${iri(RDF_TYPE)} ${iri(SKOS_COLLECTION)} ; ${iri(RDFS_LABEL)} ?label .
-  } } ORDER BY ?label`,ctx,signal,"client-personal-graph-servers:groups","view",{tab:"personal",ribbon:"session"});
+  const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?group","?label"],where:[`GRAPH ${iri(names.graph)} { ?group ${iri(RDF_TYPE)} ${iri(SKOS_COLLECTION)} ; ${iri(RDFS_LABEL)} ?label . }`],orderBy:["?label"]});
+  const rows=await selectPersonal(query,ctx,signal,"client-personal-graph-servers:groups","view",{tab:"personal",ribbon:"session"});
   const groups=new Set(["Graph Servers","Personal Servers"]);
   for(const row of rows){try{groups.add(normalizeGraphServerGroup(row.label?.value??""));}catch{/* invalid label */}}
   return [...groups];
@@ -65,21 +65,23 @@ async function insertServer(url: string, label: string, description: string, isP
   if(expectedSession && ctx.session!==expectedSession)throw new Error("Personal user session changed.");
   const names = graphNames(ctx.base), subject = nodeFor(ctx.base, checkUrl(url));
   const group = normalizeGraphServerGroup(groupName);
-  const candidates=await selectPersonal(`SELECT DISTINCT ?group WHERE { GRAPH ${iri(names.graph)} { ?group ${iri(RDF_TYPE)} ${iri(SKOS_COLLECTION)} ; ${iri(RDFS_LABEL)} ?name . FILTER(STR(?name)=${literal(group)}) FILTER(isIRI(?group)) } } ORDER BY ?group`,ctx,undefined,"client-personal-graph-servers:resolveGroup","view",{tab:"personal",ribbon:"session"});
+  const candidateQuery=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?group"],where:[`GRAPH ${iri(names.graph)} { ?group ${iri(RDF_TYPE)} ${iri(SKOS_COLLECTION)} ; ${iri(RDFS_LABEL)} ?name . FILTER(STR(?name)=${literal(group)}) FILTER(isIRI(?group)) }`],orderBy:["?group"]});
+  const candidates=await selectPersonal(candidateQuery,ctx,undefined,"client-personal-graph-servers:resolveGroup","view",{tab:"personal",ribbon:"session"});
   const existingGroups=[...new Set(candidates.map(row=>row.group?.value).filter((value):value is string=>typeof value==="string" && /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(value)))];
   if(existingGroups.length>1)throw new Error("More than one RDF group has this name. Choose a unique group name.");
   const groupUri=existingGroups[0]??groupSubject(ctx.base,group);
   if (!label.trim() || label.length > 160 || description.length > 1024) throw new Error("Server label/description exceeds the allowed length.");
   // INSERT DATA is idempotent; existing RDF terms are a set. Endpoint URL is
   // an IRI and label is a literal (not an executable service URL).
-  await updatePersonal(`INSERT DATA { GRAPH ${iri(names.graph)} {
+  const insert=createSparqlBuilder().buildQuery({kind:"update",insertData:`GRAPH ${iri(names.graph)} {
     ${existingGroups.length ? "" : `${iri(groupUri)} ${iri(RDF_TYPE)} ${iri(SKOS_COLLECTION)} ; ${iri(RDFS_LABEL)} ${literal(group)} .`}
     ${iri(subject)} ${iri(RDF_TYPE)} ${iri(SCHEMA_ENTRYPOINT)} ;
       ${isPersonal ? `${iri(RDF_TYPE)} ${iri(PERSONAL_SERVER_TYPE)} ;` : ""}
       ${iri(SCHEMA_URL)} ${iri(url)} ; ${iri(RDFS_LABEL)} ${literal(label.trim())} ;
       ${iri(SCHEMA_DESCRIPTION)} ${literal(description.trim())} ;
       ${iri(DCT_PART)} ${iri(groupUri)} .
-  } }`,undefined,undefined,"client-personal-graph-servers:insertServer",ctx.session,"view",{tab:"personal",ribbon:"session"});
+  }`,where:[]});
+  await updatePersonal(insert,undefined,undefined,"client-personal-graph-servers:insertServer",ctx.session,"view",{tab:"personal",ribbon:"session"});
   await refreshPersonalGraphServers(ctx.session);
   notify(); return subject;
 }
@@ -102,9 +104,8 @@ export async function ensureLoggedInPersonalServer(): Promise<string> {
   if (existing) {
     if (!existing.isPersonal) {
       const names = graphNames(ctx.base);
-      await updatePersonal(`INSERT DATA { GRAPH ${iri(names.graph)} {
-        ${iri(existing.uri)} ${iri(RDF_TYPE)} ${iri(PERSONAL_SERVER_TYPE)} .
-      } }`,undefined,undefined,"client-personal-graph-servers:ensureLoggedInPersonalServer",undefined,"view",{tab:"personal",ribbon:"session"});
+      const insert=createSparqlBuilder().buildQuery({kind:"update",insertData:`GRAPH ${iri(names.graph)} { ${iri(existing.uri)} ${iri(RDF_TYPE)} ${iri(PERSONAL_SERVER_TYPE)} . }`,where:[]});
+      await updatePersonal(insert,undefined,undefined,"client-personal-graph-servers:ensureLoggedInPersonalServer",undefined,"view",{tab:"personal",ribbon:"session"});
       await refreshPersonalGraphServers(ctx.session);
       notify();
     }
@@ -127,7 +128,7 @@ async function refreshPersonalGraphServers(session:Awaited<ReturnType<typeof per
 }
 async function fetchPersonalGraphServers(ctx:Awaited<ReturnType<typeof personalContext>>,signal?:AbortSignal,authority:PersonalTransportAuthority="view"):Promise<PersonalGraphServer[]> {
   const names = graphNames(ctx.base);
-  const rows = await selectPersonal(`SELECT DISTINCT ?server ?url ?label ?description ?type ?group ?groupLabel ?template ?mapping ?variable ?property ?required WHERE { GRAPH ${iri(names.graph)} {
+  const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?server","?url","?label","?description","?type","?group","?groupLabel","?template","?mapping","?variable","?property","?required"],where:[`GRAPH ${iri(names.graph)} {
     ?server ${iri(RDF_TYPE)} ${iri(SCHEMA_ENTRYPOINT)} ; ${iri(SCHEMA_URL)} ?url .
     OPTIONAL { ?server ${iri(RDFS_LABEL)} ?label }
     OPTIONAL { ?server ${iri(SCHEMA_DESCRIPTION)} ?description }
@@ -143,7 +144,8 @@ async function fetchPersonalGraphServers(ctx:Awaited<ReturnType<typeof personalC
         OPTIONAL { ?mapping ${iri(HYDRA_REQUIRED)} ?required }
       }
     }
-  } } ORDER BY ?label ?server ?group ?mapping LIMIT 2000`, ctx, signal, "urn:maestro:component:graph-servers",authority,{tab:"personal",ribbon:"session"});
+  }`],orderBy:["?label","?server","?group","?mapping"],limit:2000});
+  const rows=await selectPersonal(query,ctx,signal,"urn:maestro:component:graph-servers",authority,{tab:"personal",ribbon:"session"});
   // Hydra IriTemplates are RDF metadata on each EntryPoint in the gs graph.
   // Project the template and mapping triples directly; never round-trip through
   // a browser-only courtesy-directory JSON representation.
@@ -194,7 +196,8 @@ export async function deletePersonalGraphServer(subject: string): Promise<void> 
   const ctx = await personalContext(); const names = graphNames(ctx.base);
   if (!subject.startsWith(`${resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base)}#endpoint-`) || subject.length > 4096 || /[<>\s]/.test(subject))
     throw new Error("Only graph servers added to the active personal store can be deleted.");
-  await updatePersonal(`DELETE WHERE { GRAPH ${iri(names.graph)} { ${iri(subject)} ?predicate ?object } }`,undefined,undefined,"client-personal-graph-servers:deletePersonalGraphServer",undefined,"view",{tab:"personal",ribbon:"session"});
+  const update=createSparqlBuilder().buildQuery({kind:"update",delete:`GRAPH ${iri(names.graph)} { ${iri(subject)} ?predicate ?object }`,where:[`GRAPH ${iri(names.graph)} { ${iri(subject)} ?predicate ?object }`]});
+  await updatePersonal(update,undefined,undefined,"client-personal-graph-servers:deletePersonalGraphServer",undefined,"view",{tab:"personal",ribbon:"session"});
   await refreshPersonalGraphServers(ctx.session);
   notify();
 }

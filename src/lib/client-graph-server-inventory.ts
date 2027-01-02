@@ -7,12 +7,13 @@ import {GRAPH,resolveGraph} from '../constants';
 import {validGraphServerUrl} from './graph-server-directory';
 import {isValidRdfIri} from './rdf-iri';
 import {graphServerTree,type PersonalGraphCount,type GraphStatistics} from './personal-graph-tree';
+import {createSparqlBuilder} from './sparql-builder';
 const SD='http://www.w3.org/ns/sparql-service-description#',VOID='http://rdfs.org/ns/void#';
 export const GRAPH_PAGE_SIZE=1000;
 const iri=(s:string)=>{if(!isValidRdfIri(s)||/[\s<>"{}|^`\\]/.test(s))throw new Error('Invalid RDF IRI.');return `<${s}>`;};
 export type GraphServerInventoryContext={endpoint:string;personal?:PersonalContext;notice?:string};
 /** A directory assertion is classification, not a credential or permission grant. */
-export function personalServerAsk(base:string,endpoint:string){return `ASK WHERE { GRAPH ${iri(resolveGraph(GRAPH.GRAPH_SERVERS,base))} { ?entry a <gttp://ggg.maestro.ecosys/ns/ui#PersonalGraphServer> ; <https://schema.org/url> ${iri(endpoint)} . } }`;}
+export function personalServerAsk(base:string,endpoint:string){return createSparqlBuilder().buildQuery({kind:"ask",where:[`GRAPH ${iri(resolveGraph(GRAPH.GRAPH_SERVERS,base))} { ?entry a <gttp://ggg.maestro.ecosys/ns/ui#PersonalGraphServer> ; <https://schema.org/url> ${iri(endpoint)} . }`]});}
 export async function graphServerInventoryContext(endpoint:string,signal:AbortSignal,scope:MaestroQueryScope):Promise<GraphServerInventoryContext>{
  const url=validGraphServerUrl(endpoint);if(!url)throw new Error('Select a graph server.');
  let ctx:PersonalContext;try{ctx=await personalContext();}catch{signal.throwIfAborted();return {endpoint:url};}
@@ -29,22 +30,11 @@ export async function graphServerInventoryContext(endpoint:string,signal:AbortSi
  * dataset URI or URI-space pattern alone is not evidence of a named graph. */
 const publishedPattern=(endpoint:string)=>`?service sd:endpoint ${iri(endpoint)} ; (sd:availableGraphs|sd:defaultDataset) ?collection .
  ?collection sd:namedGraph ?entry . ?entry sd:name ?g . FILTER(isIRI(?g))`;
-const prefixes=`PREFIX sd: <${SD}>\nPREFIX void: <${VOID}>`;
-const pageClause=(offset:number)=>{if(!Number.isSafeInteger(offset)||offset<0)throw new Error('Invalid graph page offset.');return `ORDER BY ?g LIMIT ${GRAPH_PAGE_SIZE} OFFSET ${offset}`;};
-export function publishedGraphIdentitiesSelect(endpoint:string,offset=0){return `${prefixes}
-SELECT DISTINCT ?g WHERE { ${publishedPattern(endpoint)} } ${pageClause(offset)}`;}
-export function publishedNamedGraphsSelect(endpoint:string,targets:readonly string[]){return `${prefixes}
-SELECT DISTINCT ?g ?n ?ns ?np ?no WHERE {
- VALUES ?g { ${targets.map(iri).join(' ')} }
- ${publishedPattern(endpoint)}
- OPTIONAL { ?entry sd:graph ?description . }
- BIND(COALESCE(?description,?g) AS ?stats)
- OPTIONAL { ?stats void:triples ?n . }
- OPTIONAL { ?stats void:distinctSubjects ?ns . }
- OPTIONAL { ?stats void:properties ?np . }
- OPTIONAL { ?stats void:distinctObjects ?no . }
-} ORDER BY ?g`;}
-export function publicGraphStatisticsSelect(target:string){return `SELECT (COUNT(*) AS ?n) (COUNT(DISTINCT ?s) AS ?ns) (COUNT(DISTINCT ?p) AS ?np) (COUNT(DISTINCT ?o) AS ?no) WHERE { GRAPH ${iri(target)} { ?s ?p ?o . } }`;}
+const builder=createSparqlBuilder();
+const pageOffset=(offset:number)=>{if(!Number.isSafeInteger(offset)||offset<0)throw new Error('Invalid graph page offset.');return offset;};
+export function publishedGraphIdentitiesSelect(endpoint:string,offset=0){return builder.buildQuery({kind:"select",distinct:true,projections:["?g"],prefixes:[{prefix:"sd",iri:SD},{prefix:"void",iri:VOID}],where:[publishedPattern(endpoint)],orderBy:["?g"],limit:GRAPH_PAGE_SIZE,offset:pageOffset(offset)});}
+export function publishedNamedGraphsSelect(endpoint:string,targets:readonly string[]){return builder.buildQuery({kind:"select",distinct:true,projections:["?g","?n","?ns","?np","?no"],prefixes:[{prefix:"sd",iri:SD},{prefix:"void",iri:VOID}],where:[`VALUES ?g { ${targets.map(iri).join(" ")} }`,publishedPattern(endpoint),"OPTIONAL { ?entry sd:graph ?description . }","BIND(COALESCE(?description,?g) AS ?stats)","OPTIONAL { ?stats void:triples ?n . }","OPTIONAL { ?stats void:distinctSubjects ?ns . }","OPTIONAL { ?stats void:properties ?np . }","OPTIONAL { ?stats void:distinctObjects ?no . }"],orderBy:["?g"]});}
+export function publicGraphStatisticsSelect(target:string){return builder.buildQuery({kind:"select",projections:["(COUNT(*) AS ?n)","(COUNT(DISTINCT ?s) AS ?ns)","(COUNT(DISTINCT ?p) AS ?np)","(COUNT(DISTINCT ?o) AS ?no)"],where:[`GRAPH ${iri(target)} { ?s ?p ?o . }`]});}
 async function publicSelect(endpoint:string,query:string,signal:AbortSignal,scope:MaestroQueryScope,onIncomplete?:(message:string)=>void):Promise<PersonalRows>{
  signal.throwIfAborted();const response=await foregroundSparqlTransport(scope)('/proxy/api/sparql',{method:'POST',signal,headers:{'Content-Type':'application/json','Accept':'application/json','x-maestro-debug-source':'urn:maestro:component:GraphManager','x-maestro-debug-component':'GraphManager','x-maestro-component-retry':'1'},body:JSON.stringify({addr:`@${endpoint}`,query})});
  const text=await response.text();let data:{incomplete?:boolean;results?:{bindings?:PersonalRows}};
@@ -63,7 +53,7 @@ export function parsePublishedNamedGraphs(endpoint:string,rows:PersonalRows,inco
   result.set(g,next);
  }const graphs=[...result.values()];graphServerTree(endpoint,graphs);return graphs;
 }
-export const boundedPublicDiscoverySelect=(offset=0)=>`SELECT DISTINCT ?g WHERE { GRAPH ?g { ?s ?p ?o . } FILTER(isIRI(?g)) } ${pageClause(offset)}`;
+export const boundedPublicDiscoverySelect=(offset=0)=>builder.buildQuery({kind:"select",distinct:true,projections:["?g"],where:["GRAPH ?g { ?s ?p ?o . }","FILTER(isIRI(?g))"],orderBy:["?g"],limit:GRAPH_PAGE_SIZE,offset:pageOffset(offset)});
 /** Page identities, not joined metadata rows. Never silently accept overlaps,
  * missing hydration, incomplete transport responses or an overfull page. */
 export async function readGraphServerInventory(c:GraphServerInventoryContext,signal:AbortSignal,scope:MaestroQueryScope,allowDiscovery=false,onPage?:(rows:PersonalGraphCount[])=>void,onIncomplete?:(message:string)=>void){

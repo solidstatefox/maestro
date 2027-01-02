@@ -130,7 +130,10 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   // Full-text matching and excerpt rendering are independent capabilities.
   // bif:contains alone is sufficient to compile a Virtuoso text search;
   // vector/excerpt support must not disable the core matcher.
-  const bifTextSearch=catalogue?textSearchOperation==="VirtuosoTextSearch":Boolean(virtuoso&&caps?.bifContains);
+  // BIF text matching is gated by its own positive capability evidence,
+  // not by a reported Virtuoso major version. The server-side FCT compiler
+  // may not have the browser-hydrated builder catalogue in its process.
+  const bifTextSearch=catalogue?textSearchOperation==="VirtuosoTextSearch":Boolean(brand==="virtuoso"&&caps?.bifContains);
   const virtuosoExcerpt=catalogue?textExcerptOperation==="VirtuosoSearchExcerpt":Boolean(virtuoso&&caps?.bifVector&&caps?.bifSearchExcerpt);
   const buildTextExcerptPlan=(value:string):SparqlTextExcerptPlan=>virtuosoExcerpt
     ? {kind:"virtuoso-search-excerpt",value,functionName:"bif:search_excerpt",vectorFunctionName:"bif:vector"}

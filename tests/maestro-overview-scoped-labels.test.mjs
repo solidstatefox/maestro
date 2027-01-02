@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const source=readFileSync(new URL('../src/lib/overview-population.ts',import.meta.url),'utf8');
 test('label coverage derives a focus projection from the live FCT query',()=>{
-  assert.match(source,/compileFctScopeToSparql\(cloneOverviewPopulationQuery\(liveXml, 1\)\)/);
+  assert.match(source,/buildFctScopeSparql\(cloneOverviewPopulationQuery\(liveXml, 1\)\)/);
   assert.match(source,/splitCompiledSelect\(compiled\.query\)/);
   assert.match(source,/COUNT\(DISTINCT \$\{focus\}\)/);
   assert.match(source,/VALUES \?labelPredicate/);

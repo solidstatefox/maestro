@@ -23,7 +23,7 @@ test("shared query builder owns SELECT, ASK, DESCRIBE, compiler prologues and up
   const select=builder.buildQuery({kind:"select",distinct:true,projections:["?s"],prologue:[
     "DEFINE sql:signal-void-variables 0","DEFINE input:grab-seealso <http://example.test/seeAlso>","PREFIX ex: <https://example.test/ns#>",
   ],where:["?s ex:p ?o ."],limit:10});
-  assert.match(select,/^DEFINE sql:signal-void-variables 0\nPREFIX ex: <https:\/\/example\.test\/ns#>\nSELECT DISTINCT/);
+  assert.match(select,/^DEFINE sql:signal-void-variables 0\nDEFINE input:grab-seealso <http:\/\/example\.test\/seeAlso>\nPREFIX ex: <https:\/\/example\.test\/ns#>\nSELECT DISTINCT/);
   assert.equal(builder.buildQuery({kind:"ask",where:["?s ?p ?o ."]}),"ASK WHERE {\n  ?s ?p ?o .\n}");
   assert.equal(builder.buildQuery({kind:"describe",describe:"?s",where:["?s ?p ?o ."]}),"DESCRIBE ?s WHERE {\n  ?s ?p ?o .\n}");
   assert.match(builder.buildQuery({kind:"update",insertData:'GRAPH <https://example.test/g> { <https://example.test/s> <https://example.test/p> "v" }',where:[]}),/^INSERT DATA/);

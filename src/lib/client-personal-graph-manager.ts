@@ -97,18 +97,24 @@ export async function measureStatisticsWithFallback(select:(q:string,onIncomplet
  signal.throwIfAborted();
  try{
   let partialMessage="";
-  const rows=await select(builder.buildQuery({kind:"select",projections:statisticAggregates.map(([,v,expr])=>"("+expr+" AS ?"+v+")"),where:[pattern]}))(${expr} AS ?${v})`).join(' ')} WHERE { ${pattern} }`,message=>{partialMessage=message;});
+  const combinedQuery=builder.buildQuery({kind:"select",projections:statisticAggregates.map(([,v,expr])=>"("+expr+" AS ?"+v+")"),where:[pattern]});
+  const rows=await select(combinedQuery,message=>{partialMessage=message;});
   signal.throwIfAborted();if(!partialMessage)return {statistics:parseGraphStatistics(rows),errors,measured:[...graphStatisticKeys]};
   incomplete=true;errors.push(`Combined statistics: ${partialMessage}`);
   if(rows.length===1)for(const [key,v] of statisticAggregates){const n=countValue(rows[0]?.[v]);if(n!==undefined){statistics[key]=n;provisional.push(key);}}
- }catch(e){signal.throwIfAborted();if(!/^(?:Personal SPARQL query returned an incomplete result\.|Graph Manager public SPARQL HTTP \d+: incomplete response\.)/.test(message(e)))throw e;incomplete=true;errors.push(`Combined statistics: ${message(e)}`);}
+ }catch(e){signal.throwIfAborted();if(!/^(?:Personal SPARQL query returned an incomplete result\\.|Graph Manager public SPARQL HTTP \\d+: incomplete response\\.)/.test(message(e)))throw e;incomplete=true;errors.push(`Combined statistics: ${message(e)}`);}
  for(const [key,v,expr] of statisticAggregates){
   signal.throwIfAborted();
-  try{let partialMessage="";const rows=await select(builder.buildQuery({kind:"select",projections:["("+expr+" AS ?"+v+")"],where:[pattern]})),message=>{partialMessage=message;});signal.throwIfAborted();const value=countValue(rows[0]?.[v]);if(partialMessage){incomplete=true;errors.push(`${key}: ${partialMessage}`);if(rows.length===1&&value!==undefined){statistics[key]=value;if(!provisional.includes(key))provisional.push(key);}continue;}if(rows.length!==1||value===undefined)throw new Error('Invalid graph statistic.');statistics[key]=value;measured.push(key);const i=provisional.indexOf(key);if(i>=0)provisional.splice(i,1);}
-  catch(e){signal.throwIfAborted();errors.push(`${key}: ${message(e)}`);}
+  try{
+   let partialMessage="";
+   const query=builder.buildQuery({kind:"select",projections:["("+expr+" AS ?"+v+")"],where:[pattern]});
+   const rows=await select(query,message=>{partialMessage=message;});
+   signal.throwIfAborted();const value=countValue(rows[0]?.[v]);
+   if(partialMessage){incomplete=true;errors.push(`${key}: ${partialMessage}`);if(rows.length===1&&value!==undefined){statistics[key]=value;if(!provisional.includes(key))provisional.push(key);}continue;}
+   if(rows.length!==1||value===undefined)throw new Error('Invalid graph statistic.');
+   statistics[key]=value;measured.push(key);const i=provisional.indexOf(key);if(i>=0)provisional.splice(i,1);
+  }catch(e){signal.throwIfAborted();errors.push(`${key}: ${message(e)}`);}
  }
- // Independent reads need not be a transaction. Do not present a logically
- // impossible mix of cached and fresh counts, or contradictory observations.
  if(!incomplete||measured.length===4)for(const key of ['subjects','predicates','objects'] as const){
   const n=statistics[key];if(n!==null&&statistics.count!==null&&n>statistics.count){
    if(measured.includes(key)&&!measured.includes('count'))statistics.count=null;

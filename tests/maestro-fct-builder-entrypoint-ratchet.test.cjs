@@ -17,8 +17,8 @@ test("production FCT query consumers use the builder entry point, not the legacy
     .filter(path => !path.endsWith(join("lib", "fct-sparql-translator.ts")))
     .filter(path => /\bcompileFctXmlToSparql\b/.test(readFileSync(path, "utf8")))
     .map(path => relative(process.cwd(), path).replaceAll("\\", "/"));
-  assert.deepEqual(offenders, [], "Replace legacy compileFctXmlToSparql imports/calls with buildFctSparql or a query-family builder.");
+  assert.deepEqual(offenders, [], "Replace legacy FCT compiler imports/calls with buildFctSparql or a query-family builder.");
   const translator = readFileSync(join(root, "lib", "fct-sparql-translator.ts"), "utf8");
   assert.match(translator, /export function buildFctSparql\(/);
-  assert.match(translator, /@deprecated Use buildFctSparql or a query-family builder/);
+  assert.match(translator, /export function buildFctScopeSparql\\(/);\n  assert.match(translator, /@deprecated Use buildFctSparql or a query-family builder/);\n  assert.match(translator, /@deprecated Use buildFctScopeSparql/);
 });

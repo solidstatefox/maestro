@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctSparql } from "../src/lib/fct-sparql-translator";
 import { serializeFctQuery } from "../src/lib/fct-query-serialize";
 import { cloneFctQueryTree, snapshotFctQueryXml } from "../src/lib/fct-query-clone";
 import { resolveTransportedFacets, activeTransportedFacets, transportedAnchorPath, toggleTransportedAnchor } from "../src/lib/fct-facet-alias";
@@ -74,7 +74,7 @@ test("nested a remains viewer-only in data-plane snapshots; merge-values retains
       </property>
     </property>
   </query>`;
-  const compiled=compileFctXmlToSparql(merged);
+  const compiled=buildFctSparql(merged);
   const anchor=compiled.listValueProjections?.find(item=>item.id==="d");
   assert.ok(anchor,"nested anchor is visible as an explicitly derived projection column");
   assert.deepEqual(anchor.hops?.map(h=>h.direction),["forward","forward","reverse"]);

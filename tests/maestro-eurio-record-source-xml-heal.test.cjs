@@ -106,7 +106,7 @@ test('EURIO derived fields use approved provider-declared RDF label input',()=>{
     './virtuoso-query-pragmas':kinds['./virtuoso-query-pragmas'],
     './graph-address-mode':kinds['./graph-address-mode']
   };
-  const compile=loadTs('src/lib/fct-sparql-translator.ts',{...mocks,'./fct-get-path':loadTs('src/lib/fct-get-path.ts'),'./sankey-evidence':loadTs('src/lib/sankey-evidence.ts',{'./sankey-query-tree':loadTs('src/lib/sankey-query-tree.ts')})}).compileFctXmlToSparql;
+  const compile=loadTs('src/lib/fct-sparql-translator.ts',{...mocks,'./fct-get-path':loadTs('src/lib/fct-get-path.ts'),'./sankey-evidence':loadTs('src/lib/sankey-evidence.ts',{'./sankey-query-tree':loadTs('src/lib/sankey-query-tree.ts')})}).buildFctSparql;
   const sparql=compile('<query/>').query;
   assert.ok(sparql.includes(`<${field.sourceValuePredicate}>`),sparql);
   assert.match(sparql,/isLiteral\(\?mc_s_\d+\)/);

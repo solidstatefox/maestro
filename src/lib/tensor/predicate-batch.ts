@@ -1,6 +1,7 @@
 /** Batch the existing exact-pair FCT compiler's three phases. No approximate
  * synset lookup, per-pair FCT request, labels, or discarded budget evidence. */
 import {compileFctXmlToSparql, type CompiledFctQuery} from "../fct-sparql-translator";
+import {createSparqlBuilder} from "../sparql-builder";
 import {readSynsetPair,synsetCount,type SynsetRead} from "../predicate-synset";
 import type {FctQueryTree} from "../fct-query";
 import type {PredicateSynsetAlgorithm} from "../fct-view-types";
@@ -22,7 +23,7 @@ export function indexedPredicateQuery(queries:readonly string[]):string {
     header=m[1];
     return `{ { ${m[2]} } BIND(${i} AS ?maestroPairIndex) }`;
   });
-  const result=`${header??""}SELECT * WHERE { ${branches.join(" UNION ")} }`;
+  const result=createSparqlBuilder().buildQuery({kind:"select",projections:["*"],prologue:header?.trim().split(/\r?\n/).filter(Boolean)??[],where:[branches.join(" UNION ")]});
   if(result.length>MAX_QUERY)throw new Error("Predicate batch exceeds query byte ceiling");
   return result;
 }

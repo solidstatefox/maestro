@@ -2,6 +2,7 @@
  * transition engine; this module does not prescribe state names or transitions.
  * Machine definitions are shared; assertions and snapshots are per resource. */
 import { createMachine, getNextSnapshot } from "xstate";
+import { createSparqlBuilder } from "./sparql-builder";
 
 export const STATUS_MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 export const STATUS_RDFS = "http://www.w3.org/2000/01/rdf-schema#";
@@ -39,16 +40,16 @@ export type StatusTransition = {
  * RDF definition is authoritative; no version of this query encodes events. */
 export function statusMachineSelect(shapesGraph: string): string {
   if (!/^[a-z][a-z\d+.-]*:[^\s<>"{}|^`\\]+$/i.test(shapesGraph)) throw new Error("Invalid SHACL graph URI.");
-  return `PREFIX mui: <${STATUS_MUI}> PREFIX sh: <${SH}>
-    SELECT DISTINCT ?machine ?target ?dimension ?initial ?from ?trigger ?to ?digest ?assertState WHERE {
-      GRAPH <${shapesGraph}> {
-        ?machine a mui:StateMachineProvider ; sh:targetClass ?target ; mui:statusTrack ?track .
-        ?track mui:trackDimension ?dimension ; mui:initialState ?initial ; mui:transition ?transition .
-        ?transition mui:fromState ?from ; mui:trigger ?trigger ; mui:toState ?to .
-        OPTIONAL { ?machine mui:implementationDigest ?digest }
-        OPTIONAL { ?transition mui:assertState ?assertState }
-      }
-    } LIMIT 2000`;
+  return createSparqlBuilder().buildQuery({kind:"select",distinct:true,
+    projections:["?machine","?target","?dimension","?initial","?from","?trigger","?to","?digest","?assertState"],
+    prefixes:[{prefix:"mui",iri:STATUS_MUI},{prefix:"sh",iri:SH}],
+    where:[`GRAPH <${shapesGraph}> {
+      ?machine a mui:StateMachineProvider ; sh:targetClass ?target ; mui:statusTrack ?track .
+      ?track mui:trackDimension ?dimension ; mui:initialState ?initial ; mui:transition ?transition .
+      ?transition mui:fromState ?from ; mui:trigger ?trigger ; mui:toState ?to .
+      OPTIONAL { ?machine mui:implementationDigest ?digest }
+      OPTIONAL { ?transition mui:assertState ?assertState }
+    }`],limit:2000});
 }
 
 export function statusMachineRows(bindings: Array<Record<string, {value?: string}>>): StatusMachineRow[] {

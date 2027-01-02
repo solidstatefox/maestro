@@ -1,6 +1,7 @@
 "use client";
 import { GRAPH, resolveGraph } from "../constants/graphs";
 import { personalContext, selectPersonal } from "../client-personal-sparql";
+import { createSparqlBuilder } from "../sparql-builder";
 import { loadPersonalAuthSession } from "../personal-auth";
 import { TensorCatalog, type CatalogCapabilities } from "./catalog";
 import { validateTensorRegistryRdf } from "./rdf-validation";
@@ -34,12 +35,15 @@ export async function loadTensorRegistry(signal: AbortSignal, capabilities: Cata
     signal.throwIfAborted();
     const ctx = await personalContext(), graph = resolveGraph(GRAPH.TENSOR, ctx.base);
     signal.throwIfAborted();
-    const countRows = await selectPersonal(`SELECT (COUNT(*) AS ?count) WHERE { GRAPH <${graph}> { ?s ?p ?o } }`, ctx, signal, "TensorRegistry:Count", "view", scope);
+    const builder=createSparqlBuilder();
+    const countQuery=builder.buildQuery({kind:"select",projections:["(COUNT(*) AS ?count)"],where:[`GRAPH <${graph}> { ?s ?p ?o }`]});
+    const countRows = await selectPersonal(countQuery, ctx, signal, "TensorRegistry:Count", "view", scope);
     signal.throwIfAborted();
     const count = countRows.length === 1 && /^\d+$/.test(countRows[0].count?.value ?? "") ? Number(countRows[0].count.value) : NaN;
     if (!Number.isSafeInteger(count) || count > 10000)
         throw new Error("Registry exceeds complete-read budget or count evidence is invalid");
-    const rows = await selectPersonal(`SELECT ?s ?p ?o WHERE { GRAPH <${graph}> { ?s ?p ?o } } LIMIT 10001`, ctx, signal, "TensorRegistry:Definitions", "view", scope);
+    const definitionsQuery=builder.buildQuery({kind:"select",projections:["?s","?p","?o"],where:[`GRAPH <${graph}> { ?s ?p ?o }`],limit:10001});
+    const rows = await selectPersonal(definitionsQuery, ctx, signal, "TensorRegistry:Definitions", "view", scope);
     signal.throwIfAborted();
     if (rows.length !== count)
         throw new Error("Incomplete or concurrently modified personal registry");

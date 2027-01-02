@@ -1,3 +1,4 @@
+import { withTlsExceptions } from "@/lib/tls-exception-server";
 import { compileFctDerivedColumnObservation, compileFctReferenceColumnObservation } from "@/lib/fct-sparql-translator";
 import { isBlankNodeTerm } from "@/lib/bnode";
 import { normalizeMaestroConcurrency } from "@/lib/maestro-concurrency";
@@ -1695,8 +1696,8 @@ async function handlePost(request: Request) {
 export async function POST(request: Request): Promise<Response> {
   // FCT's HTTP response always contains its native XML body. Queue, dispatch
   // and timer events are pushed independently to OpenAPI subscribeQueryEvents under /proxy/api/service.
-  const result = await withProxyQueryTelemetry(request,
-    () => withProxyClient(request, () => handlePost(request)));
+  const result = await withTlsExceptions(request, () => withProxyQueryTelemetry(request,
+    () => withProxyClient(request, () => handlePost(request))));
   // The retired preferences route previously issued this cookie. FCT now
   // provisions it itself, so independent browser clients never share quotas.
   if (!clientFromRequest(request)) {

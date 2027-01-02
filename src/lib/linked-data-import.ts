@@ -1,3 +1,5 @@
+import { createSparqlBuilder } from "./sparql-builder";
+
 export type LinkedDataImportTerm = {
   value: string;
   termType: "NamedNode" | "BlankNode" | "Literal";
@@ -75,18 +77,17 @@ export function buildLinkedDataImportUpdates(graphIri: string, resourceUri: stri
       <http://www.w3.org/1999/02/22-rdf-syntax-ns#object> ${term(triple.object)} ;
       <http://www.w3.org/ns/prov#wasDerivedFrom> ${source} .`;
   });
+  const builder = createSparqlBuilder();
   const updates = [
-    `DROP SILENT GRAPH ${graph}`,
-    `DROP SILENT GRAPH ${provenanceGraph}`,
+    builder.buildQuery({ kind: "update", dropGraph: graph, dropSilent: true, where: [] }),
+    builder.buildQuery({ kind: "update", dropGraph: provenanceGraph, dropSilent: true, where: [] }),
   ];
-  if (ordered.length) updates.push(`INSERT DATA {
-    GRAPH ${graph} {
+  if (ordered.length) updates.push(builder.buildQuery({ kind: "update", insertData: `GRAPH ${graph} {
       ${ordered.map(tripleLine).join("\n      ")}
     }
     GRAPH ${provenanceGraph} {
       ${statements.join("\n      ")}
-    }
-  }`);
+    }`, where: [] }));
   return updates;
 }
 

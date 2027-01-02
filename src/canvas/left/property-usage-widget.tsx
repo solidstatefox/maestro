@@ -17,7 +17,7 @@ import { formatPagePosition } from "@/canvas/utils/pagination";
 import { getUriLabelRevision, knownUriLabel, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
 import { compactFctIri } from "@/lib/fct-iri";
 import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
-import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { buildFctSparql } from "@/lib/fct-sparql-translator";
 import { createMaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 
 /** Built-in, property-class-only facets; intentionally not XSLT providers. */
@@ -143,7 +143,7 @@ export function PropertyUsageWidget({ tree, direction, limit, endpointReady, pre
   }, [endpointReady, queryXml, title, page, pageOffset, visibleRows, limit, operationClock]);
 
   if (!scope) return null;
-  const sparql = { key: `property-usage:${direction}:${queryXml}`, resolve: () => { try { return compileFctXmlToSparql(queryXml).query; } catch { return ""; } } };
+  const sparql = { key: `property-usage:${direction}:${queryXml}`, resolve: () => { try { return buildFctSparql(queryXml).query; } catch { return ""; } } };
   return <article className="flex min-w-0 flex-col" aria-label={title}>
     <header className="group/header flex items-start justify-between gap-2 border-b px-2 py-2">
       <div className="flex min-w-0 items-center gap-1">

@@ -35,7 +35,7 @@ import { getUriLabelRevision, loadSharedUriLabels, subscribeUriLabels, toLabel }
 import { selectedFacetCount } from "@/lib/selected-facet-presentation";
 
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
-import { getCachedGraphServerCompilerProfile } from "@/lib/graph-server-compiler-profile-cache";
+import { parseFctAuthoringTree } from "@/lib/fct-query-clone";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { GraphUriTree, buildGraphUriTree, graphTreeParentKeys } from "@/canvas/left/graph-uri-tree";
@@ -87,11 +87,7 @@ function facetQueryInspectorTabs(xml: string, key: string) {
       const addr = /\baddr="([^"]*)"/.exec(value)?.[1] ?? "";
       const at = addr.indexOf("@");
       const endpoint = at >= 0 ? addr.slice(at + 1).trim() : "";
-      const profile = endpoint ? getCachedGraphServerCompilerProfile(endpoint) : null;
-      return compileFctXmlToSparql(
-        value, undefined, false, false, false, false, undefined, undefined,
-        undefined, undefined, undefined, false, false, undefined, false, profile,
-      ).query;
+      return compileFctXmlToSparql(value).query;
     } catch (error) {
       return `# SPARQL compilation failed: ${error instanceof Error ? error.message : String(error)}`;
     }
@@ -100,7 +96,10 @@ function facetQueryInspectorTabs(xml: string, key: string) {
   return [
     { id: `${key}-sparql`, label: "SPARQL", query: { key: `${key}:values:${xml}`, resolve: () => compile(xml) }, filename: `${key}.sparql`, language: "sparql" as const },
     { id: `${key}-count-xml`, label: "List-count XML", query: countXml, filename: `${key}-list-count.xml`, language: "xml" as const },
-    { id: `${key}-count-sparql`, label: "List-count SPARQL", query: { key: `${key}:count:${xml}`, resolve: () => compile(countXml.resolve()) }, filename: `${key}-list-count.sparql`, language: "sparql" as const },
+    { id: `${key}-count-sparql`, label: "List-count SPARQL", query: { key: `${key}:count:${xml}`, resolve: () => {
+      try { return buildFctCountSparql(parseFctAuthoringTree(countXml.resolve())) ?? "# No count query is available."; }
+      catch (error) { return `# Count compilation failed: ${error instanceof Error ? error.message : String(error)}`; }
+    } }, filename: `${key}-list-count.sparql`, language: "sparql" as const },
   ];
 }
 

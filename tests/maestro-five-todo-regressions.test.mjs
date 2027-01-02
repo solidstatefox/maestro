@@ -21,7 +21,7 @@ test('Status inspector is accessible on failure with XML and SPARQL/Execute', ()
  assert.match(source,/extraQueries=\{fctQuery \? \[/);
  assert.match(source,/"SPARQL preview" : "SPARQL \(first batch\)"/);
  assert.match(source,/inspectorAddr=\{entriesScope === queryXml && executedAddr \? executedAddr : preview\.scope === queryXml \? preview\.addr : undefined\}/);
- assert.match(source,/compileFctXmlToSparql\(inspectorXml/);
+ assert.match(source,/buildFctSparql\(inspectorXml/);
  assert.match(source,/addr=\{inspectorAddr\}/);
  assert.match(source,/const scopedEntries = entriesScope === queryXml \? entries : \[\]/);
 });

@@ -12,6 +12,7 @@ import { parseGraphDbSysInfo, parseQleverResults } from "./graph-server-identifi
 import { browserLog } from "./maestro-client-logging";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { VIRTUOSO_INFERENCE_RULE_CANDIDATES } from "./virtuoso-inference-candidates";
+import { createSparqlBuilder } from "./sparql-builder";
 export { VIRTUOSO_INFERENCE_RULE_CANDIDATES } from "./virtuoso-inference-candidates";
 
 /** Graph server metadata via the one SPARQL endpoint; no server-specific API route. */
@@ -92,7 +93,7 @@ function sparqlString(value: string): string {
 async function probeVirtuosoCapability(endpoint: string, define: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<boolean> {
   try {
-    await retryMetadataOperation(() => select(endpoint, define + "\nASK { }", signal, transport, requestTimeoutMs), signal,
+    await retryMetadataOperation(() => select(endpoint,createSparqlBuilder().buildQuery({kind:"ask",prologue:define.split(/\r?\n/),where:[]}),signal,transport,requestTimeoutMs), signal,
       error => !isUnsupportedVirtuosoCapabilityError(error));
     return true;
   } catch (error) {
@@ -240,13 +241,11 @@ export async function graphServerSoftware(
 ): Promise<GraphServerSoftware> {
   // Virtuoso reserves bif: as a built-in prefix. Use its built-in prefix
   // binding rather than an RDF namespace IRI.
-  const query = `PREFIX bif: <bif:>
-SELECT
-  (bif:sys_stat('st_dbms_name') AS ?product)
-  (bif:sys_stat('st_dbms_ver') AS ?version)
-  (bif:sys_stat('st_build_date') AS ?buildDate)
-WHERE {}
-LIMIT 1`;
+  const query=createSparqlBuilder().buildQuery({kind:"select",projections:[
+    "(bif:sys_stat('st_dbms_name') AS ?product)",
+    "(bif:sys_stat('st_dbms_ver') AS ?version)",
+    "(bif:sys_stat('st_build_date') AS ?buildDate)",
+  ],prefixes:[{prefix:"bif",iri:"bif:"}],where:[],limit:1});
 
   const row = (await select(endpoint, query, signal, transport, requestTimeoutMs, onIdentityResponse))
     .results?.bindings?.[0];
@@ -340,20 +339,13 @@ export async function graphServerDescription(
 ): Promise<string> {
   const iri = `<${endpoint.replace(/[<>]/g, "")}>`;
 
-  const query = `SELECT DISTINCT ?description WHERE {
-    { ?dataset <http://rdfs.org/ns/void#sparqlEndpoint> ${iri} . ?dataset ?p ?description . }
-    UNION { ?service <http://www.w3.org/ns/sparql-service-description#endpoint> ${iri} . ?service ?p ?description . }
-    UNION { ${iri} ?p ?description . }
-    VALUES ?p {
-      <http://purl.org/dc/terms/description>
-      <https://schema.org/description>
-      <http://www.w3.org/2000/01/rdf-schema#comment>
-    }
-    FILTER(
-      isLiteral(?description) &&
-      (LANG(?description) = "" || LANGMATCHES(LANG(?description), "en"))
-    )
-  } LIMIT 5`;
+  const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?description"],where:[
+    `{ ?dataset <http://rdfs.org/ns/void#sparqlEndpoint> ${iri} . ?dataset ?p ?description . }
+      UNION { ?service <http://www.w3.org/ns/sparql-service-description#endpoint> ${iri} . ?service ?p ?description . }
+      UNION { ${iri} ?p ?description . }`,
+    "VALUES ?p { <http://purl.org/dc/terms/description> <https://schema.org/description> <http://www.w3.org/2000/01/rdf-schema#comment> }",
+    'FILTER(isLiteral(?description) && (LANG(?description) = "" || LANGMATCHES(LANG(?description), "en")))',
+  ],limit:5});
 
   const rows = (await select(endpoint, query, signal)).results?.bindings ?? [];
   const values = rows
@@ -425,30 +417,18 @@ function digestText(value: string): Promise<string> {
 function bifCountQuery(): string {
   return "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:length(bif:bif_list_names(1)) AS ?count) WHERE {} LIMIT 1";
 }
-function bifMetadataQuery(functionIndices: number[], metadataLength: number, aliasCount: number): string {
-  // The "aliases" metadata value at index 3 is an ARRAY_OF_POINTER.
-  // It cannot be serialized as a SPARQL Results binding; aliases are read
-  // separately through bif:get_keyword below.
-  const metadataFields = Array.from({ length: metadataLength }, (_, index) => index)
-    .filter(index => index !== 3)
-    .map(index => "(bif:aref(?metadata, " + index + ") AS ?meta" + index + ")");
-  const aliasFields = [
+function bifMetadataQuery(functionIndices: readonly number[], metadataLength: number, aliasCount: number): string {
+  const metadataFields=Array.from({length:metadataLength},(_,index)=>index).filter(index=>index!==3)
+    .map(index=>"(bif:aref(?metadata, "+index+") AS ?meta"+index+")");
+  const aliasFields=[
     "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
-    ...Array.from({ length: aliasCount }, (_, index) =>
-      "(bif:aref(bif:get_keyword('aliases', ?metadata, ''), " + index + ") AS ?alias" + index + ")"),
+    ...Array.from({length:aliasCount},(_,index)=>"(bif:aref(bif:get_keyword('aliases', ?metadata, ''), "+index+") AS ?alias"+index+")"),
   ];
-  const branches = functionIndices.map(index =>
-    "{ BIND(" + index + " AS ?listedIndex) BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
-  return [
-    "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>",
-    "SELECT ?listedIndex ?listedName (bif:length(?metadata) AS ?metadataLength)",
-    ...metadataFields,
-    ...aliasFields,
-    "WHERE {",
-    branches.join("\nUNION\n"),
-    "BIND(bif:bif_metadata(?listedName, 1) AS ?metadata)",
-    "}",
-  ].join("\n");
+  const branches=functionIndices.map(index=>"{ BIND("+index+" AS ?listedIndex) BIND(bif:aref(bif:bif_list_names(1), "+index+") AS ?listedName) }");
+  return createSparqlBuilder().buildQuery({kind:"select",
+    projections:["?listedIndex","?listedName","(bif:length(?metadata) AS ?metadataLength)",...metadataFields,...aliasFields],
+    prefixes:[{prefix:"bif",iri:"http://www.openlinksw.com/schemas/bif#"}],
+    where:[branches.join("\nUNION\n"),"BIND(bif:bif_metadata(?listedName, 1) AS ?metadata)"]});
 }
 export function isExecutableBifName(name: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
@@ -497,11 +477,13 @@ export type BifCatalogProgress = { functions: BifFunctionMetadata[]; functionCou
 export type BifCatalogBatchError = { phase: "discovery" | "metadata"; start: number; end: number; error: unknown };
 export type BasicCompilerCapability = "iriRank" | "bifContains" | "bifVector" | "bifSearchExcerpt";
 
+const basicProbeBuilder=createSparqlBuilder();
+const bifProbePrefix={prefix:"bif",iri:"http://www.openlinksw.com/schemas/bif#"};
 const BASIC_COMPILER_PROBES: Record<BasicCompilerCapability, string> = {
-  iriRank: "SELECT (<LONG::IRI_RANK>(<urn:maestro:iri-rank-probe>) AS ?value) WHERE {} LIMIT 1",
-  bifContains: "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT ?value WHERE { ?s ?p ?value . ?value bif:contains '\"MAESTRO_PROBE\"' } LIMIT 1",
-  bifVector: "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:length(bif:vector('MAESTRO_PROBE')) AS ?value) WHERE {} LIMIT 1",
-  bifSearchExcerpt: "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:search_excerpt(bif:vector('MAESTRO_PROBE'), 'MAESTRO_PROBE') AS ?value) WHERE {} LIMIT 1",
+  iriRank:basicProbeBuilder.buildQuery({kind:"select",projections:["(<LONG::IRI_RANK>(<urn:maestro:iri-rank-probe>) AS ?value)"],where:[],limit:1}),
+  bifContains:basicProbeBuilder.buildQuery({kind:"select",projections:["?value"],prefixes:[bifProbePrefix],where:["?s ?p ?value . ?value bif:contains '\"MAESTRO_PROBE\"'"],limit:1}),
+  bifVector:basicProbeBuilder.buildQuery({kind:"select",projections:["(bif:length(bif:vector('MAESTRO_PROBE')) AS ?value)"],prefixes:[bifProbePrefix],where:[],limit:1}),
+  bifSearchExcerpt:basicProbeBuilder.buildQuery({kind:"select",projections:["(bif:search_excerpt(bif:vector('MAESTRO_PROBE'), 'MAESTRO_PROBE') AS ?value)"],prefixes:[bifProbePrefix],where:[],limit:1}),
 };
 const BASIC_COMPILER_CAPABILITIES = Object.keys(BASIC_COMPILER_PROBES) as BasicCompilerCapability[];
 
@@ -535,15 +517,13 @@ export async function discoverGraphServerCompilerCapabilities(endpoint: string, 
  * Capability evidence, rather than endpoint-name matching, controls selection. */
 export async function discoverWikibaseLabelServiceCapability(endpoint: string, signal?: AbortSignal,
   transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0): Promise<boolean> {
-  const query = [
-    "SELECT ?label WHERE {",
-    "  VALUES ?s { <http://www.wikidata.org/entity/Q42> }",
-    "  SERVICE <http://wikiba.se/ontology#label> {",
-    '    <http://www.bigdata.com/rdf#serviceParam> <http://wikiba.se/ontology#language> "en,mul" .',
-    "    ?s <http://www.w3.org/2000/01/rdf-schema#label> ?label .",
-    "  }",
-    "} LIMIT 1",
-  ].join("\n");
+  const query=createSparqlBuilder().buildQuery({kind:"select",projections:["?label"],where:[
+    "VALUES ?s { <http://www.wikidata.org/entity/Q42> }",
+    `SERVICE <http://wikiba.se/ontology#label> {
+      <http://www.bigdata.com/rdf#serviceParam> <http://wikiba.se/ontology#language> "en,mul" .
+      ?s <http://www.w3.org/2000/01/rdf-schema#label> ?label .
+    }`,
+  ],limit:1});
   try {
     const result = await select(endpoint, query, signal, transport, requestTimeoutMs);
     return Boolean(result.results?.bindings?.some(row => Boolean(row.label?.value?.trim())));
@@ -1392,9 +1372,9 @@ export async function readPersistedGraphServerMetadata(endpoint: string, signal:
   const ctx = await personalContext();
   const subject = graphServerMetadataSubject(ctx.base, endpoint);
   const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
-  const rows = await selectPersonal("SELECT ?json ?digest WHERE { GRAPH <" + graph + "> { <" + subject +
-    "> <" + GRAPH_SERVER_METADATA_PREDICATE + "> ?json ; <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?digest . } } LIMIT 1",
-    ctx, signal, "GraphServerMetadata:Read", "view", scope);
+  const query=createSparqlBuilder().buildQuery({kind:"select",projections:["?json","?digest"],
+    where:[`GRAPH <${graph}> { <${subject}> <${GRAPH_SERVER_METADATA_PREDICATE}> ?json ; <${GRAPH_SERVER_METADATA_DIGEST_PREDICATE}> ?digest . }`],limit:1});
+  const rows=await selectPersonal(query,ctx,signal,"GraphServerMetadata:Read","view",scope);
   const json = rows[0]?.json?.value, digest = rows[0]?.digest?.value;
   if (typeof json !== "string" || typeof digest !== "string") return null;
   try {
@@ -1419,12 +1399,10 @@ export async function persistGraphServerMetadata(metadata: GraphServerMetadata, 
   const graph = resolveGraph(GRAPH.GRAPH_SERVERS, ctx.base);
   const json = encodePersistedMetadata(metadata);
   if (json.length > 90_000) throw new Error("Compressed Graph Server metadata exceeds the personal RDF update limit.");
-  const update = "DELETE { GRAPH <" + graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE +
-    "> ?oldJson ; <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?oldDigest . } } " +
-    "INSERT { GRAPH <" + graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE +
-    "> " + JSON.stringify(json) + " ; <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> " +
-    JSON.stringify(metadata.metadataDigest) + " . } } WHERE { OPTIONAL { GRAPH <" + graph + "> { <" +
-    subject + "> <" + GRAPH_SERVER_METADATA_PREDICATE + "> ?oldJson . } } OPTIONAL { GRAPH <" +
-    graph + "> { <" + subject + "> <" + GRAPH_SERVER_METADATA_DIGEST_PREDICATE + "> ?oldDigest . } } }";
+  const update=createSparqlBuilder().buildQuery({kind:"update",
+    delete:`GRAPH <${graph}> { <${subject}> <${GRAPH_SERVER_METADATA_PREDICATE}> ?oldJson ; <${GRAPH_SERVER_METADATA_DIGEST_PREDICATE}> ?oldDigest . }`,
+    insert:`GRAPH <${graph}> { <${subject}> <${GRAPH_SERVER_METADATA_PREDICATE}> ${JSON.stringify(json)} ; <${GRAPH_SERVER_METADATA_DIGEST_PREDICATE}> ${JSON.stringify(metadata.metadataDigest)} . }`,
+    where:[`OPTIONAL { GRAPH <${graph}> { <${subject}> <${GRAPH_SERVER_METADATA_PREDICATE}> ?oldJson . } }
+      OPTIONAL { GRAPH <${graph}> { <${subject}> <${GRAPH_SERVER_METADATA_DIGEST_PREDICATE}> ?oldDigest . } }`]});
   await updatePersonal(update, signal, undefined, "GraphServerMetadata:Persist", ctx.session, "view", scope);
 }

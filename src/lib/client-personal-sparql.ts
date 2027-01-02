@@ -200,6 +200,7 @@ export async function updatePersonal(update:string,signal:AbortSignal|undefined,
   await perform({addr:ctx.addr,update,personalWrite:true,...(bookmarkQueryXml?{bookmarkQueryXml}:{})},signal,requestSource,ctx.session,authority,scope,diagnostics,undefined,undefined,operationClockId);
 }
 export async function personalExists(pattern:string,ctx:PersonalContext,signal:AbortSignal|undefined,requestSource:string,scope?:MaestroQueryScope,operationClockId?:string):Promise<boolean>{
-  const rows=await selectPersonal(`SELECT ?match WHERE { ${pattern} BIND(true AS ?match) } LIMIT 1`,ctx,signal,requestSource,"view",scope,undefined,undefined,operationClockId);
+  const query=createSparqlBuilder().buildQuery({kind:"select",projections:["?match"],where:[pattern,"BIND(true AS ?match)"],limit:1});
+  const rows=await selectPersonal(query,ctx,signal,requestSource,"view",scope,undefined,undefined,operationClockId);
   return rows.length>0;
 }

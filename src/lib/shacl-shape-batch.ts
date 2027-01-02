@@ -4,6 +4,7 @@ export type ShapeBinding = {type?:string;value?:string;datatype?:string;"xml:lan
 export type ShapeRow = Record<string,ShapeBinding>;
 export type ShapeRead = {rows:ShapeRow[];error?:never}|{rows?:never;error:Error};
 const SH="http://www.w3.org/ns/shacl#", RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+import { createSparqlBuilder } from "./sparql-builder";
 const valid=(iri:string)=>iri.length<4096&&/^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(iri);
 const safe=(iri:string)=>{if(!valid(iri))throw new Error("Invalid SHACL graph or shape IRI.");return `<${iri}>`;};
 const path="sh:property|sh:in|sh:or|sh:and|sh:xone|sh:not|sh:node|sh:qualifiedValueShape|sh:path|sh:alternativePath|sh:inversePath|sh:zeroOrMorePath|sh:oneOrMorePath|sh:zeroOrOnePath|rdf:first|rdf:rest";

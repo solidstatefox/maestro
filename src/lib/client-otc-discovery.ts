@@ -45,6 +45,5 @@ export async function clientListChatSurveys(signal?: AbortSignal) {
 export async function clientVerifyOtcGraph(graph: string, signal?: AbortSignal): Promise<{exists: boolean}> {
   if (!safeIri(graph)) throw new Error("Invalid OTC graph IRI.");
   const ctx = await personalContext();
-  const query=createSparqlBuilder().buildQuery({kind:"ask",where:[`GRAPH <${graph}> { ?s ?p ?o }`]});
-  return {exists:await personalExists(query,ctx,signal,"client-otc-discovery:clientVerifyOtcGraph",{tab:"personal",ribbon:"session"})};
+  return {exists:await personalExists(`GRAPH <${graph}> { ?s ?p ?o }`,ctx,signal,"client-otc-discovery:clientVerifyOtcGraph",{tab:"personal",ribbon:"session"})};
 }

@@ -176,7 +176,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
       throw new Error("Invalid SPARQL compiler prologue line.");
     return value;
   });
-  const dataset=(plan.from??[]).map(value=>{if(!/^<[^<>\\s]+>$/.test(value))throw new Error("SPARQL FROM requires a validated graph IRI.");return "FROM "+value;});
+  const dataset=(plan.from??[]).map(value=>{if(!/^<[^<>\s]+>$/.test(value))throw new Error("SPARQL FROM requires a validated graph IRI.");return "FROM "+value;});
   const lines=[...prologue,...directives,...prefixes];
   if(plan.kind==="update"){
     if(plan.clearGraph)lines.push("CLEAR GRAPH "+plan.clearGraph);
@@ -189,7 +189,8 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
     }
   }else{
     const head=plan.kind==="ask"?"ASK":plan.kind==="describe"?"DESCRIBE "+plan.describe:"SELECT "+(plan.distinct?"DISTINCT ":"")+plan.projections!.join(" ");
-    lines.push(head+" WHERE {\n  "+plan.where.join("\n  ")+"\n}");
+    lines.push(head,...dataset);
+    lines.push("WHERE {\n  "+plan.where.join("\n  ")+"\n}");
     if(plan.groupBy?.length)lines.push("GROUP BY "+plan.groupBy.join(" "));
     if(plan.orderBy?.length)lines.push("ORDER BY "+plan.orderBy.join(" "));
     if(plan.limit!==undefined)lines.push("LIMIT "+plan.limit);

@@ -58,7 +58,7 @@ import { derivedPipelineInputExpression } from "@/lib/derived-function-preview";
 import { buildDerivedSwitchExpression, type DerivedSwitchCase } from "@/lib/derived-switch";
 import { buildBifFunctionExpression, defaultBifArguments, type DerivedBifStage } from "@/lib/derived-bif-catalog";
 import { loadGraphServerBifCatalog, type BifFunctionMetadata, type BifCatalogProgress } from "@/lib/server-metadata";
-import { compileFctAnalysisObservations, compileFctScopeToSparql, type SparqlBindingTerm, type SparqlJsonResults } from "@/lib/fct-sparql-translator";
+import { compileFctAnalysisObservations, buildFctScopeSparql, type SparqlBindingTerm, type SparqlJsonResults } from "@/lib/fct-sparql-translator";
 
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
 import type { EndpointOption } from "@/canvas/top/appbar";
@@ -544,7 +544,7 @@ const next = goToParent
   ? moveDerivedFacetViewToParent(structured, source.id)
   : structured;
       // Compile against the current graph before committing an invalid or forward reference.
-      compileFctScopeToSparql(serializeFctQuery(next));
+      buildFctScopeSparql(serializeFctQuery(next));
       replaceTree(next);
       setError("");setOpen(false);setName("");setExpression("");setSteps([]);setSwitchCases([]);setSwitchElse("");setPreview(null);
     }catch(problem){setError(problem instanceof Error?problem.message:String(problem));}

@@ -416,7 +416,11 @@ export async function buildGraphServerRequestUrl(endpoint: string, sheetTimeoutM
 
   const templateBase = parameters.template.split("{?")[0];
   const templateUrl = new URL(templateBase);
-  if (templateUrl.origin !== url.origin || templateUrl.pathname !== url.pathname)
+  // Use the same endpoint identity rule as registry resolution. Host-only
+  // registry entries infer HTTPS, so their configured Hydra template may
+  // legitimately serve an explicitly requested HTTP endpoint as a fallback.
+  // Explicitly registered schemes remain strict.
+  if (!configured || !graphServerUrlMatches(templateBase, endpoint, configured.schemeInferred))
     throw new Error("Hydra URL template does not match the configured Graph Server endpoint.");
 
   for (const mapping of parameters.mappings) {

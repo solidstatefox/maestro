@@ -267,8 +267,8 @@ test("verified Virtuoso bif:contains works without a server-side catalogue or ve
   assert.equal(builder.buildTextSearch("euler","?value").kind,"virtuoso");
   const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" id="a" addr="@https://linkeddata.uriburner.com/sparql"><text property="rdfs:label" id="g">euler</text><view type="list" limit="25" offset="0" id="d"/></query>`;
   const query=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,profileWithoutVersion).query;
-  assert.match(query,/\\?a_text_value bif:contains/);
-  assert.doesNotMatch(query,/FILTER CONTAINS\\(/);
+  assert.match(query,/\?a_text_value bif:contains/);
+  assert.doesNotMatch(query,/FILTER CONTAINS\(/);
  }finally{setActiveSparqlBuilderCatalogue(null);}
 });
 test("shared SPARQL builder composes complete SELECT and ASK query documents",()=>{

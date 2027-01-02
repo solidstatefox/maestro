@@ -2,7 +2,7 @@
 
 import { GRAPH, resolveGraph } from "@/constants";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
-import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { buildFctSparql } from "@/lib/fct-sparql-translator";
 import { providerFctQuery } from "@/lib/provider-fct-query";
 import { serializeFctQuery } from "@/lib/fct-query-serialize";
 import type { FctQueryTree } from "@/lib/fct-query-api";
@@ -79,7 +79,7 @@ async function ensureProviderBookmarks(ctx: PersonalContext) {
     url.searchParams.set("state", JSON.stringify({ workspaceTab: "view", viewPanel: "providers", viewProvider: entry.kind, centralTab: "results" }));
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalQueryIdentityXml(queryXml)));
     const hash = `sha256:${Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")}`;
-    const sparql = compileFctXmlToSparql(queryXml).query;
+    const sparql = buildFctSparql(queryXml).query;
     // The bookmark is the History visit, exactly as in query-favorites/update.
     const historyId = iri(`${base}/providers/bookmark#${entry.kind}`);
     return { ...entry, historyId, button: iri(`${base}/providers/appbar#${entry.kind}`),

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { GRAPH, GRAPH_IRI, resolveGraph } from "../src/constants";
 import { createSparqlBuilder } from "../src/lib/sparql-builder";
-import { buildFctSparql, buildFctSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctSparql } from "../src/lib/fct-sparql-translator";
 import { rememberGraphServerCompilerProfile } from "../src/lib/graph-server-compiler-profile-cache";
 import { buildFctCountSparql } from "../src/lib/fct-count-sparql";
 import type { FctQueryTree } from "../src/lib/fct-query";

@@ -1,0 +1,79 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createSparqlBuilder } from "../src/lib/sparql-builder";
+import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctCountSparql } from "../src/lib/fct-count-sparql";
+import { rememberGraphServerCompilerProfile, forgetGraphServerCompilerProfile } from "../src/lib/graph-server-compiler-profile-cache";
+import type { FctQueryTree } from "../src/lib/fct-query";
+import { buildRecordServiceDiscoveryQueries } from "../src/lib/record-service-discovery-query";
+import { bootstrapMarkerUpdate, catalogDrop, catalogSelect, graphCountSelect } from "../src/lib/personal-graph-index";
+
+const endpoint="https://example.test/sparql";
+const compilerProfile={
+  endpoint,software:{product:"Virtuoso",version:"7.2.11",buildDate:""},
+  capabilities:{iriRank:false,bifContains:true,bifVector:false,bifSearchExcerpt:false,
+    inferenceRuleSets:[],sameAsValues:[],ifpValues:[],spongerModes:[],spongerOnModes:[],
+    customInferenceRuleSets:false,wikibaseLabelService:false},
+};
+
+test("shared query builder owns SELECT, ASK, DESCRIBE, compiler prologues and update forms",()=>{
+  const builder=createSparqlBuilder();
+  const select=builder.buildQuery({kind:"select",distinct:true,projections:["?s"],prologue:[
+    "DEFINE sql:signal-void-variables 0","PREFIX ex: <https://example.test/ns#>",
+  ],where:["?s ex:p ?o ."],limit:10});
+  assert.match(select,/^DEFINE sql:signal-void-variables 0\nPREFIX ex: <https:\/\/example\.test\/ns#>\nSELECT DISTINCT/);
+  assert.equal(builder.buildQuery({kind:"ask",where:["?s ?p ?o ."]}),"ASK WHERE {\n  ?s ?p ?o .\n}");
+  assert.equal(builder.buildQuery({kind:"describe",describe:"?s",where:["?s ?p ?o ."]}),"DESCRIBE ?s WHERE {\n  ?s ?p ?o .\n}");
+  assert.match(builder.buildQuery({kind:"update",insertData:'GRAPH <https://example.test/g> { <https://example.test/s> <https://example.test/p> "v" }',where:[]}),/^INSERT DATA/);
+  assert.equal(builder.buildQuery({kind:"update",clearGraph:"<https://example.test/g>",where:[]}),"CLEAR GRAPH <https://example.test/g>");
+  assert.throws(()=>builder.buildQuery({kind:"select",projections:["?s"],prologue:["SELECT * WHERE {}"],where:[]}),/Invalid SPARQL compiler prologue/);
+});
+
+test("FCT text compilation selects Virtuoso BIF from the Graph Server compiler profile",()=>{
+  const xml='<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" id="a" addr="@'+endpoint+'"><text id="t" property="rdfs:label">mars</text><view type="text" id="v"/></query>';
+  const query=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,compilerProfile).query;
+  assert.match(query, /\?a_text_value bif:contains/);
+  assert.doesNotMatch(query, /FILTER CONTAINS\(/);
+});
+
+test("Categories LIST-count compilation resolves the cached Graph Server profile",()=>{
+  const tree:FctQueryTree={name:"query",attributes:{id:"a",addr:"@"+endpoint},children:[
+    {name:"property",id:"p",attributes:{iri:"http://www.w3.org/2000/01/rdf-schema#label"},children:[
+      {name:"value",id:"v",attributes:{datatype:"literal",op:"contains"},text:"mars",children:[]},
+    ]},
+    {name:"view",id:"c",attributes:{type:"list"},children:[]},
+  ]};
+  rememberGraphServerCompilerProfile(compilerProfile);
+  try {
+    const query=buildFctCountSparql(tree,undefined,undefined,"en");
+    assert.ok(query);
+    assert.match(query, /\?p bif:contains/);
+    assert.doesNotMatch(query, /FILTER \(CONTAINS\(/);
+  } finally { forgetGraphServerCompilerProfile(endpoint); }
+});
+
+test("remaining generated query families compose through the shared builder",()=>{
+  const service=buildRecordServiceDiscoveryQueries("https://example.test/policies",["https://example.test/Record"]);
+  assert.equal(service.length,1);
+  assert.match(service[0],/^PREFIX svc:/);
+  assert.match(service[0],/SELECT DISTINCT \?service/);
+  const base="https://user.example/query";
+  assert.match(catalogSelect(base),/^SELECT/);
+  assert.match(bootstrapMarkerUpdate(base),/^INSERT DATA/);
+  assert.match(catalogDrop(base,"https://user.example/graph"),/^DELETE \{/);
+  assert.match(graphCountSelect(base,"https://user.example/graph"),/^SELECT/);
+});
+
+test("application-generated query modules no longer serialize whole SPARQL documents independently",()=>{
+  const modules=[
+    "src/lib/fct-sparql-translator.ts","src/lib/fct-count-sparql.ts","src/lib/uri-autocomplete-query.ts",
+    "src/lib/client-kinds.ts","src/lib/record-service-discovery-query.ts","src/lib/status-machine-sparql.ts",
+    "src/lib/overview-population.ts","src/lib/provider-population-probe.ts","src/lib/client-status-reads.ts",
+    "src/lib/paged-rdf-archive.ts","src/lib/personal-graph-index.ts","src/lib/approval-update.ts",
+  ];
+  for(const path of modules){
+    const source=readFileSync(path,"utf8");
+    assert.match(source,/createSparqlBuilder|\.buildQuery\(/,path);
+  }
+});

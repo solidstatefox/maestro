@@ -1,0 +1,23 @@
+name: Maestro shared SPARQL builder regressions
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/selected-maestro-todos-20261205
+permissions:
+  contents: read
+jobs:
+  shared-builder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install exact lockfile dependencies
+        run: npm ci
+      - name: Verify shared query composition and vendor selection
+        run: node --import tsx --test tests/maestro-shared-sparql-builder.test.ts

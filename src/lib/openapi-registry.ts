@@ -73,6 +73,26 @@ const specifications: Record<string, OpenApiDocument> = {
         "x-maestro-max-request-bytes":4096}},
       "/query-events":{get:{operationId:"subscribeQueryEvents",parameters:[param("id")],
         responses:{"200":{description:"Tab-shared SSE stream multiplexing request-scoped query queue telemetry"}}}},
+      "/tls-status": {
+        post: {
+          operationId: "tlsStatus",
+          summary: "Check a graph server TLS certificate",
+          description: "Performs a bounded TLS handshake against a permitted HTTPS graph-server endpoint, checking certificate validity and host identity without sending an HTTP request.",
+          parameters: [param("endpoint")],
+          responses: {
+            "200": {
+              description: "TLS certificate status; unreachable means no certificate verdict was obtained.",
+              content: {"application/json": {schema: {
+                type: "object",
+                properties: {status: {type: "string", enum: ["valid", "invalid", "unreachable"]}, code: {type: "string"}},
+                required: ["status", "code"], additionalProperties: false
+              }}}
+            }
+          },
+          "x-maestro-max-request-bytes": 4096,
+          "x-maestro-timeout-ms": 10000
+        }
+      },
       "/health": {
         post: {
           operationId: "health",

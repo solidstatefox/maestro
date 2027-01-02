@@ -1,6 +1,7 @@
 /** Browser record of graph servers with certificate problems, and the user's decision.
  * Persisted in IndexedDB; dropped as soon as the certificate verifies again. */
 import { maestroStorageGetPersistent, maestroStorageSetPersistent } from "@/lib/maestro-storage";
+import { callOpenApiService } from "@/lib/service-client";
 
 export type TlsRecord = { code: string; accepted: boolean };
 type State = Readonly<Record<string, TlsRecord>>;
@@ -51,9 +52,9 @@ export async function checkTls(endpoint: string): Promise<void> {
   if (!origin) return;
   await loadTlsState();
   try {
-    const response = await fetch("/proxy/api/tls-status?endpoint=" + encodeURIComponent(origin), { cache: "no-store" });
-    if (!response.ok) return;
-    const result = await response.json() as { status: string; code: string };
+    const result = await callOpenApiService<{ status: string; code: string }>(
+      "maestroTransport", "tlsStatus", { endpoint: origin },
+    );
     if (result.status === "invalid") apply({ ...state, [origin]: { code: result.code, accepted: !!state[origin]?.accepted } }, true);
     else if (result.status === "valid" && state[origin]) {
       const next = { ...state }; delete next[origin]; apply(next, true);

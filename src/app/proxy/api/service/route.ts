@@ -11,6 +11,7 @@ import { permittedGraphServerTarget, checkGraphServerDestination } from "@/lib/g
 import { probeSparqlEndpoint } from "@/lib/sparql-health-probe";
 import { openProxyQueryTelemetry } from "@/lib/proxy-query-telemetry";
 import { proxyLog } from "@/lib/maestro-logger";
+import { checkGraphServerTlsStatus } from "@/lib/graph-server-tls-status";
 
 // OTC survey streams use the same approved service transport.
 type OdsAuthenticatedSession = {sid:string;realm:string};
@@ -79,10 +80,11 @@ async function handleServicePost(request: Request): Promise<Response> {
     // handler below validates the body against per-operation allowlists and
     // field-specific limits. Preserve generic validation for every other service.
     const isOdsBriefcase = operation.serviceKey === "odsBriefcase";
+    const isTlsStatus = operation.serviceKey === "maestroTransport" && operation.operationId === "tlsStatus";
     if (entries.length > 16 || entries.some(([name, value]) =>
       (!isOdsBriefcase && !operation.parameters.includes(name)) ||
       typeof value !== "string" ||
-      (!isOdsBriefcase && (value.length > 250 || /[\x00-\x1f]/.test(value))) ||
+      (!isOdsBriefcase && (value.length > (isTlsStatus ? 2048 : 250) || /[\x00-\x1f]/.test(value))) ||
       (isOdsBriefcase && name !== "content" && /[\x00-\x1f]/.test(value))
     ))
       return NextResponse.json({ error: "Parameters do not match the OpenAPI operation" }, { status: 400 });
@@ -214,6 +216,18 @@ async function handleServicePost(request: Request): Promise<Response> {
       if (operation.operationId === "subscribeQueryEvents") {
         const id = (params as Record<string,string>).id ?? "";
         return openProxyQueryTelemetry(request, id);
+      }
+      if (operation.operationId === "tlsStatus") {
+        const endpoint = (params as Record<string,string>).endpoint ?? "";
+        try {
+          const url = new URL(endpoint);
+          if (url.protocol !== "https:" || !endpoint.trim() || endpoint.length > 2048)
+            throw new Error("Invalid graph server.");
+          const result = await checkGraphServerTlsStatus(url.toString());
+          return NextResponse.json(result, {headers: {"Cache-Control":"no-store"}});
+        } catch {
+          return NextResponse.json({error:"Invalid graph server."}, {status:400, headers: {"Cache-Control":"no-store"}});
+        }
       }
       if (operation.operationId === "health") {
         const value = body.payload;

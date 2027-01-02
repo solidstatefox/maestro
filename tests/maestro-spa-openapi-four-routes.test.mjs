@@ -35,6 +35,20 @@ test('URI observation collection has no browser queue or service operation',()=>
   assert.doesNotMatch(read('src/app/proxy/api/service/route.ts'),/recordUriObservations|processUriObservationBatch/);
   assert.match(read('src/app/proxy/api/fct/route.ts'),/recordFctUriObservations/);
 });
+test('TLS certificate status is an OpenAPI operation on /service, not a standalone route',()=>{
+  assert.equal(existsSync('src/app/proxy/api/tls-status/route.ts'),false);
+  const registry=read('src/lib/openapi-registry.ts');
+  const service=read('src/app/proxy/api/service/route.ts');
+  const client=read('src/lib/graph-server-tls-state.ts');
+  const helper=read('src/lib/graph-server-tls-status.ts');
+  assert.match(registry,/operationId: "tlsStatus"/);
+  assert.match(service,/operation\.operationId === "tlsStatus"/);
+  assert.match(service,/checkGraphServerTlsStatus/);
+  assert.match(client,/callOpenApiService[\s\S]*?"tlsStatus"/);
+  assert.match(helper,/rejectUnauthorized: false/);
+  assert.match(helper,/checkServerIdentity/);
+  assert.match(helper,/timeout: 8000/);
+});
 test('three authenticated API routes remain; graph archives use the public file route',()=>{
   const target=['fct','service','sparql'].sort();
   const routes=readdirSync(join(root,'src/app/proxy/api'),{withFileTypes:true})

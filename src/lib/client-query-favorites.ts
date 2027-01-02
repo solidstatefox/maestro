@@ -15,6 +15,7 @@ import { readRdfArchive } from "./paged-rdf-archive";
 import { archiveZip } from "./rdf-archive-zip";
 import { bookmarkBatchEntries } from "./rdf-archive-batches";
 import { personalContext, selectPersonal, updatePersonal, type PersonalContext, type PersonalRows } from "@/lib/client-personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 const VFCT_NS = "https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#";
 const MAESTRO_IDS_NS = "gttp://ggg.maestro.ecosys/ids/";
@@ -22,12 +23,6 @@ const json = (value: unknown, init?: ResponseInit) => Response.json(value, init)
 async function sha256(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return "sha256:" + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,"0")).join("");
-}
-function askAsSelect(sparql: string): string {
-  // The common SPARQL gateway implements SELECT JSON, not ASK boolean JSON.
-  const marker = /\bASK\s+WHERE\s*\{/i;
-  if (!marker.test(sparql)) throw new Error("Expected an ASK WHERE query.");
-  return sparql.replace(marker, "SELECT ?exists WHERE { ").replace(/\}\s*$/, " BIND(true AS ?exists) } LIMIT 1");
 }
 const selectResult = (rows: PersonalRows) => ({results:{bindings:rows}});
 
@@ -97,13 +92,17 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
 
     const queryPersonal = async (q: string) => selectResult(await selectPersonal(q, ctx, request.signal,request.headers.get("x-maestro-debug-source") || `HistoryBookmarks:${action || "query"}`,"view",{tab:"personal",ribbon:"session"}));
     const writePersonal = (u: string) => updatePersonal(u, request.signal,undefined,request.headers.get("x-maestro-debug-source") || `HistoryBookmarks:${action || "query"}`,ctx.session,"view",{tab:"personal",ribbon:"session"});
-    const askPersonal = async (q: string) => (await selectPersonal(askAsSelect(q), ctx, request.signal,request.headers.get("x-maestro-debug-source") || `HistoryBookmarks:${action || "query"}`,"view",{tab:"personal",ribbon:"session"})).length > 0;
+    const builder=createSparqlBuilder();
+    const askPersonal = async (where: string, prologue: string[] = []) => {
+      const query=builder.buildQuery({kind:"select",projections:["?exists"],prologue,where:[where,"BIND(true AS ?exists)"],limit:1});
+      return (await selectPersonal(query,ctx,request.signal,request.headers.get("x-maestro-debug-source") || `HistoryBookmarks:${action || "query"}`,"view",{tab:"personal",ribbon:"session"})).length>0;
+    };
 
     // History requests have their own validation; only actions that actually
     // carry a query require serialized FCT XML.
     if (action === "getHistoryItem") {
       if (!historyId) return json({ error: "A History item ID is required." }, { status: 400 });
-      const query = `PREFIX rdf: <${RDF_NS}> PREFIX vfct: <${VFCT_NS}> SELECT ?queryXML ?stateUrl ?action WHERE { GRAPH ${graph} { ${iri(historyId)} rdf:type vfct:QueryHistoryVisit ; vfct:historyQueryXML ?queryXML . OPTIONAL { ${iri(historyId)} vfct:historyStateUrl ?stateUrl } OPTIONAL { ${iri(historyId)} vfct:historyAction ?action } } } LIMIT 1`;
+      const query =  builder.buildQuery({kind:"select",projections:["?queryXML","?stateUrl","?action"],prefixes:[{prefix:"rdf",iri:RDF_NS},{prefix:"vfct",iri:VFCT_NS}],where:["GRAPH "+graph+" { "+iri(historyId)+" rdf:type vfct:QueryHistoryVisit ; vfct:historyQueryXML ?queryXML . OPTIONAL { "+iri(historyId)+" vfct:historyStateUrl ?stateUrl } OPTIONAL { "+iri(historyId)+" vfct:historyAction ?action } }"],limit:1});
       const result = await queryPersonal(query);
       const row = result.results?.bindings?.[0];
       if (!row) return json({ error: "The History item was not found." }, { status: 404 });
@@ -124,7 +123,7 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
         ? `${iri(historyId)} vfct:historyCreated ?cursorCreated . `
         : "";
       const cursorFilter = historyId ? `FILTER(?created ${comparison} ?cursorCreated)` : "";
-      const query = `PREFIX rdf: <${RDF_NS}> PREFIX vfct: <${VFCT_NS}> SELECT ?visit ?created ?action WHERE { GRAPH ${graph} { ${cursor}?visit rdf:type vfct:QueryHistoryVisit ; vfct:historyCreated ?created . OPTIONAL { ?visit vfct:historyAction ?action } ${cursorFilter} } } ORDER BY ${order}(?created) LIMIT 10`;
+      const query =  builder.buildQuery({kind:"select",projections:["?visit","?created","?action"],prefixes:[{prefix:"rdf",iri:RDF_NS},{prefix:"vfct",iri:VFCT_NS}],where:["GRAPH "+graph+" { "+cursor+"?visit rdf:type vfct:QueryHistoryVisit ; vfct:historyCreated ?created . OPTIONAL { ?visit vfct:historyAction ?action } "+cursorFilter+" }"],orderBy:[order+"(?created)"],limit:10});
       const result = await queryPersonal(query);
       const items = (result.results?.bindings ?? []).map((row: any) => {
         let parsedAction: unknown = null;
@@ -140,14 +139,14 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
         const direction = body.direction === "forward" ? "forward" : "backward";
         const comparison = direction === "backward" ? "<" : ">";
         const order = direction === "backward" ? "DESC" : "ASC";
-        const query = `PREFIX vfct: <${VFCT_NS}> SELECT ?created WHERE { GRAPH ${graph} { ${iri(historyId)} vfct:historyCreated ?cursorCreated . ?visit vfct:historyCreated ?created . FILTER(?created ${comparison} ?cursorCreated) } } ORDER BY ${order}(?created) LIMIT 1`;
+        const query =  builder.buildQuery({kind:"select",projections:["?created"],prefixes:[{prefix:"vfct",iri:VFCT_NS}],where:["GRAPH "+graph+" { "+iri(historyId)+" vfct:historyCreated ?cursorCreated . ?visit vfct:historyCreated ?created . FILTER(?created "+comparison+" ?cursorCreated) }"],orderBy:[order+"(?created)"],limit:1});
         const result = await queryPersonal(query);
         return json(direction === "backward" ? { older: Boolean(result.results?.bindings?.length) } : { newer: Boolean(result.results?.bindings?.length) });
       }
       const direction = body.direction === "forward" ? "forward" : "backward";
       const comparison = direction === "backward" ? "<" : ">";
       const order = direction === "backward" ? "DESC" : "ASC";
-      const query = `PREFIX rdf: <${RDF_NS}> PREFIX vfct: <${VFCT_NS}> PREFIX schema: <${SCHEMA_NS}> SELECT ?visit ?created ?stateUrl ?queryXML ?action WHERE { GRAPH ${graph} { ${iri(historyId)} vfct:historyCreated ?cursorCreated . ?visit rdf:type vfct:QueryHistoryVisit ; vfct:historyCreated ?created ; vfct:historyQueryXML ?queryXML . OPTIONAL { ?visit vfct:historyStateUrl ?stateUrl } OPTIONAL { ?visit vfct:historyAction ?action } FILTER(?created ${comparison} ?cursorCreated) } } ORDER BY ${order}(?created) LIMIT 1`;
+      const query =  builder.buildQuery({kind:"select",projections:["?visit","?created","?stateUrl","?queryXML","?action"],prefixes:[{prefix:"rdf",iri:RDF_NS},{prefix:"vfct",iri:VFCT_NS},{prefix:"schema",iri:SCHEMA_NS}],where:["GRAPH "+graph+" { "+iri(historyId)+" vfct:historyCreated ?cursorCreated . ?visit rdf:type vfct:QueryHistoryVisit ; vfct:historyCreated ?created ; vfct:historyQueryXML ?queryXML . OPTIONAL { ?visit vfct:historyStateUrl ?stateUrl } OPTIONAL { ?visit vfct:historyAction ?action } FILTER(?created "+comparison+" ?cursorCreated) }"],orderBy:[order+"(?created)"],limit:1});
       const result = await queryPersonal(query);
       const row = result.results?.bindings?.[0];
       let parsedAction: unknown = null;
@@ -161,7 +160,7 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
       const lastNewCount = metricValue(body.lastNewCount);
       if (lastResultCount === null && lastNewCount === null)
         return json({ updated: false });
-      const isVisit = await askPersonal(`ASK WHERE { GRAPH ${graph} { ${iri(historyId)} a <${historyType}> } }`);
+      const isVisit = await askPersonal("GRAPH "+graph+" { "+iri(historyId)+" a <"+historyType+"> }");
       if (!isVisit) return json({ error: "History visit not found." }, { status: 404 });
       const metrics = [
         ...(lastResultCount === null ? [] : [{ predicate: `${MAESTRO_UI_NS}lastResultCount`, value: lastResultCount }]),
@@ -199,11 +198,7 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
         `${DCTERMS_NS}subject`, `${SCOT_NS}has_tag`,
         `${historyState}`, `${SCHEMA_NS}url`,
       ];
-      const query = `SELECT ?source ?predicate ?value WHERE {
-        VALUES ?source { ${graph} ${bookmarkGraph} }
-        GRAPH ?source { ${iri(historyId)} ?predicate ?value }
-        FILTER(?predicate IN (${metadataPredicates.map(iri).join(", ")}))
-      }`;
+      const query =  builder.buildQuery({kind:"select",projections:["?source","?predicate","?value"],where:["VALUES ?source { "+graph+" "+bookmarkGraph+" }","GRAPH ?source { "+iri(historyId)+" ?predicate ?value }","FILTER(?predicate IN ("+predicates.map(iri).join(" ")+"))"]});
       const result = await queryPersonal(query);
       const bindings = result.results?.bindings ?? [];
       const valuesFor = (source: string, predicate: string) => bindings
@@ -294,40 +289,38 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
       }
       // One INSERT DATA operation preserves blank-node identity between triples.
       // The operation merges bookmarks; it never clears other personal graph data.
-      if (statements.length) await writePersonal(`INSERT DATA { GRAPH ${bookmarkGraph} { ${statements.join("\n")} } }`);
+      if (statements.length) await writePersonal(builder.buildQuery({kind:"update",insertData:"GRAPH "+bookmarkGraph+" { "+statements.join("\n")+" }",where:[]}));
       return json({ imported: statements.length });
     }
 
     if (action === "deleteBookmarks") {
       // Bookmark data and all linked instance data live in their dedicated named graph.
       // CLEAR removes the entire graph, including query resources and serialized FCT-tree nodes.
-      await writePersonal(`CLEAR GRAPH ${bookmarkGraph}`);
+      await writePersonal(builder.buildQuery({kind:"update",clearGraph:bookmarkGraph,where:[]}));
       return json({ deleted: true });
     }
 
     if (action === "deleteHistory") {
       // History visits and their linked instance data live in their own named graph.
-      await writePersonal(`CLEAR GRAPH ${graph}`);
+      await writePersonal(builder.buildQuery({kind:"update",clearGraph:graph,where:[]}));
       return json({ deleted: true });
     }
 
     if (action === "deleteCurrentHistory") {
       if (!historyId) return json({ error: "A current History item ID is required." }, { status: 400 });
-      const isHistoryVisit = await askPersonal(`PREFIX rdf: <${RDF_NS}> ASK WHERE { GRAPH ${graph} { ${iri(historyId)} rdf:type <${historyType}> } }`);
+      const isHistoryVisit = await askPersonal("GRAPH "+graph+" { "+iri(historyId)+" <"+RDF_NS+"type> <"+historyType+"> }");
       if (!isHistoryVisit) return json({ error: "The current item is not a query History visit; it was not deleted." }, { status: 409 });
-      const nextQuery = `PREFIX rdf: <${RDF_NS}> PREFIX vfct: <${VFCT_NS}> SELECT ?visit ?created ?queryXML ?stateUrl WHERE { GRAPH ${graph} { ${iri(historyId)} vfct:historyCreated ?cursorCreated . ?visit rdf:type vfct:QueryHistoryVisit ; vfct:historyCreated ?created ; vfct:historyQueryXML ?queryXML . OPTIONAL { ?visit vfct:historyStateUrl ?stateUrl } FILTER(?created < ?cursorCreated) } } ORDER BY DESC(?created) LIMIT 1`;
+      const nextQuery =  builder.buildQuery({kind:"select",projections:["?visit","?created","?queryXML","?stateUrl"],prefixes:[{prefix:"rdf",iri:RDF_NS},{prefix:"vfct",iri:VFCT_NS}],where:["GRAPH "+graph+" { "+iri(historyId)+" vfct:historyCreated ?cursorCreated . ?visit rdf:type vfct:QueryHistoryVisit ; vfct:historyCreated ?created ; vfct:historyQueryXML ?queryXML . OPTIONAL { ?visit vfct:historyStateUrl ?stateUrl } FILTER(?created < ?cursorCreated) }"],orderBy:["DESC(?created)"],limit:1});
       const nextResult = await queryPersonal(nextQuery);
       const next = nextResult.results?.bindings?.[0];
       // Delete the visit and only its linked query projection, not other visits.
-      await writePersonal(`DELETE { GRAPH ${graph} { ?node ?predicate ?object } } WHERE {
-        GRAPH ${graph} { ${iri(historyId)} (<${BOOKMARK_NS}recalls>|<${BOOKMARK_NS}recalls>/(<${VFCT}child>|<${VFCT}attribute>)*)? ?node .
-          ?node ?predicate ?object . } }`);
+      await writePersonal(builder.buildQuery({kind:"update",delete:"GRAPH "+graph+" { ?node ?predicate ?object }",where:["GRAPH "+graph+" { "+iri(historyId)+" (<"+BOOKMARK_NS+"recalls>|<"+BOOKMARK_NS+"recalls>/(<"+VFCT+"child>|<"+VFCT+"attribute>)*)? ?node . ?node ?predicate ?object . }"]}));
       return json({ deleted: true, nextHistoryId: next?.visit?.value, queryXml: next?.queryXML?.value, stateUrl: next?.stateUrl?.value ?? "" });
     }
 
     if (action === "updateMetadata") {
       if (!historyId || typeof body.title !== "string" || typeof body.description !== "string" || !Array.isArray(body.tags) || !body.tags.every(tag=>typeof tag==="string") || !(body.tagVocabulary === "skos" || body.tagVocabulary === "dcterms" || body.tagVocabulary === "scot")) return json({error:"Invalid Bookmark metadata."},{status:400});
-      const exists = `ASK WHERE { GRAPH ${bookmarkGraph} { ${iri(historyId)} a <${BOOKMARK_NS}Bookmark> } }`;
+      const exists = "GRAPH "+bookmarkGraph+" { "+iri(historyId)+" a <"+BOOKMARK_NS+"Bookmark> }";
       if (!await askPersonal(exists)) return json({error:"Bookmark no longer exists."},{status:404});
       const update=bookmarkMetadataUpdate(`${resolveGraph(GRAPH.BOOKMARKS, baseGraph)}`,historyId,{title:body.title,description:body.description,tags:body.tags as string[],tagVocabulary:body.tagVocabulary});
       await updatePersonal(update,request.signal,undefined,"HistoryBookmarks:updateMetadata",ctx.session,"view",{tab:"personal",ribbon:"session"});
@@ -487,17 +480,17 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
       // Project the actual query RDF before publishing the History visit.
       // SHACL selectors are scoped to the visit IRI, never all saved queries.
       const projection = historyQueryRdf(id, queryXml);
-      await writePersonal(`INSERT DATA { GRAPH ${graph} { ${triples.map(triple=>`${triple} .`).join("\n")}\n${projection.statements.join("\n")} } }`);
+      await writePersonal(builder.buildQuery({kind:"update",insertData:"GRAPH "+graph+" { "+triples.map(triple=>triple+" .").join("\n")+"\n"+projection.statements.join("\n")+" }",where:[]}));
       return json({ historyId: id, queryRoot: projection.root });
     }
     if (action === "check") {
       // App-bar bookmark state is determined solely by the current live query hash.
       // Do not infer it from History, Record state, or XML similarity.
-      const ask = `PREFIX schema: <${SCHEMA_NS}> ASK WHERE { GRAPH ${bookmarkGraph} { ?bookmark schema:identifier ${sparqlString(queryHash)} . } }`;
+      const ask = "GRAPH "+bookmarkGraph+" { ?bookmark <"+SCHEMA_NS+"identifier> "+sparqlString(queryHash)+" . }";
       const bookmarked = await askPersonal(ask);
       if (!bookmarked) return json({ bookmarked: false, hash: queryHash, historyId: null });
       // Recover the matching resource for the existing Remove Bookmark action.
-      const lookup = await queryPersonal(`PREFIX schema: <${SCHEMA_NS}> SELECT ?bookmark WHERE { GRAPH ${bookmarkGraph} { ?bookmark schema:identifier ${sparqlString(queryHash)} . } } LIMIT 1`);
+      const lookup = await queryPersonal( builder.buildQuery({kind:"select",projections:["?bookmark"],prefixes:[{prefix:"schema",iri:SCHEMA_NS}],where:["GRAPH "+bookmarkGraph+" { ?bookmark schema:identifier "+sparqlString(queryHash)+" . }"],limit:1}));
       const bookmarkId = lookup.results?.bindings?.[0]?.bookmark?.value ?? null;
       return json({ bookmarked: true, hash: queryHash, historyId: bookmarkId });
     }
@@ -505,7 +498,7 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
       const ask = `PREFIX schema: <${SCHEMA_NS}> ASK WHERE { GRAPH ${bookmarkGraph} { ?bookmark schema:identifier ${sparqlString(queryHash)} . } }`;
       const bookmarked = await askPersonal(ask);
       if (!bookmarked) return json({ removed: false, error: "No bookmark hash matches this query." }, { status: 404 });
-      await writePersonal(`DELETE { GRAPH ${bookmarkGraph} { ?bookmark <${RDF_NS}type> <${BOOKMARK_NS}Bookmark> . ?linkedSubject ?predicate ?object } } WHERE { GRAPH ${bookmarkGraph} { ?bookmark <${SCHEMA_NS}identifier> ${sparqlString(queryHash)} . ?bookmark (<${BOOKMARK_NS}recalls>|<${DCTERMS_NS}references>|<${VFCT_NS}savedQuery>|<${VFCT_NS}child>|<${VFCT_NS}attribute>)* ?linkedSubject . ?linkedSubject ?predicate ?object } }`);
+      await writePersonal(builder.buildQuery({kind:"update",delete:"GRAPH "+bookmarkGraph+" { ?bookmark <"+RDF_NS+"type> <"+BOOKMARK_NS+"Bookmark> . ?linkedSubject ?predicate ?object }",where:["GRAPH "+bookmarkGraph+" { ?bookmark <"+SCHEMA_NS+"identifier> "+sparqlString(queryHash)+" . ?bookmark (<"+BOOKMARK_NS+"recalls>|<"+DCTERMS_NS+"references>|<"+VFCT_NS+"savedQuery>|<"+VFCT_NS+"child>|<"+VFCT_NS+"attribute>)* ?linkedSubject . ?linkedSubject ?predicate ?object }"]}));
       return json({ removed: true, hash: queryHash });
     }
 
@@ -616,7 +609,7 @@ async function getFavorites(request: Request, ctx: PersonalContext) {
   try {
     const baseGraph = ctx.base;
     const bookmarkGraph = resolveGraph(GRAPH.BOOKMARKS, baseGraph);
-    const query = `PREFIX rdf: <${RDF_NS}> PREFIX rdfs: <${RDFS_NS}> PREFIX dcterms: <${DCTERMS_NS}> PREFIX a: <${ANNOTATION_NS}> PREFIX b: <${BOOKMARK_NS}> PREFIX vfct: <${VFCT_NS}> PREFIX sioc: <${SIOC_NS}> PREFIX schema: <${SCHEMA_NS}> SELECT DISTINCT ?bookmark ?title ?description ?created ?queryXML ?shareUrl WHERE { GRAPH <${bookmarkGraph}> { { ?bookmark rdf:type b:Bookmark } UNION { ?bookmark rdf:type sioc:Item } UNION { ?bookmark rdf:type vfct:QueryBookmark } OPTIONAL { ?bookmark dcterms:title ?dcTitle } OPTIONAL { ?bookmark rdfs:label ?standardTitle } OPTIONAL { ?bookmark vfct:label ?legacyTitle } BIND(COALESCE(?dcTitle, ?standardTitle, ?legacyTitle, STR(?bookmark)) AS ?title) OPTIONAL { ?bookmark dcterms:description ?description } OPTIONAL { ?bookmark a:created ?annoteaCreated } OPTIONAL { ?bookmark dcterms:created ?dctermsCreated } OPTIONAL { ?bookmark dcterms:date ?dctermsDate } OPTIONAL { ?bookmark vfct:created ?legacyCreated } BIND(COALESCE(?annoteaCreated, ?dctermsCreated, ?dctermsDate, ?legacyCreated) AS ?created) OPTIONAL { ?bookmark schema:url ?bookmarkUrl } { ?bookmark b:recalls ?query . ?query rdf:value ?queryXML . OPTIONAL { ?query schema:url ?queryUrl } } UNION { ?bookmark dcterms:references ?query . ?query rdf:value ?queryXML . OPTIONAL { ?query schema:url ?queryUrl } } UNION { ?bookmark vfct:savedQuery ?legacyQuery . ?legacyQuery vfct:queryXML ?queryXML . } BIND(COALESCE(?bookmarkUrl, ?queryUrl) AS ?shareUrl) } } ORDER BY DESC(?created) ?title`;
+    const query = builder.buildQuery({kind:"select",distinct:true,projections:["?bookmark","?title","?description","?created","?queryXML","?shareUrl"],prefixes:[{prefix:"rdf",iri:RDF_NS},{prefix:"rdfs",iri:RDFS_NS},{prefix:"dcterms",iri:DCTERMS_NS},{prefix:"a",iri:ANNOTATION_NS},{prefix:"b",iri:BOOKMARK_NS},{prefix:"vfct",iri:VFCT_NS},{prefix:"sioc",iri:SIOC_NS},{prefix:"schema",iri:SCHEMA_NS}],where:["GRAPH <"+bookmarkGraph+"> { { ?bookmark rdf:type b:Bookmark } UNION { ?bookmark rdf:type sioc:Item } UNION { ?bookmark rdf:type vfct:QueryBookmark } OPTIONAL { ?bookmark dcterms:title ?dcTitle } OPTIONAL { ?bookmark rdfs:label ?standardTitle } OPTIONAL { ?bookmark vfct:label ?legacyTitle } BIND(COALESCE(?dcTitle, ?standardTitle, ?legacyTitle, STR(?bookmark)) AS ?title) OPTIONAL { ?bookmark dcterms:description ?description } OPTIONAL { ?bookmark a:created ?annoteaCreated } OPTIONAL { ?bookmark dcterms:created ?dctermsCreated } OPTIONAL { ?bookmark dcterms:date ?dctermsDate } OPTIONAL { ?bookmark vfct:created ?legacyCreated } BIND(COALESCE(?annoteaCreated, ?dctermsCreated, ?dctermsDate, ?legacyCreated) AS ?created) OPTIONAL { ?bookmark schema:url ?bookmarkUrl } { ?bookmark b:recalls ?query . ?query rdf:value ?queryXML . OPTIONAL { ?query schema:url ?queryUrl } } UNION { ?bookmark dcterms:references ?query . ?query rdf:value ?queryXML . OPTIONAL { ?query schema:url ?queryUrl } } UNION { ?bookmark vfct:savedQuery ?legacyQuery . ?legacyQuery vfct:queryXML ?queryXML . } BIND(COALESCE(?bookmarkUrl, ?queryUrl) AS ?shareUrl) }"],orderBy:["DESC(?created)","?title"]});
     const result = selectResult(await selectPersonal(query, ctx, request.signal,request.headers.get("x-maestro-debug-source") || "HistoryBookmarks:List","view",{tab:"personal",ribbon:"session"}));
     const favorites = (result.results?.bindings ?? []).map((row: Record<string, { value?: string }>) => ({
       uri: row.bookmark?.value ?? "",

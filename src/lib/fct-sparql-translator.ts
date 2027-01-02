@@ -1648,7 +1648,7 @@ export function compileFctXmlToSparql(xml: string, requestedView?: string, graph
     reposition(cloned);
     const innerErrors:string[] = [];
     const innerWhere:SparqlPattern[] = [];
-    const innerState = {next:2,target:null as SparqlTerm|null,targetParent:null as SparqlTerm|null,
+    const innerState = {next:2,target:null as SparqlTerm|null,targetParent:null as SparqlTerm|null,serverProfile,
       statusBindings:[] as Array<{variable:string;uri:string;addr?:string}>,
       grouping:[] as Array<{subject:SparqlTerm;predicate:SparqlTerm;direction:"forward"|"reverse";nodeId:string;optional?:boolean}>,
       relationBindings:new Map<string,SparqlTerm>(),

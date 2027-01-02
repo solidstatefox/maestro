@@ -7,6 +7,7 @@ const SVC = "gttp://ggg.maestro.ecosys/ns/service#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const SH = "http://www.w3.org/ns/shacl#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
+import { createSparqlBuilder } from "./sparql-builder";
 
 export const MAX_RECORD_SERVICE_QUERY_LENGTH = 8_000;
 
@@ -19,36 +20,39 @@ export function buildRecordServiceDiscoveryQueries(graph: string, types: string[
   if (!safeRecordServiceIri(graph)) throw new Error("Invalid personal policy graph address.");
   const classes = [...new Set(types.filter(safeRecordServiceIri))].slice(0, 100);
   if (!classes.length) return [];
-  const before = `PREFIX svc: <${SVC}>
-PREFIX sh: <${SH}>
-PREFIX rdf: <${RDF}>
-PREFIX rdfs: <${RDFS}>
-SELECT DISTINCT ?service ?label ?operation ?operationLabel ?requires WHERE {
-  GRAPH <${graph}> {
-    VALUES ?class { `;
-  const after = ` }
-    ?service a svc:Service, sh:NodeShape ; sh:targetClass ?class ; rdfs:label ?label ; svc:operation ?operation .
-    ?operation rdfs:label ?operationLabel ; svc:endpoint ?endpoint ; svc:method ?method ;
-      svc:inputTransform/rdf:value ?inputXslt ; svc:outputTransform/rdf:value ?outputXslt .
-    OPTIONAL { ?operation svc:requires ?requires }
-  }
-} LIMIT 150`;
-  const queries: string[] = [];
-  let chunk: string[] = [];
-  let length = before.length + after.length;
-  for (const uri of classes) {
-    const value = `<${uri}>`;
-    if (chunk.length && length + value.length + 1 > MAX_RECORD_SERVICE_QUERY_LENGTH) {
-      queries.push(before + chunk.join(" ") + after);
-      chunk = [];
-      length = before.length + after.length;
+  const builder=createSparqlBuilder();
+  const prefixes=[
+    {prefix:"svc",iri:SVC},
+    {prefix:"sh",iri:SH},
+    {prefix:"rdf",iri:RDF},
+    {prefix:"rdfs",iri:RDFS},
+  ];
+  const render=(chunk:string[])=>builder.buildQuery({
+    kind:"select",
+    distinct:true,
+    projections:["?service","?label","?operation","?operationLabel","?requires"],
+    where:["GRAPH <"+graph+"> {\n"+
+      "  VALUES ?class { "+chunk.join(" ")+" }\n"+
+      "  ?service a svc:Service, sh:NodeShape ; sh:targetClass ?class ; rdfs:label ?label ; svc:operation ?operation .\n"+
+      "  ?operation rdfs:label ?operationLabel ; svc:endpoint ?endpoint ; svc:method ?method ;\n"+
+      "    svc:inputTransform/rdf:value ?inputXslt ; svc:outputTransform/rdf:value ?outputXslt .\n"+
+      "  OPTIONAL { ?operation svc:requires ?requires }\n"+
+      "}"],
+    limit:150,
+    prefixes,
+  });
+  const queries:string[]=[];
+  let chunk:string[]=[];
+  for(const uri of classes){
+    const value="<"+uri+">";
+    if(chunk.length&&render([...chunk,value]).length>MAX_RECORD_SERVICE_QUERY_LENGTH){
+      queries.push(render(chunk));
+      chunk=[];
     }
-    if (length + value.length > MAX_RECORD_SERVICE_QUERY_LENGTH) {
+    if(render([...chunk,value]).length>MAX_RECORD_SERVICE_QUERY_LENGTH)
       throw new Error("Record service class IRI exceeds the bounded SPARQL request limit.");
-    }
     chunk.push(value);
-    length += value.length + 1;
   }
-  if (chunk.length) queries.push(before + chunk.join(" ") + after);
+  if(chunk.length)queries.push(render(chunk));
   return queries;
 }

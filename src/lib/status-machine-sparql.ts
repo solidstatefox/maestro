@@ -3,6 +3,7 @@
  * the transition's one RDF track and conditioned on its observed source state,
  * so a late update cannot unconditionally overwrite a different status. */
 import type { CompiledStatusMachine, StatusTransition } from "@/lib/status-machine-runtime";
+import { createSparqlBuilder } from "./sparql-builder";
 
 const safeIri = (value: string) => /^[a-z][a-z\d+.-]*:[^\s<>"{}|^`\\]+$/i.test(value) && value.length <= 4096;
 const iri = (value: string) => { if (!safeIri(value)) throw new Error("Invalid status IRI."); return `<${value}>`; };
@@ -24,10 +25,13 @@ export function statusTransitionUpdate(input: {
   const storedFrom = assertions.includes(transition.from);
   const stillCurrent = storedFrom ? `BOUND(?old) && ?old = ${iri(transition.from)}` : "!BOUND(?old)";
   const insert = transition.add ? `GRAPH ${g} { ${subject} ${predicate} ${iri(transition.add)} }` : "";
-  return `DELETE { GRAPH ${g} { ${subject} ${predicate} ?old } }
-    INSERT { ${insert} }
-    WHERE {
-      OPTIONAL { GRAPH ${g} { ${subject} ${predicate} ?old . FILTER(?old IN (${members})) } }
-      FILTER(${stillCurrent})
-    }`;
+  return createSparqlBuilder().buildQuery({
+    kind:"update",
+    delete:"GRAPH "+g+" { "+subject+" "+predicate+" ?old }",
+    ...(insert?{insert}:{}),
+    where:[
+      "OPTIONAL { GRAPH "+g+" { "+subject+" "+predicate+" ?old . FILTER(?old IN ("+members+")) } }",
+      "FILTER("+stillCurrent+")",
+    ],
+  });
 }

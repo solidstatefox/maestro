@@ -15,6 +15,7 @@ import { GRAPH, resolveGraph } from "@/constants";
  */
 import { personalContext, selectPersonal, type PersonalTransportAuthority } from "@/lib/client-personal-sparql";
 import { hydrateMaestroKinds, clearMaestroKinds } from "@/lib/maestro-kinds";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -43,14 +44,18 @@ export async function loadMaestroKinds(signal?: AbortSignal, authority: Personal
     // Deliberately NOT limited to a hardcoded Kinds provider IRI: new
     // registered mui:KindProvider resources participate without a build step.
     // OPTIONAL retains provider-declared text/blank Kinds without regexes.
-    const query = `SELECT DISTINCT ?provider ?kind ?pattern WHERE {
-      GRAPH ${iri(`${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`)} {
-        ?provider ${iri(RDF_TYPE)} ${iri(`${MUI}KindProvider`)} ;
-                  ${iri(`${MUI}widget`)} ?kind .
-        ?kind ${iri(RDF_TYPE)} ${iri(`${MUI}Kind`)} .
-        OPTIONAL { ?kind ${iri(`${MUI}pattern`)} ?pattern . }
-      }
-    } ORDER BY ?provider ?kind ?pattern`;
+    const query = createSparqlBuilder().buildQuery({
+      kind:"select",
+      distinct:true,
+      projections:["?provider","?kind","?pattern"],
+      where:["GRAPH "+iri(resolveGraph(GRAPH.SHACL_POLICIES, ctx.base))+" {\n"+
+        "?provider "+iri(RDF_TYPE)+" "+iri(MUI+"KindProvider")+" ;\n"+
+        "          "+iri(MUI+"widget")+" ?kind .\n"+
+        "?kind "+iri(RDF_TYPE)+" "+iri(MUI+"Kind")+" .\n"+
+        "OPTIONAL { ?kind "+iri(MUI+"pattern")+" ?pattern . }\n"+
+        "}"],
+      orderBy:["?provider","?kind","?pattern"],
+    });
     const rows = await selectPersonal(query, ctx, signal,"client-kinds:loadMaestroKinds",authority,{tab:"personal",ribbon:"session"});
     if (signal?.aborted || currentGeneration !== generation) return [];
     const entries = rows.flatMap((row) => {

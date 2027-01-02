@@ -19,7 +19,7 @@ export type SparqlBuilderOrder = Readonly<{expression:string;direction:"ASC"|"DE
 
 export type SparqlQueryPrefix = Readonly<{prefix:string;iri:string}>;
 export type SparqlQueryPlan = Readonly<{
-  kind:"select"|"ask";
+  kind:"select"|"ask"|"update";
   where:readonly string[];
   projections?:readonly string[];
   distinct?:boolean;
@@ -27,6 +27,8 @@ export type SparqlQueryPlan = Readonly<{
   orderBy?:readonly string[];
   limit?:number;
   offset?:number;
+  delete?:string;
+  insert?:string;
   directives?:readonly SparqlBuilderDirective[];
   prefixes?:readonly SparqlQueryPrefix[];
 }>;
@@ -135,6 +137,8 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
     throw new Error("SPARQL SELECT requires at least one projection.");
   if(plan.kind==="ask"&&(plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))
     throw new Error("SPARQL ASK does not accept SELECT modifiers.");
+  if(plan.kind==="update"&&(!plan.delete&&!plan.insert||plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))
+    throw new Error("SPARQL UPDATE requires DELETE or INSERT patterns and does not accept SELECT modifiers.");
   for(const value of [plan.limit,plan.offset]) if(value!==undefined&&(!Number.isSafeInteger(value)||value<0))
     throw new Error("SPARQL pagination values must be non-negative safe integers.");
   const directives=(plan.directives??[]).map(({name,value,raw})=>{
@@ -147,12 +151,19 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
       throw new Error("Invalid SPARQL prefix declaration.");
     return "PREFIX "+prefix+": <"+iri+">";
   });
-  const head=plan.kind==="ask"?"ASK":"SELECT "+(plan.distinct?"DISTINCT ":"")+plan.projections!.join(" ");
-  const lines=[...directives,...prefixes,head+" WHERE {\n  "+plan.where.join("\n  ")+"\n}"];
-  if(plan.groupBy?.length)lines.push("GROUP BY "+plan.groupBy.join(" "));
-  if(plan.orderBy?.length)lines.push("ORDER BY "+plan.orderBy.join(" "));
-  if(plan.limit!==undefined)lines.push("LIMIT "+plan.limit);
-  if(plan.offset!==undefined)lines.push("OFFSET "+plan.offset);
+  const lines=[...directives,...prefixes];
+  if(plan.kind==="update"){
+    if(plan.delete)lines.push("DELETE {\n  "+plan.delete+"\n}");
+    if(plan.insert)lines.push("INSERT {\n  "+plan.insert+"\n}");
+    lines.push("WHERE {\n  "+plan.where.join("\n  ")+"\n}");
+  }else{
+    const head=plan.kind==="ask"?"ASK":"SELECT "+(plan.distinct?"DISTINCT ":"")+plan.projections!.join(" ");
+    lines.push(head+" WHERE {\n  "+plan.where.join("\n  ")+"\n}");
+    if(plan.groupBy?.length)lines.push("GROUP BY "+plan.groupBy.join(" "));
+    if(plan.orderBy?.length)lines.push("ORDER BY "+plan.orderBy.join(" "));
+    if(plan.limit!==undefined)lines.push("LIMIT "+plan.limit);
+    if(plan.offset!==undefined)lines.push("OFFSET "+plan.offset);
+  }
   return lines.join("\n");
 }
 

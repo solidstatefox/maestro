@@ -285,3 +285,16 @@ test("shared SPARQL builder composes complete SELECT and ASK query documents",()
  assert.throws(()=>builder.buildQuery({kind:"select",where:["?s ?p ?o ."]}),/requires at least one projection/);
  assert.throws(()=>builder.buildQuery({kind:"ask",where:[],limit:1}),/does not accept SELECT modifiers/);
 });
+test("shared SPARQL builder composes conditional DELETE/INSERT updates",()=>{
+ const builder=createSparqlBuilder();
+ const update=builder.buildQuery({
+  kind:"update",
+  delete:"GRAPH <https://example.test/g> { <https://example.test/s> <https://example.test/p> ?old }",
+  insert:"GRAPH <https://example.test/g> { <https://example.test/s> <https://example.test/p> <https://example.test/new> }",
+  where:["OPTIONAL { GRAPH <https://example.test/g> { <https://example.test/s> <https://example.test/p> ?old } }","FILTER(!BOUND(?old))"],
+ });
+ assert.match(update,/^DELETE \{/);
+ assert.match(update,/INSERT \{/);
+ assert.match(update,/WHERE \{/);
+ assert.throws(()=>builder.buildQuery({kind:"update",where:[]}),/requires DELETE or INSERT/);
+});

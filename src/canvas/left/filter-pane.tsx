@@ -35,6 +35,7 @@ import { getUriLabelRevision, loadSharedUriLabels, subscribeUriLabels, toLabel }
 import { selectedFacetCount } from "@/lib/selected-facet-presentation";
 
 import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { getCachedGraphServerCompilerProfile } from "@/lib/graph-server-compiler-profile-cache";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { GraphUriTree, buildGraphUriTree, graphTreeParentKeys } from "@/canvas/left/graph-uri-tree";
@@ -79,8 +80,21 @@ function activeCarrierSiblingProperties(tree: FilterPaneWorkspace["queryTree"], 
  * inspector; SPARQL tabs retain CodeBlock's Execute-in-Virtuoso action. */
 function facetQueryInspectorTabs(xml: string, key: string) {
   const compile = (value: string): string => {
-    try { return compileFctXmlToSparql(value).query; }
-    catch (error) { return `# SPARQL compilation failed: ${error instanceof Error ? error.message : String(error)}`; }
+    try {
+      // Inspector tabs must compile against the same endpoint-specific builder
+      // profile as the live FCT/count paths. Without this, Categories text
+      // searches silently fall back to portable CONTAINS on Virtuoso.
+      const addr = /\baddr="([^"]*)"/.exec(value)?.[1] ?? "";
+      const at = addr.indexOf("@");
+      const endpoint = at >= 0 ? addr.slice(at + 1).trim() : "";
+      const profile = endpoint ? getCachedGraphServerCompilerProfile(endpoint) : null;
+      return compileFctXmlToSparql(
+        value, undefined, false, false, false, false, undefined, undefined,
+        undefined, undefined, undefined, false, false, undefined, false, profile,
+      ).query;
+    } catch (error) {
+      return `# SPARQL compilation failed: ${error instanceof Error ? error.message : String(error)}`;
+    }
   };
   const countXml = { key: `${key}:count-xml:${xml}`, resolve: () => xml.replace(/(<view\b[^>]*\btype=")[^"]+("[^>]*>)/, "$1list-count$2") };
   return [

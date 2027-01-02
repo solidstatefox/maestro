@@ -44,6 +44,8 @@ export type SparqlQueryPlan = Readonly<{
   insertData?:string;
   clearGraph?:string;
   clearSilent?:boolean;
+  dropGraph?:string;
+  dropSilent?:boolean;
   directives?:readonly SparqlBuilderDirective[];
   prefixes?:readonly SparqlQueryPrefix[];
   /** Validated PREFIX/DEFINE lines retained from the authoritative FCT compiler. */
@@ -168,13 +170,14 @@ function serializeQueryPlan(plan:SparqlQueryPlan, options:{supportsDescendingOrd
     throw new Error("SPARQL DESCRIBE requires one target term.");
   if(plan.kind==="update"){
     const dataCount=Number(Boolean(plan.deleteData))+Number(Boolean(plan.insertData));
-    const standard=Boolean(plan.delete||plan.insert), clear=Boolean(plan.clearGraph);
+    const standard=Boolean(plan.delete||plan.insert), clear=Boolean(plan.clearGraph), drop=Boolean(plan.dropGraph);
     if(plan.projections?.length||plan.groupBy?.length||plan.having||plan.extensions?.length||plan.orderBy?.length||plan.from?.length||plan.limit!==undefined||plan.offset!==undefined||
-      Number(standard)+Number(dataCount>0)+Number(clear)!==1||dataCount>1||(plan.clearSilent&&!clear)||
-      (dataCount>0&&(plan.where.length||standard||clear))||(clear&&(plan.where.length||standard||dataCount))||
+      Number(standard)+Number(dataCount>0)+Number(clear)+Number(drop)!==1||dataCount>1||(plan.clearSilent&&!clear)||(plan.dropSilent&&!drop)||
+      (dataCount>0&&(plan.where.length||standard||clear||drop))||(clear&&(plan.where.length||standard||dataCount||drop))||(drop&&(plan.where.length||standard||dataCount||clear))||
       (standard&&!plan.where.length))
       throw new Error("SPARQL UPDATE requires one valid DELETE/INSERT WHERE, DATA, or CLEAR operation.");
     if(clear&&!/^<[^<>\s]+>$/.test(plan.clearGraph!))throw new Error("SPARQL CLEAR requires a validated graph IRI.");
+    if(drop&&!/^<[^<>\s]+>$/.test(plan.dropGraph!))throw new Error("SPARQL DROP requires a validated graph IRI.");
   }
   for(const value of [plan.limit,plan.offset]) if(value!==undefined&&(!Number.isSafeInteger(value)||value<0))
     throw new Error("SPARQL pagination values must be non-negative safe integers.");
@@ -201,6 +204,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan, options:{supportsDescendingOrd
   const lines=[...prologue,...directives,...prefixes];
   if(plan.kind==="update"){
     if(plan.clearGraph)lines.push("CLEAR "+(plan.clearSilent?"SILENT ":"")+"GRAPH "+plan.clearGraph);
+    else if(plan.dropGraph)lines.push("DROP "+(plan.dropSilent?"SILENT ":"")+"GRAPH "+plan.dropGraph);
     else if(plan.deleteData)lines.push("DELETE DATA {\n  "+plan.deleteData+"\n}");
     else if(plan.insertData)lines.push("INSERT DATA {\n  "+plan.insertData+"\n}");
     else {

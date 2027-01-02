@@ -81,12 +81,7 @@ function activeCarrierSiblingProperties(tree: FilterPaneWorkspace["queryTree"], 
 function facetQueryInspectorTabs(xml: string, key: string) {
   const compile = (value: string): string => {
     try {
-      // Inspector tabs must compile against the same endpoint-specific builder
-      // profile as the live FCT/count paths. Without this, Categories text
-      // searches silently fall back to portable CONTAINS on Virtuoso.
-      const addr = /\baddr="([^"]*)"/.exec(value)?.[1] ?? "";
-      const at = addr.indexOf("@");
-      const endpoint = at >= 0 ? addr.slice(at + 1).trim() : "";
+      // This tab is the ordinary facet value query, not its scalar count.
       return compileFctXmlToSparql(value).query;
     } catch (error) {
       return `# SPARQL compilation failed: ${error instanceof Error ? error.message : String(error)}`;

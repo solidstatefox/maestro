@@ -6,7 +6,7 @@ import { cachedFetchFct } from "@/lib/client-query-cache";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
 import { cloneFctListStatusView } from "@/lib/fct-status-projection";
-import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { buildFctSparql } from "@/lib/fct-sparql-translator";
 import { isClientQueryBookmarked } from "@/lib/client-provider-provenance";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { withFctQueryExecutionAddress } from "@/lib/fct-query-clone";
@@ -34,7 +34,7 @@ export async function fctRead(xml: string, signal?: AbortSignal, scope: MaestroQ
   if (view) {
     // Reuse the authoritative FCT compiler to expand a CURIE to the same
     // absolute predicate IRI used by the server's datatype evidence query.
-    const compiled = compileFctXmlToSparql(xml);
+    const compiled = buildFctSparql(xml);
     const viewId = compiled.datatypeEvidenceViewId;
     const predicateIri = compiled.datatypeEvidencePredicate;
     if (viewId && predicateIri) {
@@ -167,7 +167,7 @@ export async function fctStatusFacet(liveXml: string, signal?: AbortSignal, oper
       batch.push(candidates[cursor]); uriBytes += candidates[cursor].length;
       cursor++;
     }
-    const compiled = compileFctXmlToSparql(fctQuery, undefined, false, false, false,
+    const compiled = buildFctSparql(fctQuery, undefined, false, false, false,
       false, undefined, undefined, batch);
     if (compiled.view !== "list-status" || compiled.query.length > 9500)
       throw new Error("The bounded remote Status query exceeds the available read-only SPARQL transport.");
@@ -202,5 +202,5 @@ export async function fctStatusFacet(liveXml: string, signal?: AbortSignal, oper
   }
   return { fctQuery: fctListStatusClone(liveXml, sourceAddr), entries: [...counts].map(([uri, resources]) => ({uri, count: resources.size}))
     .filter(item => item.count > 0),
-    sparql: firstRemoteQuery || compileFctXmlToSparql(fctQuery).query, addr: sourceAddr, incomplete, message:[...new Set(messages)].join("; ") };
+    sparql: firstRemoteQuery || buildFctSparql(fctQuery).query, addr: sourceAddr, incomplete, message:[...new Set(messages)].join("; ") };
 }

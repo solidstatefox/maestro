@@ -10,6 +10,9 @@ import { buildRecordServiceDiscoveryQueries } from "../src/lib/record-service-di
 import { bootstrapMarkerUpdate, catalogDrop, catalogSelect, graphCountSelect } from "../src/lib/personal-graph-index";
 import { SYNSET_VERSION_QUERY } from "../src/lib/predicate-synset";
 import { clientRdfInsert } from "../src/lib/client-rdf-ingest";
+import { makeNodeAnalyticsQuery } from "../src/lib/overview-node-metrics";
+import { buildShapeBatchQuery } from "../src/lib/shacl-shape-batch";
+import { listValuesProjectionSparql } from "../src/lib/list-values-inspector";
 
 const endpoint="https://example.test/sparql";
 const compilerProfile={
@@ -72,6 +75,12 @@ test("remaining generated query families compose through the shared builder",()=
   assert.match(inserted,/^INSERT DATA/);
   assert.match(catalogDrop(base,target),/^DELETE \{/);
   assert.match(graphCountSelect(base,target),/^SELECT/);
+  assert.match(buildShapeBatchQuery(target,["${target}/shape"],10),/^PREFIX sh:/);
+  assert.match(listValuesProjectionSparql([{value:target+"/s",type:"uri"}],[{property:"https://example.test/p",direction:"forward"}],target),/^SELECT/);
+  const native=makeNodeAnalyticsQuery({uris:[target+"/s"],predicate:"https://example.test/p",metric:"pagerank",graph:target,direction:"property",nativeEnabled:true});
+  assert.ok(native);
+  assert.match(native,/FROM <https:\\/\\/user\\.example\\/ods\\/home\\/acme\\/query\\/graph>/);
+
 });
 
 test("application-generated query modules no longer serialize whole SPARQL documents independently",()=>{
@@ -81,6 +90,8 @@ test("application-generated query modules no longer serialize whole SPARQL docum
     "src/lib/overview-population.ts","src/lib/provider-population-probe.ts","src/lib/client-status-reads.ts",
     "src/lib/paged-rdf-archive.ts","src/lib/personal-graph-index.ts","src/lib/approval-update.ts",
     "src/lib/server-metadata.ts","src/lib/predicate-synset.ts","src/lib/client-otc-runner.ts","src/lib/client-rdf-ingest.ts",
+    "src/lib/provider-shape.ts","src/lib/shacl-shape-batch.ts","src/lib/client-otc-discovery.ts","src/lib/client-query-shacl.ts",
+    "src/lib/client-personal-sparql.ts","src/lib/overview-node-metrics.ts","src/lib/list-values-inspector.ts",
   ];
   for(const path of modules){
     const source=readFileSync(path,"utf8");

@@ -47,7 +47,6 @@ export function makeNodeAnalyticsQuery(input:{uris:string[];predicate:string;met
   // FROM selects the named graph when one is explicitly selected. This matches
   // OpenLink's published examples of bif: centrality with OPTION(edges(...)).
   // The VALUES clause restricts returned scores to sampled FCT members.
-  const dataset=input.graph?`FROM <${input.graph}> `:"";
   const nativeConnection=`${edge} FILTER(isIRI(?other))`;
   return createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?node","?score"],prefixes:[{prefix:"bif",iri:"http://www.openlinksw.com/schemas/bif#"}],from:input.graph?[`<${input.graph}>`]:[],where:[`VALUES ?node { ${values} }`,nativeConnection,`?node bif:${fn} ?score OPTION (edges (${input.direction === "property"?"?node, ?other":"?other, ?node"})${option}) .`],orderBy:["DESC(?score)"],limit:input.metric === "wcc" || input.metric === "scc" || input.metric === "community" ? 120 : 30});
 }

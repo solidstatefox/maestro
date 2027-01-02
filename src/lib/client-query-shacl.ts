@@ -10,6 +10,7 @@ import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
 import { Writer } from "n3";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
 import { personalContext, selectPersonal, type PersonalContext } from "@/lib/client-personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 import { VFCT } from "@/lib/history-query-rdf";
 import { readShapeBatches, type ShapeRead } from "@/lib/shacl-shape-batch";
 import type { ShaclValidationReport } from "@/lib/shacl-validation-report";

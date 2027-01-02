@@ -6,6 +6,7 @@ import { observeProxyFetch, observedUpstreamStatus } from "./proxy-transport-obs
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { personalAuthenticatedFetch } from "@/lib/client-personal-request";
 import { GRAPH, resolveGraph } from "@/constants";
+import { createSparqlBuilder } from "./sparql-builder";
 import { personalUpdateLengthLimit } from "@/lib/personal-update-graph-guard";
 import { getActorQueryAuthority } from "./app-lifecycle/actor-query-authority";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";

@@ -10,7 +10,7 @@ import { bookmarkMetadataUpdate } from "@/lib/bookmark-metadata-update";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { historyQueryRdf, VFCT } from "@/lib/history-query-rdf";
 import { XMLParser } from "fast-xml-parser";
-import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { buildFctSparql } from "@/lib/fct-sparql-translator";
 import { readRdfArchive } from "./paged-rdf-archive";
 import { archiveZip } from "./rdf-archive-zip";
 import { bookmarkBatchEntries } from "./rdf-archive-batches";
@@ -335,7 +335,7 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
         return json({ error: "A serialized FCT <query> document is required to save the bookmark." }, { status: 400 });
       }
       const queryHash = await sha256(canonicalQueryIdentityXml(queryXml));
-      const querySparql = compileFctXmlToSparql(queryXml).query;
+      const querySparql = buildFctSparql(queryXml).query;
       // This timestamp marks when the History item was saved as a Bookmark.
       const bookmarkCreated = new Date().toISOString();
       const title = typeof body.title === "string" ? body.title.trim().slice(0, 500) : "";
@@ -502,7 +502,7 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
       return json({ removed: true, hash: queryHash });
     }
 
-    const querySparql = compileFctXmlToSparql(queryXml).query;
+    const querySparql = buildFctSparql(queryXml).query;
     const title = typeof body.title === "string" && body.title.trim()
       ? body.title.trim()
       : `Saved query ${new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`;

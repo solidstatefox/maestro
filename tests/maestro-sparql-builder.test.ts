@@ -197,27 +197,26 @@ test("RDF xsd:boolean default flags accept all legal lexical forms",()=>{
  assert.equal(parseSparqlBuilderBoolean("yes"),null);
 });
 
-test("TEXT language filtering targets the matched label literal and uses exact language equality",()=>{
+test("TEXT language filtering targets the matched label literal and keeps untagged and matching-language text",()=>{
  const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><text id="d" property="http://www.w3.org/2000/01/rdf-schema#label">mars</text><view type="text" id="c"/></query>`;
  const english=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
  const french=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"fr").query;
  for(const query of [english,french]){
-  assert.match(query,/LANG\(\?a_text_value\) =/);
+  assert.match(query,/LANG\(\?a_text_value\) = ""\), true, LANGMATCHES\(/);
   assert.doesNotMatch(query,/DATATYPE\(\?a\)/);
   assert.doesNotMatch(query,/LANG\(\?a\)/);
-  assert.doesNotMatch(query,/LANGMATCHES/);
   assert.doesNotMatch(query,/langString/);
  }
- assert.ok(english.includes("IF(isLiteral(?a_text_value),"));
- assert.match(english,/LANG\(\?a_text_value\) = "en"/);
- assert.match(french,/LANG\(\?a_text_value\) = "fr"/);
+ assert.ok(english.includes("isLiteral(?a_text_value) && IF("));
+ assert.match(english,/LANG\(\?a_text_value\) = ""\), true, LANGMATCHES\(LANG\(\?a_text_value\), "en"\)/);
+ assert.match(french,/LANG\(\?a_text_value\) = ""\), true, LANGMATCHES\(LANG\(\?a_text_value\), "fr"\)/);
 });
 
 test("TEXT search is the single language anchor even when the query also declares rdfs:label",()=>{
  const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" id="a" addr="@https://example.test/sparql"><text id="l">mars</text><property iri="rdfs:label" rid="e" id="i"></property><view type="text" limit="10" offset="0" id="h"/></query>`;
  const english=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
  assert.match(english,/\?a rdfs:label \?i/);
- assert.match(english,/LANG\(\?a_text_value\) = "en"/);
+ assert.match(english,/LANG\(\?a_text_value\) = ""\), true, LANGMATCHES\(LANG\(\?a_text_value\), "en"\)/);
  assert.doesNotMatch(english,/LANG\(\?i\) =/);
 });
  
@@ -226,16 +225,16 @@ test("without a text search, an existing rdfs:label facet is the one language an
  const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" id="a" addr="@https://example.test/sparql"><property iri="rdfs:label" rid="e" id="i"></property><property iri="rdfs:comment" rid="c" id="j"></property><view type="list" id="h"/></query>`;
  const query=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
  assert.match(query,/\?a rdfs:label \?i/);
- assert.match(query,/LANG\(\?i\) = "en"/);
+ assert.match(query,/LANG\(\?i\) = ""\), true, LANGMATCHES\(LANG\(\?i\), "en"\)/);
  assert.doesNotMatch(query,/LANG\(\?j\) =/);
 });
 
 test("without text or an rdfs:label facet, the compiler adds only an OPTIONAL label anchor",()=>{
  const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><property iri="http://schema.org/description" rid="d" id="i"></property><view type="list" id="h"/></query>`;
  const query=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
- assert.match(query,/OPTIONAL \{[\s\S]*?\?a <http:\/\/www\.w3\.org\/2000\/01\/rdf-schema#label> \?a_language_anchor/);
- assert.match(query,/LANG\(\?a_language_anchor\) = "en"/);
- assert.match(query,/\?a <http:\/\/schema\.org\/description> \?i/);
+ assert.match(query,/OPTIONAL \{[\s\S]*?\\?a rdfs:label \?a_language_anchor/);
+ assert.match(query,/LANG\(\?a_language_anchor\) = ""\), true, LANGMATCHES\(LANG\(\?a_language_anchor\), "en"\)/);
+ assert.match(query,/\?a ns1:description \?i/);
 });
 
 test("All languages bypasses the entire query-level language-anchor pass",()=>{
@@ -250,7 +249,7 @@ test("All languages bypasses the entire query-level language-anchor pass",()=>{
 test("an IRI/property attribute without a non-empty text search does not select the text anchor",()=>{
  const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><property iri="http://schema.org/description" rid="d" id="i"></property><view type="list" id="v"/></query>`;
  const query=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
- assert.match(query,/OPTIONAL \{[\s\S]*?rdfs#label/);
+ assert.match(query,/OPTIONAL \{[\s\S]*?rdfs:label/);
  assert.doesNotMatch(query,/LANG\(\?a_text_value\)/);
 });
 

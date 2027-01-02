@@ -1,3 +1,5 @@
+// Call-time use only: the translator also imports this module.
+import { serializeStandalonePatterns, type SparqlPattern } from "./fct-sparql-translator";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { getActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderMethod, type SparqlBuilderSortMetadata } from "./sparql-builder-catalogue-store";
 import { isKnownVirtuosoInferenceRuleSet } from "./virtuoso-inference-candidates";
@@ -27,7 +29,7 @@ export type SparqlQueryPlan = Readonly<{
   from?:readonly string[];
   /** Typed patterns are preferred. Strings remain only for callers not yet migrated;
    * tests/maestro-sparql-raw-ratchet.test.ts keeps their number from growing. */
-  where:readonly string[];
+  where:readonly (string|SparqlPattern)[];
   projections?:readonly string[];
   distinct?:boolean;
   groupBy?:readonly string[];
@@ -150,7 +152,14 @@ function safeVariable(value:string):string {
 }
 
 function serializeQueryPlan(plan:SparqlQueryPlan, options:{supportsDescendingOrder:boolean;supportsIriRank:boolean}):string {
-  const where=plan.where;
+  // Adjacent patterns are serialized together so their filters stay in one scope.
+  const where:string[]=[];
+  let typed:SparqlPattern[]=[];
+  const flush=()=>{if(typed.length){where.push(serializeStandalonePatterns(typed));typed=[];}};
+  for(const item of plan.where){
+    if(typeof item==="string"){flush();where.push(item);}else typed.push(item);
+  }
+  flush();
   if(plan.kind==="select"&&(!plan.projections?.length||plan.projections.some(value=>!value.trim())))
     throw new Error("SPARQL SELECT requires at least one projection.");
   if((plan.kind==="ask"||plan.kind==="describe")&&(plan.projections?.length||plan.groupBy?.length||plan.having||plan.extensions?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))

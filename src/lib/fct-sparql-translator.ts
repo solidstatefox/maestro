@@ -182,10 +182,13 @@ const termExpr = (term: SparqlTerm): SparqlExpression => ({ kind: "term", term }
 export type SparqlExpr = SparqlExpression;
 export type SparqlGroupPattern = SparqlPattern;
 export type SparqlPath = Readonly<{kind:"any-path";iris:readonly SparqlTerm[]}> | Readonly<{kind:"one-or-more";iri:SparqlTerm}>;
-export const literal = (value:string|boolean):SparqlExpression => termExpr(literalTerm(String(value)));
-export const call = (name:string,...args:SparqlExpression[]):SparqlExpression => ({kind:"function",name,args});
+/** Constructors take a term or an expression; their kinds never overlap. */
+const asExpr = (value:SparqlTerm|SparqlExpression):SparqlExpression =>
+  value.kind==="variable"||value.kind==="iri"||value.kind==="literal"||value.kind==="raw-term" ? termExpr(value) : value;
+export const literal = (value:string|boolean):SparqlExpression => termExpr(typeof value==="boolean" ? {kind:"raw-term",value:String(value)} : literalTerm(value));
+export const call = (name:string,...args:(SparqlTerm|SparqlExpression)[]):SparqlExpression => ({kind:"function",name,args:args.map(asExpr)});
 export const filter = (expression:SparqlExpression):SparqlPattern => ({kind:"filter",expression});
-export const bind = (expression:SparqlExpression,as:SparqlTerm):SparqlPattern => ({kind:"bind",expression,as});
+export const bind = (expression:SparqlTerm|SparqlExpression,as:SparqlTerm):SparqlPattern => ({kind:"bind",expression:asExpr(expression),as});
 export const values = (target:SparqlTerm,terms:readonly SparqlTerm[]):SparqlPattern => ({kind:"values",variable:target,values:[...terms]});
 export const optional = (...patterns:SparqlPattern[]):SparqlPattern => ({kind:"optional",patterns});
 export const union = (...branches:SparqlPattern[][]):SparqlPattern => ({kind:"union",branches});
@@ -204,10 +207,10 @@ export function fctIri(value:string):SparqlTerm {
  return iriTerm(value);
 }
 export const fctLiteral = literalTerm;
-export const fctIn = (value:SparqlExpression,options:readonly SparqlTerm[]):SparqlExpression => ({kind:"in",value,options:[...options]});
+export const fctIn = (value:SparqlTerm|SparqlExpression,options:readonly SparqlTerm[]):SparqlExpression => ({kind:"in",value:asExpr(value),options:[...options]});
 
 const binary = (operator: string, left: SparqlExpression, right: SparqlExpression): SparqlExpression => ({ kind: "binary", operator, left, right });
-export const fctBinary = binary;
+export const fctBinary = (operator:string,left:SparqlTerm|SparqlExpression,right:SparqlTerm|SparqlExpression):SparqlExpression => binary(operator,asExpr(left),asExpr(right));
 
 /** Parse producer-supplied SPARQL ORDER BY expressions.
  * sort-asc/sort-desc are an opaque producer contract: the compiler does not
@@ -457,6 +460,11 @@ class SparqlFilter {
       .map(({ expression, callerId }) => `${callerId ? `${indent}# LANG caller: ${callerId}\n` : ""}${indent}FILTER ${serializeExpression(expression, iriContext)}`)
       .join("\n");
   }
+}
+
+/** For builder plans, whose callers do not emit a prefix table: never abbreviate IRIs. */
+export function serializeStandalonePatterns(patterns: readonly SparqlPattern[]): string {
+  return serializePatterns(patterns, 0, { ...createFctIriContext(), compact: () => undefined });
 }
 
 export function serializeFctPatterns(patterns: readonly SparqlPattern[], iriContext: FctIriContext = createFctIriContext()): string {

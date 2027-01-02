@@ -16,6 +16,10 @@ import { listValuesProjectionSparql } from "../src/lib/list-values-inspector";
 import { buildGraphComparisonQuery } from "../src/lib/tensor/remote-graph";
 import { personalServerAsk, publishedGraphIdentitiesSelect, publicGraphStatisticsSelect, boundedPublicDiscoverySelect } from "../src/lib/client-graph-server-inventory";
 import { buildRecordKindsInspectorSparql } from "../src/lib/record-kinds-inspector";
+import { statusMachineSelect } from "../src/lib/status-machine-runtime";
+import { indexedPredicateQuery } from "../src/lib/tensor/predicate-batch";
+import { buildBlankNodeRecordSparql } from "../src/lib/bnode";
+import { makeOverviewConnectionQuery, makeOverviewBoundedConnectionQuery, makeOverviewConnectionEdgesQuery } from "../src/lib/overview-connection-path";
 
 const endpoint="https://example.test/sparql";
 const compilerProfile={
@@ -41,6 +45,9 @@ test("shared query builder owns SELECT, ASK, DESCRIBE, compiler prologues and up
   const extensionQuery=builder.buildQuery({kind:"select",projections:["?s"],where:["?s ?p ?o ."],extensions:["OPTION (TRANSITIVE, t_min(1))","FILTER(?s=?o)"],having:"(COUNT(*)>0)"});
   assert.ok(extensionQuery.includes("OPTION (TRANSITIVE, t_min(1))"));
   assert.ok(extensionQuery.includes("HAVING (COUNT(*)>0)"));
+  assert.match(builder.buildQuery({kind:"select",projections:["?s"],prologue:["BASE <http://example.test/>"],where:["?s ?p ?o ."]}),/^BASE/);
+  assert.throws(()=>builder.buildQuery({kind:"update",insertData:"<https://example.test/s> <https://example.test/p> <https://example.test/o> .",where:[],extensions:["OPTION (TRANSITIVE)"]}),/SELECT-only/);
+
 });
 
 test("FCT text compilation selects Virtuoso BIF from the Graph Server compiler profile",()=>{
@@ -100,6 +107,16 @@ test("remaining generated query families compose through the shared builder",()=
   assert.match(publicGraphStatisticsSelect(target),/^SELECT/);
   assert.match(boundedPublicDiscoverySelect(),/^SELECT DISTINCT/);
   assert.match(buildRecordKindsInspectorSparql(target+"/record","uri",addr,target,""),/SELECT DISTINCT/);
+  assert.match(statusMachineSelect(target),/^PREFIX mui:/);
+  assert.match(indexedPredicateQuery(['DEFINE input:inference "urn:test"\\nSELECT ?s WHERE { ?s ?p ?o }']),/^DEFINE input:inference/);
+  const blankNodeQuery=buildBlankNodeRecordSparql({compiledSelect:"SELECT ?c1 WHERE { VALUES ?c1 { _:b0 } }",candidateNodeId:"a",graphs:[],windowLimit:10,preferredLanguage:"all",limit:100});
+  assert.match(blankNodeQuery,/SELECT \\?node/);
+  assert.match(blankNodeQuery,/OPTIONAL/);
+  const connectionInput={source:target+"/s",target:target+"/o",endpoint,graph:target,maxHops:2};
+  assert.match(makeOverviewConnectionQuery(connectionInput)??"",/OPTION \\(TRANSITIVE/);
+  assert.match(makeOverviewBoundedConnectionQuery(connectionInput)??"",/SELECT DISTINCT/);
+  assert.match(makeOverviewConnectionEdgesQuery([{id:"p",nodes:[{uri:target+"/s",label:"s"},{uri:target+"/o",label:"o"}],edges:[]}],target)??"",/SELECT DISTINCT/);
+
 
 
 });
@@ -147,6 +164,12 @@ test("application-generated query modules no longer serialize whole SPARQL docum
     "src/lib/client-facet-providers.ts",
     "src/lib/client-ontology-metadata.ts",
     "src/lib/overview-common-properties.ts",
+    "src/lib/bnode/index.ts",
+    "src/lib/fct-client.ts",
+    "src/lib/status-machine-runtime.ts",
+    "src/lib/tensor/client-registry.ts",
+    "src/lib/tensor/predicate-batch.ts",
+    "src/lib/overview-connection-path.ts",
   ];
   for(const path of modules){
     const source=readFileSync(path,"utf8");

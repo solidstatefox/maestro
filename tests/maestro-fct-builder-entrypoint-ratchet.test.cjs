@@ -1,7 +1,7 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { readdirSync, readFileSync } = require("node:fs");
+const { join, relative, resolve } = require("node:path");
 
 const root = resolve(process.cwd(), "src");
 function sourceFiles(directory) {

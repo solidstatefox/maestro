@@ -1,6 +1,7 @@
 // TODO(MAESTRO-POLICY-OUTLIER-RECORD-SERVICES): Revisit service-operation discovery separately; its endpoint/operation contract is not generic provider lookup.
-/** Build bounded RDF service discovery SELECTs for the generic SPARQL gateway.
 import { createSparqlBuilder } from "./sparql-builder";
+
+/** Build bounded RDF service discovery SELECTs for the generic SPARQL gateway.
  * No service/operation execution takes place here. The gateway remains the
  * authority for endpoint authorization, query limits and read-only execution.
  */
@@ -18,41 +19,3 @@ export function safeRecordServiceIri(value: unknown): value is string {
 
 export function buildRecordServiceDiscoveryQueries(graph: string, types: string[]): string[] {
   if (!safeRecordServiceIri(graph)) throw new Error("Invalid personal policy graph address.");
-  const classes = [...new Set(types.filter(safeRecordServiceIri))].slice(0, 100);
-  if (!classes.length) return [];
-  const builder=createSparqlBuilder();
-  const prefixes=[
-    {prefix:"svc",iri:SVC},
-    {prefix:"sh",iri:SH},
-    {prefix:"rdf",iri:RDF},
-    {prefix:"rdfs",iri:RDFS},
-  ];
-  const render=(chunk:string[])=>builder.buildQuery({
-    kind:"select",
-    distinct:true,
-    projections:["?service","?label","?operation","?operationLabel","?requires"],
-    where:["GRAPH <"+graph+"> {\n"+
-      "  VALUES ?class { "+chunk.join(" ")+" }\n"+
-      "  ?service a svc:Service, sh:NodeShape ; sh:targetClass ?class ; rdfs:label ?label ; svc:operation ?operation .\n"+
-      "  ?operation rdfs:label ?operationLabel ; svc:endpoint ?endpoint ; svc:method ?method ;\n"+
-      "    svc:inputTransform/rdf:value ?inputXslt ; svc:outputTransform/rdf:value ?outputXslt .\n"+
-      "  OPTIONAL { ?operation svc:requires ?requires }\n"+
-      "}"],
-    limit:150,
-    prefixes,
-  });
-  const queries:string[]=[];
-  let chunk:string[]=[];
-  for(const uri of classes){
-    const value="<"+uri+">";
-    if(chunk.length&&render([...chunk,value]).length>MAX_RECORD_SERVICE_QUERY_LENGTH){
-      queries.push(render(chunk));
-      chunk=[];
-    }
-    if(render([...chunk,value]).length>MAX_RECORD_SERVICE_QUERY_LENGTH)
-      throw new Error("Record service class IRI exceeds the bounded SPARQL request limit.");
-    chunk.push(value);
-  }
-  if(chunk.length)queries.push(render(chunk));
-  return queries;
-}

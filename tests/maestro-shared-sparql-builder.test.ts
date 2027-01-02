@@ -50,6 +50,20 @@ test("shared query builder owns SELECT, ASK, DESCRIBE, compiler prologues and up
 
 });
 
+test("shared builder places FILTER extensions inside WHERE and enforces vendor ordering",()=>{
+  const portable=createSparqlBuilder();
+  const filtered=portable.buildQuery({kind:"select",projections:["?s"],where:["?s ?p ?o ."],extensions:["FILTER(?s=?o)"]});
+  assert.match(filtered,/WHERE \\{[\\s\\S]*FILTER\\(\\?s=\\?o\\)[\\s\\S]*\\}/);
+  assert.doesNotMatch(filtered,/\\}\\nFILTER/);
+  assert.throws(()=>portable.buildQuery({kind:"select",projections:["?s"],where:["?s ?p ?o ."],orderBy:["DESC(<LONG::IRI_RANK>(?s))"]}),/IRI_RANK sorting requires a verified Virtuoso capability/);
+  const graphdb=createSparqlBuilder({endpoint,software:{product:"GraphDB",version:"11.5.2",buildDate:""},capabilities:{iriRank:false,bifContains:false,bifVector:false,bifSearchExcerpt:false,inferenceRuleSets:[],sameAsValues:[],ifpValues:[],spongerModes:[],spongerOnModes:[],customInferenceRuleSets:false,wikibaseLabelService:false}});
+  const ordered=graphdb.buildQuery({kind:"select",projections:["?s"],where:["?s ?p ?o ."],orderBy:["ASC(STR(?s))","DESC(STR(?s))"]});
+  assert.match(ordered,/ORDER BY ASC\\(STR\\(\\?s\\)\\)$/);
+  const virtuoso=createSparqlBuilder(compilerProfile);
+  assert.equal(virtuoso.buildTextSearchPattern({kind:"virtuoso-full-text",value:"?label",searchText:'"SAND"'}),'?label bif:contains "\\"SAND\\"" .');
+  assert.equal(portable.buildTextSearchPattern({kind:"portable-contains",value:"?label",searchText:"sand"}),'FILTER (CONTAINS(LCASE(STR(?label)), LCASE("sand")))');
+});
+
 test("FCT text compilation selects Virtuoso BIF from the Graph Server compiler profile",()=>{
   const xml='<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" id="a" addr="@'+endpoint+'"><text id="t" property="rdfs:label">mars</text><view type="text" id="v"/></query>';
   const query=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,compilerProfile).query;

@@ -13,7 +13,7 @@ import { getUriLabelRevision, loadSharedUriLabels, rememberShortforms, subscribe
 import { proxyDebugHeaders, proxyDebugFingerprint } from "@/lib/proxy-debug";
 import { UI_COMPONENT, dynamicUiComponentUrn } from "@/lib/maestro-ui-component-ids";
 import { buildFctCountSparql } from "@/lib/fct-count-sparql";
-import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { buildFctSparql } from "@/lib/fct-sparql-translator";
 import { cachedFetchFct, maestroQueryFetch } from "@/lib/client-query-cache";
 import { setMaestroIncompleteResults } from "@/lib/maestro-incomplete-results";
 import { componentRetryHeaders, useMaestroComponentRetry } from "@/lib/maestro-component-retry";
@@ -165,7 +165,7 @@ export function personalFacetInspectorQueries(valuesXml: string, executedSparql?
   const query = executedSparql || {
     key: `personal-facet:${valuesXml}`,
     resolve: () => {
-      try { return compileFctXmlToSparql(valuesXml).query; }
+      try { return buildFctSparql(valuesXml).query; }
       catch (error) { return `# Unable to compile the facet query: ${error instanceof Error ? error.message : String(error)}`; }
     },
   };

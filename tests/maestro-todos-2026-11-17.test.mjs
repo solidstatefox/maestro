@@ -32,7 +32,7 @@ check('Configure Properties and Roles inspectors expose six actual XML/SPARQL ta
   /sourceXml = serializeFctQuery\(tree\)/,
   /buildFctKindAvailabilitySparql\(tree, direction\)/,
   /function configureInspectorTabs\(tree: FctQueryTree, valuesXml: string, direction: "property" \| "role"/,
-  /compileFctXmlToSparql\(valuesXml\)\.query/,
+  /buildFctSparql\(valuesXml\)\.query/,
   /createDistinctCountQuery\(tree, direction, firstIri/,
   /buildFctCountSparql\(countTree\)/,
   /label: "Kinds XML"/, /label: "Kinds SPARQL"/,

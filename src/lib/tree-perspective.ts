@@ -1,7 +1,6 @@
 import {createSparqlBuilder, type SparqlBuilder, type SparqlQueryPlan} from "./sparql-builder";
-import {bind, fctBinary as binary, call, filter, fctIri as iri, fctIn as isIn, literal, optional, triple, union, values, fctVariable as variable, serializeFctPatterns, type SparqlExpr, type SparqlGroupPattern} from "./fct-sparql-translator";
+import {bind, fctBinary as binary, call, filter, fctIri as iri, fctIn as isIn, literal, optional, triple, union, values, fctVariable as variable, serializeFctPatterns, compileFctScopeToSparql, type SparqlExpr, type SparqlGroupPattern, type SparqlPattern} from "./fct-sparql-translator";
 import {getCachedGraphServerCompilerProfile} from "./graph-server-compiler-profile-cache";
-import {compileFctScopeToSparql} from "./fct-sparql-translator";
 import {splitCompiledSelect} from "./provider-fct-context";
 import {parseFctExecutionAddress} from "./fct-execution-address";
 
@@ -60,7 +59,7 @@ const iris=(list:readonly string[])=>list.map(iri);
 const RDFS_LABEL=iri(RDFS+"label"),SUB_PROPERTY_OF=iri(RDFS+"subPropertyOf");
 type TreeQueryPlan = Omit<SparqlQueryPlan,"where"> & {where:readonly SparqlGroupPattern[]};
 function buildTreeQuery(builder:SparqlBuilder,plan:TreeQueryPlan):string {
- return buildTreeQuery(builder,{...plan,where:[serializeFctPatterns(plan.where as import("./fct-sparql-translator").SparqlPattern[])]});
+ return builder.buildQuery({...plan,where:[serializeFctPatterns(plan.where as SparqlPattern[])]});
 }
 const HIERARCHY_IRIS=iris(TREE_HIERARCHY_RELATIONS.map(item=>item.iri));
 const hierarchyPathFor=(relations:readonly HierarchyRelationDefinition[])=>({kind:"any-path" as const,iris:iris([...relations.map(item=>item.iri),...metadataRelations.filter(item=>item!==RDF+"type")])});

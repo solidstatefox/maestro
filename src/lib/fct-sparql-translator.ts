@@ -132,7 +132,7 @@ type FctValueReferenceResolver = {
 type SparqlProjection = { expression: SparqlExpression; as?: SparqlTerm };
 type SparqlOrder = { expression: SparqlExpression; direction: "ASC" | "DESC" };
 type SparqlDirective = SparqlBuilderDirective;
-type SparqlSelectQuery = {
+export type SparqlSelectQuery = {
   kind: "select" | "describe" | "ask";
   describe?: SparqlTerm;
   preserveScopeBindings?: boolean;

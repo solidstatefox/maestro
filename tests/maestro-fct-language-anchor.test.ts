@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctSparql } from "../src/lib/fct-sparql-translator";
 
 const RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
 const root = (children: string) => `<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.org/sparql">${children}</query>`;
 const compile = (xml: string, language = "en") =>
-  compileFctXmlToSparql(xml, undefined, false, false, false, false, undefined, language);
+  buildFctSparql(xml, undefined, false, false, false, false, undefined, language);
 
 test("active text search is the single language anchor, ahead of an explicit label facet", () => {
   const xml = root(`<text id="m" property="${RDFS_LABEL}">mars</text>

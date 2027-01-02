@@ -812,7 +812,7 @@ test('feature weight is a shared destructive dependency; deleting the last setti
   './fct-value-references':refs,
   './maestro-language':{effectiveMaestroLanguage:()=> 'en',validMaestroLanguage:value=>value},
  };
- return loadTs('src/lib/fct-sparql-translator.ts',mocks).compileFctXmlToSparql('<query/>',tensorEvidence?'list':sample.children.find(n=>n.name==='view')?.attributes.type ?? 'list',false,countOnly,false,false,undefined,preferredLanguage,undefined,undefined,tensorEvidence);
+ return loadTs('src/lib/fct-sparql-translator.ts',mocks).buildFctSparql('<query/>',tensorEvidence?'list':sample.children.find(n=>n.name==='view')?.attributes.type ?? 'list',false,countOnly,false,false,undefined,preferredLanguage,undefined,undefined,tensorEvidence);
 }
 function compile(sample,countOnly=false,tensorEvidence,preferredLanguage='en'){ return compileResult(sample,countOnly,tensorEvidence,preferredLanguage).query; }
 test('from compiles same-solution subject comparison with a stable node ID',()=>{

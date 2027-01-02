@@ -2,7 +2,7 @@
  * Arguments: FCT XML path, SPARQL endpoint, rounds (default 3, max 12).
  * Both directions are tested; entire aggregate sets must agree before timing comparisons. */
 import {readFileSync} from 'node:fs';
-import {compileFctXmlToSparql,compileFctScopeToSparql,compilePopulationFirstFacetBenchmark} from '../src/lib/fct-sparql-translator';
+import {buildFctSparql,buildFctScopeSparql,compilePopulationFirstFacetBenchmark} from '../src/lib/fct-sparql-translator';
 import {facetResult,compareFacetRuns} from './facet-benchmark-results.mjs';
 const xml=readFileSync(process.argv[2]??'tests/fixtures/stock-john-idaho.xml','utf8');
 const endpoint=new URL(process.argv[3]??'https://vec.demo.openlinksw.com/sparql');
@@ -22,7 +22,7 @@ async function main(){let failed=false;
  for(const view of ['properties','properties-in']){
   const q=xml.replace(/(<view\b[^>]*\btype\s*=\s*["'])(properties-in|properties)(["'])/,`$1${view}$3`);
   if(!/<view\b[^>]*\btype\s*=\s*["']properties(?:-in)?["']/.test(q))throw new Error('Supply a Properties or Roles FCT query XML');
-  const queries={original:unpage(compileFctScopeToSparql(q).query),optimized:unpage(compileFctXmlToSparql(q).query),populationFirst:unpage(compilePopulationFirstFacetBenchmark(q).query)};
+  const queries={original:unpage(buildFctScopeSparql(q).query),optimized:unpage(buildFctSparql(q).query),populationFirst:unpage(compilePopulationFirstFacetBenchmark(q).query)};
   console.log(JSON.stringify({view,endpoint:endpoint.href,queries}));
   const results:Awaited<ReturnType<typeof run>>[]=[];
   for(let i=0;i<rounds;i++)for(let j=0;j<names.length;j++){

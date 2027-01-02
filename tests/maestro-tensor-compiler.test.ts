@@ -266,13 +266,13 @@ test("Sankey shared descendant acquisition retains branch identity and reports c
 });
 test("exact XML round-trip retains Axis metadata; data-plane cloning and ordinary Browse do not interpret it",async()=>{
  const {parseFctAuthoringTree,snapshotFctQueryXml,cloneFctQueryTree}=await import("../src/lib/fct-query-clone");
- const {compileFctXmlToSparql}=await import("../src/lib/fct-sparql-translator");
+ const {buildFctSparql}=await import("../src/lib/fct-sparql-translator");
  const tree=fixture();get(tree,"f").text=" 0025000 ";
  const xml=serializeFctQuery(tree);const exact=parseFctAuthoringTree(xml);
  assert.equal(get(exact,"f").text," 0025000 ");assert.ok(get(exact,"e").children.some(c=>c.name==="axis"));
  assert.match(serializeFctQuery(cloneFctQueryTree(exact,"exact")),/<axis\b/);
  const data=serializeFctQuery(cloneFctQueryTree(exact,"data"));assert.doesNotMatch(data,/<axis\b/);
- assert.equal(compileFctXmlToSparql(xml).query,compileFctXmlToSparql(data).query);
+ assert.equal(buildFctSparql(xml).query,buildFctSparql(data).query);
  const detached=snapshotFctQueryXml(xml,"data");assert.doesNotMatch(detached,/<axis\b/);assert.equal(get(parseFctAuthoringTree(detached),"f").text," 0025000 ");
 });
 test("SPARQL execution plan retains graph scope and hard variables, mandatory descendants, count witness and row guard",async()=>{

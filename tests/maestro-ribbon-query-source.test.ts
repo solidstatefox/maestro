@@ -4,7 +4,7 @@ import { ribbonQuerySource, PROVIDER_QUERY_KINDS } from "../src/lib/ribbon-query
 import { buildAnalysisDiscoverySparql, buildViewDiscoverySparql, personalDiscoveryTarget } from "../src/lib/personal-sparql-reads";
 import { providerCatalogGraph } from "../src/lib/graph-context";
 import { providerFctQuery } from "../src/lib/provider-fct-query";
-import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctSparql } from "../src/lib/fct-sparql-translator";
 import { serializeFctQuery, type FctQueryTree } from "../src/lib/fct-query-api";
 import type { PersonalAuthSession } from "../src/lib/personal-auth";
 const session: PersonalAuthSession = {authType:"sparql-auth",graphStore:"https://personal.example/sparql",graphPrefix:"https://personal.example/home/user",rememberMe:true};
@@ -34,7 +34,7 @@ test("all nine Provider catalogs use the real FCT compiler without mutating Brow
     const source = ribbonQuerySource({...input,format:"providers-sparql",providerKind});
     assert.equal(source.addr,catalog.attributes.addr,providerKind);
     assert.equal(source.xml,serializeFctQuery(catalog),providerKind);
-    assert.equal(source.code,compileFctXmlToSparql(source.xml!).query,providerKind);
+    assert.equal(source.code,buildFctSparql(source.xml!).query,providerKind);
     assert.match(source.code,/SELECT/i);
   }
   assert.equal(JSON.stringify(tree),before);

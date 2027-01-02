@@ -83,7 +83,17 @@ function capabilityAvailable(profile:GraphServerCompilerProfile|undefined|null,n
 }
 function catalogueOperation(catalogue:SparqlBuilderCatalogue|null,serverProfile:GraphServerCompilerProfile|undefined|null,brand:string,major:number|null,method:SparqlBuilderMethod):string|null{
  if(!catalogue)return null;
- const selectedProfile=catalogue.profiles.find(p=>p.brand===brand&&p.versionMajor.includes(major??-1))
+ const brandProfile=catalogue.profiles.find(p=>p.brand===brand);
+ const brandProfileMatches=Boolean(brandProfile&&(
+  major!==null
+   ? brandProfile.versionMajor.includes(major)
+   : brandProfile.templates.some(id=>{
+      const template=catalogue.templates.find(candidate=>candidate.id===id);
+      return Boolean(template&&template.method===method&&!template.isDefault&&template.requiresCapability.length>0&&
+       template.requiresCapability.every(cap=>capabilityAvailable(serverProfile,cap)));
+     })
+ ));
+ const selectedProfile=(brandProfileMatches?brandProfile:undefined)
   ??catalogue.profiles.find(p=>p.id===catalogue.defaultProfile);
  if(!selectedProfile)return null;
  const templates=new Map(catalogue.templates.map(t=>[t.id,t]));

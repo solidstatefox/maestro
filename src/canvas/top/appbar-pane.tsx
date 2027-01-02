@@ -235,7 +235,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
     return()=>window.removeEventListener(ODS_BRIEFCASE_STATUS_EVENT,onStatus);
   },[]);
   const pendingApprovalSnapshot=useSyncExternalStore(pendingApprovalController.subscribe,
-    pendingApprovalController.getSnapshot,pendingApprovalController.getSnapshot);
+    pendingApprovalController.getSnapshot,pendingApprovalController.getServerSnapshot);
   const pendingBadge=selectPendingApprovalBadge(pendingApprovalSnapshot);
   const matchedContextProviders=workspace.queryMatchedProviders.join("\u0000");
   const activeDiagnosticUris=pendingApprovalController.getActiveMatches(workspace.queryXml);

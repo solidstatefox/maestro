@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { GRAPH, GRAPH_IRI, resolveGraph } from "../src/constants";
 import { createSparqlBuilder } from "../src/lib/sparql-builder";
-import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctSparql, compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { rememberGraphServerCompilerProfile } from "../src/lib/graph-server-compiler-profile-cache";
 import { buildFctCountSparql } from "../src/lib/fct-count-sparql";
 import type { FctQueryTree } from "../src/lib/fct-query";
 import { parseSparqlBuilderBoolean, setActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue } from "../src/lib/sparql-builder-catalogue-store";
@@ -315,4 +316,14 @@ test("shared builder composes SPARQL DATA and CLEAR update forms",()=>{
  const clear=builder.buildQuery({kind:"update",clearGraph:"<https://example.test/g>",where:[]});
  assert.equal(clear,"CLEAR GRAPH <https://example.test/g>");
  assert.throws(()=>builder.buildQuery({kind:"update",insertData:"?s ?p ?o .",where:["?s ?p ?o ."]}),/one valid DELETE\/INSERT WHERE, DATA, or CLEAR/);
+});
+
+test("FCT builder resolves the cached endpoint-specific vendor profile",()=>{
+ const endpoint="https://example.test/sparql";
+ const cached=profile("Virtuoso","7.2.11",{bifContains:true});
+ rememberGraphServerCompilerProfile({...cached,endpoint});
+ const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@${endpoint}"><property iri="http://www.w3.org/2000/01/rdf-schema#label" id="l"><value datatype="literal" op="contains">math</value></property><view type="list" id="v"/></query>`;
+ const query=buildFctSparql(xml).query;
+ assert.match(query, /\\?l bif:contains/);
+ assert.doesNotMatch(query, /FILTER CONTAINS\\(/);
 });

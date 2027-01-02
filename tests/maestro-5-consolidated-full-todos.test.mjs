@@ -56,7 +56,7 @@ test('Status joins independent ODS and remote reads and shows real remote query 
   const client=read('src/lib/fct-client.ts');
   const widget=read('src/canvas/left/status-widget.tsx');
   assert.match(client,/selectPersonal\(countQuery, ctx, signal, "status-facet-count",\s*"view",\s*\{tab:"shared",ribbon:"query"\}\)/);
-  assert.match(client,/compileFctXmlToSparql\(fctQuery/);
+  assert.match(client,/buildFctSparql\(fctQuery/);
   assert.match(client,/cachedFetchFct\("\/proxy\/api\/sparql"/);
   assert.match(client,/fctListStatusClone\(liveXml, sourceAddr\)/);
   assert.match(client,/addr: sourceAddr/);

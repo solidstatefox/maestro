@@ -8,6 +8,7 @@ import { loadPersonalAuthSession, graphForPrefix } from "@/lib/personal-auth";
 import { loadClientStatusMachines } from "@/lib/status-machine-client";
 import { machineForTarget, transitionStatusTo, STATUS_MUI } from "@/lib/status-machine-runtime";
 import { statusTransitionUpdate } from "@/lib/status-machine-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const validIri = (value: string) => /^[a-z][a-z\d+.-]*:[^\s<>"{}|^`\\]+$/i.test(value);
@@ -29,8 +30,9 @@ export async function changeApprovals(uris: string[], status: "Approved" | "Pend
   // Verify the target is a seeded Provider, curator or ClassPolicy.
   // Digest lookup is scoped to an actual member of this curator; an unbound
   // ?provider must not enumerate unrelated policies in either graph.
-  const query=`PREFIX mui: <${STATUS_MUI}> PREFIX rdf: <${RDF}>
-    SELECT DISTINCT ?subject ?kind ?current ?provider ?digest WHERE {
+  const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?subject","?kind","?current","?provider","?digest"],
+    prefixes:[{prefix:"mui",iri:STATUS_MUI},{prefix:"rdf",iri:RDF}],where:[`
+
       VALUES ?subject { ${values} }
       {
         GRAPH <${shapes}> { ?subject a mui:CurationProvider }
@@ -56,7 +58,7 @@ export async function changeApprovals(uris: string[], status: "Approved" | "Pend
         BIND("provider" AS ?kind)
       }
       OPTIONAL { GRAPH <${graph}> { ?subject mui:status ?current } }
-    } LIMIT 5000`;
+    }`],limit:5000});
   const ctx=await personalContext();
   if(ctx.session!==auth)throw new Error("Personal user session changed.");
   const rows=await selectPersonal(query,ctx,signal,"approval-update:changeApprovals","view",{tab:"personal",ribbon:"session"});
@@ -79,12 +81,13 @@ export async function changeApprovals(uris: string[], status: "Approved" | "Pend
     if(isCurator){
       // A revoked curator loses all grants immediately, but another approved
       // curator may continue to authorize the same member independently.
-      updates.push(`DELETE { GRAPH <${graph}> { ${subject} <${STATUS_MUI}approvedDigest> ?grant . ?grant ?p ?o } }
-        WHERE { OPTIONAL { GRAPH <${graph}> { ${subject} <${STATUS_MUI}approvedDigest> ?grant . ?grant ?p ?o } } }`);
+      updates.push(createSparqlBuilder().buildQuery({kind:"update",
+        delete:`GRAPH <${graph}> { ${subject} <${STATUS_MUI}approvedDigest> ?grant . ?grant ?p ?o }`,
+        where:[`OPTIONAL { GRAPH <${graph}> { ${subject} <${STATUS_MUI}approvedDigest> ?grant . ?grant ?p ?o } }`]}));
       if(status==="Approved"){
         const triples=matched.filter(row=>row.provider?.value && /^sha256:[0-9a-f]{64}$/.test(row.digest?.value??""))
           .map(row=>` ${subject} <${STATUS_MUI}approvedDigest> [ <${STATUS_MUI}forProvider> ${iri(row.provider!.value!)} ; <${STATUS_MUI}implementationDigest> ${escapeLiteral(row.digest!.value!)} ] .`);
-        if(triples.length)updates.push(`INSERT DATA { GRAPH <${graph}> { ${[...new Set(triples)].join("\n")} } }`);
+        if(triples.length)updates.push(createSparqlBuilder().buildQuery({kind:"update",insertData:`GRAPH <${graph}> { ${[...new Set(triples)].join("\n")} }`,where:[]}));
       }
     }
   }
@@ -96,8 +99,9 @@ export async function changeApprovals(uris: string[], status: "Approved" | "Pend
     if((await personalContext()).session!==auth)throw new Error("Personal user session changed.");
     await updatePersonal(update,signal,bookmarkedQueryXml,"approval-update:changeApprovals",undefined,"view",{tab:"personal",ribbon:"session"});
   }
-  const changed=await selectPersonal(`PREFIX mui: <${STATUS_MUI}> PREFIX rdf: <${RDF}>
-    SELECT ?section ?resource ?status ?perspective WHERE { VALUES ?resource { ${values} }
+  const changedQuery=createSparqlBuilder().buildQuery({kind:"select",projections:["?section","?resource","?status","?perspective"],
+    prefixes:[{prefix:"mui",iri:STATUS_MUI},{prefix:"rdf",iri:RDF}],where:[`VALUES ?resource { ${values} }
+
       { { GRAPH <${graph}> { ?resource mui:status ?status } BIND("status" AS ?section) }
       UNION {
         GRAPH <${shapes}> { ?resource a mui:CurationProvider ; mui:widget/rdf:rest*/rdf:first ?perspective .
@@ -106,7 +110,8 @@ export async function changeApprovals(uris: string[], status: "Approved" | "Pend
         GRAPH <${graph}> { ?resource mui:approvedDigest ?grant . ?grant mui:forProvider ?perspective ; mui:implementationDigest ?currentDigest . }
         BIND("perspective-grant" AS ?section)
       } }
-    }`,ctx,signal,"approval-update:changeApprovals","view",{tab:"personal",ribbon:"session"});
+    }`]});
+  const changed=await selectPersonal(changedQuery,ctx,signal,"approval-update:changeApprovals","view",{tab:"personal",ribbon:"session"});
   const saved=await readSessionHydration(auth);
   if(saved.snapshot){
     await updateSessionSnapshot(auth,snapshot=>({bindings:[...snapshot.bindings.filter(row=>!["status","perspective-grant"].includes(row.section?.value??"") || !resources.includes(row.resource?.value??"")),
@@ -132,27 +137,25 @@ export async function changeProviderScriptPermission(
   const shapes=resolveGraph(GRAPH.SHACL_POLICIES,ctx.base);
   const otc=resolveGraph(GRAPH.OTC_TRANSCODERS,ctx.base);
   const status=resolveGraph(GRAPH.STATUS,ctx.base);
-  const query=`PREFIX mui: <${STATUS_MUI}>
-    SELECT DISTINCT ?digest WHERE {
+  const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?digest"],
+    prefixes:[{prefix:"mui",iri:STATUS_MUI}],where:[`
+
       {
         GRAPH <${shapes}> { <${uri}> mui:implementationDigest ?digest }
       } UNION {
         GRAPH <${otc}> { <${uri}> mui:implementationDigest ?digest }
       }
-    }`;
+    }`]});
   const rows=await selectPersonal(query,ctx,signal,"approval-update:changeProviderScriptPermission","view",{tab:"personal",ribbon:"session"});
   const digests=[...new Set(rows.map(row=>row.digest?.value).filter((value):value is string=>!!value))];
   if(digests.length!==1||!/^sha256:[0-9a-f]{64}$/.test(digests[0]))
     throw new Error("The provider does not have one current, valid implementation digest.");
   if((await personalContext()).session!==auth)throw new Error("Personal user session changed.");
   const subject=iri(uri);
-  const update=allowed
-    ? `DELETE { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed ; <${STATUS_MUI}implementationDigest> ?oldDigest . } }
-       INSERT { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> true ; <${STATUS_MUI}implementationDigest> ${JSON.stringify(digests[0])} . } }
-       WHERE { OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed } }
-         OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}implementationDigest> ?oldDigest } } }`
-    : `DELETE { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed ; <${STATUS_MUI}implementationDigest> ?oldDigest . } }
-       WHERE { OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed } }
-         OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}implementationDigest> ?oldDigest } } }`;
+  const update=createSparqlBuilder().buildQuery({kind:"update",
+    delete:`GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed ; <${STATUS_MUI}implementationDigest> ?oldDigest . }`,
+    ...(allowed?{insert:`GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> true ; <${STATUS_MUI}implementationDigest> ${JSON.stringify(digests[0])} . }`}:{}),
+    where:[`OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}allowScript> ?oldAllowed } }
+      OPTIONAL { GRAPH <${status}> { ${subject} <${STATUS_MUI}implementationDigest> ?oldDigest } }`]});
   await updatePersonal(update,signal,bookmarkedQueryXml,"approval-update:changeProviderScriptPermission",undefined,"view",{tab:"personal",ribbon:"session"});
 }

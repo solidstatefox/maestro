@@ -1,6 +1,6 @@
 /** Batch the existing exact-pair FCT compiler's three phases. No approximate
  * synset lookup, per-pair FCT request, labels, or discarded budget evidence. */
-import {compileFctXmlToSparql, type CompiledFctQuery} from "../fct-sparql-translator";
+import {buildFctSparql, type CompiledFctQuery} from "../fct-sparql-translator";
 import {createSparqlBuilder} from "../sparql-builder";
 import {readSynsetPair,synsetCount,type SynsetRead} from "../predicate-synset";
 import type {FctQueryTree} from "../fct-query";
@@ -51,7 +51,7 @@ export async function comparePredicateBatch(scope:FctQueryTree,settings:SynsetSe
     }
   };
   for(const [a,b] of pairs){
-    signal.throwIfAborted();const compiled=compileFctXmlToSparql(predicateComparisonXml(scope,settings,algorithm,a,b,metadata));
+    signal.throwIfAborted();const compiled=buildFctSparql(predicateComparisonXml(scope,settings,algorithm,a,b,metadata));
     if(!compiled.predicateSynset?.pairCandidate||compiled.statusBindings.length)throw new Error("Unsupported predicate comparison scope");
     if(batch.length){
       if(batch.length===MAX_PAIRS)await flush();

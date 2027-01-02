@@ -12,13 +12,15 @@ function sourceFiles(directory) {
   });
 }
 
-test("production FCT query consumers use the builder entry point, not the legacy compiler", () => {
+test("production FCT query consumers use builder entry points, not legacy compilers", () => {
   const offenders = sourceFiles(root)
     .filter(path => !path.endsWith(join("lib", "fct-sparql-translator.ts")))
-    .filter(path => /\bcompileFctXmlToSparql\b/.test(readFileSync(path, "utf8")))
+    .filter(path => /\b(?:compileFctXmlToSparql|compileFctScopeToSparql)\b/.test(readFileSync(path, "utf8")))
     .map(path => relative(process.cwd(), path).replaceAll("\\", "/"));
   assert.deepEqual(offenders, [], "Replace legacy FCT compiler imports/calls with buildFctSparql or a query-family builder.");
   const translator = readFileSync(join(root, "lib", "fct-sparql-translator.ts"), "utf8");
   assert.match(translator, /export function buildFctSparql\(/);
-  assert.match(translator, /export function buildFctScopeSparql\\(/);\n  assert.match(translator, /@deprecated Use buildFctSparql or a query-family builder/);\n  assert.match(translator, /@deprecated Use buildFctScopeSparql/);
+  assert.match(translator, /export function buildFctScopeSparql\(/);
+  assert.match(translator, /@deprecated Use buildFctSparql or a query-family builder/);
+  assert.match(translator, /@deprecated Use buildFctScopeSparql/);
 });

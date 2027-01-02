@@ -1,10 +1,15 @@
 import type { SparqlBindingTerm, SparqlJsonResults } from "./fct-sparql-translator";
 import { virtuosoAnalyticsCapabilities } from "./overview-node-metrics";
+import { createSparqlBuilder } from "./sparql-builder";
 
-export const SYNSET_VERSION_QUERY = `PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:sys_stat('st_dbms_name') AS ?product) (bif:sys_stat('st_dbms_ver') AS ?version) WHERE {} LIMIT 1`;
+const synsetBuilder=createSparqlBuilder();
+const bifPrefix={prefix:"bif",iri:"http://www.openlinksw.com/schemas/bif#"};
+export const SYNSET_VERSION_QUERY=synsetBuilder.buildQuery({kind:"select",
+  projections:["(bif:sys_stat('st_dbms_name') AS ?product)","(bif:sys_stat('st_dbms_ver') AS ?version)"],
+  prefixes:[bifPrefix],where:[],limit:1});
 /** Small, data-independent witness for the nested grouped joins, UNION,
  * distinct projections, arithmetic and canonical body keys used by RuleAlign. */
-export const SYNSET_BI_PROBE = `SELECT (COUNT(*) AS ?n) WHERE {
+export const SYNSET_BI_PROBE=synsetBuilder.buildQuery({kind:"select",projections:["(COUNT(*) AS ?n)"],where:[`
   { SELECT ?key (COUNT(*) AS ?support) WHERE {
       { SELECT DISTINCT ?key ?x WHERE {
           { VALUES ?x { 1 2 } BIND(CONCAT("f:", ENCODE_FOR_URI("urn:p")) AS ?key) }
@@ -13,7 +18,7 @@ export const SYNSET_BI_PROBE = `SELECT (COUNT(*) AS ?n) WHERE {
     } GROUP BY ?key }
   { SELECT ?key (COUNT(*) AS ?body) WHERE { VALUES ?x { 1 2 } BIND(CONCAT("f:", ENCODE_FOR_URI("urn:p")) AS ?key) } GROUP BY ?key }
   FILTER(<http://www.w3.org/2001/XMLSchema#double>(?support) / ?body = 1)
-}`;
+`]});
 export type SynsetCapability = { product: string; version: string; rulealign: boolean; reason: string };
 export type SynsetRead = (query: string) => Promise<SparqlJsonResults>;
 export type SynsetProbeCache = { get: (key: string) => boolean | undefined; set: (key: string, value: boolean) => void };

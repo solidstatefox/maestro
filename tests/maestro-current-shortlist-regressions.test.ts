@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { createFctIriContext } from "../src/lib/fct-iri";
-import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctSparql } from "../src/lib/fct-sparql-translator";
 
 test("SPARQL PN_LOCAL serialization escapes punctuation and expands it losslessly", () => {
   const iris = [
@@ -96,8 +96,8 @@ test("Derived Facet uses the shared framework BIF catalog loader", () => {
 
 test("FCT full-text Categories and Graphs queries declare Virtuoso bif prefix", () => {
   const query = (type: "classes" | "graphs") => `<query xmlns="http://openlinksw.com/services/facets/1.0" addr="$ALL$@https://api.parliament.uk/sparql" id="a"><text id="d">ELIZABETH</text><view type="${type}" limit="400" offset="0" id="c"/></query>`;
-  const categories = compileFctXmlToSparql(query("classes")).query;
-  const graphs = compileFctXmlToSparql(query("graphs"), undefined, true).query;
+  const categories = buildFctSparql(query("classes")).query;
+  const graphs = buildFctSparql(query("graphs"), undefined, true).query;
   for (const sparql of [categories, graphs]) {
     assert.match(sparql, /^PREFIX bif: <bif:>$/m, sparql);
     assert.match(sparql, /\?a_text_value bif:contains/, sparql);

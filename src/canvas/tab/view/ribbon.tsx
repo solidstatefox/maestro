@@ -42,7 +42,7 @@ export interface ViewRibbonProps {
 }
 export function ViewRibbon({ viewPanel, setViewPanel, breadcrumbs, discoveredViews, viewProvider, setViewProvider, onSelectProvider, onFeaturesEntered, selectedViewUri, onSelectView, viewDiscoveryLoading, viewDiscoveryClock, viewDiscoveryError, viewDiscoveryWaiting, viewDiscoveryStage, queryClassUris, queryXml, triggerUri, historyUri, policyApprovalRevision = 0 }: ViewRibbonProps) {
   const approvalSnapshot = useSyncExternalStore(pendingApprovalController.subscribe,
-    pendingApprovalController.getSnapshot,pendingApprovalController.getSnapshot);
+    pendingApprovalController.getSnapshot,pendingApprovalController.getServerSnapshot);
   const pendingByProvider = selectPendingApprovalBadge(approvalSnapshot).providersByKind;
   const hierarchyTransport=useMemo(()=>foregroundSparqlTransport({tab:"view",ribbon:"perspectives:hierarchy-discovery"}),[]);
   const [hierarchyState,setHierarchyState]=useState<{key:string;available:boolean}>({key:"",available:false});

@@ -24,6 +24,6 @@ test("production FCT query consumers use builder entry points, not legacy compil
   assert.match(translator, /export function buildFctScopeSparql\(/);
   assert.match(translator, /@deprecated Use buildFctSparql or a query-family builder/);
   assert.match(translator, /@deprecated Use buildFctScopeSparql/);
-  assert.match(translator, /createSparqlBuilder\\(document\\.serverProfile\\)/);
-  assert.match(translator, /getCachedGraphServerCompilerProfile\\(endpoint\\)/);
+  assert.ok(translator.includes("createSparqlBuilder(document.serverProfile)"));
+  assert.ok(translator.includes("getCachedGraphServerCompilerProfile(endpoint)"));
 });

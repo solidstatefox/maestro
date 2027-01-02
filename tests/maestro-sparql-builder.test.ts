@@ -298,3 +298,13 @@ test("shared SPARQL builder composes conditional DELETE/INSERT updates",()=>{
  assert.match(update,/WHERE \{/);
  assert.throws(()=>builder.buildQuery({kind:"update",where:[]}),/requires DELETE or INSERT/);
 });
+test("shared builder validates and preserves FCT compiler prologues and DESCRIBE documents",()=>{
+ const builder=createSparqlBuilder();
+ const query=builder.buildQuery({kind:"select",projections:["?s"],prologue:[
+  "DEFINE sql:signal-void-variables 0",
+  "PREFIX ex: <https://example.test/ns#>",
+ ],where:["?s ex:p ?o ."]});
+ assert.match(query,/^DEFINE sql:signal-void-variables 0\\nPREFIX ex: <https:\/\/example.test\/ns#>\\nSELECT/);
+ assert.throws(()=>builder.buildQuery({kind:"select",projections:["?s"],prologue:["SELECT * WHERE {}"],where:[]}),/Invalid SPARQL compiler prologue/);
+ assert.equal(builder.buildQuery({kind:"describe",describe:"?s",where:["?s ?p ?o ."]}),"DESCRIBE ?s WHERE {\\n  ?s ?p ?o .\\n}");
+});

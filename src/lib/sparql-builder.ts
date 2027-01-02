@@ -140,7 +140,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
     throw new Error("SPARQL SELECT requires at least one projection.");
   if((plan.kind==="ask"||plan.kind==="describe")&&(plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))
     throw new Error(`SPARQL ${plan.kind.toUpperCase()} does not accept SELECT modifiers.`);
-  if(plan.kind==="describe"&&(!plan.describe?.trim()||/[\\r\\n]/.test(plan.describe)))
+  if(plan.kind==="describe"&&(!plan.describe?.trim()||/[\r\n]/.test(plan.describe)))
     throw new Error("SPARQL DESCRIBE requires one target term.");
   if(plan.kind==="update"&&(!plan.delete&&!plan.insert||plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))
     throw new Error("SPARQL UPDATE requires DELETE or INSERT patterns and does not accept SELECT modifiers.");

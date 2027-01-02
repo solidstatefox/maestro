@@ -153,7 +153,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
       (dataCount>0&&(plan.where.length||standard||clear))||(clear&&(plan.where.length||standard||dataCount))||
       (standard&&!plan.where.length))
       throw new Error("SPARQL UPDATE requires one valid DELETE/INSERT WHERE, DATA, or CLEAR operation.");
-    if(clear&&!/^<[^<>\\s]+>$/.test(plan.clearGraph!))throw new Error("SPARQL CLEAR requires a validated graph IRI.");
+    if(clear&&!/^<[^<>\s]+>$/.test(plan.clearGraph!))throw new Error("SPARQL CLEAR requires a validated graph IRI.");
   }
   for(const value of [plan.limit,plan.offset]) if(value!==undefined&&(!Number.isSafeInteger(value)||value<0))
     throw new Error("SPARQL pagination values must be non-negative safe integers.");

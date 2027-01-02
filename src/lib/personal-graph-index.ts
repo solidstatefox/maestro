@@ -33,7 +33,7 @@ export function catalogSelect(base:string){
   const optional=statisticTerms.map(([,v,p])=>`OPTIONAL { ?description ${p} ?${v} . }`).join(" ");
   const branch=`{ GRAPH ${graph(base)} { ${collection(base)} ${named} ?entry . OPTIONAL { ?entry ${name} ?g . } OPTIONAL { ?entry ${description} ?description . ${optional} } } }
     UNION
-    { GRAPH ${graph(base)} { ${marker(base)} ${type} ${activity} . } BIND(1 AS ?boot)`;
+    { GRAPH ${graph(base)} { ${marker(base)} ${type} ${activity} . } BIND(1 AS ?boot) }`;
   return createSparqlBuilder().buildQuery({kind:"select",projections:["?entry","?g","?description","?n","?ns","?np","?no","?boot"],where:[branch],orderBy:["?g"]});
 }
 export function bootstrapSelect(base:string,targets:readonly string[]){

@@ -194,7 +194,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
     lines.push(head,...dataset);
     lines.push("WHERE {\n  "+plan.where.join("\n  ")+"\n}");
     if(plan.extensions?.length){
-      for(const extension of plan.extensions){const value=extension.trim();if(!/^(?:OPTION\\s*\\([\\s\\S]*\\)|FILTER\\s*\\([\\s\\S]*\\))$/i.test(value))throw new Error("Unsupported SPARQL query extension.");lines.push(value);}
+      for(const extension of plan.extensions){const value=extension.trim();if(!/^(?:OPTION\s*\([\s\S]*\)|FILTER\s*\([\s\S]*\))$/i.test(value))throw new Error("Unsupported SPARQL query extension.");lines.push(value);}
     }
     if(plan.groupBy?.length)lines.push("GROUP BY "+plan.groupBy.join(" "));
     if(plan.having)lines.push("HAVING "+plan.having);

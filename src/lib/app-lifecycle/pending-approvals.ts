@@ -68,11 +68,15 @@ const machine=setup({
   },
 });
 const pendingActor=createActor(machine);
+// Hydration must always begin from the machine's deterministic initial state.
+// The live actor is process/client state and must not be used as the server snapshot.
+const pendingServerSnapshot=createActor(machine).getSnapshot();
 let started=false,activeQuery="",activeRecord="";
 function start(){if(!started){pendingActor.start();started=true;}}
 export const pendingApprovalController={
   subscribe(listener:()=>void){start();const subscription=pendingActor.subscribe(listener);return()=>subscription.unsubscribe();},
   getSnapshot:()=>{start();return pendingActor.getSnapshot();},
+  getServerSnapshot:()=>pendingServerSnapshot,
   activate(queryXml:string,recordUri=""){
     start();const query=scopeFor(queryXml);const record=safe(recordUri)?recordUri:"";
     // A View/Analyze provider query is a projection of the Browse context, not

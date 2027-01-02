@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { GRAPH, GRAPH_IRI, resolveGraph } from "../src/constants";
 import { createSparqlBuilder } from "../src/lib/sparql-builder";
-import { buildFctSparql, compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctSparql, buildFctSparql } from "../src/lib/fct-sparql-translator";
 import { rememberGraphServerCompilerProfile } from "../src/lib/graph-server-compiler-profile-cache";
 import { buildFctCountSparql } from "../src/lib/fct-count-sparql";
 import type { FctQueryTree } from "../src/lib/fct-query";
@@ -88,9 +88,9 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   assert.deepEqual(createSparqlBuilder(profile("QLever","0.6.0")).buildLanguageFilter("fr",{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}),{kind:"if",language:"fr",options:{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}});
   const containsXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><property iri="http://www.w3.org/2000/01/rdf-schema#label" id="l"><value datatype="literal" op="contains">math</value></property><view type="list" id="v"/></query>`;
   const voidCheckingXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql" disable-void-variable-checking="yes"><property iri="http://www.w3.org/2000/01/rdf-schema#label" id="l"/><view type="list" id="v"/></query>`;
-  const voidCheckingQuery=compileFctXmlToSparql(voidCheckingXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
+  const voidCheckingQuery=buildFctSparql(voidCheckingXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
   assert.match(voidCheckingQuery,/DEFINE sql:signal-void-variables 0/);
-  const defaultVoidCheckingQuery=compileFctXmlToSparql(containsXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
+  const defaultVoidCheckingQuery=buildFctSparql(containsXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
   assert.doesNotMatch(defaultVoidCheckingQuery,/signal-void-variables/);
   const voidCheckingCountTree:FctQueryTree={name:"query",attributes:{id:"a",addr:"@https://example.test/sparql","disable-void-variable-checking":"yes"},children:[
    {name:"property",id:"l",attributes:{iri:"http://www.w3.org/2000/01/rdf-schema#label"},children:[]},
@@ -98,11 +98,11 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   ]};
   assert.match(buildFctCountSparql(voidCheckingCountTree,undefined,undefined,"en",virtuosoProfile)??"",/DEFINE sql:signal-void-variables 0/);
   const bifOnlyProfile=profile("Virtuoso","7.2.11",{bifContains:true});
-  const virtuosoContains=compileFctXmlToSparql(containsXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,bifOnlyProfile).query;
+  const virtuosoContains=buildFctSparql(containsXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,bifOnlyProfile).query;
   assert.match(virtuosoContains, /\?l bif:contains/);
   assert.doesNotMatch(virtuosoContains, /FILTER CONTAINS\(/);
   const portableProfile=profile("QLever","0.6.0");
-  const portableContains=compileFctXmlToSparql(containsXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,portableProfile).query;
+  const portableContains=buildFctSparql(containsXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,portableProfile).query;
   assert.match(portableContains, /FILTER CONTAINS\(/);
   const countTree:FctQueryTree={name:"query",attributes:{id:"a",addr:"@https://example.test/sparql"},children:[
    {name:"property",id:"l",attributes:{iri:"http://www.w3.org/2000/01/rdf-schema#label"},children:[
@@ -118,14 +118,14 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   assert.ok(portableCount);
   assert.match(portableCount, /FILTER \(CONTAINS\(/);
   const inclusiveXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><view type="count-distinct" id="c"/></query>`;
-  const inclusiveQuery=compileFctXmlToSparql(inclusiveXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
+  const inclusiveQuery=buildFctSparql(inclusiveXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
   assert.ok(inclusiveQuery.includes('COALESCE(LANG(?a_language_anchor), "")'));
   assert.ok(inclusiveQuery.includes('IN ("", "en")'));
   const fallbackLabelXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><property iri="http://schema.org/description" rid="d" id="i"></property><view type="list" id="c"/></query>`;
-  const fallbackLabelQuery=compileFctXmlToSparql(fallbackLabelXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
+  const fallbackLabelQuery=buildFctSparql(fallbackLabelXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
   assert.ok(fallbackLabelQuery.includes('COALESCE(LANG(?a_language_anchor), "")'));
   const restrictedXml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><text id="d" property="http://www.w3.org/2000/01/rdf-schema#label">mars</text><view type="text" id="c"/></query>`;
-  const restrictedQuery=compileFctXmlToSparql(restrictedXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
+  const restrictedQuery=buildFctSparql(restrictedXml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,virtuosoProfile).query;
   assert.ok(restrictedQuery.includes("IF(isLiteral(?a_text_value),"));
   assert.doesNotMatch(restrictedQuery,/COALESCE/);
   assert.equal(virtuoso.buildTextSearch("Oxford University","?value").excerpt.kind,"virtuoso-search-excerpt");
@@ -200,8 +200,8 @@ test("RDF xsd:boolean default flags accept all legal lexical forms",()=>{
 
 test("TEXT language filtering targets the matched label literal and keeps untagged and matching-language text",()=>{
  const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><text id="d" property="http://www.w3.org/2000/01/rdf-schema#label">mars</text><view type="text" id="c"/></query>`;
- const english=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
- const french=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"fr").query;
+ const english=buildFctSparql(xml,undefined,false,false,false,false,undefined,"en").query;
+ const french=buildFctSparql(xml,undefined,false,false,false,false,undefined,"fr").query;
  for(const query of [english,french]){
   assert.match(query,/LANG\(\?a_text_value\) = ""\), true, LANGMATCHES\(/);
   assert.doesNotMatch(query,/DATATYPE\(\?a\)/);
@@ -215,7 +215,7 @@ test("TEXT language filtering targets the matched label literal and keeps untagg
 
 test("TEXT search is the single language anchor even when the query also declares rdfs:label",()=>{
  const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" id="a" addr="@https://example.test/sparql"><text id="l">mars</text><property iri="rdfs:label" rid="e" id="i"></property><view type="text" limit="10" offset="0" id="h"/></query>`;
- const english=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
+ const english=buildFctSparql(xml,undefined,false,false,false,false,undefined,"en").query;
  assert.match(english,/\?a rdfs:label \?i/);
  assert.match(english,/LANG\(\?a_text_value\) = ""\), true, LANGMATCHES\(LANG\(\?a_text_value\), "en"\)/);
  assert.doesNotMatch(english,/LANG\(\?i\) =/);
@@ -224,7 +224,7 @@ test("TEXT search is the single language anchor even when the query also declare
  
 test("without a text search, an existing rdfs:label facet is the one language anchor",()=>{
  const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" id="a" addr="@https://example.test/sparql"><property iri="rdfs:label" rid="e" id="i"></property><property iri="rdfs:comment" rid="c" id="j"></property><view type="list" id="h"/></query>`;
- const query=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
+ const query=buildFctSparql(xml,undefined,false,false,false,false,undefined,"en").query;
  assert.match(query,/\?a rdfs:label \?i/);
  assert.match(query,/LANG\(\?i\) = ""\), true, LANGMATCHES\(LANG\(\?i\), "en"\)/);
  assert.doesNotMatch(query,/LANG\(\?j\) =/);
@@ -232,7 +232,7 @@ test("without a text search, an existing rdfs:label facet is the one language an
 
 test("without text or an rdfs:label facet, the compiler adds only an OPTIONAL label anchor",()=>{
  const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><property iri="http://schema.org/description" rid="d" id="i"></property><view type="list" id="h"/></query>`;
- const query=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
+ const query=buildFctSparql(xml,undefined,false,false,false,false,undefined,"en").query;
  assert.match(query,/OPTIONAL \{[\s\S]*?\\?a rdfs:label \?a_language_anchor/);
  assert.match(query,/LANG\(\?a_language_anchor\) = ""\), true, LANGMATCHES\(LANG\(\?a_language_anchor\), "en"\)/);
  assert.match(query,/\?a ns1:description \?i/);
@@ -242,21 +242,21 @@ test("All languages bypasses the entire query-level language-anchor pass",()=>{
  const withText=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><text id="t">mars</text><view type="text" id="v"/></query>`;
  const withoutText=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><property iri="http://schema.org/description" rid="d" id="i"></property><view type="list" id="v"/></query>`;
  for(const xml of [withText,withoutText]){
-  const query=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"all").query;
+  const query=buildFctSparql(xml,undefined,false,false,false,false,undefined,"all").query;
   assert.doesNotMatch(query,/LANG\(|COALESCE|language_anchor|OPTIONAL \{[^}]*rdfs:label/);
  }
 });
 
 test("an IRI/property attribute without a non-empty text search does not select the text anchor",()=>{
  const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" id="a" addr="@https://example.test/sparql"><property iri="http://schema.org/description" rid="d" id="i"></property><view type="list" id="v"/></query>`;
- const query=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en").query;
+ const query=buildFctSparql(xml,undefined,false,false,false,false,undefined,"en").query;
  assert.match(query,/OPTIONAL \{[\s\S]*?rdfs:label/);
  assert.doesNotMatch(query,/LANG\(\?a_text_value\)/);
 });
 
 test("FCT compiler rejects missing root IDs instead of inventing a root variable",()=>{
  const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" addr="https://example.test/sparql"><view type="text" id="c"/></query>`;
- assert.throws(()=>compileFctXmlToSparql(xml),/root Query Tree ID is missing or invalid/);
+ assert.throws(()=>buildFctSparql(xml),/root Query Tree ID is missing or invalid/);
 });
 
 test("verified Virtuoso bif:contains works without a server-side catalogue or version",()=>{
@@ -266,7 +266,7 @@ test("verified Virtuoso bif:contains works without a server-side catalogue or ve
   const builder=createSparqlBuilder(profileWithoutVersion);
   assert.equal(builder.buildTextSearch("euler","?value").kind,"virtuoso");
   const xml=`<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" id="a" addr="@https://linkeddata.uriburner.com/sparql"><text property="rdfs:label" id="g">euler</text><view type="list" limit="25" offset="0" id="d"/></query>`;
-  const query=compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,profileWithoutVersion).query;
+  const query=buildFctSparql(xml,undefined,false,false,false,false,undefined,"en",undefined,undefined,undefined,false,false,undefined,false,profileWithoutVersion).query;
   assert.match(query,/\?a_text_value bif:contains/);
   assert.doesNotMatch(query,/FILTER CONTAINS\(/);
  }finally{setActiveSparqlBuilderCatalogue(null);}

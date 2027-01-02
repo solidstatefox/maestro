@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FCT_VIEW_TYPES, isFctViewType } from '../src/lib/fct-view-types';
-import { compileFctXmlToSparql } from '../src/lib/fct-sparql-translator';
+import { buildFctSparql } from '../src/lib/fct-sparql-translator';
 import {
   analyzePredicateCounts, predicateAnalysisPage, predicatePresenceEntropy,
   MAX_PREDICATE_ANALYSIS_CANDIDATES,
@@ -24,7 +24,7 @@ test('the only new FCT types are the agreed properties-rank, properties-cluster,
 
 test('structural rank and both cluster views compile the same bounded incidence page, not remote aggregates', () => {
   for (const view of ['properties-rank', 'properties-cluster', 'clusters']) {
-    const result = compileFctXmlToSparql(xml(view).replace('<view type="properties-rank"', '<view algorithm="structural" type="properties-rank"'));
+    const result = buildFctSparql(xml(view).replace('<view type="properties-rank"', '<view algorithm="structural" type="properties-rank"'));
     assert.equal(result.view, view);
     assert.equal(result.limit, 2);
     assert.equal(result.offset, 4);
@@ -41,9 +41,9 @@ test('structural rank and both cluster views compile the same bounded incidence 
 
 test('incidence pages are deterministic and preserve the exact FCT scope', () => {
   const doc = xml('properties-rank');
-  const first = compileFctXmlToSparql(doc, undefined,false,false,false,false,undefined,'en',undefined,
+  const first = buildFctSparql(doc, undefined,false,false,false,false,undefined,'en',undefined,
     {kind:'incidence',offset:0,limit:250});
-  const next = compileFctXmlToSparql(doc, undefined,false,false,false,false,undefined,'en',undefined,
+  const next = buildFctSparql(doc, undefined,false,false,false,false,undefined,'en',undefined,
     {kind:'incidence',offset:250,limit:250});
   assert.match(first.query,/SELECT DISTINCT/);
   assert.match(first.query,/ORDER BY ASC \(\?a\) ASC \(\?maestroPredicate\)/);
@@ -58,7 +58,7 @@ test('incidence pages are deterministic and preserve the exact FCT scope', () =>
 });
 
 test('nested-focus analytics preserve its breadcrumb path and graph scope', () => {
-  const q = compileFctXmlToSparql(xml('properties-cluster', true, `${BASE}graph`));
+  const q = buildFctSparql(xml('properties-cluster', true, `${BASE}graph`));
   assert.match(q.query, /GRAPH <http:\/\/example\.org\/graph>/);
   assert.match(q.query, /<http:\/\/example\.org\/director>/);
   assert.match(q.query, /\?c \?maestroPredicate \?maestroPropertyObject/);
@@ -66,7 +66,7 @@ test('nested-focus analytics preserve its breadcrumb path and graph scope', () =
 
 test('nested focus retains its graph and breadcrumb in every incidence page', () => {
   const doc = xml('clusters',true,`${BASE}graph`);
-  const one = compileFctXmlToSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,
+  const one = buildFctSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,
     {kind:'incidence',offset:300,limit:100});
   assert.match(one.query,/GRAPH <http:\/\/example\.org\/graph>/);
   assert.match(one.query,/<http:\/\/example\.org\/director>/);
@@ -77,13 +77,13 @@ test('nested focus retains its graph and breadcrumb in every incidence page', ()
 
 test('compiler never serializes a candidate list or quadratic predicate self join', () => {
   const doc = xml('properties-cluster');
-  const compiled = compileFctXmlToSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,
+  const compiled = buildFctSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,
     {kind:'incidence',offset:0,limit:500});
   assert.doesNotMatch(compiled.query,/VALUES \?maestroP1|VALUES \?maestroP2|maestroObject1|maestroObject2/);
   assert.equal((compiled.query.match(/\?maestroPredicate \?maestroPropertyObject/g) ?? []).length,1);
-  assert.throws(() => compileFctXmlToSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,
+  assert.throws(() => buildFctSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,
     {kind:'incidence',offset:-1,limit:500}),/bounds/);
-  assert.throws(() => compileFctXmlToSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,
+  assert.throws(() => buildFctSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,
     {kind:'incidence',offset:0,limit:1001}),/bounds/);
 });
 
@@ -127,23 +127,23 @@ test('entropy, invalid inputs, duplicate pairs, and the candidate limit', () => 
 test('provider-owned candidate and incidence budgets are independent of FCT result pagination', () => {
   const configured = xml('properties-cluster').replace('<view type=', '<view max-candidates="650" max-incidence-rows="75000" type=')
     .replace(' id="a"', ' id="a" timeout="180000"');
-  const compiled = compileFctXmlToSparql(configured);
+  const compiled = buildFctSparql(configured);
   assert.equal(compiled.timeoutMs, 180000);
   assert.equal(compiled.maxPredicateCandidates, 650);
   assert.equal(compiled.maxPredicateIncidenceRows, 75000);
   assert.equal(compiled.limit, 2);
   assert.match(compiled.query, /LIMIT 500/);
   assert.doesNotMatch(compiled.query,/LIMIT 2|VALUES \?maestroPredicate|GROUP BY/);
-  assert.throws(() => compileFctXmlToSparql(configured.replace('650','1001')),/max-candidates/);
-  assert.throws(() => compileFctXmlToSparql(configured.replace('75000','500001')),/max-incidence-rows/);
-  assert.throws(() => compileFctXmlToSparql(configured.replace('75000','0')),/max-incidence-rows/);
+  assert.throws(() => buildFctSparql(configured.replace('650','1001')),/max-candidates/);
+  assert.throws(() => buildFctSparql(configured.replace('75000','500001')),/max-incidence-rows/);
+  assert.throws(() => buildFctSparql(configured.replace('75000','0')),/max-incidence-rows/);
 });
 
 
 test('FUR is the default rank algorithm; explicit structural preserves incidence and invalid algorithms fail', () => {
   const doc = xml('properties-rank');
-  const implicit = compileFctXmlToSparql(doc);
-  const explicit = compileFctXmlToSparql(doc.replace('<view ', '<view algorithm="fur" '));
+  const implicit = buildFctSparql(doc);
+  const explicit = buildFctSparql(doc.replace('<view ', '<view algorithm="fur" '));
   assert.equal(implicit.predicateRankAlgorithm, 'fur');
   assert.equal(implicit.query, explicit.query);
   assert.match(implicit.query,/COUNT\(DISTINCT \?a\)/);
@@ -152,18 +152,18 @@ test('FUR is the default rank algorithm; explicit structural preserves incidence
   assert.match(implicit.query,/GROUP BY \?maestroPredicate \?a_ct/);
   assert.match(implicit.query,/ORDER BY ASC \(\?maestroPredicate\) ASC \(\?a_ct\)/);
   assert.match(implicit.query,/LIMIT 500/);
-  const structural = compileFctXmlToSparql(doc.replace('<view ', '<view algorithm="structural" '));
+  const structural = buildFctSparql(doc.replace('<view ', '<view algorithm="structural" '));
   assert.equal(structural.predicateRankAlgorithm, 'structural');
-  assert.equal(structural.query, compileFctXmlToSparql(xml('properties-cluster')).query);
+  assert.equal(structural.query, buildFctSparql(xml('properties-cluster')).query);
   for (const invalid of ['', 'random', 'FUR'])
-    assert.throws(()=>compileFctXmlToSparql(doc.replace('<view ', `<view algorithm="${invalid}" `)), /ranking algorithm/);
+    assert.throws(()=>buildFctSparql(doc.replace('<view ', `<view algorithm="${invalid}" `)), /ranking algorithm/);
 });
 
 test('FUR population, coverage and histogram share the nested focus, graph and RDF filters without output paging', () => {
   const doc = xml('properties-rank', true, `${BASE}graph`);
-  const population = compileFctXmlToSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,{kind:'population'});
-  const coverage = compileFctXmlToSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,{kind:'coverage',offset:500,limit:500});
-  const values = compileFctXmlToSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,{kind:'value-counts',offset:500,limit:500});
+  const population = buildFctSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,{kind:'population'});
+  const coverage = buildFctSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,{kind:'coverage',offset:500,limit:500});
+  const values = buildFctSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,{kind:'value-counts',offset:500,limit:500});
   for (const {query} of [population,coverage,values]) {
     assert.match(query,/GRAPH <http:\/\/example\.org\/graph>/);
     assert.match(query,/<http:\/\/example\.org\/director>/);
@@ -177,6 +177,6 @@ test('FUR population, coverage and histogram share the nested focus, graph and R
     assert.match(query,/LIMIT 500/);
     assert.match(query,/22-rdf-syntax-ns#type/);
   }
-  assert.throws(()=>compileFctXmlToSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,{kind:'value-counts',offset:0,limit:1001}),/bounds/);
-  assert.throws(()=>compileFctXmlToSparql(xml('clusters'),undefined,false,false,false,false,undefined,'en',undefined,{kind:'population'}),/Facet Utility/);
+  assert.throws(()=>buildFctSparql(doc,undefined,false,false,false,false,undefined,'en',undefined,{kind:'value-counts',offset:0,limit:1001}),/bounds/);
+  assert.throws(()=>buildFctSparql(xml('clusters'),undefined,false,false,false,false,undefined,'en',undefined,{kind:'population'}),/Facet Utility/);
 });

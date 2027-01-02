@@ -13,6 +13,9 @@ import { clientRdfInsert } from "../src/lib/client-rdf-ingest";
 import { makeNodeAnalyticsQuery } from "../src/lib/overview-node-metrics";
 import { buildShapeBatchQuery } from "../src/lib/shacl-shape-batch";
 import { listValuesProjectionSparql } from "../src/lib/list-values-inspector";
+import { buildGraphComparisonQuery } from "../src/lib/tensor/remote-graph";
+import { personalServerAsk, publishedGraphIdentitiesSelect, publicGraphStatisticsSelect, boundedPublicDiscoverySelect } from "../src/lib/client-graph-server-inventory";
+import { buildRecordKindsInspectorSparql } from "../src/lib/record-kinds-inspector";
 
 const endpoint="https://example.test/sparql";
 const compilerProfile={
@@ -85,19 +88,65 @@ test("remaining generated query families compose through the shared builder",()=
   const native=makeNodeAnalyticsQuery({uris:[target+"/s"],predicate:"https://example.test/p",metric:"pagerank",graph:target,direction:"property",nativeEnabled:true});
   assert.ok(native);
   assert.ok(native?.includes("FROM <"+target+">"));
+  const addr=target+"@"+endpoint;
+  const comparisonMetadata={predicate:"https://example.test/p",maxDepth:3,upWeight:1,downWeight:1} as never;
+  const shortest=buildGraphComparisonQuery("graph.shortestPath",addr,[[target+"/s",target+"/o"]],comparisonMetadata);
+  assert.ok(shortest.includes("FROM <"+target+">"));
+  assert.ok(shortest.includes("OPTION (TRANSITIVE"));
+  const taxonomy=buildGraphComparisonQuery("graph.taxonomy",addr,[[target+"/s",target+"/o"]],comparisonMetadata);
+  assert.ok(taxonomy.includes("MIN("));
+  assert.match(personalServerAsk(base,endpoint),/^ASK WHERE/);
+  assert.match(publishedGraphIdentitiesSelect(endpoint),/^PREFIX sd:/);
+  assert.match(publicGraphStatisticsSelect(target),/^SELECT/);
+  assert.match(boundedPublicDiscoverySelect(),/^SELECT DISTINCT/);
+  assert.match(buildRecordKindsInspectorSparql(target+"/record","uri",addr,target,""),/SELECT DISTINCT/);
+
 
 });
 
 test("application-generated query modules no longer serialize whole SPARQL documents independently",()=>{
   const modules=[
-    "src/lib/fct-sparql-translator.ts","src/lib/fct-count-sparql.ts","src/lib/uri-autocomplete-query.ts",
-    "src/lib/client-kinds.ts","src/lib/record-service-discovery-query.ts","src/lib/status-machine-sparql.ts",
-    "src/lib/overview-population.ts","src/lib/provider-population-probe.ts","src/lib/client-status-reads.ts",
-    "src/lib/paged-rdf-archive.ts","src/lib/personal-graph-index.ts","src/lib/approval-update.ts",
-    "src/lib/server-metadata.ts","src/lib/predicate-synset.ts","src/lib/client-otc-runner.ts","src/lib/client-rdf-ingest.ts",
-    "src/lib/provider-shape.ts","src/lib/shacl-shape-batch.ts","src/lib/client-otc-discovery.ts","src/lib/client-query-shacl.ts",
-    "src/lib/client-personal-sparql.ts","src/lib/overview-node-metrics.ts","src/lib/list-values-inspector.ts",
-    "src/lib/tensor/remote-graph.ts","src/lib/sparql-health-probe.ts",
+    "src/lib/fct-sparql-translator.ts",
+    "src/lib/fct-count-sparql.ts",
+    "src/lib/uri-autocomplete-query.ts",
+    "src/lib/client-kinds.ts",
+    "src/lib/record-service-discovery-query.ts",
+    "src/lib/status-machine-sparql.ts",
+    "src/lib/overview-population.ts",
+    "src/lib/provider-population-probe.ts",
+    "src/lib/client-status-reads.ts",
+    "src/lib/paged-rdf-archive.ts",
+    "src/lib/personal-graph-index.ts",
+    "src/lib/approval-update.ts",
+    "src/lib/server-metadata.ts",
+    "src/lib/predicate-synset.ts",
+    "src/lib/client-otc-runner.ts",
+    "src/lib/client-rdf-ingest.ts",
+    "src/lib/provider-shape.ts",
+    "src/lib/shacl-shape-batch.ts",
+    "src/lib/client-otc-discovery.ts",
+    "src/lib/client-query-shacl.ts",
+    "src/lib/client-personal-sparql.ts",
+    "src/lib/overview-node-metrics.ts",
+    "src/lib/list-values-inspector.ts",
+    "src/lib/tensor/remote-graph.ts",
+    "src/lib/sparql-health-probe.ts",
+    "src/lib/personal-sparql-reads.ts",
+    "src/lib/client-auth-bootstrap.ts",
+    "src/lib/client-provider-diagnostics.ts",
+    "src/lib/client-record-shacl.ts",
+    "src/lib/client-personal-graph-manager.ts",
+    "src/lib/client-personal-perspectives.ts",
+    "src/lib/client-graph-server-inventory.ts",
+    "src/lib/client-personal-graph-servers.ts",
+    "src/lib/client-history-transfer.ts",
+    "src/lib/overview-void-metrics.ts",
+    "src/lib/client-policy-template.ts",
+    "src/lib/record-kinds-inspector.ts",
+    "src/lib/client-policy-approvals.ts",
+    "src/lib/client-facet-providers.ts",
+    "src/lib/client-ontology-metadata.ts",
+    "src/lib/overview-common-properties.ts",
   ];
   for(const path of modules){
     const source=readFileSync(path,"utf8");

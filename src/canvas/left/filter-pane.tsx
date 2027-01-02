@@ -34,7 +34,7 @@ import { FCT_VIEW_TYPES } from "@/lib/fct-view-types";
 import { getUriLabelRevision, loadSharedUriLabels, subscribeUriLabels, toLabel } from "@/lib/uri-labels";
 import { selectedFacetCount } from "@/lib/selected-facet-presentation";
 
-import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { buildFctSparql } from "@/lib/fct-sparql-translator";
 import { parseFctAuthoringTree } from "@/lib/fct-query-clone";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -82,7 +82,7 @@ function facetQueryInspectorTabs(xml: string, key: string) {
   const compile = (value: string): string => {
     try {
       // This tab is the ordinary facet value query, not its scalar count.
-      return compileFctXmlToSparql(value).query;
+      return buildFctSparql(value).query;
     } catch (error) {
       return `# SPARQL compilation failed: ${error instanceof Error ? error.message : String(error)}`;
     }

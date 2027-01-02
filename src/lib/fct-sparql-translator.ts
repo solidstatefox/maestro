@@ -3170,8 +3170,8 @@ export type SparqlBindingTerm = { type: string; value: string; datatype?: string
 export type SparqlJsonResults = { head?: { vars?: string[] }; results?: { bindings?: Record<string, SparqlBindingTerm>[] } };
 /** Consumers that extract and extend the WHERE body must retain every
  * original variable, including the text-match predicate and provider axes. */
-export function compileFctScopeToSparql(xml:string):CompiledFctQuery {
-  return compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,undefined,true);
+export function compileFctScopeToSparql(xml:string,serverProfile?:GraphServerCompilerProfile):CompiledFctQuery {
+  return compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,undefined,true,false,undefined,false,serverProfile);
 }
 
 /** Diagnostic-only alternative; never selected automatically by a live FCT request. */

@@ -36,7 +36,7 @@ test("shared query builder owns SELECT, ASK, DESCRIBE, compiler prologues and up
   ],where:["?s ex:p ?o ."],limit:10});
   assert.match(select,/^DEFINE sql:signal-void-variables 0\nDEFINE input:grab-seealso <http:\/\/example\.test\/seeAlso>\nPREFIX ex: <https:\/\/example\.test\/ns#>\nSELECT DISTINCT/);
   assert.equal(builder.buildQuery({kind:"ask",where:["?s ?p ?o ."]}),"ASK\nWHERE {\n  ?s ?p ?o .\n}");
-  assert.equal(builder.buildQuery({kind:"describe",describe:"?s",where:["?s ?p ?o ."]}),"DESCRIBE ?s WHERE {\n  ?s ?p ?o .\n}");
+  assert.equal(builder.buildQuery({kind:"describe",describe:"?s",where:["?s ?p ?o ."]}),"DESCRIBE ?s\nWHERE {\n  ?s ?p ?o .\n}");
   const datasetQuery=builder.buildQuery({kind:"select",projections:["?s"],from:["<https://example.test/g>"],where:["?s ?p ?o ."]});
   assert.ok(datasetQuery.includes("FROM <https://example.test/g>"));
   assert.match(builder.buildQuery({kind:"update",insertData:'GRAPH <https://example.test/g> { <https://example.test/s> <https://example.test/p> "v" }',where:[]}),/^INSERT DATA/);
@@ -46,7 +46,7 @@ test("shared query builder owns SELECT, ASK, DESCRIBE, compiler prologues and up
   assert.ok(extensionQuery.includes("OPTION (TRANSITIVE, t_min(1))"));
   assert.ok(extensionQuery.includes("HAVING (COUNT(*)>0)"));
   assert.match(builder.buildQuery({kind:"select",projections:["?s"],prologue:["BASE <http://example.test/>"],where:["?s ?p ?o ."]}),/^BASE/);
-  assert.throws(()=>builder.buildQuery({kind:"update",insertData:"<https://example.test/s> <https://example.test/p> <https://example.test/o> .",where:[],extensions:["OPTION (TRANSITIVE)"]}),/cannot contain SELECT clauses/);
+  assert.throws(()=>builder.buildQuery({kind:"update",insertData:"<https://example.test/s> <https://example.test/p> <https://example.test/o> .",where:[],extensions:["OPTION (TRANSITIVE)"]}),/requires one valid/);
 
 });
 

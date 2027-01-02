@@ -1,4 +1,6 @@
 import {createSparqlBuilder} from "./sparql-builder";
+import {bind,binary,call,filter,iri,isIn,literal,optional,triple,union,values,variable,type SparqlExpr,type SparqlGroupPattern} from "./sparql-patterns";
+import {getCachedGraphServerCompilerProfile} from "./graph-server-compiler-profile-cache";
 import {compileFctScopeToSparql} from "./fct-sparql-translator";
 import {splitCompiledSelect} from "./provider-fct-context";
 import {parseFctExecutionAddress} from "./fct-execution-address";
@@ -54,11 +56,18 @@ const metadataRelations=[SKOS+"inScheme",SKOS+"hasTopConcept",SKOS+"topConceptOf
 const labelPredicates=[SKOS+"prefLabel",RDFS+"label","https://schema.org/name","http://schema.org/name","http://xmlns.com/foaf/0.1/name","http://purl.org/dc/terms/title","http://purl.org/dc/elements/1.1/title","http://www.geonames.org/ontology#name"];
 const labelPriority=new Map<string,number>(labelPredicates.map((iri,index)=>[iri,index] as const));
 const freezeMap=<K,V>(map:Map<K,V>)=>map as ReadonlyMap<K,V>;
-const iriValues=(values:readonly string[])=>values.map(value=>"<"+value+">").join(", ");
-const relationValuesFor=(relations:readonly HierarchyRelationDefinition[])=>iriValues([...relations.map(item=>item.iri),...metadataRelations]);
-const hierarchyPathFor=(relations:readonly HierarchyRelationDefinition[])=>[...relations,...metadataRelations.filter(iri=>iri!==RDF+"type").map(iri=>({iri,subjectIsParent:false}))].flatMap(item=>["<"+item.iri+">","^<"+item.iri+">"]).join("|");
-const hierarchyRootValues=iriValues(TREE_HIERARCHY_RELATIONS.map(item=>item.iri));
-const hierarchyPredicateCandidates="{ VALUES ?hierarchyPredicate { "+iriValues(TREE_HIERARCHY_RELATIONS.map(item=>item.iri))+" } } UNION { ?hierarchyPredicate <http://www.w3.org/2000/01/rdf-schema#subPropertyOf>+ ?hierarchyRoot . VALUES ?hierarchyRoot { "+hierarchyRootValues+" } } UNION { ?hierarchyPredicate <http://www.w3.org/2000/01/rdf-schema#label> ?hierarchyLabel . FILTER(REGEX(LCASE(STR(?hierarchyLabel)), '(broader|narrower|parent|child|part of|has part|subclass|subproperty|member of|has member|contains|contained in|suborganization|organizational unit|falls within|consists of|composed of)')) }";
+const iris=(list:readonly string[])=>list.map(iri);
+const RDFS_LABEL=iri(RDFS+"label"),SUB_PROPERTY_OF=iri(RDFS+"subPropertyOf");
+const HIERARCHY_IRIS=iris(TREE_HIERARCHY_RELATIONS.map(item=>item.iri));
+const hierarchyPathFor=(relations:readonly HierarchyRelationDefinition[])=>({kind:"any-path" as const,iris:iris([...relations.map(item=>item.iri),...metadataRelations.filter(item=>item!==RDF+"type")])});
+const HIERARCHY_LABEL_WORDS="(broader|narrower|parent|child|part of|has part|subclass|subproperty|member of|has member|contains|contained in|suborganization|organizational unit|falls within|consists of|composed of)";
+const subPropertyBranch=(predicate:string,root:string):SparqlGroupPattern[]=>[triple(variable(predicate),{kind:"one-or-more",iri:SUB_PROPERTY_OF},variable(root)),values(variable(root),HIERARCHY_IRIS)];
+const hierarchyLabelBranch=(predicate:string,label:string):SparqlGroupPattern[]=>[triple(variable(predicate),RDFS_LABEL,variable(label)),filter(call("REGEX",call("LCASE",call("STR",variable(label))),literal(HIERARCHY_LABEL_WORDS)))];
+const englishOrUntagged=(name:string)=>filter(binary("||",binary("=",call("LANG",variable(name)),literal("")),call("LANGMATCHES",call("LANG",variable(name)),literal("en"))));
+/** Both directions of an edge, recording which way it was read. */
+const eitherDirection=(node:string)=>union(
+ [triple(variable(node),variable("relation"),variable("related")),bind(literal(true),variable("outgoing"))],
+ [triple(variable("related"),variable("relation"),variable(node)),bind(literal(false),variable("outgoing"))]);
 
 export type TreeNode=Readonly<{iri:string;label:string;schemes:readonly string[];explicitTop:boolean}>;
 export type TreeHierarchy=Readonly<{concepts:ReadonlyMap<string,TreeNode>;schemeLabels:ReadonlyMap<string,string>;parents:ReadonlyMap<string,readonly string[]>;children:ReadonlyMap<string,readonly string[]>;roots:readonly string[];cycleEdges:readonly Readonly<{parent:string;child:string}>[]}>;
@@ -146,21 +155,23 @@ export function validateAggregateExpression(expression:string):string{
 export type TreePerspectiveData=Readonly<{hierarchy:TreeHierarchy;numericFacets:readonly string[];numericOwn:ReadonlyMap<string,ReadonlyMap<string,readonly TreeNumericValue[]>>;numericRollups:TreeNumericRollups;aggregates:ReadonlyMap<string,string|null>;incomplete:boolean;incompleteMessage:string}>;
 export type TreeAggregateColumn=Readonly<{id:string;column:string}>;
 export type TreePerspectiveQueries=Readonly<{addr:string;hierarchyQuery:string;numericQuery:string;aggregateQuery:string|null;aggregateColumns:readonly TreeAggregateColumn[];aggregateErrors:Map<string,string>}>;
-function queryScope(queryXml:string):{prefix:string;prologue:string[];scope:string;addr:string}{
- const compiled=compileFctScopeToSparql(queryXml);
+function queryScope(queryXml:string){
+ const addr=new DOMParser().parseFromString(queryXml,"application/xml").documentElement.getAttribute("addr")??"";
+ const address=parseFctExecutionAddress(addr);
+ if(!address)throw new Error("The active FCT query has no valid graph-server execution address.");
+ const profile=getCachedGraphServerCompilerProfile(address.endpoint)??undefined;
+ const compiled=compileFctScopeToSparql(queryXml,profile);
  if(!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))throw new Error("The active FCT view must focus resources.");
- const {prefix,where}=splitCompiledSelect(compiled.query),addr=new DOMParser().parseFromString(queryXml,"application/xml").documentElement.getAttribute("addr")??"";
- if(!parseFctExecutionAddress(addr))throw new Error("The active FCT query has no valid graph-server execution address.");
+ const {prefix,where}=splitCompiledSelect(compiled.query);
  const prologue=prefix.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
- const population=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["("+compiled.target+" AS ?focus)"],where:[where]});
- return {prefix,prologue,scope:"{ "+population+" }",addr};
+ const scope:SparqlGroupPattern={kind:"subquery",distinct:true,projections:[{from:variable(compiled.target),as:variable("focus")}],compiledWhere:where};
+ return {prologue,scope,addr,builder:createSparqlBuilder(profile)};
 }
 export type TreeHierarchyDiscoveryQuery=Readonly<{addr:string;query:string}>;
 export function buildTreeHierarchyDiscoveryQuery(queryXml:string):TreeHierarchyDiscoveryQuery{
- const {prologue,addr}=queryScope(queryXml);
- const pattern="{ ?hierarchyPredicate <http://www.w3.org/2000/01/rdf-schema#subPropertyOf>+ ?hierarchyRoot . VALUES ?hierarchyRoot { "+hierarchyRootValues+" } } UNION "+
-  "{ ?hierarchyPredicate <http://www.w3.org/2000/01/rdf-schema#label> ?hierarchyLabel . FILTER(REGEX(LCASE(STR(?hierarchyLabel)), \"(broader|narrower|parent|child|part of|has part|subclass|subproperty|member of|has member|contains|contained in|suborganization|organizational unit|falls within|consists of|composed of)\")) }";
- const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?hierarchyPredicate","?hierarchyRoot","?hierarchyLabel"],prologue,where:[pattern],limit:2000});
+ const {prologue,addr,builder}=queryScope(queryXml);
+ const pattern=union(subPropertyBranch("hierarchyPredicate","hierarchyRoot"),hierarchyLabelBranch("hierarchyPredicate","hierarchyLabel"));
+ const query=builder.buildQuery({kind:"select",distinct:true,projections:["?hierarchyPredicate","?hierarchyRoot","?hierarchyLabel"],prologue,where:[pattern],limit:2000});
  return {addr,query};
 }
 function inferSubjectIsParent(iri:string,label:string):boolean{
@@ -180,14 +191,15 @@ function discoveredRelationDefinitions(bindings:ReadonlyArray<Record<string,Bind
 }
 
 export function buildTreePerspectiveQueries(queryXml:string,aggregateCards:readonly TreeAggregateCard[]=[],additionalRelations:readonly HierarchyRelationDefinition[]=[]):TreePerspectiveQueries{
- const {prologue,scope,addr}=queryScope(queryXml),builder=createSparqlBuilder();
+ const {prologue,scope,addr,builder}=queryScope(queryXml);
  const relations=[...TREE_HIERARCHY_RELATIONS,...additionalRelations];
- const relationValues=relationValuesFor(relations),hierarchyPath=hierarchyPathFor(relations);
- const relation="{ ?concept ?relation ?related . BIND(true AS ?outgoing) } UNION { ?related ?relation ?concept . BIND(false AS ?outgoing) }";
- const hierarchyPattern="?focus ("+hierarchyPath+")* ?concept . OPTIONAL { "+relation+" FILTER(?relation IN ("+relationValues+")) }"+
-  " OPTIONAL { ?concept ?labelPredicate ?label . VALUES ?labelPredicate { "+iriValues(labelPredicates)+" } FILTER(LANG(?label) = \"\" || LANGMATCHES(LANG(?label), \"en\")) }";
- const hierarchyQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?relation","?related","?outgoing","?labelPredicate","?label"],prologue,where:[scope,hierarchyPattern]});
- const numericQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?numericPredicate","?numericValue"],prologue,where:[scope,"?focus ("+hierarchyPath+")* ?concept . ?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue))"]});
+ const relationIris=iris([...relations.map(item=>item.iri),...metadataRelations]),path=hierarchyPathFor(relations);
+ const reachable=triple(variable("focus"),path,variable("concept"));
+ const hierarchyQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?relation","?related","?outgoing","?labelPredicate","?label"],prologue,where:[scope,reachable,
+  optional(eitherDirection("concept"),filter(isIn(variable("relation"),relationIris))),
+  optional(triple(variable("concept"),variable("labelPredicate"),variable("label")),values(variable("labelPredicate"),iris(labelPredicates)),englishOrUntagged("label"))]});
+ const numericQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?numericPredicate","?numericValue"],prologue,where:[scope,reachable,
+  triple(variable("concept"),variable("numericPredicate"),variable("numericValue")),filter(call("isNumeric",variable("numericValue")))]});
  let aggregateQuery:string|null=null;const aggregateColumns:TreeAggregateColumn[]=[],aggregateErrors=new Map<string,string>();
  if(aggregateCards.length>4)throw new Error("At most four custom aggregate cards are supported.");
  const projections=aggregateCards.flatMap(card=>{try{const column="aggregate"+(aggregateColumns.length+1);aggregateColumns.push({id:card.id,column});return ["("+validateAggregateExpression(card.expression)+" AS ?"+column+")"];}catch(error){aggregateErrors.set(card.id,error instanceof Error?error.message:String(error));return [];}});
@@ -196,13 +208,21 @@ export function buildTreePerspectiveQueries(queryXml:string,aggregateCards:reado
 }
 export type TreeFeatureAskQueries=Readonly<{addr:string;hierarchyAsk:string;hierarchyKnownAsk:string;webDavAsk:string}>;
 export function buildTreeFeatureAskQueries(queryXml:string):TreeFeatureAskQueries{
- const {prologue,scope,addr}=queryScope(queryXml),builder=createSparqlBuilder();
- const connected="{ ?focus ?hierarchyPredicate ?hierarchyRelated } UNION { ?hierarchyRelated ?hierarchyPredicate ?focus }";
- const hierarchyAsk=builder.buildQuery({kind:"ask",prologue,where:[scope,connected,"{ "+hierarchyPredicateCandidates+" }"]});
- const hierarchyKnownAsk=builder.buildQuery({kind:"ask",prologue,where:[scope,connected,"FILTER(?hierarchyPredicate IN ("+iriValues(TREE_HIERARCHY_RELATIONS.map(item=>item.iri))+"))"]});
- const webDavAsk=builder.buildQuery({kind:"ask",prologue,where:[scope,
-  "{ ?focus ?davPredicate ?davObject } UNION { ?davSubject ?davPredicate ?focus }",
-  "FILTER(REGEX(LCASE(STR(?davPredicate)), \"(^dav:|webdav|/ns/dav#|/ns/ldp#|davcollection|davresource)\") || (isIRI(?davObject) && REGEX(LCASE(STR(?davObject)), \"(^dav:|webdav|/ns/dav#|/ns/ldp#)\")))"]});
+ const {prologue,scope,addr,builder}=queryScope(queryXml);
+ const connected=(predicate:string,subjectEnd:string,objectEnd:string)=>union(
+  [triple(variable("focus"),variable(predicate),variable(objectEnd))],
+  [triple(variable(subjectEnd),variable(predicate),variable("focus"))]);
+ const ask=(...patterns:SparqlGroupPattern[])=>builder.buildQuery({kind:"ask",prologue,where:[scope,...patterns]});
+ const hierarchyEdge=connected("hierarchyPredicate","hierarchyRelated","hierarchyRelated");
+ const hierarchyAsk=ask(hierarchyEdge,union(
+  [values(variable("hierarchyPredicate"),HIERARCHY_IRIS)],
+  subPropertyBranch("hierarchyPredicate","hierarchyRoot"),
+  hierarchyLabelBranch("hierarchyPredicate","hierarchyLabel")));
+ const hierarchyKnownAsk=ask(hierarchyEdge,filter(isIn(variable("hierarchyPredicate"),HIERARCHY_IRIS)));
+ const lowered=(name:string):SparqlExpr=>call("LCASE",call("STR",variable(name)));
+ const webDavAsk=ask(connected("davPredicate","davSubject","davObject"),filter(binary("||",
+  call("REGEX",lowered("davPredicate"),literal("(^dav:|webdav|/ns/dav#|/ns/ldp#|davcollection|davresource)")),
+  binary("&&",call("isIRI",variable("davObject")),call("REGEX",lowered("davObject"),literal("(^dav:|webdav|/ns/dav#|/ns/ldp#)"))))));
  return {addr,hierarchyAsk,hierarchyKnownAsk,webDavAsk};
 }
 async function askTreeQuery(addr:string,query:string,signal:AbortSignal,transport:Transport,label:string):Promise<boolean>{
@@ -237,8 +257,8 @@ export async function readTreePerspectiveData(queryXml:string,aggregateCards:rea
  }
  const additionalRelations=discoveredRelationDefinitions(discoveryBindings);
  const relationDefinitions=[...TREE_HIERARCHY_RELATIONS,...additionalRelations];
- const relationValues=iriValues(relationDefinitions.map(item=>item.iri));
- const {prefix,prologue,scope,addr}=queryScope(queryXml),builder=createSparqlBuilder();
+ const relationIris=iris(relationDefinitions.map(item=>item.iri));
+ const {prologue,scope,addr,builder}=queryScope(queryXml);
  const focusQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?focus"],prologue,where:[scope]});
  const focusResult=await selectTreeQuery(addr,focusQuery,signal,transport,"focus resources");
  const focusNodes=new Set<string>();
@@ -253,7 +273,7 @@ export async function readTreePerspectiveData(queryXml:string,aggregateCards:rea
   for(let offset=0;offset<frontier.length;offset+=BATCH_SIZE){
    signal.throwIfAborted();
    const batch=frontier.slice(offset,offset+BATCH_SIZE);
-   const edgeQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?focus","?relation","?related","?outgoing"],prologue,where:["VALUES ?focus { "+iriValues(batch)+" }","{ ?focus ?relation ?related . BIND(true AS ?outgoing) } UNION { ?related ?relation ?focus . BIND(false AS ?outgoing) }","FILTER(?relation IN ("+relationValues+"))"],limit:50000});
+   const edgeQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?focus","?relation","?related","?outgoing"],prologue,where:[values(variable("focus"),iris(batch)),eitherDirection("focus"),filter(isIn(variable("relation"),relationIris))],limit:50000});
    const edgeResult=await selectTreeQuery(addr,edgeQuery,signal,transport,"hierarchy edges");
    if(edgeResult.incomplete){incomplete=true;if(edgeResult.message)incompleteMessages.push(edgeResult.message);}
    for(const row of edgeResult.bindings){
@@ -276,7 +296,7 @@ export async function readTreePerspectiveData(queryXml:string,aggregateCards:rea
  for(let offset=0;offset<conceptList.length;offset+=BATCH_SIZE){
   signal.throwIfAborted();
   const batch=conceptList.slice(offset,offset+BATCH_SIZE);
-  const labelQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?labelPredicate","?label"],prologue,where:["VALUES ?concept { "+iriValues(batch)+" }","?concept ?labelPredicate ?label . VALUES ?labelPredicate { "+iriValues(labelPredicates)+" } FILTER(LANG(?label) = \"\" || LANGMATCHES(LANG(?label), \"en\"))"]});
+  const labelQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?labelPredicate","?label"],prologue,where:[values(variable("concept"),iris(batch)),triple(variable("concept"),variable("labelPredicate"),variable("label")),values(variable("labelPredicate"),iris(labelPredicates)),englishOrUntagged("label")]});
   const labels=await selectTreeQuery(addr,labelQuery,signal,transport,"hierarchy labels");
   if(labels.incomplete){incomplete=true;if(labels.message)incompleteMessages.push(labels.message);}
   for(const row of labels.bindings){
@@ -289,8 +309,8 @@ export async function readTreePerspectiveData(queryXml:string,aggregateCards:rea
  for(let offset=0;offset<conceptList.length;offset+=BATCH_SIZE){
   signal.throwIfAborted();
   const batch=conceptList.slice(offset,offset+BATCH_SIZE);
-  const numericQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?numericPredicate","?numericValue"],prologue,where:["VALUES ?concept { "+iriValues(batch)+" }","?concept ?numericPredicate ?numericValue . FILTER(isNumeric(?numericValue))"]});
-  const numericResult=await selectTreeQuery(addr,numericQuery,signal,transport,"numeric facets");
+  const numericQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?concept","?numericPredicate","?numericValue"],prologue,where:[values(variable("concept"),iris(batch)),triple(variable("concept"),variable("numericPredicate"),variable("numericValue")),filter(call("isNumeric",variable("numericValue")))]});
+const numericResult=await selectTreeQuery(addr,numericQuery,signal,transport,"numeric facets");
   if(numericResult.incomplete){incomplete=true;if(numericResult.message)incompleteMessages.push(numericResult.message);}
   for(const row of numericResult.bindings){
    const concept=row.concept?.value??"",predicate=row.numericPredicate?.value??"",lexical=row.numericValue?.value??"",value=Number(lexical);

@@ -1,3 +1,4 @@
+import { renderPattern, type SparqlGroupPattern } from "./sparql-patterns";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { getActiveSparqlBuilderCatalogue, type SparqlBuilderCatalogue, type SparqlBuilderMethod, type SparqlBuilderSortMetadata } from "./sparql-builder-catalogue-store";
 import { isKnownVirtuosoInferenceRuleSet } from "./virtuoso-inference-candidates";
@@ -25,7 +26,9 @@ export type SparqlQueryPlan = Readonly<{
   kind:"select"|"ask"|"describe"|"update";
   describe?:string;
   from?:readonly string[];
-  where:readonly string[];
+  /** Typed patterns are preferred. Strings remain only for callers not yet migrated;
+   * tests/maestro-sparql-raw-ratchet.test.ts keeps their number from growing. */
+  where:readonly (string|SparqlGroupPattern)[];
   projections?:readonly string[];
   distinct?:boolean;
   groupBy?:readonly string[];
@@ -148,6 +151,7 @@ function safeVariable(value:string):string {
 }
 
 function serializeQueryPlan(plan:SparqlQueryPlan, options:{supportsDescendingOrder:boolean;supportsIriRank:boolean}):string {
+  const where=plan.where.map(item=>typeof item==="string"?item:renderPattern(item));
   if(plan.kind==="select"&&(!plan.projections?.length||plan.projections.some(value=>!value.trim())))
     throw new Error("SPARQL SELECT requires at least one projection.");
   if((plan.kind==="ask"||plan.kind==="describe")&&(plan.projections?.length||plan.groupBy?.length||plan.having||plan.extensions?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))
@@ -194,7 +198,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan, options:{supportsDescendingOrd
     else {
       if(plan.delete)lines.push("DELETE {\n  "+plan.delete+"\n}");
       if(plan.insert)lines.push("INSERT {\n  "+plan.insert+"\n}");
-      lines.push("WHERE {\n  "+plan.where.join("\n  ")+"\n}");
+      lines.push("WHERE {\n  "+where.join("\n  ")+"\n}");
     }
   }else{
     const head=plan.kind==="ask"?"ASK":plan.kind==="describe"?"DESCRIBE "+plan.describe:"SELECT "+(plan.distinct?"DISTINCT ":"")+plan.projections!.join(" ");
@@ -207,7 +211,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan, options:{supportsDescendingOrd
       else throw new Error("Unsupported SPARQL query extension.");
     }
     lines.push(head,...dataset);
-    lines.push("WHERE {\n  "+[...plan.where,...filters].join("\n  ")+"\n}");
+    lines.push("WHERE {\n  "+[...where,...filters].join("\n  ")+"\n}");
     lines.push(...optionsExtensions);
     if(plan.groupBy?.length)lines.push("GROUP BY "+plan.groupBy.join(" "));
     if(plan.having)lines.push("HAVING "+plan.having);

@@ -1,3 +1,4 @@
+import {createSparqlBuilder} from "./sparql-builder";
 import {compileFctScopeToSparql} from "./fct-sparql-translator";
 import {splitCompiledSelect} from "./provider-fct-context";
 import {parseFctExecutionAddress} from "./fct-execution-address";

@@ -1,5 +1,6 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/constants";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 import { cachedFetchFct } from "@/lib/client-query-cache";
 import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership";

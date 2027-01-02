@@ -1,4 +1,5 @@
 import { fctOutputColumnVar } from "../fct-inline-expressions";
+import { createSparqlBuilder } from "../sparql-builder";
 /**
  * MAESTRO BLANK-NODE API — FCT-DERIVED RECORD IDENTITY
  * ===================================================

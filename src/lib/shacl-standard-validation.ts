@@ -10,6 +10,7 @@
  * those constraints fail explicitly instead of silently reporting conformance.
  */
 import rdf from "@zazuko/env-node";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 import { getPreparedShaclValidator } from "@/lib/shacl-prepared-cache";
 import { Writer } from "n3";
 import { getShapesGraph, queryPersonalSparql } from "@/lib/personal-sparql";

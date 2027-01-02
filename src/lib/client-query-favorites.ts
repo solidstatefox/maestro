@@ -198,7 +198,7 @@ async function postFavorites(request: Request, ctx: PersonalContext) {
         `${DCTERMS_NS}subject`, `${SCOT_NS}has_tag`,
         `${historyState}`, `${SCHEMA_NS}url`,
       ];
-      const query =  builder.buildQuery({kind:"select",projections:["?source","?predicate","?value"],where:["VALUES ?source { "+graph+" "+bookmarkGraph+" }","GRAPH ?source { "+iri(historyId)+" ?predicate ?value }","FILTER(?predicate IN ("+predicates.map(iri).join(" ")+"))"]});
+      const query =  builder.buildQuery({kind:"select",projections:["?source","?predicate","?value"],where:["VALUES ?source { "+graph+" "+bookmarkGraph+" }","GRAPH ?source { "+iri(historyId)+" ?predicate ?value }","FILTER(?predicate IN ("+metadataPredicates.map(iri).join(" ")+"))"]});
       const result = await queryPersonal(query);
       const bindings = result.results?.bindings ?? [];
       const valuesFor = (source: string, predicate: string) => bindings

@@ -288,7 +288,8 @@ export async function graphDbSoftware(
   requestTimeoutMs = 0,
   onIdentityResponse?: (entry: GraphServerIdentityResponse) => void,
 ): Promise<GraphDbSoftwareEvidence | null> {
-  // Exact GraphDB identity payload: the dedicated proxy route allowlists this literal query.\n  const query = "DESCRIBE <http://www.ontotext.com/SYSINFO> FROM <http://www.ontotext.com/SYSINFO>";
+  // Exact GraphDB identity payload: the dedicated proxy route allowlists this literal query.
+  const query = "DESCRIBE <http://www.ontotext.com/SYSINFO> FROM <http://www.ontotext.com/SYSINFO>";
   const requestBody = JSON.stringify({ addr: `@${endpoint}`, query, graphDbSysInfo: true });
   const timeout = requestTimeoutMs > 0 ? AbortSignal.timeout(requestTimeoutMs) : undefined;
   const response = await transport("/proxy/api/sparql", {
@@ -317,7 +318,8 @@ export async function graphDbSoftware(
 /** Identify QLever from its documented QLever-specific JSON result format. */
 export async function qleverSoftware(endpoint: string, signal?: AbortSignal, transport: SparqlTransport = attributedSparqlFetch, requestTimeoutMs = 0, onIdentityResponse?: (entry: GraphServerIdentityResponse) => void): Promise<{ software: GraphServerSoftware; responseDigest: string } | null> {
   const timeout = requestTimeoutMs > 0 ? AbortSignal.timeout(requestTimeoutMs) : undefined;
-  // Exact QLever identity payload: the dedicated proxy route allowlists this literal query.\n  const query = "SELECT * WHERE { ?s ?p ?o } LIMIT 1";
+  // Exact QLever identity payload: the dedicated proxy route allowlists this literal query.
+  const query = "SELECT * WHERE { ?s ?p ?o } LIMIT 1";
   const requestBody = JSON.stringify({ addr: `@${endpoint}`, query, qleverProbe: true });
   const response = await transport("/proxy/api/sparql", { method: "POST",
     headers: { "x-maestro-debug-source": "urn:maestro:component:GraphServerMetadata", "x-maestro-debug-component": "GraphServerMetadata", "Content-Type": "application/json" },

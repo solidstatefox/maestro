@@ -35,7 +35,7 @@ test("shared query builder owns SELECT, ASK, DESCRIBE, compiler prologues and up
     "DEFINE sql:signal-void-variables 0","DEFINE input:grab-seealso <http://example.test/seeAlso>","PREFIX ex: <https://example.test/ns#>",
   ],where:["?s ex:p ?o ."],limit:10});
   assert.match(select,/^DEFINE sql:signal-void-variables 0\nDEFINE input:grab-seealso <http:\/\/example\.test\/seeAlso>\nPREFIX ex: <https:\/\/example\.test\/ns#>\nSELECT DISTINCT/);
-  assert.equal(builder.buildQuery({kind:"ask",where:["?s ?p ?o ."]}),"ASK\\nWHERE {\n  ?s ?p ?o .\n}");
+  assert.equal(builder.buildQuery({kind:"ask",where:["?s ?p ?o ."]}),"ASK\nWHERE {\n  ?s ?p ?o .\n}");
   assert.equal(builder.buildQuery({kind:"describe",describe:"?s",where:["?s ?p ?o ."]}),"DESCRIBE ?s WHERE {\n  ?s ?p ?o .\n}");
   const datasetQuery=builder.buildQuery({kind:"select",projections:["?s"],from:["<https://example.test/g>"],where:["?s ?p ?o ."]});
   assert.ok(datasetQuery.includes("FROM <https://example.test/g>"));
@@ -102,7 +102,7 @@ test("remaining generated query families compose through the shared builder",()=
   assert.ok(shortest.includes("OPTION (TRANSITIVE"));
   const taxonomy=buildGraphComparisonQuery("graph.taxonomy",addr,[[target+"/s",target+"/o"]],comparisonMetadata);
   assert.ok(taxonomy.includes("MIN("));
-  assert.match(personalServerAsk(base,endpoint),/^ASK\\nWHERE/);
+  assert.match(personalServerAsk(base,endpoint),/^ASK\nWHERE/);
   assert.match(publishedGraphIdentitiesSelect(endpoint),/^PREFIX sd:/);
   assert.match(publicGraphStatisticsSelect(target),/^SELECT/);
   assert.match(boundedPublicDiscoverySelect(),/^SELECT DISTINCT/);

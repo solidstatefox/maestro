@@ -60,7 +60,7 @@ test("Existing predicate filter is promoted without removing its value constrain
 test("Status service uses the server-derived bookmarked selection", () => {
   const route = readFileSync("src/app/proxy/api/fct/route.ts", "utf8");
   assert.match(route, /cloneFctListStatusView\(bookmarkQueryXml\)/);
-  assert.match(route, /compileFctXmlToSparql\(statusViewXml, undefined, false, false, false, false,/);
+  assert.match(route, /buildFctSparql\(statusViewXml, undefined, false, false, false, false,/);
   assert.doesNotMatch(route, /Status projection does not match the bookmarked live query/);
   const client = readFileSync("src/lib/fct-client.ts", "utf8");
   assert.ok(!client.includes("new XMLSerializer().serializeToString(doc)"));

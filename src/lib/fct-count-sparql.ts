@@ -435,7 +435,9 @@ export function buildFctCountSparql(tree: FctQueryTree, kindDirection?: "propert
     const body = inner.patterns.join("\n    ");
     const scopedBody = scopedGraph && scopedGraph !== ALL_GRAPHS
       ? `GRAPH ${iriTerm(scopedGraph)} {\n      ${body}\n    }` : body;
-    return `{ SELECT DISTINCT (${inner.viewVariable} AS ${member}) WHERE {\n    ${scopedBody}\n  } }`;
+    return `{ ${createSparqlBuilder(state.serverProfile).buildQuery({
+      kind:"select",distinct:true,projections:[`(${inner.viewVariable} AS ${member})`],where:[scopedBody],
+    })} }`;
   };
   const namespaces = Object.freeze(Object.fromEntries(Object.entries(tree.attributes)
     .filter(([name, value]) => name.startsWith("xmlns:") && typeof value === "string" && value.length > 0)
@@ -479,9 +481,12 @@ export function buildFctCountSparql(tree: FctQueryTree, kindDirection?: "propert
   };
   const viewNode = findView(tree.children);
   const includeSponger = tree.attributes["sponger-on"] === "all" || viewNode?.attributes.type === "describe";
-  const queryAttributes = createSparqlBuilder(serverProfile).buildPrologue(tree.attributes,includeSponger).map(({name,value,raw}) =>
-    `DEFINE ${name} ${raw ? value : `"${escapeSparqlString(value)}"`}`);
-  const queryPrologue = [...queryAttributes, ...(/\bbif:[A-Za-z_][A-Za-z0-9_]*/i.test(state.patterns.join("\n")) ? ["PREFIX bif: <http://www.openlinksw.com/schemas/bif#>"] : [])];
+  const queryBuilder = createSparqlBuilder(serverProfile);
+  const queryAttributes = queryBuilder.buildPrologue(tree.attributes,includeSponger);
+  const queryPrefixes = [
+    ...(/\bbif:[A-Za-z_][A-Za-z0-9_]*/i.test(state.patterns.join("\n")) ? [{prefix:"bif",iri:"http://www.openlinksw.com/schemas/bif#"}] : []),
+    ...(tree.children.some(function includesXsd(node:FctQueryNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(includesXsd);}) ? [{prefix:"xsd",iri:"http://www.w3.org/2001/XMLSchema#"}] : []),
+  ];
   const preferredLanguage = validMaestroLanguage(effectiveLanguage);
   if (!preferredLanguage) return null;
   // Same literal-focus restriction as Results; do not filter URI resources.
@@ -547,11 +552,21 @@ export function buildFctCountSparql(tree: FctQueryTree, kindDirection?: "propert
     const discoveryBody = probeKind
       ? `${pattern}\n  ${condition}`
       : `VALUES ?maestroKind { ${kindValues} }\n  FILTER EXISTS { ${pattern} ${condition} }`;
-    const inner = `${whereBody}\n  ${discoveryBody}`;
-    return [...queryPrologue, `${probeKind ? "ASK" : "SELECT DISTINCT ?maestroKind"} WHERE {\n  ${inner.replace(/\n/g, "\n  ")}\n}`].join("\n");
+    return queryBuilder.buildQuery({
+      kind:probeKind?"ask":"select",
+      ...(probeKind?{}:{distinct:true,projections:["?maestroKind"]}),
+      where:[whereBody,discoveryBody],
+      directives:queryAttributes,
+      prefixes:queryPrefixes,
+    });
   }
-  const countQuery = `SELECT (COUNT(DISTINCT ${state.viewVariable}) AS ${countAlias}) WHERE {\n  ${whereBody.replace(/\n/g, "\n  ")}\n}`;
-  return [...queryPrologue, ...(tree.children.some(function includesXsd(node:FctQueryNode):boolean {return ["inline","function"].includes(node.attributes.derive ?? "") && (node.attributes.expression || "").includes("xsd:") || node.children.some(includesXsd);}) ? ["PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"] : []), countQuery].join("\n");
+  return queryBuilder.buildQuery({
+    kind:"select",
+    projections:[`(COUNT(DISTINCT ${state.viewVariable}) AS ${countAlias})`],
+    where:[whereBody],
+    directives:queryAttributes,
+    prefixes:queryPrefixes,
+  });
 }
 
 /** Batched FCT-scoped kind preflight. No independently assembled query path. */

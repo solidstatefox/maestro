@@ -271,3 +271,17 @@ test("verified Virtuoso bif:contains works without a server-side catalogue or ve
   assert.doesNotMatch(query,/FILTER CONTAINS\\(/);
  }finally{setActiveSparqlBuilderCatalogue(null);}
 });
+test("shared SPARQL builder composes complete SELECT and ASK query documents",()=>{
+ const builder=createSparqlBuilder();
+ const select=builder.buildQuery({
+  kind:"select",distinct:true,projections:["(?s AS ?subject)"],where:["?s <http://example.test/p> ?o .","FILTER(isIRI(?s))"],
+  prefixes:[{prefix:"ex",iri:"https://example.test/ns#"}],limit:25,offset:5,
+ });
+ assert.match(select,/^PREFIX ex: <https:\/\/example\.test\/ns#>\\nSELECT DISTINCT/);
+ assert.match(select,/SELECT DISTINCT \(\?s AS \?subject\) WHERE/);
+ assert.match(select,/LIMIT 25\\nOFFSET 5$/);
+ const ask=builder.buildQuery({kind:"ask",where:["?s ?p ?o ."]});
+ assert.equal(ask,"ASK WHERE {\\n  ?s ?p ?o .\\n}");
+ assert.throws(()=>builder.buildQuery({kind:"select",where:["?s ?p ?o ."]}),/requires at least one projection/);
+ assert.throws(()=>builder.buildQuery({kind:"ask",where:[],limit:1}),/does not accept SELECT modifiers/);
+});

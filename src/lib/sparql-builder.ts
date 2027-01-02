@@ -17,6 +17,20 @@ export type SparqlBuilderDirective = Readonly<{name:string;value:string;raw?:boo
 export type SparqlBuilderOrderInput = Readonly<{expression:string;direction:"ASC"|"DESC";resourceRank?:boolean}>;
 export type SparqlBuilderOrder = Readonly<{expression:string;direction:"ASC"|"DESC"}>;
 
+export type SparqlQueryPrefix = Readonly<{prefix:string;iri:string}>;
+export type SparqlQueryPlan = Readonly<{
+  kind:"select"|"ask";
+  where:readonly string[];
+  projections?:readonly string[];
+  distinct?:boolean;
+  groupBy?:readonly string[];
+  orderBy?:readonly string[];
+  limit?:number;
+  offset?:number;
+  directives?:readonly SparqlBuilderDirective[];
+  prefixes?:readonly SparqlQueryPrefix[];
+}>;
+
 export interface SparqlBuilder {
   readonly brand: "virtuoso" | "graphdb" | "unknown";
   readonly majorVersion: number | null;
@@ -24,6 +38,8 @@ export interface SparqlBuilder {
   readonly supportsDescendingOrder: boolean;
   /** True only for a version-verified Virtuoso profile with positive IRI_RANK evidence. */
   readonly supportsIriRank: boolean;
+  /** Compose a complete query document from compiler-produced clauses. */
+  buildQuery(plan:SparqlQueryPlan):string;
   buildTextSearch(text: string, value: string): SparqlTextSearchPlan;
   buildTextExcerpt(value:string,tokens:readonly string[]):SparqlTextExcerptPlan;
   buildResourceRank(variable: string): SparqlResourceRankPlan;
@@ -114,6 +130,32 @@ function safeVariable(value:string):string {
   return value;
 }
 
+function serializeQueryPlan(plan:SparqlQueryPlan):string {
+  if(plan.kind==="select"&&(!plan.projections?.length||plan.projections.some(value=>!value.trim())))
+    throw new Error("SPARQL SELECT requires at least one projection.");
+  if(plan.kind==="ask"&&(plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))
+    throw new Error("SPARQL ASK does not accept SELECT modifiers.");
+  for(const value of [plan.limit,plan.offset]) if(value!==undefined&&(!Number.isSafeInteger(value)||value<0))
+    throw new Error("SPARQL pagination values must be non-negative safe integers.");
+  const directives=(plan.directives??[]).map(({name,value,raw})=>{
+    if(!/^[A-Za-z][A-Za-z0-9:_-]*$/.test(name))throw new Error("Invalid SPARQL directive name.");
+    const escaped=value.replace(/\\/g,"\\\\").replace(/"/g,'\\"').replace(/\r/g,"\\r").replace(/\n/g,"\\n").replace(/\t/g,"\\t");
+    return `DEFINE ${name} ${raw?value:`"${escaped}"`}`;
+  });
+  const prefixes=(plan.prefixes??[]).map(({prefix,iri})=>{
+    if(!/^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix)||!/^https?:\\/\\//.test(iri)||/[<>\\s]/.test(iri))
+      throw new Error("Invalid SPARQL prefix declaration.");
+    return `PREFIX ${prefix}: <${iri}>`;
+  });
+  const head=plan.kind==="ask"?"ASK":`SELECT ${plan.distinct?"DISTINCT ":""}${plan.projections!.join(" ")}`;
+  const lines=[...directives,...prefixes,`${head} WHERE {\\n  ${plan.where.join("\\n  ")}\\n}`];
+  if(plan.groupBy?.length)lines.push(`GROUP BY ${plan.groupBy.join(" ")}`);
+  if(plan.orderBy?.length)lines.push(`ORDER BY ${plan.orderBy.join(" ")}`);
+  if(plan.limit!==undefined)lines.push(`LIMIT ${plan.limit}`);
+  if(plan.offset!==undefined)lines.push(`OFFSET ${plan.offset}`);
+  return lines.join("\\n");
+}
+
 export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):SparqlBuilder {
   const {brand,major}=identity(profile);
   const virtuoso=brand==="virtuoso"&&verifiedVirtuoso(profile,major);
@@ -144,6 +186,7 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   return Object.freeze({
     brand,majorVersion:major,supportsDescendingOrder:brand!=="graphdb",
     supportsIriRank:Boolean(virtuoso&&iriRank),
+    buildQuery(plan:SparqlQueryPlan):string { return serializeQueryPlan(plan); },
     buildTextSearch(text:string,value:string):SparqlTextSearchPlan {
       const tokens=text.match(/[\p{L}\p{N}_]+/gu)??[];
       const excerpt=buildTextExcerptPlan(value);

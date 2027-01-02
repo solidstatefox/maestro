@@ -5,7 +5,7 @@ const population = readFileSync(new URL('../src/lib/overview-population.ts', imp
 const overview = readFileSync(new URL('../src/canvas/tab/view/overview.tsx', import.meta.url), 'utf8');
 test('text-search coverage reuses compiled current FCT scope and its indexed predicate binding', () => {
   const fn = population.slice(population.indexOf('export function buildOverviewTextMatchCoverageQueries'));
-  assert.match(fn, /compileFctScopeToSparql\(cloneOverviewPopulationQuery\(liveXml, 1\)\)/);
+  assert.match(fn, /buildFctScopeSparql\(cloneOverviewPopulationQuery\(liveXml, 1\)\)/);
   assert.match(fn, /splitCompiledSelect\(compiled\.query\)/);
   assert.match(fn, /FILTER\(\?txtp1 = \?matchedPredicate\)/);
   assert.match(fn, /COUNT\(DISTINCT \$\{focus\}\)/);

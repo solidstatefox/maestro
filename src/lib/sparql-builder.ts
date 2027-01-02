@@ -151,7 +151,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
   if(plan.kind==="update"){
     const dataCount=Number(Boolean(plan.deleteData))+Number(Boolean(plan.insertData));
     const standard=Boolean(plan.delete||plan.insert), clear=Boolean(plan.clearGraph);
-    if(plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.from?.length||plan.limit!==undefined||plan.offset!==undefined||
+    if(plan.projections?.length||plan.groupBy?.length||plan.having||plan.extensions?.length||plan.orderBy?.length||plan.from?.length||plan.limit!==undefined||plan.offset!==undefined||
       Number(standard)+Number(dataCount>0)+Number(clear)!==1||dataCount>1||
       (dataCount>0&&(plan.where.length||standard||clear))||(clear&&(plan.where.length||standard||dataCount))||
       (standard&&!plan.where.length))

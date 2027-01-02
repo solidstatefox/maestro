@@ -1,3 +1,5 @@
+import { createSparqlBuilder } from "./sparql-builder";
+
 /** Version-gated, read-only node scoring for members returned by a fresh FCT
  * population projection. Newer bif: graph analytics are NOT synonymous with
  * the older Virtuoso SPARQL-BI language extensions. */
@@ -38,7 +40,7 @@ export function makeNodeAnalyticsQuery(input:{uris:string[];predicate:string;met
   // the user selected one. The verified server's BI range gates execution.
   // Preserve members with no matching links: a zero is an informative result,
   // unlike the old inner join which silently returned no rows.
-  if(input.metric==="degree") return `SELECT ?node (COUNT(DISTINCT ?other) AS ?score) WHERE { VALUES ?node { ${values} } OPTIONAL { ${connection} } } GROUP BY ?node ORDER BY DESC(?score) LIMIT 30`;
+  if(input.metric==="degree") return createSparqlBuilder().buildQuery({kind:"select",projections:["?node","(COUNT(DISTINCT ?other) AS ?score)"],where:[`VALUES ?node { ${values} }`,`OPTIONAL { ${connection} }`],groupBy:["?node"],orderBy:["DESC(?score)"],limit:30});
   const fn={degree_native:"degree_centrality",pagerank:"pagerank",betweenness:"betweenness",closeness:"closeness",eigenvector:"eigenvector",wcc:"wcc",scc:"scc",community:"community_id"}[input.metric];
   const option=input.metric==="betweenness"?", normalized 1":input.metric==="degree_native"?`, direction "${input.direction==="property"?"out":"in"}"`:"";
   // Native functions use the dataset default graph for their graph context;
@@ -47,7 +49,7 @@ export function makeNodeAnalyticsQuery(input:{uris:string[];predicate:string;met
   // The VALUES clause restricts returned scores to sampled FCT members.
   const dataset=input.graph?`FROM <${input.graph}> `:"";
   const nativeConnection=`${edge} FILTER(isIRI(?other))`;
-  return `PREFIX bif: <http://www.openlinksw.com/schemas/bif#> SELECT DISTINCT ?node ?score ${dataset}WHERE { VALUES ?node { ${values} } ${nativeConnection} ?node bif:${fn} ?score OPTION (edges (${input.direction === "property"?"?node, ?other":"?other, ?node"})${option}) . } ORDER BY DESC(?score) LIMIT ${input.metric === "wcc" || input.metric === "scc" || input.metric === "community" ? 120 : 30}`;
+  return createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?node","?score"],prefixes:[{prefix:"bif",iri:"http://www.openlinksw.com/schemas/bif#"}],from:input.graph?[`<${input.graph}>`]:[],where:[`VALUES ?node { ${values} }`,nativeConnection,`?node bif:${fn} ?score OPTION (edges (${input.direction === "property"?"?node, ?other":"?other, ?node"})${option}) .`],orderBy:["DESC(?score)"],limit:input.metric === "wcc" || input.metric === "scc" || input.metric === "community" ? 120 : 30});
 }
 
 type Binding={node?:{value?:string};score?:{value?:string}};

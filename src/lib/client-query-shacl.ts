@@ -102,19 +102,22 @@ async function prepareHistoryQueryRdf(ctx:PersonalContext,historyId:string,query
   const historyGraph=safe(`${resolveGraph(GRAPH.HISTORY, ctx.base)}`);
   // No legacy History conversion or fallback. Every new visit has an explicit
   // bookmark:recalls link and a structured query tree from the initial INSERT DATA.
-  const visits=await selectPersonal(`PREFIX vfct: <${VFCT}> PREFIX bookmark: <${BOOKMARK}>
-SELECT ?root ?xml WHERE { GRAPH ${historyGraph} {
-  ${safe(historyId)} a vfct:QueryHistoryVisit ; vfct:historyQueryXML ?xml ; bookmark:recalls ?root .
-} } LIMIT 2`,ctx,signal,"QueryContextValidation:History",undefined,undefined,undefined,undefined,operationClockId) as Row[];
+  const visitQuery=createSparqlBuilder().buildQuery({kind:"select",projections:["?root","?xml"],
+    prefixes:[{prefix:"vfct",iri:VFCT},{prefix:"bookmark",iri:BOOKMARK}],
+    where:[`GRAPH ${historyGraph} { ${safe(historyId)} a vfct:QueryHistoryVisit ; vfct:historyQueryXML ?xml ; bookmark:recalls ?root . }`],limit:2});
+  const visits=await selectPersonal(visitQuery,ctx,signal,"QueryContextValidation:History",undefined,undefined,undefined,undefined,operationClockId) as Row[];
   if(visits.length!==1 || !visits[0].root?.value || !visits[0].xml?.value)
     throw new Error("Current History visit is missing its structured query RDF; legacy XML-only visits are unsupported.");
   const root=visits[0].root.value;safe(root);
   // A stale visit from a previous live query must never validate the new one.
   if(visits[0].xml.value.trim()!==queryXml.trim()) throw new Error("History visit does not match the current live FCT query.");
-  const dataRows=await selectPersonal(`PREFIX vfct: <${VFCT}> PREFIX bookmark: <${BOOKMARK}> SELECT ?s ?p ?o WHERE { GRAPH ${historyGraph} {
-    ${safe(historyId)} bookmark:recalls ${safe(root)} .
-    ${safe(root)} (vfct:child|vfct:attribute)* ?s . ?s ?p ?o .
-  } } LIMIT 10001`, ctx,signal,"QueryContextValidation:Data",undefined,undefined,undefined,undefined,operationClockId) as Row[];
+  const dataQuery=createSparqlBuilder().buildQuery({kind:"select",projections:["?s","?p","?o"],
+    prefixes:[{prefix:"vfct",iri:VFCT},{prefix:"bookmark",iri:BOOKMARK}],
+    where:[`GRAPH ${historyGraph} {
+      ${safe(historyId)} bookmark:recalls ${safe(root)} .
+      ${safe(root)} (vfct:child|vfct:attribute)* ?s . ?s ?p ?o .
+    }`],limit:10001});
+  const dataRows=await selectPersonal(dataQuery,ctx,signal,"QueryContextValidation:Data",undefined,undefined,undefined,undefined,operationClockId) as Row[];
   if (!dataRows.length || dataRows.length >=10001) throw new Error("History query RDF is empty or incomplete.");
   const data:Triple[]=dataRows.filter(row=>row.s?.value && row.p?.value && row.o?.value!==undefined).map(row=>({
     subject:row.s.value!, predicate:row.p.value!, object:row.o.value!, type:row.o.type??"literal",datatype:row.o.datatype,lang:row.o["xml:lang"] }));
@@ -124,32 +127,27 @@ SELECT ?root ?xml WHERE { GRAPH ${historyGraph} {
 async function discoverProvidersForPreparedQuery(prepared:PreparedHistoryQueryRdf,signal:AbortSignal,operationClockId?:string):Promise<{queryProviders:string[];providerErrors:string[]}>{
  const{ctx,root,data}=prepared;const loadedShapes=new Map<string,ShapeRead>();const historyGraph=safe(`${resolveGraph(GRAPH.HISTORY,ctx.base)}`);
   const policyGraph=safe(resolveGraph(GRAPH.SHACL_POLICIES,ctx.base));
-  const providerRows=await selectPersonal(`PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX vfct: <${VFCT}>
-SELECT ?provider ?shape (MAX(?envelopeFlag) AS ?envelope) WHERE {
- GRAPH ${policyGraph} { ?provider a mui:Provider ; mui:accepts ?shape . }
- {
-   GRAPH ${policyGraph} {
-     ?shape a mui:InputShape ; sh:property/sh:path ?contextPath .
-     VALUES ?contextPath { mui:query mui:focus }
-   }
-   VALUES ?envelopeFlag { 1 }
- } UNION {
-   {
-     { GRAPH ${policyGraph} { ?shape sh:targetClass vfct:query . } }
-     UNION { GRAPH ${policyGraph} { ?shape sh:class vfct:query . } }
-     UNION { GRAPH ${policyGraph} { ?shape sh:targetNode ${safe(root)} . } }
-     UNION {
-       GRAPH ${policyGraph} { ?shape sh:targetSubjectsOf ?p . }
-       GRAPH ${historyGraph} { ${safe(root)} ?p ?o . }
-     }
-     UNION {
-       GRAPH ${policyGraph} { ?shape sh:targetObjectsOf ?p . }
-       GRAPH ${historyGraph} { ?s ?p ${safe(root)} . }
-     }
-   }
-   VALUES ?envelopeFlag { 0 }
- }
-} GROUP BY ?provider ?shape ORDER BY ?provider ?shape LIMIT 101`,ctx,signal,"QueryContextValidation:Providers",undefined,undefined,undefined,undefined,operationClockId);
+  const providerQuery=createSparqlBuilder().buildQuery({kind:"select",
+    projections:["?provider","?shape","(MAX(?envelopeFlag) AS ?envelope)"],
+    prefixes:[{prefix:"sh",iri:SH},{prefix:"mui",iri:MUI},{prefix:"vfct",iri:VFCT}],
+    where:[
+      `GRAPH ${policyGraph} { ?provider a mui:Provider ; mui:accepts ?shape . }`,
+      `{
+        { GRAPH ${policyGraph} { ?shape a mui:InputShape ; sh:property/sh:path ?contextPath . } VALUES ?contextPath { mui:query mui:focus } VALUES ?envelopeFlag { 1 } }
+        UNION
+        {
+          {
+            { GRAPH ${policyGraph} { ?shape sh:targetClass vfct:query . } }
+            UNION { GRAPH ${policyGraph} { ?shape sh:class vfct:query . } }
+            UNION { GRAPH ${policyGraph} { ?shape sh:targetNode ${safe(root)} . } }
+            UNION { GRAPH ${policyGraph} { ?shape sh:targetSubjectsOf ?p . } GRAPH ${historyGraph} { ${safe(root)} ?p ?o . } }
+            UNION { GRAPH ${policyGraph} { ?shape sh:targetObjectsOf ?p . } GRAPH ${historyGraph} { ?s ?p ${safe(root)} . } }
+          }
+          VALUES ?envelopeFlag { 0 }
+        }
+      }`,
+    ],groupBy:["?provider","?shape"],orderBy:["?provider","?shape"],limit:101});
+  const providerRows=await selectPersonal(providerQuery,ctx,signal,"QueryContextValidation:Providers",undefined,undefined,undefined,undefined,operationClockId);
   if(providerRows.length>=101) throw new Error("More than 100 query-target providers; discovery incomplete.");
   const matches:string[]=[];
   const providerErrors:string[]=[];
@@ -206,17 +204,18 @@ export async function validateCurrentHistoryQuery(historyId:string,queryXml:stri
  const{root,data}=prepared;const historyGraph=safe(`${resolveGraph(GRAPH.HISTORY,ctx.base)}`);
   // Find standard SHACL Core targets for the QUERY root (not just result URIs).
   // This is separate from provider input shapes, which are evaluated *after*.
-  const targetQuery=`PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX vfct: <${VFCT}>
-SELECT DISTINCT ?shape WHERE { GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}> {
- ?shape a sh:NodeShape .
- FILTER NOT EXISTS { ?provider mui:accepts ?shape }
- FILTER(
-   EXISTS { ?shape sh:targetNode ${safe(root)} } ||
-   EXISTS { ?shape sh:targetClass vfct:query } ||
-   EXISTS { ?shape sh:targetSubjectsOf ?p . GRAPH ${historyGraph} { ${safe(root)} ?p ?o } } ||
-   EXISTS { ?shape sh:targetObjectsOf ?p . GRAPH ${historyGraph} { ?s ?p ${safe(root)} } }
- )
-} } ORDER BY ?shape LIMIT 101`;
+  const targetQuery=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?shape"],
+    prefixes:[{prefix:"sh",iri:SH},{prefix:"mui",iri:MUI},{prefix:"vfct",iri:VFCT}],
+    where:[`GRAPH <${resolveGraph(GRAPH.SHACL_POLICIES,ctx.base)}> {
+      ?shape a sh:NodeShape .
+      FILTER NOT EXISTS { ?provider mui:accepts ?shape }
+      FILTER(
+        EXISTS { ?shape sh:targetNode ${safe(root)} } ||
+        EXISTS { ?shape sh:targetClass vfct:query } ||
+        EXISTS { ?shape sh:targetSubjectsOf ?p . GRAPH ${historyGraph} { ${safe(root)} ?p ?o } } ||
+        EXISTS { ?shape sh:targetObjectsOf ?p . GRAPH ${historyGraph} { ?s ?p ${safe(root)} } }
+      )
+    }`],orderBy:["?shape"],limit:101});
   const targets=await getOrLoadPolicyRegistry("query",base,"query-target-shapes",sharedSignal=>selectPersonal(targetQuery,ctx,sharedSignal,"QueryContextValidation:Targets",undefined,undefined,undefined,undefined,operationClockId),signal);
   if(targets.length>=101) throw new Error("Too many query-context SHACL shapes; discovery incomplete.");
   if(!targets.length) throw new Error("No SHACL shape targets the current History query RDF. Seed the query-context shape.");

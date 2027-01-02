@@ -3229,9 +3229,12 @@ export type SparqlJsonResults = { head?: { vars?: string[] }; results?: { bindin
 /** @deprecated Use buildFctSparql or a query-family builder. */
 export const compileFctXmlToSparql = buildFctSparql;
 
-export function compileFctScopeToSparql(xml:string,serverProfile?:GraphServerCompilerProfile):CompiledFctQuery {
+export function buildFctScopeSparql(xml:string,serverProfile?:GraphServerCompilerProfile):CompiledFctQuery {
   return buildFctSparql(xml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,undefined,true,false,undefined,false,serverProfile);
 }
+
+/** @deprecated Use buildFctScopeSparql. */
+export const compileFctScopeToSparql = buildFctScopeSparql;
 
 /** Diagnostic-only alternative; never selected automatically by a live FCT request. */
 export function compilePopulationFirstFacetBenchmark(xml:string):CompiledFctQuery {

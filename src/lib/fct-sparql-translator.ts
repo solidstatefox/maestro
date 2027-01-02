@@ -1328,7 +1328,7 @@ function compilePredicateSynset(input: {
   // Exact two-operand requests use ungrouped aggregates, so even empty
   // intersections return one explicit evidence row. Existing ranked requests
   // keep their optimized one-to-many joins.
-  const pairBudget=pair?buildSelectQuery({directives,projections:[as(num(1),"candidates"),as(binary("+",e(v("candidatePairs")),e(v("referencePairs"))),"pairs")],where:[headSizes(pair,"candidatePairs"),headSizes(ref,"referencePairs")]}, iriContext):undefined;
+  const pairBudget=pair?buildSelectQuery({directives,projections:[as(num(1),"candidates"),as(binary("+",e(v("candidatePairs")),e(v("referencePairs"))),"pairs")],where:[headSizes(pair,"candidatePairs"),headSizes(ref,"referencePairs")]}, iriContext, serverProfile):undefined;
   if (algorithm==="relation-agreement" && pair && pairCandidate) {
     const common=sub([count("common"),count("agreeingSubjects",parent)],[headPairs(pair,[edge(ref)])]);
     const shared=sub([count("sharedSubjects",parent)],[distinct([parent],scope([edge(ref),edge(pair,v("synOtherObject"))]))]);
@@ -2062,7 +2062,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         {kind:"raw-pattern",value:validated.block.replace(/\?output\b/g,"?previewOutput")},
         {kind:"filter",expression:binary("&&",{kind:"function",name:"BOUND",args:[termExpr(previewInput)]},{kind:"function",name:"BOUND",args:[termExpr(previewOutput)]})},
       ];
-      const query=buildSelectQuery({directives,distinct:false,projections:[{expression:termExpr(previewInput),as:previewInput},{expression:termExpr(previewOutput),as:previewOutput}],where:previewWhere,limit:1,preserveScopeBindings:true},iriContext);
+      const query=buildSelectQuery({directives,distinct:false,projections:[{expression:termExpr(previewInput),as:previewInput},{expression:termExpr(previewOutput),as:previewOutput}],where:previewWhere,limit:1,preserveScopeBindings:true},iriContext,serverProfile);
       return {query,view,limit:1,offset:0,timeoutMs,target:serializeTerm(target,iriContext),graphOnly:false,countOnly:false,statusBindings:state.statusBindings};
     }
     if(observation.previewExpression && observation.previewInputExpression){
@@ -2088,7 +2088,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         {expression:termExpr(previewInput),as:previewInput},
         {expression:termExpr(previewOutput),as:previewOutput},
       ];
-      const query=buildSelectQuery({directives,distinct:false,projections,where:previewWhere,limit:1,preserveScopeBindings:true},iriContext);
+      const query=buildSelectQuery({directives,distinct:false,projections,where:previewWhere,limit:1,preserveScopeBindings:true},iriContext,serverProfile);
       return {query,view,limit:1,offset:0,timeoutMs,target:serializeTerm(target,iriContext),graphOnly:false,countOnly:false,statusBindings:state.statusBindings};
     }
     const projections:SparqlProjection[]=[
@@ -2098,7 +2098,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       {expression:termExpr(related),as:variable("obsValue")},
       ...(references.length===1 ? [{expression:termExpr(variable(references[0])),as:variable("obsInput")}] : []),
     ];
-    const query=buildSelectQuery({directives,distinct:true,projections,where:observationWhere,limit:2501,preserveScopeBindings:true},iriContext);
+    const query=buildSelectQuery({directives,distinct:true,projections,where:observationWhere,limit:2501,preserveScopeBindings:true},iriContext,serverProfile);
     return {query,
       view,limit:2501,offset:0,timeoutMs,target:serializeTerm(target, iriContext),graphOnly:false,countOnly:false,statusBindings:state.statusBindings};
   }

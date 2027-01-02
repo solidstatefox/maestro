@@ -58,29 +58,36 @@ export function createRootUriAutocompleteQuery(
         ?moreSpecificType <${RDFS_SUBCLASS}>+ ?type .`;
   const subClasses = scope ? `GRAPH <${scope}> { ${subClassTriples} }` : subClassTriples;
   const allowed = properties.map(uri => `<${uri}>`).join(", ");
-  const rankOrder = builder.buildResourceRank("?uri").kind === "virtuoso-long-iri-rank"
-    ? "DESC (<LONG::IRI_RANK> (?uri))" : "ASC(STR(?uri))";
-  const prologue = useBif ? "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\n" : "";
-  return `${prologue}SELECT ?uri ?label ?type WHERE {
-    {
-      SELECT ?uri (SAMPLE(?matchedLabel) AS ?label) WHERE {
-        ${candidate}
-        FILTER(?matchedPredicate IN (${allowed}))
-        FILTER(isIRI(?uri) && isLiteral(?matchedLabel))
-        FILTER(LCASE(STR(?matchedLabel)) = ${JSON.stringify(text.toLowerCase())})
-      }
-      GROUP BY ?uri
-      ORDER BY ${rankOrder} ASC(STR(?uri))
-      LIMIT ${limit}
-    }
-    OPTIONAL {
-      ${types}
-      FILTER(isIRI(?type))
-      FILTER NOT EXISTS {
-        ${subClasses}
-        FILTER(?moreSpecificType != ?type)
-      }
-    }
-  }
-  ORDER BY ${rankOrder} ASC(STR(?uri)) ASC(STR(?type))`;
+  const resourceRank=builder.buildResourceRank("?uri");
+  const rankOrders=resourceRank.kind==="virtuoso-long-iri-rank"
+    ? builder.buildOrderByClause([
+        {expression:"?uri",direction:"DESC",resourceRank:true},
+        {expression:"STR(?uri)",direction:"ASC"},
+      ]).map(order=>\`\${order.direction}(\${order.expression})\`)
+    : ["ASC(STR(?uri))"];
+  const innerQuery=builder.buildQuery({
+    kind:"select",
+    projections:["?uri","(SAMPLE(?matchedLabel) AS ?label)"],
+    where:[
+      candidate,
+      \`FILTER(?matchedPredicate IN (\${allowed}))\`,
+      "FILTER(isIRI(?uri) && isLiteral(?matchedLabel))",
+      \`FILTER(LCASE(STR(?matchedLabel)) = \${JSON.stringify(text.toLowerCase())})\`,
+    ],
+    groupBy:["?uri"],
+    orderBy:rankOrders,
+    limit,
+  });
+  const classEnrichment=[
+    types,
+    "FILTER(isIRI(?type))",
+    \`FILTER NOT EXISTS { \${subClasses} FILTER(?moreSpecificType != ?type) }\`,
+  ].join("\n");
+  return builder.buildQuery({
+    kind:"select",
+    projections:["?uri","?label","?type"],
+    where:[\`{ \${innerQuery} }\`,\`OPTIONAL {\n\${classEnrichment}\n}\`],
+    orderBy:[...rankOrders,"ASC(STR(?type))"],
+    prefixes:useBif?[{prefix:"bif",iri:"http://www.openlinksw.com/schemas/bif#"}]:[],
+  });
 }

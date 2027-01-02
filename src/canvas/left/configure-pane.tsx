@@ -36,7 +36,7 @@ import { LeftWidgetButtonTray } from "@/components/ui/left-widget-button-tray";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { serializeFctQuery } from "@/lib/fct-query-api";
-import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { buildFctSparql } from "@/lib/fct-sparql-translator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 import { Bot, SquarePlus, SquareX, SquareCheck, Split, Code } from "lucide-react";
@@ -77,7 +77,7 @@ export function configureInspectorTabs(tree: FctQueryTree, valuesXml: string, di
   const compiled = {
     key: `configure:${direction}:${valuesXml}`,
     resolve: () => {
-      try { return compileFctXmlToSparql(valuesXml).query; }
+      try { return buildFctSparql(valuesXml).query; }
       catch (error) { return `# Compilation failed: ${error instanceof Error ? error.message : String(error)}`; }
     },
   };

@@ -53,7 +53,7 @@ const translator = bundle('src/lib/fct-sparql-translator.ts', {
   './graph-address-mode': {ALL_GRAPHS:'$ALL$'},
 });
 const xml = attrs => `<query addr="urn:graph@https://example.org/sparql"><value datatype="uri">urn:curator</value><view type="describe" ${attrs}/></query>`;
-const expanded = translator.compileFctXmlToSparql(xml('expand="bnodes" incoming="yes" depth="5" limit="5000"'));
+const expanded = translator.buildFctSparql(xml('expand="bnodes" incoming="yes" depth="5" limit="5000"'));
 assert.equal(expanded.describeExpanded, true);
 assert.equal(expanded.describeMaxTriples, 5000);
 assert.match(expanded.query, /SELECT DISTINCT \?s\s+\?p\s+\?o/);
@@ -63,12 +63,12 @@ assert.match(expanded.query, /LIMIT 5001$/);
 assert.match(expanded.query, /BIND\(\?s1 AS \?o\)/);
 assert.match(expanded.query, /isBlank\(/);
 assert.doesNotMatch(expanded.query, /DESCRIBE \?s1/);
-const direct = translator.compileFctXmlToSparql(xml('limit="30"'));
+const direct = translator.buildFctSparql(xml('limit="30"'));
 assert.equal(direct.describeExpanded, false);
 assert.match(direct.query, /^DESCRIBE \?s1/);
 for(const invalid of ['expand="bnodes" limit="5001"','expand="bnodes" depth="9"','expand="bnodes" offset="1"','expand="bnodes" incoming="true"']) {
-  assert.throws(() => translator.compileFctXmlToSparql(xml(invalid)), /Expanded FCT|FCT describe|describe\/@/);
+  assert.throws(() => translator.buildFctSparql(xml(invalid)), /Expanded FCT|FCT describe|describe\/@/);
 }
-assert.throws(() => translator.compileFctXmlToSparql('<query addr="urn:g@https://example.org/sparql"><view type="describe" expand="bnodes"/></query>'), /explicit root/);
+assert.throws(() => translator.buildFctSparql('<query addr="urn:g@https://example.org/sparql"><view type="describe" expand="bnodes"/></query>'), /explicit root/);
 console.log('FCT bounded bnode DESCRIBE checks passed.');
 if (process.env.MAESTRO_DUMP_SPARQL) console.log(expanded.query);

@@ -3,6 +3,7 @@
  * process only forwards requested bytes; it never parses RDF or writes data. */
 import { Parser } from "n3";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
+import { createSparqlBuilder } from "./sparql-builder";
 
 type Term={termType:"NamedNode"|"BlankNode"|"Literal";value:string;language?:string;datatype?:{value:string}};
 export type ClientRdfTriple={subject:Term;predicate:Term;object:Term};
@@ -125,7 +126,7 @@ const escapedLiteral=(t:Term)=>{
 export function clientRdfInsert(graph:string,triples:ClientRdfTriple[]):string{
   const blank=createBlankNodeLabelAllocator("rdf");
   const term=(t:Term)=>t.termType==="BlankNode"?`_:${blank(t.value)}`:t.termType==="Literal"?escapedLiteral(t):escapedIri(t.value);
-  return `INSERT DATA { GRAPH ${escapedIri(graph)} { ${triples.map(t=>`${term(t.subject)} ${term(t.predicate)} ${term(t.object)} .`).join("\n")} } }`;
+  return createSparqlBuilder().buildQuery({kind:"update",insertData:`GRAPH ${escapedIri(graph)} { ${triples.map(t=>`${term(t.subject)} ${term(t.predicate)} ${term(t.object)} .`).join("\n")} }`,where:[]});
 }
 
 /** Build sequential INSERT DATA requests of at most 1,000 triples. Blank

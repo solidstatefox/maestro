@@ -9,6 +9,7 @@ import type { FctQueryTree } from "../src/lib/fct-query";
 import { buildRecordServiceDiscoveryQueries } from "../src/lib/record-service-discovery-query";
 import { bootstrapMarkerUpdate, catalogDrop, catalogSelect, graphCountSelect } from "../src/lib/personal-graph-index";
 import { SYNSET_VERSION_QUERY } from "../src/lib/predicate-synset";
+import { clientRdfInsert } from "../src/lib/client-rdf-ingest";
 
 const endpoint="https://example.test/sparql";
 const compilerProfile={
@@ -67,6 +68,8 @@ test("remaining generated query families compose through the shared builder",()=
   const target=base+"/graph";
   assert.match(catalogSelect(base),/^SELECT/);
   assert.match(bootstrapMarkerUpdate(base),/^INSERT DATA/);
+  const inserted=clientRdfInsert(target,[{subject:{termType:"NamedNode",value:target+"/s"},predicate:{termType:"NamedNode",value:"https://example.test/p"},object:{termType:"Literal",value:"x",datatype:{value:"http://www.w3.org/2001/XMLSchema#string"}}}]);
+  assert.match(inserted,/^INSERT DATA/);
   assert.match(catalogDrop(base,target),/^DELETE \{/);
   assert.match(graphCountSelect(base,target),/^SELECT/);
 });
@@ -77,7 +80,7 @@ test("application-generated query modules no longer serialize whole SPARQL docum
     "src/lib/client-kinds.ts","src/lib/record-service-discovery-query.ts","src/lib/status-machine-sparql.ts",
     "src/lib/overview-population.ts","src/lib/provider-population-probe.ts","src/lib/client-status-reads.ts",
     "src/lib/paged-rdf-archive.ts","src/lib/personal-graph-index.ts","src/lib/approval-update.ts",
-    "src/lib/server-metadata.ts","src/lib/predicate-synset.ts","src/lib/client-otc-runner.ts",
+    "src/lib/server-metadata.ts","src/lib/predicate-synset.ts","src/lib/client-otc-runner.ts","src/lib/client-rdf-ingest.ts",
   ];
   for(const path of modules){
     const source=readFileSync(path,"utf8");

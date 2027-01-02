@@ -102,7 +102,7 @@ export async function measureStatisticsWithFallback(select:(q:string,onIncomplet
   signal.throwIfAborted();if(!partialMessage)return {statistics:parseGraphStatistics(rows),errors,measured:[...graphStatisticKeys]};
   incomplete=true;errors.push(`Combined statistics: ${partialMessage}`);
   if(rows.length===1)for(const [key,v] of statisticAggregates){const n=countValue(rows[0]?.[v]);if(n!==undefined){statistics[key]=n;provisional.push(key);}}
- }catch(e){signal.throwIfAborted();if(!/^(?:Personal SPARQL query returned an incomplete result\\.|Graph Manager public SPARQL HTTP \\d+: incomplete response\\.)/.test(message(e)))throw e;incomplete=true;errors.push(`Combined statistics: ${message(e)}`);}
+ }catch(e){signal.throwIfAborted();if(!/^(?:Personal SPARQL query returned an incomplete result\.|Graph Manager public SPARQL HTTP \d+: incomplete response\.)/.test(message(e)))throw e;incomplete=true;errors.push(`Combined statistics: ${message(e)}`);}
  for(const [key,v,expr] of statisticAggregates){
   signal.throwIfAborted();
   try{

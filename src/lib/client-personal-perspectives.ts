@@ -11,6 +11,7 @@ import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -41,11 +42,10 @@ async function acceptedPerspectiveClasses(
     const parents = new Set<string>();
     for (let index = 0; index < frontier.length; index += 100) {
       const batch = frontier.slice(index, index + 100);
-      const rows = await selectPersonal(`PREFIX rdfs: <${RDFS}>
-        SELECT DISTINCT ?child ?parent WHERE {
-          VALUES ?child { ${batch.map(uri => `<${uri}>`).join(" ")} }
-          GRAPH <${ontology}> { ?child rdfs:subClassOf ?parent }
-        } LIMIT 1001`, ctx, signal,"urn:maestro:component:view-discover");
+      const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?child","?parent"],
+        prefixes:[{prefix:"rdfs",iri:RDFS}],
+        where:[`VALUES ?child { ${batch.map(uri => `<${uri}>`).join(" ")} }`,`GRAPH <${ontology}> { ?child rdfs:subClassOf ?parent }`],limit:1001});
+      const rows=await selectPersonal(query,ctx,signal,"urn:maestro:component:view-discover");
       if (rows.length >= 1001)
         throw new Error("Personal ontology subclass expansion was truncated; cannot safely discover Perspectives.");
       for (const row of rows) {
@@ -76,17 +76,20 @@ export async function discoverClientPerspectives(classes: string[], signal?: Abo
     const acceptedIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,ontology,[...requested].sort()]);
     const accepted = requested.length ? await getOrLoadPolicyRegistry("query",acceptedIdentity,"accepted-perspective-classes",
       sharedSignal => acceptedPerspectiveClasses(ctx,ontology,requested,sharedSignal),sharedSignal) : [];
-    return selectPersonal(`PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-    SELECT DISTINCT ?provider ?kind ?label ?stylesheet WHERE {
-      GRAPH <${shapes}> {
-        ?provider a mui:Provider ; mui:perspectiveKind ?kind ; mui:widget ?template ; mui:accepts ?input .
-        ?template a mui:PerspectiveWidget ; (mui:templateContent|rdf:value) ?stylesheet .
-        OPTIONAL { ?input <${SH}class> ?target }
-        OPTIONAL { ?provider rdfs:label ?label }
-      }
-      FILTER(${accepted.length ? `?target IN (${accepted.map(uri=>`<${uri}>`).join(", ")})` : "false"}
-        ${additional.length ? ` || ?provider IN (${additional.map(uri=>`<${uri}>`).join(", ")})` : ""})
-    } ORDER BY ?label LIMIT 20`,ctx,sharedSignal,"urn:maestro:component:view-discover");
+    const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,
+      projections:["?provider","?kind","?label","?stylesheet"],
+      prefixes:[{prefix:"mui",iri:MUI},{prefix:"rdf",iri:RDF},{prefix:"rdfs",iri:RDFS}],
+      where:[
+        `GRAPH <${shapes}> {
+          ?provider a mui:Provider ; mui:perspectiveKind ?kind ; mui:widget ?template ; mui:accepts ?input .
+          ?template a mui:PerspectiveWidget ; (mui:templateContent|rdf:value) ?stylesheet .
+          OPTIONAL { ?input <${SH}class> ?target }
+          OPTIONAL { ?provider rdfs:label ?label }
+        }`,
+        `FILTER(${accepted.length ? `?target IN (${accepted.map(uri=>`<${uri}>`).join(", ")})` : "false"}
+          ${additional.length ? ` || ?provider IN (${additional.map(uri=>`<${uri}>`).join(", ")})` : ""})`,
+      ],orderBy:["?label"],limit:20});
+    return selectPersonal(query,ctx,sharedSignal,"urn:maestro:component:view-discover");
   },signal,"providers");
   const possible = [...new Map(rows.map(row => ({
     uri: row.provider?.value ?? "", kind: row.kind?.value ?? "",
@@ -123,14 +126,14 @@ export async function discoverMatchedClientPerspectives(
     const acceptedIdentity = JSON.stringify([personalShaclCacheScope(ctx),ctx.base,ontology,[...requested].sort()]);
     const accepted = requested.length ? await getOrLoadPolicyRegistry("query",acceptedIdentity,"accepted-perspective-classes",
       sharedSignal => acceptedPerspectiveClasses(ctx,ontology,requested,sharedSignal),sharedSignal) : [];
-    const candidates = requested.length ? await selectPersonal(`PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-    SELECT DISTINCT ?provider ?kind ?target ?stylesheet WHERE { GRAPH <${shapes}> {
-      ?provider a mui:Provider ; mui:perspectiveKind ?kind ; mui:widget ?template ; mui:accepts ?input .
-      ?input <${SH}class> ?target .
-      ?template a mui:PerspectiveWidget ; (mui:templateContent|rdf:value) ?stylesheet .
-    }
-    FILTER(?target IN (${accepted.map(uri => `<${uri}>`).join(", ")}))
-    } LIMIT 100`,ctx,sharedSignal,"urn:maestro:component:view-discover") : [];
+    const candidates = requested.length ? await selectPersonal(createSparqlBuilder().buildQuery({kind:"select",distinct:true,
+      projections:["?provider","?kind","?target","?stylesheet"],
+      prefixes:[{prefix:"mui",iri:MUI},{prefix:"rdf",iri:RDF},{prefix:"rdfs",iri:RDFS}],
+      where:[`GRAPH <${shapes}> {
+        ?provider a mui:Provider ; mui:perspectiveKind ?kind ; mui:widget ?template ; mui:accepts ?input .
+        ?input <${SH}class> ?target .
+        ?template a mui:PerspectiveWidget ; (mui:templateContent|rdf:value) ?stylesheet .
+      }`,`FILTER(?target IN (${accepted.map(uri => `<${uri}>`).join(", ")}))`],limit:100}),ctx,sharedSignal,"urn:maestro:component:view-discover") : [];
     return candidates.map(row=>({
       uri:row.provider?.value??"",kind:row.kind?.value??"",target:row.target?.value??"",stylesheet:row.stylesheet?.value??"",
     })).filter(item=>safe(item.uri)&&safe(item.target)&&(item.kind==="bookmarks"||item.kind==="history")&&
@@ -155,10 +158,11 @@ export async function discoverMatchedClientPerspectives(
           // is needed on the remote server either.
           const providerValues = [...new Set(providers.map(item=>`<${item.uri}>`))].join(" ");
           const pattern = `<${record}> a ?recordClass .`;
-          const query = `SELECT DISTINCT ?provider WHERE {
-            VALUES ?provider { ${providerValues} }
-            ${validGraph ? `GRAPH <${graph}> { ${pattern} }` : pattern}
-            FILTER(?recordClass IN (${requested.map(uri => `<${uri}>`).join(", ")})) }`;
+          const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?provider"],where:[
+            `VALUES ?provider { ${providerValues} }`,
+            validGraph ? `GRAPH <${graph}> { ${pattern} }` : pattern,
+            `FILTER(?recordClass IN (${requested.map(uri => `<${uri}>`).join(", ")}))`,
+          ]});
           const response=await maestroQueryFetch("/proxy/api/sparql",{method:"POST",credentials:"same-origin",cache:"no-store",signal,
             headers:{"x-maestro-view-tab": "view", "x-maestro-view-ribbon": `perspectives:${selectedPerspectiveUri || "default"}`, "Content-Type":"application/json","x-maestro-debug-source":"urn:maestro:component:view-discover","x-maestro-debug-component":"view-perspectives:record-match"},body:JSON.stringify({addr:address,query})});
           if(response.ok){

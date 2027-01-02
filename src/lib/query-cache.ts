@@ -1,3 +1,4 @@
+import { hasTlsException } from "./tls-exception-server";
 import { createHash } from "node:crypto";
 
 type CacheEntry = { value: unknown; storedAt: number; sizeBytes: number };
@@ -61,7 +62,9 @@ function removeExpiredEntries(cache: Map<string, CacheEntry>, now = Date.now()):
 
 /** Hash endpoint plus exact query/response-affecting options; results never cross endpoints. */
 export function queryCacheKey(kind: string, endpoint: string, query: string): string {
+  // Results fetched under a certificate exception are cached apart from verified ones.
   return createHash("sha256")
+    .update(hasTlsException(endpoint) ? "tls-exception:" : "")
     .update(`maestro-cache-v4\\u0000${kind}\\u0000${endpoint}\\u0000${query}`)
     .digest("hex");
 }

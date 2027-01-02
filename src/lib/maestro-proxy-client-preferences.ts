@@ -3,6 +3,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { withTlsExceptions } from "./tls-exception-server";
 import { DEFAULT_MAESTRO_CONCURRENCY, type MaestroConcurrency } from "./maestro-concurrency";
 
 export const MAESTRO_CLIENT_COOKIE = "maestro_proxy_client";
@@ -16,7 +17,7 @@ export function clientFromRequest(request: Request): string | null {
 }
 export function newProxyClientId(): string { return randomUUID(); }
 export function withProxyClient<T>(request: Request, execute: () => T): T {
-  return context.run(clientFromRequest(request) ?? "anonymous", execute);
+  return context.run(clientFromRequest(request) ?? "anonymous", () => withTlsExceptions(request, execute));
 }
 export function currentProxyClient(): string { return context.getStore() ?? "anonymous"; }
 export function saveProxyClientPreferences(id: string, value: MaestroConcurrency): void {

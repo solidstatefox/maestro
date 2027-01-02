@@ -1,4 +1,5 @@
 "use client";
+import { isTlsCertificateError, requestTlsException } from "@/lib/graph-server-tls-state";
 import { ErrorDetails } from "@/components/ui/error-details";
 
 import { PersonalWidgetQueryListener } from "@/canvas/left/filter";
@@ -754,6 +755,7 @@ export function MaestroWorkspace() {
       <AppLifecycleDiagnostics registry={workspace.appLifecycle} access={workspace.accessController} operations={workspace.operationsController} providerCatalog={workspace.providerCatalogController} />
       {endpointHealthToast && <div role="status" className="fixed bottom-5 right-5 z-[200] flex w-[min(28rem,calc(100vw-2.5rem))] max-h-[80vh] items-start gap-2 overflow-y-auto rounded-md border bg-popover px-3 py-2 text-popover-foreground shadow-md">
         <div className="min-w-0 flex-1"><div className="text-xs font-medium">{workspace.accessCapabilities.proxyTransport === "unavailable" ? "Maestro proxy unavailable" : "Graph server health check failed"}</div><div className="whitespace-pre-wrap [overflow-wrap:anywhere] text-xs text-muted-foreground">{endpointHealthToast.message}</div></div>
+        {isTlsCertificateError(endpointHealthToast.message) && <button type="button" className="shrink-0 rounded-md border border-destructive px-3 py-1.5 text-sm font-medium text-destructive hover:bg-destructive/10" onClick={() => requestTlsException(endpointHealthToast.message)}>Allow anyway...</button>}
         <button type="button" className="shrink-0 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent disabled:opacity-50" disabled={isRefreshingFailedEndpoint} onClick={() => void refreshFailedEndpointAndRetry()}>{isRefreshingFailedEndpoint ? "Refreshing…" : "Refresh"}</button>
         <button type="button" className="shrink-0 text-muted-foreground hover:text-foreground" aria-label="Dismiss health check error" onClick={() => setEndpointHealthToast(null)}>×</button>
       </div>}

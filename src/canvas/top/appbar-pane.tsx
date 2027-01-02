@@ -9,6 +9,7 @@ import { ElapsedStatus } from "@/components/ui/elapsed-status";
 import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
 import { UI_COMPONENT } from "@/lib/maestro-ui-component-ids";
 
+import { GraphServerTlsBadge, GraphServerTlsGuard } from "@/components/ui/graph-server-tls";
 import { EndpointStatusIcon, endpointCooldownColor, endpointHealthDetails } from "@/canvas/top/appbar";
 
 import maestroLanguages from "@/data/maestro-languages.json";
@@ -800,6 +801,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                       >
                         <span title={displayedEndpointChecking ? "Checking current FCT graph server…" : endpointHealthDetails(displayedEndpointStatus)}>{displayedEndpointChecking ? <LoaderCircle aria-label="Checking graph server" className="size-4 shrink-0 animate-spin text-muted-foreground" /> : <EndpointStatusIcon status={displayedEndpointStatus} />}</span>
                         <span className="min-w-0 truncate whitespace-nowrap">{displayedEndpointLabel}</span>
+                        <GraphServerTlsBadge url={fctEndpoints.find(item => item.id === displayedEndpointId)?.url ?? ""} />
                         <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
                       </button></DropdownMenuTrigger>
                       <DropdownMenuContent align="start" className="z-50 w-max min-w-max max-w-[calc(100vw-2rem)]">
@@ -830,6 +832,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                                 <EndpointStatusIcon status={status} />
                                 <span className="min-w-0 flex-1 whitespace-nowrap">{endpoint.label}</span>
                                 {cooldownText ? <span className="shrink-0 text-xs font-medium" style={{ color: endpointCooldownColor(status) }}>{cooldownText}</span> : null}
+                                <GraphServerTlsBadge url={endpoint.url} />
                                 <span className="shrink-0 text-xs text-muted-foreground">{statusText}</span>
                                 {endpoint.id === displayedEndpointId ? <Check className="size-3.5 shrink-0" aria-label="Selected" /> : null}
                               </DropdownMenuItem>;
@@ -837,7 +840,7 @@ export function AppBarSection({ workspace }: { workspace: AppBarWorkspace }) {
                           </Fragment>
                         ))}
                       </DropdownMenuContent>
-                    </DropdownMenu>}<Tooltip>
+                    </DropdownMenu>}<GraphServerTlsGuard url={fctEndpoints.find(item => item.id === displayedEndpointId)?.url ?? ""} onRefresh={() => void refreshMaestroPage()} /><Tooltip>
                   <TooltipTrigger render={
                     <Toggle
                       type="button"

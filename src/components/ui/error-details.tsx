@@ -7,6 +7,7 @@ import { createCopyButton } from "@/components/ui/copy-button";
 import { ScrollArea } from "@/components/ui/base-scroll-area";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
+import { isTlsCertificateError, requestTlsException } from "@/lib/graph-server-tls-state";
 
 /** Summarize a remote error without losing the original diagnostics. Never display
  * an echoed SPARQL query, stack trace, or HTML response inline in a small widget. */
@@ -72,6 +73,8 @@ export function ErrorDetails({ error, prefix, className, onRetry, verbatim = fal
             <strong className="min-w-0 text-sm">{prefix ? `${prefix}: ${summary}` : summary}</strong>
             <div className="flex shrink-0 items-center gap-1">
               <CopyDiagnosticButton text={fullDiagnostic} buttonVariant="outline" buttonSize="xs" className="cursor-pointer" />
+              {isTlsCertificateError(error) && <Popover.Close className={cn(buttonVariants({ variant: "destructive", size: "xs" }), "cursor-pointer")}
+                onClick={() => requestTlsException(error)}>Allow anyway...</Popover.Close>}
               {onRetry && (iconOnly || isRetryableGatewayError(error)) && <Button type="button" variant="outline" size="xs"
                 className="cursor-pointer" onClick={onRetry} title="Retry this component only" aria-label="Retry this component only">
                 <RotateCw className="size-3.5" aria-hidden="true" />Retry

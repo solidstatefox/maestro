@@ -5,7 +5,8 @@ import { withGraphServerSlot } from "./server-query-scheduler";
 import { traceVirtuosoDispatch } from "./proxy-query-events";
 import { withUpstreamTransport } from "./upstream-error";
 import { checkGraphServerDestination } from "./graph-server-target";
-import { withVirtuosoReadDispatcher } from "./virtuoso-read-transport";
+import { withTlsExceptionDispatcher, withVirtuosoReadDispatcher } from "./virtuoso-read-transport";
+import { hasTlsException } from "./tls-exception-server";
 import { endpointCooldownResponse, recordEndpointRead } from "./endpoint-cooldown";
 import { buildGraphServerRequestUrl } from "./personal-sparql";
 
@@ -98,8 +99,9 @@ export async function executeGraphServerSparql(input: GraphServerSparqlRequest):
   await checkGraphServerDestination(url.toString());
 
   const coalesce = input.coalesce !== false && !input.signal && !input.authorization && !input.writing;
+  const tlsException = hasTlsException(url.toString());
   const pendingKey = createHash("sha256").update([
-    currentProxyClient(), url.toString(), method, contentType, accept, String(timeoutMs), body,
+    currentProxyClient(), String(tlsException), url.toString(), method, contentType, accept, String(timeoutMs), body,
   ].join("\0")).digest("hex");
   const pending = coalesce ? inFlight.get(pendingKey) : undefined;
   if (pending) return pending;
@@ -116,14 +118,14 @@ export async function executeGraphServerSparql(input: GraphServerSparqlRequest):
       const fetcher = input.fetcher ?? fetch;
       let response: Response;
       if (input.writing) {
-        response = await fetcher(url, init);
+        response = await fetcher(url, tlsException ? withTlsExceptionDispatcher(init) : init);
       } else {
         const readStartedAt = Date.now();
         const cooldownResponse = endpointCooldownResponse(url.toString(), init, readStartedAt);
         if (cooldownResponse) {
           response = cooldownResponse;
         } else {
-          response = await fetcher(url, withVirtuosoReadDispatcher(init));
+          response = await fetcher(url, tlsException ? withTlsExceptionDispatcher(init) : withVirtuosoReadDispatcher(init));
           recordEndpointRead(url.toString(), init, response, readStartedAt);
         }
       }

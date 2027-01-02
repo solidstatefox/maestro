@@ -140,19 +140,19 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
   const directives=(plan.directives??[]).map(({name,value,raw})=>{
     if(!/^[A-Za-z][A-Za-z0-9:_-]*$/.test(name))throw new Error("Invalid SPARQL directive name.");
     const escaped=value.replace(/\\/g,"\\\\").replace(/"/g,'\\"').replace(/\r/g,"\\r").replace(/\n/g,"\\n").replace(/\t/g,"\\t");
-    return \`DEFINE \${name} \${raw?value:\`"\${escaped}"\`}\`;
+    return "DEFINE "+name+" "+(raw?value:'"'+escaped+'"');
   });
   const prefixes=(plan.prefixes??[]).map(({prefix,iri})=>{
     if(!/^[A-Za-z][A-Za-z0-9_-]*$/.test(prefix)||!/^https?:\/\//.test(iri)||/[<>\s]/.test(iri))
       throw new Error("Invalid SPARQL prefix declaration.");
-    return \`PREFIX \${prefix}: <\${iri}>\`;
+    return "PREFIX "+prefix+": <"+iri+">";
   });
-  const head=plan.kind==="ask"?"ASK":\`SELECT \${plan.distinct?"DISTINCT ":""}\${plan.projections!.join(" ")}\`;
-  const lines=[...directives,...prefixes,\`\${head} WHERE {\n  \${plan.where.join("\n  ")}\n}\`];
-  if(plan.groupBy?.length)lines.push(\`GROUP BY \${plan.groupBy.join(" ")}\`);
-  if(plan.orderBy?.length)lines.push(\`ORDER BY \${plan.orderBy.join(" ")}\`);
-  if(plan.limit!==undefined)lines.push(\`LIMIT \${plan.limit}\`);
-  if(plan.offset!==undefined)lines.push(\`OFFSET \${plan.offset}\`);
+  const head=plan.kind==="ask"?"ASK":"SELECT "+(plan.distinct?"DISTINCT ":"")+plan.projections!.join(" ");
+  const lines=[...directives,...prefixes,head+" WHERE {\n  "+plan.where.join("\n  ")+"\n}"];
+  if(plan.groupBy?.length)lines.push("GROUP BY "+plan.groupBy.join(" "));
+  if(plan.orderBy?.length)lines.push("ORDER BY "+plan.orderBy.join(" "));
+  if(plan.limit!==undefined)lines.push("LIMIT "+plan.limit);
+  if(plan.offset!==undefined)lines.push("OFFSET "+plan.offset);
   return lines.join("\n");
 }
 

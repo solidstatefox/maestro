@@ -1,6 +1,7 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/constants";
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 import { matchProviderShapes, SHAPE_PREDICATES, type ShapeTriple } from "@/lib/provider-shape-match";
 import { isProviderIconName } from "@/components/ui/provider-icon";
 import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
@@ -12,7 +13,6 @@ import { reportRecordPerformance } from "@/lib/record-performance";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SH = "http://www.w3.org/ns/shacl#";
-const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#";
 const valid = (value: string) => value.length > 0 && value.length < 4096 &&
   /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^\\]+$/i.test(value);
@@ -40,28 +40,27 @@ type FacetProviderCandidate = {
  * independently qualifies the provider. No second population-evaluation query
  * is performed.
  */
-const PREFIXES = "PREFIX mui: <"+MUI+">\nPREFIX rdfs: <"+RDFS+">\n\n";
 const iri = (value: string) => "<" + value.replace(/>/g, "%3E") + ">";
 
 /** Flat triples only; matchProviderShapes walks the shapes. */
 function providerShapeQuery(graph: string): string {
-  return "SELECT ?s ?p ?o WHERE {\n  GRAPH <"+graph+"> {\n    ?s ?p ?o .\n" +
-    "    FILTER (?p IN ("+SHAPE_PREDICATES.map(iri).join(", ")+"))\n  }\n}";
+  return createSparqlBuilder().buildQuery({kind:"select",projections:["?s","?p","?o"],
+    where:[`GRAPH <${graph}> { ?s ?p ?o . FILTER (?p IN (${SHAPE_PREDICATES.map(iri).join(", ")})) }`]});
 }
 
 function providerDetailQuery(graph: string, pairs: Array<{ provider: string; shape: string }>): string {
-  return PREFIXES +
-    "SELECT DISTINCT ?provider ?shape ?icon ?widget ?label ?stylesheet ?requestsClassTree WHERE {\n" +
-    "  GRAPH <"+graph+"> {\n" +
-    "    VALUES (?provider ?shape) { "+pairs.map(pair => "("+iri(pair.provider)+" "+iri(pair.shape)+")").join(" ")+" }\n" +
-    "    ?provider mui:accepts ?shape .\n" +
-    "    OPTIONAL { ?provider mui:icon ?icon }\n" +
-    "    OPTIONAL { ?provider mui:widget ?widget }\n" +
-    "    OPTIONAL { ?widget mui:templateContent ?stylesheet }\n" +
-    "    OPTIONAL { ?widget rdfs:label ?label }\n" +
-    "    OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }\n" +
-    "  }\n" +
-    "} ORDER BY ?provider ?shape";
+  return createSparqlBuilder().buildQuery({kind:"select",distinct:true,
+    projections:["?provider","?shape","?icon","?widget","?label","?stylesheet","?requestsClassTree"],
+    prefixes:[{prefix:"mui",iri:MUI},{prefix:"rdfs",iri:RDFS}],
+    where:[`GRAPH <${graph}> {
+      VALUES (?provider ?shape) { ${pairs.map(pair => "("+iri(pair.provider)+" "+iri(pair.shape)+")").join(" ")} }
+      ?provider mui:accepts ?shape .
+      OPTIONAL { ?provider mui:icon ?icon }
+      OPTIONAL { ?provider mui:widget ?widget }
+      OPTIONAL { ?widget mui:templateContent ?stylesheet }
+      OPTIONAL { ?widget rdfs:label ?label }
+      OPTIONAL { ?provider mui:requestsClassTree ?requestsClassTree }
+    }`],orderBy:["?provider","?shape"]});
 }
 
 function rowsToCandidates(rows: Row[]): FacetProviderCandidate[] {

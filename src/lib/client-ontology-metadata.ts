@@ -2,6 +2,7 @@
 import { GRAPH, resolveGraph } from "@/constants";
 
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 const RDFS = "http://www.w3.org/2000/01/rdf-schema#", OWL = "http://www.w3.org/2002/07/owl#";
 const safe = (iri: string) => /^https?:\/\/[^\s<>"{}|^`\\]+$/i.test(iri) && iri.length <= 4096;
@@ -21,13 +22,15 @@ export async function readOntologyMetadata(uris: string[], signal?:AbortSignal):
   if(!requested.length)return [];
   const ctx=await personalContext(),graph=`${resolveGraph(GRAPH.ONTOLOGY, ctx.base)}`,seed=`${resolveGraph(GRAPH.ONTOLOGY_CACHE, ctx.base)}`;
   const values=requested.map(uri=>`<${uri}>`).join(" ");
-  const items=await selectPersonal(`PREFIX rdfs: <${RDFS}> PREFIX owl: <${OWL}>
-    SELECT DISTINCT ?class ?parent ?ontology ?ontologyLabel WHERE {
-      VALUES ?class { ${values} } VALUES ?g { <${graph}> <${seed}> }
-      OPTIONAL { GRAPH ?g { ?class rdfs:subClassOf ?parent . FILTER(isIRI(?parent)) } }
-      OPTIONAL { GRAPH ?g { ?class rdfs:isDefinedBy ?ontology . FILTER(isIRI(?ontology)) } }
-      OPTIONAL { GRAPH ?g { ?ontology a owl:Ontology . OPTIONAL { ?ontology rdfs:label ?ontologyLabel } } }
-    }`,ctx,signal,"client-ontology-metadata:readOntologyMetadata","view",{tab:"shared",ribbon:"query"});
+  const itemsQuery=createSparqlBuilder().buildQuery({kind:"select",distinct:true,
+    projections:["?class","?parent","?ontology","?ontologyLabel"],
+    prefixes:[{prefix:"rdfs",iri:RDFS},{prefix:"owl",iri:OWL}],where:[
+      `VALUES ?class { ${values} } VALUES ?g { <${graph}> <${seed}> }`,
+      `OPTIONAL { GRAPH ?g { ?class rdfs:subClassOf ?parent . FILTER(isIRI(?parent)) } }`,
+      `OPTIONAL { GRAPH ?g { ?class rdfs:isDefinedBy ?ontology . FILTER(isIRI(?ontology)) } }`,
+      `OPTIONAL { GRAPH ?g { ?ontology a owl:Ontology . OPTIONAL { ?ontology rdfs:label ?ontologyLabel } } }`,
+    ]});
+  const items=await selectPersonal(itemsQuery,ctx,signal,"client-ontology-metadata:readOntologyMetadata","view",{tab:"shared",ribbon:"query"});
   const metadata=new Map<string,OntologyClassMetadata>();
   for (const row of items) {
     const uri=row.class?.value??"";if(!requested.includes(uri))continue;
@@ -38,17 +41,18 @@ export async function readOntologyMetadata(uris: string[], signal?:AbortSignal):
     metadata.set(uri,item);
   }
   if(requested.length>1){
-    const candidates=await selectPersonal(`PREFIX rdfs: <${RDFS}>
-      SELECT DISTINCT ?class ?candidateParent WHERE {
-        VALUES ?class { ${values} } VALUES ?g { <${graph}> <${seed}> } VALUES ?candidateParent { ${values} }
-        FILTER(?class != ?candidateParent)
-        GRAPH ?g { ?class rdfs:subClassOf+ ?candidateParent }
-        FILTER NOT EXISTS {
+    const candidateQuery=createSparqlBuilder().buildQuery({kind:"select",distinct:true,
+      projections:["?class","?candidateParent"],prefixes:[{prefix:"rdfs",iri:RDFS}],where:[
+        `VALUES ?class { ${values} } VALUES ?g { <${graph}> <${seed}> } VALUES ?candidateParent { ${values} }`,
+        "FILTER(?class != ?candidateParent)",
+        "GRAPH ?g { ?class rdfs:subClassOf+ ?candidateParent }",
+        `FILTER NOT EXISTS {
           VALUES ?middle { ${values} }
           FILTER(?middle != ?class && ?middle != ?candidateParent)
           GRAPH ?g { ?class rdfs:subClassOf+ ?middle . ?middle rdfs:subClassOf+ ?candidateParent }
-        }
-      }`,ctx,signal,"client-ontology-metadata:readOntologyMetadata","view",{tab:"shared",ribbon:"query"});
+        }`,
+      ]});
+    const candidates=await selectPersonal(candidateQuery,ctx,signal,"client-ontology-metadata:readOntologyMetadata","view",{tab:"shared",ribbon:"query"});
     const parents=new Map<string,string[]>();
     for(const row of candidates){const child=row.class?.value??"",parent=row.candidateParent?.value??"";
       if(!requested.includes(child)||!requested.includes(parent)||child===parent)continue;

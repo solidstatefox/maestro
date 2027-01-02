@@ -5,6 +5,7 @@ import { maestroQueryFetch } from "./client-query-cache";
 import { cloneOverviewPopulationQuery } from "./overview-population";
 import { compileFctScopeToSparql } from "./fct-sparql-translator";
 import { splitCompiledSelect } from "./provider-fct-context";
+import { createSparqlBuilder } from "./sparql-builder";
 
 export type CommonProperty = { predicate:string; value:string; termType:string; datatype?:string; lang?:string };
 type Binding={type?:string;value?:string;datatype?:string;"xml:lang"?:string};
@@ -20,13 +21,15 @@ export function buildOverviewCommonPropertiesQueries(liveXml:string):{endpoint:s
   const endpoint=at>=0?addr.slice(at+1).trim():"";
   if(!/^https?:\/\//.test(endpoint) || !/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))throw new Error("Invalid FCT population for common Record properties.");
   const {prefix,where}=splitCompiledSelect(compiled.query);
-  const focus=compiled.target;
-  const population=`{ SELECT DISTINCT ${focus} WHERE { ${where} } }`;
+  const focus=compiled.target,builder=createSparqlBuilder();
+  const prologue=prefix.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  const population=`{ ${builder.buildQuery({kind:"select",distinct:true,projections:[focus],where:[where]})} }`;
   const relation=`${focus} ?predicate ?value .`;
   const scoped=graph && graph!=="$ALL$"&&isIri(graph)?`GRAPH <${graph}> { ${relation} }`:relation;
-  return {endpoint,populationXml,count:`${prefix} SELECT (COUNT(DISTINCT ${focus}) AS ?total) WHERE { ${population} }`,
-    values:(total:number)=>`${prefix} SELECT ?predicate ?value (COUNT(DISTINCT ${focus}) AS ?members) WHERE { ${population} ${scoped} }
-      GROUP BY ?predicate ?value HAVING (COUNT(DISTINCT ${focus}) = ${total})`};
+  return {endpoint,populationXml,
+    count:builder.buildQuery({kind:"select",projections:[`(COUNT(DISTINCT ${focus}) AS ?total)`],prologue,where:[population]}),
+    values:(total:number)=>builder.buildQuery({kind:"select",projections:["?predicate","?value",`(COUNT(DISTINCT ${focus}) AS ?members)`],
+      prologue,where:[population,scoped],groupBy:["?predicate","?value"],having:`(COUNT(DISTINCT ${focus}) = ${total})`})};
 }
 async function aggregate(endpoint:string,query:string,signal:AbortSignal):Promise<SparqlResponse> {
   const res=await maestroQueryFetch("/proxy/api/sparql",{method:"POST",headers:{"x-maestro-view-tab": "record", "x-maestro-view-ribbon": "session", "x-maestro-debug-source":"urn:maestro:component:Overview:CommonProperties","x-maestro-debug-component":"Overview:CommonProperties","Content-Type":"application/json"},signal,body:JSON.stringify({addr:`@${endpoint}`,query})});

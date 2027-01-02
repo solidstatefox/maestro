@@ -6,6 +6,7 @@ import { GRAPH, resolveGraph } from "@/constants";
 import { canonicalQueryIdentityXml } from "@/lib/query-identity";
 import { pendingApprovalController } from "@/lib/app-lifecycle/pending-approvals";
 import { personalContext, personalExists, updatePersonal } from "@/lib/client-personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SCHEMA = "https://schema.org/identifier";
@@ -21,7 +22,8 @@ export async function isClientQueryBookmarked(queryXml: string, signal?: AbortSi
   const canonical = canonicalQueryIdentityXml(queryXml);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
   const hash = `sha256:${[...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2,"0")).join("")}`;
-  return personalExists(`GRAPH ${iri(`${resolveGraph(GRAPH.BOOKMARKS, ctx.base)}`)} { ?bookmark <${SCHEMA}> ${quote(hash)} }`, ctx, signal,"client-provider-provenance:isClientQueryBookmarked",{tab:"personal",ribbon:"session"},operationClockId);
+  const query=createSparqlBuilder().buildQuery({kind:"ask",where:[`GRAPH ${iri(`${resolveGraph(GRAPH.BOOKMARKS, ctx.base)}`)} { ?bookmark <${SCHEMA}> ${quote(hash)} }`]});
+  return personalExists(query, ctx, signal,"client-provider-provenance:isClientQueryBookmarked",{tab:"personal",ribbon:"session"},operationClockId);
 }
 
 export type ClientPolicyDiscoveryContext = { component: string; queryXml: string; history?: string; record?: string };
@@ -39,10 +41,9 @@ export async function writeClientProviderDiscovery(uris: string[], context: Clie
   pendingApprovalController.match(context.queryXml,policies,context.record);
   const ctx = await personalContext();
   const graph = iri(`${resolveGraph(GRAPH.POLICY_APPROVALS, ctx.base)}`);
+  const historyQuery=createSparqlBuilder().buildQuery({kind:"ask",where:[`GRAPH ${iri(`${resolveGraph(GRAPH.HISTORY, ctx.base)}`)} { ${iri(context.history ?? "")} a <${HISTORY_VISIT}> ; <${HISTORY_QUERY}> ${quote(context.queryXml)} . }`]});
   const historyValid = Boolean(context.history && context.queryXml.length <= 200_000 &&
-    await personalExists(`GRAPH ${iri(`${resolveGraph(GRAPH.HISTORY, ctx.base)}`)} {
-      ${iri(context.history!)} a <${HISTORY_VISIT}> ; <${HISTORY_QUERY}> ${quote(context.queryXml)} .
-    }`, ctx, signal,"client-provider-provenance:writeClientProviderDiscovery",{tab:"personal",ribbon:"session"},operationClockId));
+    await personalExists(historyQuery, ctx, signal,"client-provider-provenance:writeClientProviderDiscovery",{tab:"personal",ribbon:"session"},operationClockId));
   const match = iri(context.record ?? context.component);
   const metadata = [
     `<${MUI}lastRequestedBy> ${match}`,
@@ -52,9 +53,9 @@ export async function writeClientProviderDiscovery(uris: string[], context: Clie
     ...(historyValid && context.history ? [`<${MUI}lastRequestHistory> ${iri(context.history)}`] : []),
   ];
   const remove = ["lastRequestedBy", "lastRequestDate", "lastRequestComponent", "lastRequestHistory", "matchedRecord"];
-  await updatePersonal(`DELETE { GRAPH ${graph} { ${remove.map((name,index) => `?policy <${MUI}${name}> ?old${index} .`).join(" ")} } }
-    INSERT { GRAPH ${graph} { ?policy ${metadata.join(" ; ")} . } }
-    WHERE { VALUES ?policy { ${policies.map(iri).join(" ")} } BIND(NOW() AS ?now)
-      ${remove.map((name,index) => `OPTIONAL { GRAPH ${graph} { ?policy <${MUI}${name}> ?old${index} } }`).join(" ")}
-    }`,signal,undefined,"client-provider-provenance:writeClientProviderDiscovery",undefined,"view",{tab:"personal",ribbon:"session"},false,operationClockId);
+  const update=createSparqlBuilder().buildQuery({kind:"update",
+    delete:`GRAPH ${graph} { ${remove.map((name,index) => `?policy <${MUI}${name}> ?old${index} .`).join(" ")} }`,
+    insert:`GRAPH ${graph} { ?policy ${metadata.join(" ; ")} . }`,
+    where:[`VALUES ?policy { ${policies.map(iri).join(" ")} } BIND(NOW() AS ?now) ${remove.map((name,index) => `OPTIONAL { GRAPH ${graph} { ?policy <${MUI}${name}> ?old${index} } }`).join(" ")}`]});
+  await updatePersonal(update,signal,undefined,"client-provider-provenance:writeClientProviderDiscovery",undefined,"view",{tab:"personal",ribbon:"session"},false,operationClockId);
 }

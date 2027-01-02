@@ -23,7 +23,7 @@ async function main() {
   const appbar=compile("src/lib/client-appbar-buttons.ts",{
     "@/lib/client-personal-sparql":helpers,
     "@/lib/query-identity": {canonicalQueryIdentityXml:(xml)=>xml},
-    "@/lib/fct-sparql-translator": {compileFctXmlToSparql:()=>({query:"SELECT ?c1 WHERE { ?c1 ?p ?o }"})},
+    "@/lib/fct-sparql-translator": {buildFctSparql:()=>({query:"SELECT ?c1 WHERE { ?c1 ?p ?o }"})},
     "@/lib/feature-fct-query": {featureFctQuery:(_tree,kind,source,endpoint)=>({kind,source,endpoint})},
     "@/lib/fct-query-serialize": {serializeFctQuery:(tree)=>`<query src="${tree.kind}" addr="${tree.source}@${tree.endpoint}"><view type="list"/></query>`},
     "@/lib/fct-query-api":{},

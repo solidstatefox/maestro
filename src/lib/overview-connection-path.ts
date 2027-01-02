@@ -1,6 +1,7 @@
 import type { SparqlTransport } from "./app-lifecycle/foreground-sparql";
 
 import { attributedSparqlFetch } from "@/lib/sparql-request-attribution";
+import { createSparqlBuilder } from "./sparql-builder";
 /** Read-only, bounded Virtuoso TRANSITIVE connection discovery.
  * The endpoints may be members of the current FCT scope; intermediate nodes
  * are intentionally not assumed to be part of that scope. This service does
@@ -20,24 +21,18 @@ export function makeOverviewConnectionQuery(input: ConnectionInput, preferNonTyp
   if (!validUri(input.source) || !validUri(input.target) || !/^https?:\/\//i.test(input.endpoint) ||
       (input.graph && !validUri(input.graph)) || (input.predicate && !validUri(input.predicate)) || input.source === input.target) return null;
   const max = Math.min(OVERVIEW_CONNECTION_MAX_HOPS, Math.max(1, Math.floor(input.maxHops || 1)));
-  // This is Virtuoso's documented shortest-path TRANSITIVE subquery, not a
-  // custom SPARQL 1.1 property path. The predicate can vary at each hop.
   const generic = ["http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://dbpedia.org/property/entityType", "http://dbpedia.org/ontology/type"].map(iri).join(", ");
-  const nonType = preferNonType && !input.predicate ? `FILTER(?p NOT IN (${generic}))` : "";
-  const triple = `?s ?p ?o . FILTER(isIRI(?s) && isIRI(?o)) ${input.predicate ? `FILTER(?p = ${iri(input.predicate)})` : ""} ${nonType}`;
+  const nonType = preferNonType && !input.predicate ? "FILTER(?p NOT IN ("+generic+"))" : "";
+  const triple = "?s ?p ?o . FILTER(isIRI(?s) && isIRI(?o)) "+(input.predicate ? "FILTER(?p = "+iri(input.predicate)+")" : "")+" "+nonType;
   const graph = input.graph;
-  const scoped = graph ? (pattern: string) => `GRAPH ${iri(graph)} { ${pattern} }` : (pattern: string) => pattern;
-  const graphScope = `{ ${scoped(triple)} } UNION { ${scoped(`?o ?p ?s . FILTER(isIRI(?s) && isIRI(?o)) ${input.predicate ? `FILTER(?p = ${iri(input.predicate)})` : ""} ${nonType}`)} }`;
-  return `SELECT ?link ?path ?step WHERE {
-    { SELECT ?s ?o WHERE { ${graphScope} } }
-    OPTION (TRANSITIVE, T_DISTINCT, T_IN(?s), T_OUT(?o), T_NO_CYCLES,
-      T_SHORTEST_ONLY, T_MIN(1), T_MAX(${max}), T_DIRECTION 3,
-      T_STEP(?s) AS ?link, T_STEP('path_id') AS ?path,
-      T_STEP('step_no') AS ?step) .
-    FILTER(?s = ${iri(input.source)} && ?o = ${iri(input.target)})
-  } ORDER BY ?path ?step LIMIT 200`;
+  const scoped = (pattern: string) => graph ? "GRAPH "+iri(graph)+" { "+pattern+" }" : pattern;
+  const graphScope = "{ "+scoped(triple)+" } UNION { "+scoped("?o ?p ?s . FILTER(isIRI(?s) && isIRI(?o)) "+(input.predicate ? "FILTER(?p = "+iri(input.predicate)+")" : "")+" "+nonType)+" }";
+  const builder=createSparqlBuilder();
+  const traversal=builder.buildQuery({kind:"select",projections:["?s","?o"],where:[graphScope]});
+  const option="OPTION (TRANSITIVE, T_DISTINCT, T_IN(?s), T_OUT(?o), T_NO_CYCLES, T_SHORTEST_ONLY, T_MIN(1), T_MAX("+max+"), T_DIRECTION 3, T_STEP(?s) AS ?link, T_STEP('path_id') AS ?path, T_STEP('step_no') AS ?step)";
+  const filter="FILTER(?s = "+iri(input.source)+" && ?o = "+iri(input.target)+")";
+  return builder.buildQuery({kind:"select",projections:["?link","?path","?step"],where:["{ "+traversal+" }"],extensions:[option,filter],orderBy:["?path","?step"],limit:200});
 }
-
 /** Group path-id/step-no rows. Order is structural, not ranking or a score. */
 export function readOverviewConnectionPaths(json:SparqlResponse, source:string, target:string):ConnectionPath[] {
   if (!validUri(source) || !validUri(target)) return [];
@@ -69,28 +64,24 @@ export function makeOverviewBoundedConnectionQuery(input: ConnectionInput): stri
   if (!validUri(input.source) || !validUri(input.target) || (input.graph && !validUri(input.graph)) ||
       (input.predicate && !validUri(input.predicate)) || input.source === input.target) return null;
   const left = iri(input.source), right = iri(input.target);
-  const scoped = (pattern: string) => input.graph ? `GRAPH ${iri(input.graph)} { ${pattern} }` : pattern;
-  const constrain = (name: string) => input.predicate ? `FILTER(${name} = ${iri(input.predicate)})` : "";
+  const scoped = (pattern: string) => input.graph ? "GRAPH "+iri(input.graph)+" { "+pattern+" }" : pattern;
+  const constrain = (name: string) => input.predicate ? "FILTER("+name+" = "+iri(input.predicate)+")" : "";
   const variants = [
-    `{ ${scoped(`${left} ?p1 ${right} .`)} ${constrain("?p1")} BIND(1 AS ?hops) BIND("forward" AS ?d1) }`,
-    `{ ${scoped(`${right} ?p1 ${left} .`)} ${constrain("?p1")} BIND(1 AS ?hops) BIND("reverse" AS ?d1) }`,
+    "{ "+scoped(left+" ?p1 "+right+" .")+" "+constrain("?p1")+" BIND(1 AS ?hops) BIND(\"forward\" AS ?d1) }",
+    "{ "+scoped(right+" ?p1 "+left+" .")+" "+constrain("?p1")+" BIND(1 AS ?hops) BIND(\"reverse\" AS ?d1) }",
   ];
   if (input.maxHops >= 2) {
-    for (const [a,d1] of [[`${left} ?p1 ?via .`,"forward"],[`?via ?p1 ${left} .`,"reverse"]]) {
-      for (const [b,d2] of [[`?via ?p2 ${right} .`,"forward"],[`${right} ?p2 ?via .`,"reverse"]]) {
-        variants.push(`{ ${scoped(a)} ${scoped(b)} ${constrain("?p1")} ${constrain("?p2")} FILTER(isIRI(?via) && ?via != ${left} && ?via != ${right}) BIND(2 AS ?hops) BIND("${d1}" AS ?d1) BIND("${d2}" AS ?d2) }`);
+    for (const [a,d1] of [[left+" ?p1 ?via .","forward"],["?via ?p1 "+left+" .","reverse"]] as const) {
+      for (const [b,d2] of [["?via ?p2 "+right+" .","forward"],[right+" ?p2 ?via .","reverse"]] as const) {
+        variants.push("{ "+scoped(a)+" "+scoped(b)+" "+constrain("?p1")+" "+constrain("?p2")+" FILTER(isIRI(?via) && ?via != "+left+" && ?via != "+right+") BIND(2 AS ?hops) BIND(\""+d1+"\" AS ?d1) BIND(\""+d2+"\" AS ?d2) }");
       }
     }
   }
   const generic = ["http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://dbpedia.org/property/entityType", "http://dbpedia.org/ontology/type"].map(iri).join(", ");
-  // Prioritize genuinely informative predicates before ubiquitous rdf:type;
-  // never exclude valid class links. Bound joins are still tried first.
-  return `SELECT DISTINCT ?via ?p1 ?p2 ?d1 ?d2 ?hops ?generic WHERE {
-    ${variants.join(" UNION ")}
-    BIND(IF(?p1 IN (${generic}), 1, 0) + IF(BOUND(?p2), IF(?p2 IN (${generic}), 1, 0), 0) AS ?generic)
-  } ORDER BY ?hops ?generic LIMIT 250`;
+  return createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?via","?p1","?p2","?d1","?d2","?hops","?generic"],
+    where:[variants.join(" UNION "),"BIND(IF(?p1 IN ("+generic+"), 1, 0) + IF(BOUND(?p2), IF(?p2 IN ("+generic+"), 1, 0), 0) AS ?generic)"],
+    orderBy:["?hops","?generic"],limit:250});
 }
-
 export function readOverviewBoundedConnectionPaths(json: SparqlResponse, source: string, target: string): ConnectionPath[] {
   const results: ConnectionPath[] = [];
   const seen = new Set<string>();
@@ -121,18 +112,15 @@ export function readOverviewBoundedConnectionPaths(json: SparqlResponse, source:
 export function makeOverviewConnectionEdgesQuery(paths: ConnectionPath[], graph?:string):string|null {
   if (graph && !validUri(graph)) return null;
   const pairs = [...new Map(paths.flatMap(path=>path.nodes.slice(0,-1).map((node,index)=>{
-    const next=path.nodes[index+1];return [`${node.uri}\u0000${next.uri}`,[node.uri,next.uri] as const] as const;
+    const next=path.nodes[index+1];return [node.uri+"\u0000"+next.uri,[node.uri,next.uri] as const] as const;
   })).filter(([,pair])=>pair.every(validUri))).values()];
   if (!pairs.length) return null;
-  const values=pairs.map(([from,to])=>`(${iri(from)} ${iri(to)})`).join(" ");
-  const forward=graph ? `GRAPH ${iri(graph)} { ?left ?predicate ?right . }` : `?left ?predicate ?right .`;
-  const backward=graph ? `GRAPH ${iri(graph)} { ?right ?predicate ?left . }` : `?right ?predicate ?left .`;
-  return `SELECT DISTINCT ?left ?right ?predicate ?direction WHERE { VALUES (?left ?right) { ${values} }
-    { ${forward} BIND("forward" AS ?direction) }
-    UNION { ${backward} BIND("reverse" AS ?direction) }
-  } LIMIT 400`;
+  const values=pairs.map(([from,to])=>"("+iri(from)+" "+iri(to)+")").join(" ");
+  const forward=graph ? "GRAPH "+iri(graph)+" { ?left ?predicate ?right . }" : "?left ?predicate ?right .";
+  const backward=graph ? "GRAPH "+iri(graph)+" { ?right ?predicate ?left . }" : "?right ?predicate ?left .";
+  return createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?left","?right","?predicate","?direction"],
+    where:["VALUES (?left ?right) { "+values+" }","{ "+forward+" BIND(\"forward\" AS ?direction) } UNION { "+backward+" BIND(\"reverse\" AS ?direction) }"],limit:400});
 }
-
 export function attachOverviewConnectionEdges(paths:ConnectionPath[], json:SparqlResponse):ConnectionPath[] {
   const byPair=new Map<string,ConnectionEdge[]>();
   for(const row of json.results?.bindings??[]) {

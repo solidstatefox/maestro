@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctSparql } from "../src/lib/fct-sparql-translator";
 import { computeClientCacheKey } from "../src/lib/client-query-cache";
 import { dependentFctNodeReferences, describeDeletionReference } from "../src/lib/fct-value-references";
 import type { ReferenceNode } from "../src/lib/fct-value-references";
@@ -17,7 +17,7 @@ const bookmarkXml = (view: string, order = "", offset = 0) => `<query xmlns="htt
     <value rangeStart="2026-11-25T00:00:00Z" rangeEnd="2026-11-25T23:59:59Z" uiResolution="weeks" uiCell="day:2026-11-25" datatype="dateTime" id="h"/>
   </property>
 </query>`;
-const compile = (xml: string) => compileFctXmlToSparql(xml, undefined, false, false, false, false, undefined, "en");
+const compile = (xml: string) => buildFctSparql(xml, undefined, false, false, false, false, undefined, "en");
 const stripLeadingPrefixes = (s: string) => s.replace(/^(?:(?:DEFINE\s+[^\n]+\n)|(?:PREFIX\s+[^\n]+\n))+/i, "");
 const normalize = (s: string) => stripLeadingPrefixes(s).replace(/\s+/g, " ").trim();
 
@@ -65,7 +65,7 @@ test("ordinary LIST owns a distinct carrier count while TEXT and legacy LIST_COU
 
 test("federated status conditions belong to the unpaginated distinct population exactly once", () => {
   const xml = bookmarkXml('type="list" sort-desc="COUNT(DISTINCT ?a)"').replace("</query>", '<status type="uri" addr="urn:test:status@https://example.org/sparql">gttp://ggg.maestro.ecosys/ns/ui#Approved</status></query>');
-  const { query } = compileFctXmlToSparql(xml, undefined, false, false, false, false, {
+  const { query } = buildFctSparql(xml, undefined, false, false, false, false, {
     liveEndpoint: "http://demo.openlinksw.com/sparql",
     executionEndpoint: "https://example.org/sparql",
     defaultStatusAddr: "urn:test:status@https://example.org/sparql",
@@ -96,7 +96,7 @@ test("existing LIST datatype evidence remains attached to the selected relations
   const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a">
     <property iri="http://example.org/name" rid="a" id="f"><view type="list" limit="30" offset="0" id="e"/></property>
   </query>`;
-  const compiled = compileFctXmlToSparql(xml);
+  const compiled = buildFctSparql(xml);
   const evidence = compiled.datatypeEvidenceQuery ?? "";
   assert.ok(evidence);
   assert.match(evidence, /"literal"/);
@@ -135,21 +135,21 @@ test("the client supplies IndexedDB evidence existence and /fct returns one view
 test("Properties and Properties In do not compile datatype evidence queries", () => {
   for (const type of ["properties", "properties-in"]) {
     const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a"><class iri="http://example.org/Thing" id="d"/><view type="${type}" limit="30" offset="0" id="e"/></query>`;
-    assert.equal(compileFctXmlToSparql(xml).datatypeEvidenceQuery, undefined);
+    assert.equal(buildFctSparql(xml).datatypeEvidenceQuery, undefined);
   }
 });
 
 
 test("LIST views reject view-level Kind filters; Properties views own that contract", () => {
   const listXml = `<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ex="http://example.org/" inference="" same-as="" addr="@https://example.org/sparql" id="a"><property iri="ex:name" rid="a" id="f"><view type="list" kind="text" kindFilter="isLiteral(?value)" limit="30" offset="0" id="e"/></property></query>`;
-  assert.throws(() => compileFctXmlToSparql(listXml), /view kind and kindFilter are valid only for properties and properties-in views/);
+  assert.throws(() => buildFctSparql(listXml), /view kind and kindFilter are valid only for properties and properties-in views/);
   const propertiesXml = `<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ex="http://example.org/" inference="" same-as="" addr="@https://example.org/sparql" id="a"><class iri="ex:Thing" id="d"/><view type="properties" kind="text" kindFilter="isLiteral(?value)" limit="30" offset="0" id="e"/></query>`;
-  assert.doesNotThrow(() => compileFctXmlToSparql(propertiesXml));
+  assert.doesNotThrow(() => buildFctSparql(propertiesXml));
 });
 
 test("LIST datatype evidence exposes the namespace-expanded predicate IRI", () => {
   const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ex="http://example.org/" inference="" same-as="" addr="@https://example.org/sparql" id="a"><property iri="ex:name" rid="a" id="f"><view type="list" limit="30" offset="0" id="e"/></property></query>`;
-  const compiled = compileFctXmlToSparql(xml);
+  const compiled = buildFctSparql(xml);
   assert.equal(compiled.datatypeEvidenceViewId, "e");
   assert.equal(compiled.datatypeEvidencePredicate, "http://example.org/name");
 });
@@ -197,7 +197,7 @@ test("ordinary lexical strings retain xsd:string evidence rather than being infe
   const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a">
     <property iri="http://example.org/name" rid="a" id="f"><view type="list" limit="30" offset="0" id="e"/></property>
   </query>`;
-  const evidence = compileFctXmlToSparql(xml).datatypeEvidenceQuery ?? "";
+  const evidence = buildFctSparql(xml).datatypeEvidenceQuery ?? "";
   assert.match(evidence, /DATATYPE\(\?f\)/);
   assert.doesNotMatch(evidence, /XMLSchema#double/);
 });
@@ -208,7 +208,7 @@ test("ordinary lexical strings retain xsd:string evidence rather than being infe
 test("Calendar performs strict date-format and whole-population checks in its provider stylesheet", () => {
   const compiler = readFileSync("src/lib/fct-sparql-translator.ts", "utf8");
   const calendar = readFileSync("graph/shacl-policies/maestro-personal-perspectives.ttl", "utf8");
-  const evidence = compileFctXmlToSparql(`<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a">
+  const evidence = buildFctSparql(`<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a">
     <property iri="http://example.org/created" rid="a" id="f"><view type="list" limit="30" offset="0" id="e"/></property>
   </query>`).datatypeEvidenceQuery ?? "";
   assert.match(evidence, /DATATYPE\\(\\?f\\)/);
@@ -262,7 +262,7 @@ test("Analyze Table sort changes preserve the current FCT offset and visible pag
 
 test("LIST_COUNT rejects view-level Kind filters instead of applying them to a value view", () => {
   const xml = `<query xmlns="http://openlinksw.com/services/facets/1.0" inference="" same-as="" addr="@https://example.org/sparql" id="a"><property iri="http://example.org/name" rid="a" id="f"><view type="list-count" kind="text" kindFilter="isLiteral(?value)" limit="30" offset="0" id="e"/></property></query>`;
-  assert.throws(() => compileFctXmlToSparql(xml), /view kind and kindFilter are valid only for properties and properties-in views/);
+  assert.throws(() => buildFctSparql(xml), /view kind and kindFilter are valid only for properties and properties-in views/);
 });
 
 test("Browse view normalization changes its view type without rewriting unrelated attributes", async () => {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveFctRequestTimeout, readMaestroWidgetTimeouts, writeMaestroWidgetTimeouts, timeoutCategoryForSource } from '../src/lib/maestro-query-timeouts';
 import { buildGraphServerRequestUrl, getSeedFctEndpoints } from '../src/lib/personal-sparql';
-import { compileFctXmlToSparql } from '../src/lib/fct-sparql-translator';
+import { buildFctSparql } from '../src/lib/fct-sparql-translator';
 import { buildSynsetQuery, SYNSET_SETTINGS } from '../src/lib/property-synset-query';
 import type { FctQueryTree } from '../src/lib/fct-query';
 import { readFileSync } from 'node:fs';
@@ -21,7 +21,7 @@ test('all analytical views override conflicting Sheet categories, both wire form
    for(const body of [xml,JSON.stringify({queryXml:xml,bookmarkQueryXml:'untouched',fresh:true})]) {
     const resolved=resolveFctRequestTimeout(sources[i],body);
     assert.equal(resolved.timeoutMs,120000);assert.equal(resolved.body,body);
-    const compiled=compileFctXmlToSparql(xmlFrom(resolved.body));
+    const compiled=buildFctSparql(xmlFrom(resolved.body));
     assert.equal(compiled.timeoutMs,120000);
     const fctRoute = readFileSync('src/app/proxy/api/fct/route.ts','utf8');
     const sharedTransport = readFileSync('src/lib/server-sparql-endpoint.ts','utf8');
@@ -35,13 +35,13 @@ test('ordinary view override, Sheet and root inheritance remain distinct',()=>{
  configure(5,10);
  const xml=base('properties','',true);
  const sheet=resolveFctRequestTimeout('Properties',xml);
- assert.equal(sheet.timeoutMs,5000);assert.equal(sheet.urlParameterTimeoutMs,5000);assert.equal(compileFctXmlToSparql(sheet.body).timeoutMs,5000);
+ assert.equal(sheet.timeoutMs,5000);assert.equal(sheet.urlParameterTimeoutMs,5000);assert.equal(buildFctSparql(sheet.body).timeoutMs,5000);
  const json=resolveFctRequestTimeout('Properties',JSON.stringify({queryXml:xml,bookmarkQueryXml:xml,view:'properties'}));
- assert.equal(JSON.parse(json.body).bookmarkQueryXml,xml);assert.equal(compileFctXmlToSparql(xmlFrom(json.body)).timeoutMs,5000);
+ assert.equal(JSON.parse(json.body).bookmarkQueryXml,xml);assert.equal(buildFctSparql(xmlFrom(json.body)).timeoutMs,5000);
  const explicit=base('properties',"timeout='60000'",true);
- assert.equal(resolveFctRequestTimeout('Properties',explicit).body,explicit);assert.equal(resolveFctRequestTimeout('Properties',explicit).urlParameterTimeoutMs,60000);assert.equal(compileFctXmlToSparql(explicit).timeoutMs,60000);
+ assert.equal(resolveFctRequestTimeout('Properties',explicit).body,explicit);assert.equal(resolveFctRequestTimeout('Properties',explicit).urlParameterTimeoutMs,60000);assert.equal(buildFctSparql(explicit).timeoutMs,60000);
  configure(0,0);
- assert.equal(resolveFctRequestTimeout('Properties',xml).body,xml);assert.equal(resolveFctRequestTimeout('Properties',xml).urlParameterTimeoutMs,0);assert.equal(compileFctXmlToSparql(xml).timeoutMs,20000);
+ assert.equal(resolveFctRequestTimeout('Properties',xml).body,xml);assert.equal(resolveFctRequestTimeout('Properties',xml).urlParameterTimeoutMs,0);assert.equal(buildFctSparql(xml).timeoutMs,20000);
  assert.equal(resolveFctRequestTimeout('Properties',explicit).timeoutMs,60000);
 });
 test('invalid explicit timeout fails at compiler, is never hidden by Sheet',()=>{
@@ -49,7 +49,7 @@ test('invalid explicit timeout fails at compiler, is never hidden by Sheet',()=>
  for(const invalid of ['0','999','-1','1.5','abc','','2147483648']){
   const xml=base('properties',`timeout="${invalid}"`);
   assert.equal(resolveFctRequestTimeout('Properties',xml).body,xml);
-  assert.throws(()=>compileFctXmlToSparql(xml),/FCT view timeout/);
+  assert.throws(()=>buildFctSparql(xml),/FCT view timeout/);
  }
 });
 test('comments and unrelated attributes do not override the Sheet',()=>{
@@ -60,7 +60,7 @@ test('comments and unrelated attributes do not override the Sheet',()=>{
 test('provider query builder sets timeout on view and preserves root/live tree',()=>{
  const tree:FctQueryTree={name:'query',attributes:{addr:'$ALL$@https://example.org/sparql',id:'a',timeout:'20000'},children:[{name:'property',id:'b',attributes:{iri:'urn:property'},children:[{name:'view',id:'c',attributes:{type:'text'},children:[]}]}]};
  const old=JSON.stringify(tree);const xml=buildSynsetQuery(tree,'relation-agreement',SYNSET_SETTINGS);
- assert.equal(JSON.stringify(tree),old);assert.match(xml,/<query[^>]*timeout="20000"/);assert.match(xml,/<view[^>]*timeout="120000"/);assert.equal(compileFctXmlToSparql(xml).timeoutMs,120000);
+ assert.equal(JSON.stringify(tree),old);assert.match(xml,/<query[^>]*timeout="20000"/);assert.match(xml,/<view[^>]*timeout="120000"/);assert.equal(buildFctSparql(xml).timeoutMs,120000);
  const clusters=readFileSync('src/canvas/tab/analyze/predicate-clusters.tsx','utf8');assert.match(clusters,/views\[0\]\.setAttribute\("timeout", String\(settings\.timeoutMs\)\)/);assert.doesNotMatch(clusters,/query\.setAttribute\("timeout"/);
 });
 

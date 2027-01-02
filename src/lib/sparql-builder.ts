@@ -30,6 +30,9 @@ export type SparqlQueryPlan = Readonly<{
   offset?:number;
   delete?:string;
   insert?:string;
+  deleteData?:string;
+  insertData?:string;
+  clearGraph?:string;
   directives?:readonly SparqlBuilderDirective[];
   prefixes?:readonly SparqlQueryPrefix[];
   /** Validated PREFIX/DEFINE lines retained from the authoritative FCT compiler. */
@@ -142,8 +145,16 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
     throw new Error(`SPARQL ${plan.kind.toUpperCase()} does not accept SELECT modifiers.`);
   if(plan.kind==="describe"&&(!plan.describe?.trim()||/[\r\n]/.test(plan.describe)))
     throw new Error("SPARQL DESCRIBE requires one target term.");
-  if(plan.kind==="update"&&(!plan.delete&&!plan.insert||plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))
-    throw new Error("SPARQL UPDATE requires DELETE or INSERT patterns and does not accept SELECT modifiers.");
+  if(plan.kind==="update"){
+    const dataCount=Number(Boolean(plan.deleteData))+Number(Boolean(plan.insertData));
+    const standard=Boolean(plan.delete||plan.insert), clear=Boolean(plan.clearGraph);
+    if(plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined||
+      Number(standard)+Number(dataCount>0)+Number(clear)!==1||dataCount>1||
+      (dataCount>0&&(plan.where.length||standard||clear))||(clear&&(plan.where.length||standard||dataCount))||
+      (standard&&!plan.where.length))
+      throw new Error("SPARQL UPDATE requires one valid DELETE/INSERT WHERE, DATA, or CLEAR operation.");
+    if(clear&&!/^<[^<>\\s]+>$/.test(plan.clearGraph!))throw new Error("SPARQL CLEAR requires a validated graph IRI.");
+  }
   for(const value of [plan.limit,plan.offset]) if(value!==undefined&&(!Number.isSafeInteger(value)||value<0))
     throw new Error("SPARQL pagination values must be non-negative safe integers.");
   const directives=(plan.directives??[]).map(({name,value,raw})=>{
@@ -166,9 +177,14 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
   });
   const lines=[...prologue,...directives,...prefixes];
   if(plan.kind==="update"){
-    if(plan.delete)lines.push("DELETE {\n  "+plan.delete+"\n}");
-    if(plan.insert)lines.push("INSERT {\n  "+plan.insert+"\n}");
-    lines.push("WHERE {\n  "+plan.where.join("\n  ")+"\n}");
+    if(plan.clearGraph)lines.push("CLEAR GRAPH "+plan.clearGraph);
+    else if(plan.deleteData)lines.push("DELETE DATA {\n  "+plan.deleteData+"\n}");
+    else if(plan.insertData)lines.push("INSERT DATA {\n  "+plan.insertData+"\n}");
+    else {
+      if(plan.delete)lines.push("DELETE {\n  "+plan.delete+"\n}");
+      if(plan.insert)lines.push("INSERT {\n  "+plan.insert+"\n}");
+      lines.push("WHERE {\n  "+plan.where.join("\n  ")+"\n}");
+    }
   }else{
     const head=plan.kind==="ask"?"ASK":plan.kind==="describe"?"DESCRIBE "+plan.describe:"SELECT "+(plan.distinct?"DISTINCT ":"")+plan.projections!.join(" ");
     lines.push(head+" WHERE {\n  "+plan.where.join("\n  ")+"\n}");

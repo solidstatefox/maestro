@@ -1,5 +1,6 @@
 /** Public SD/VoID metadata contract. All graph names are RDF IRIs, not strings. */
 import {GRAPH,resolveGraph} from '../constants';
+import {createSparqlBuilder} from './sparql-builder';
 import {isPersonalGraph,type GraphStatistics} from './personal-graph-tree';
 import {inspectPersonalUpdateGraphs,explicitPersonalGraphDropTarget} from './personal-update-graph-guard';
 const SD='http://www.w3.org/ns/sparql-service-description#';
@@ -25,24 +26,33 @@ export function subgraphIri(base:string,parent:string,suffix:string){
 /** Keep aggregate witnesses in standalone SELECTs. Virtuoso can return
  * inconsistent scalar subquery bindings when joined to OPTIONAL entries. */
 export function catalogWitnessSelect(base:string,kind:'members'|'triples'){
-  return kind==='members'
-    ? `SELECT (COUNT(DISTINCT ?entry) AS ?n) WHERE { GRAPH ${graph(base)} { ${collection(base)} ${named} ?entry . } }`
-    : graphCountSelect(base,indexGraph(base));
+  const where=kind==='members'?`GRAPH ${graph(base)} { ${collection(base)} ${named} ?entry . }`:`GRAPH ${iri(indexGraph(base))} { ?s ?p ?o . }`;
+  return createSparqlBuilder().buildQuery({kind:"select",projections:[kind==='members'?"(COUNT(DISTINCT ?entry) AS ?n)":"(COUNT(*) AS ?n)"],where:[where]});
 }
 export function catalogSelect(base:string){
-  return `SELECT ?entry ?g ?description ?n ?ns ?np ?no ?boot WHERE {
-    { GRAPH ${graph(base)} { ${collection(base)} ${named} ?entry . OPTIONAL { ?entry ${name} ?g . } OPTIONAL { ?entry ${description} ?description . ${statisticTerms.map(([,v,p])=>`OPTIONAL { ?description ${p} ?${v} . }`).join(" ")} } } }
+  const optional=statisticTerms.map(([,v,p])=>`OPTIONAL { ?description ${p} ?${v} . }`).join(" ");
+  const branch=`{ GRAPH ${graph(base)} { ${collection(base)} ${named} ?entry . OPTIONAL { ?entry ${name} ?g . } OPTIONAL { ?entry ${description} ?description . ${optional} } } }
     UNION
-    { GRAPH ${graph(base)} { ${marker(base)} ${type} ${activity} . } BIND(1 AS ?boot) }
-  } ORDER BY ?g`;
+    { GRAPH ${graph(base)} { ${marker(base)} ${type} ${activity} . } BIND(1 AS ?boot)`;
+  return createSparqlBuilder().buildQuery({kind:"select",projections:["?entry","?g","?description","?n","?ns","?np","?no","?boot"],where:[branch],orderBy:["?g"]});
 }
 export function bootstrapSelect(base:string,targets:readonly string[]){
   targets.forEach(g=>requireGraph(base,g));
-  return `SELECT DISTINCT ?g WHERE { ${targets.map(g=>`{ BIND(${iri(g)} AS ?g) FILTER EXISTS { GRAPH ${iri(g)} { ?s ?p ?o . } } }`).join(' UNION ')} } ORDER BY ?g`;
+  const branches=targets.map(g=>`{ BIND(${iri(g)} AS ?g) FILTER EXISTS { GRAPH ${iri(g)} { ?s ?p ?o . } } }`);
+  return createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?g"],where:[branches.join(" UNION ")],orderBy:["?g"]});
 }
-export function bootstrapMarkerUpdate(base:string){return `INSERT DATA { GRAPH ${graph(base)} { ${collection(base)} ${type} ${iri(SD+'GraphCollection')} . ${collection(base)} ${iri(DCT+'title')} "Personal Graph Index" . ${marker(base)} ${type} ${activity} . } }`;}
-export function graphCountSelect(base:string,target:string){requireGraph(base,target);return `SELECT (COUNT(*) AS ?n) WHERE { GRAPH ${iri(target)} { ?s ?p ?o . } }`;}
-export function graphStatisticsSelect(base:string,target:string){requireGraph(base,target);return `SELECT (COUNT(*) AS ?n) (COUNT(DISTINCT ?s) AS ?ns) (COUNT(DISTINCT ?p) AS ?np) (COUNT(DISTINCT ?o) AS ?no) WHERE { GRAPH ${iri(target)} { ?s ?p ?o . } }`;}
+export function bootstrapMarkerUpdate(base:string){
+  const triples=`${collection(base)} ${type} ${iri(SD+'GraphCollection')} . ${collection(base)} ${iri(DCT+'title')} "Personal Graph Index" . ${marker(base)} ${type} ${activity} .`;
+  return createSparqlBuilder().buildQuery({kind:"update",insertData:`GRAPH ${graph(base)} { ${triples} }`,where:[]});
+}
+export function graphCountSelect(base:string,target:string){
+  requireGraph(base,target);
+  return createSparqlBuilder().buildQuery({kind:"select",projections:["(COUNT(*) AS ?n)"],where:[`GRAPH ${iri(target)} { ?s ?p ?o . }`]});
+}
+export function graphStatisticsSelect(base:string,target:string){
+  requireGraph(base,target);
+  return createSparqlBuilder().buildQuery({kind:"select",projections:["(COUNT(*) AS ?n)","(COUNT(DISTINCT ?s) AS ?ns)","(COUNT(DISTINCT ?p) AS ?np)","(COUNT(DISTINCT ?o) AS ?no)"],where:[`GRAPH ${iri(target)} { ?s ?p ?o . }`]});
+}
 async function entries(base:string,targets:readonly string[]){
   return Promise.all([...new Set(targets)].map(async target=>{
     requireGraph(base,target);const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(target));
@@ -58,20 +68,25 @@ export async function catalogUpsert(base:string,targets:readonly string[],mode:'
   if(values)for(const [key] of statisticTerms){const n=values[key];if(n!==null&&n!==undefined&&(!Number.isSafeInteger(n)||n<0||(key!=='count'&&values.count!==null&&n>values.count)))throw new Error('Invalid graph statistics.');}
   const rows=await entries(base,targets);
   const existing=`OPTIONAL { GRAPH ${graph(base)} { ${collection(base)} ${named} ?existing . ?existing ${name} ?g . OPTIONAL { ?existing ${description} ?oldDescription . } } }`;
-  const del=mode==='register'?'':`DELETE { GRAPH ${graph(base)} { ${statisticTerms.map(([,v,p])=>`?d ${p} ?old_${v} .`).join(' ')} } } `;
+  const del=mode==='register'?'':`GRAPH ${graph(base)} { ${statisticTerms.map(([,v,p])=>`?d ${p} ?old_${v} .`).join(' ')} }`;
   const count=values?statisticTerms.map(([key,,p])=>values[key]===null||values[key]===undefined?'':`?d ${p} ${values[key]} .`).join(' '):'';
-  return `${del}INSERT { GRAPH ${graph(base)} {
+  const insert=`GRAPH ${graph(base)} {
     ${collection(base)} ${type} ${iri(SD+'GraphCollection')} ; ${named} ?e .
     ?e ${type} ${iri(SD+'NamedGraph')} ; ${name} ?g ; ${description} ?d .
     ?d ${type} ${iri(SD+'Graph')} . ${count}
-  } } WHERE { VALUES (?g ?newEntry ?newDescription) { ${rows.join(' ')} } ${existing}
-    BIND(COALESCE(?existing,?newEntry) AS ?e) BIND(COALESCE(?oldDescription,?newDescription) AS ?d)
-    ${mode==='register'?'':statisticTerms.map(([,v,p])=>`OPTIONAL { GRAPH ${graph(base)} { ?d ${p} ?old_${v} . } }`).join(' ')}
   }`;
+  const where=`VALUES (?g ?newEntry ?newDescription) { ${rows.join(' ')} } ${existing}
+    BIND(COALESCE(?existing,?newEntry) AS ?e) BIND(COALESCE(?oldDescription,?newDescription) AS ?d)
+    ${mode==='register'?'':statisticTerms.map(([,v,p])=>`OPTIONAL { GRAPH ${graph(base)} { ?d ${p} ?old_${v} . } }`).join(' ')}`;
+  return createSparqlBuilder().buildQuery({kind:"update",...(del?{delete:del}:{}),insert,where:[where]});
 }
 /** Unlink named graph entries, without deleting third-party descriptions that
  * may be linked elsewhere. Counts on detached descriptions are not consumed. */
-export function catalogDrop(base:string,target:string){requireGraph(base,target);return `DELETE { GRAPH ${graph(base)} { ${collection(base)} ${named} ?entry . } } WHERE { GRAPH ${graph(base)} { ${collection(base)} ${named} ?entry . ?entry ${name} ${iri(target)} . } }`;}
+export function catalogDrop(base:string,target:string){
+  requireGraph(base,target);
+  const pattern=`${collection(base)} ${named} ?entry . ?entry ${name} ${iri(target)} .`;
+  return createSparqlBuilder().buildQuery({kind:"update",delete:`GRAPH ${graph(base)} { ${collection(base)} ${named} ?entry . }`,where:[`GRAPH ${graph(base)} { ${pattern} }`]});
+}
 /** Only the explicit write templates, not WHERE-only graph references. */
 export function indexMutation(base:string,update:string):{targets:string[];mode:'invalidate'|0|'drop'}|undefined{
   const {structure}=inspectPersonalUpdateGraphs(update);

@@ -7,6 +7,7 @@ import { HISTORY_ARCHIVE_CHARS, historyMergeStatements, validateHistoryArchive, 
 import { readRdfArchive } from "./paged-rdf-archive";
 import { archiveZip } from "./rdf-archive-zip";
 import { historyBatchEntries } from "./rdf-archive-batches";
+import { createSparqlBuilder } from "./sparql-builder";
 const scope={tab:"personal",ribbon:"session"} as const;
 async function rows(ctx:PersonalContext,signal:AbortSignal):Promise<HistoryTriple[]> {
   return readRdfArchive(resolveGraph(GRAPH.HISTORY,ctx.base),query=>selectPersonal(query,ctx,signal,"HistoryTransfer:read","view",scope),signal);
@@ -34,7 +35,7 @@ export async function importHistoryTurtle(content:string,signal:AbortSignal):Pro
   const statements=historyMergeStatements(incoming,existing);
   signal.throwIfAborted();if((await personalContext()).session!==ctx.session)throw new Error("Personal session changed.");
   if(statements.length){const graph=resolveGraph(GRAPH.HISTORY,ctx.base);
-    const update=`INSERT DATA { GRAPH <${graph}> { ${statements.join("\n")} } }`;
+    const update=createSparqlBuilder().buildQuery({kind:"update",insertData:`GRAPH <${graph}> { ${statements.join("\n")} }`,where:[]});
     if(update.length>2_000_000)throw new Error("History import exceeds the bounded update limit; nothing was imported.");
     await updatePersonal(update,signal,undefined,"HistoryTransfer:import",ctx.session,"view",scope);
   }

@@ -16,7 +16,7 @@ test('legacy Status 401 trace remains intact while the SPA avoids federation',()
 
       const client = process.getBuiltinModule('node:fs').readFileSync("src/lib/fct-client.ts", 'utf8');
       assert.ok(client.includes('isClientQueryBookmarked(liveXml, signal)'));
-      assert.ok(client.includes('compileFctXmlToSparql(fctQuery'));
+      assert.ok(client.includes('buildFctSparql(fctQuery'));
       assert.ok(client.includes('cachedFetchFct("/proxy/api/sparql"'));
       assert.ok(!client.slice(client.indexOf('export async function fctStatusFacet(')).includes('cachedFetchFct("/proxy/api/fct"'));
     

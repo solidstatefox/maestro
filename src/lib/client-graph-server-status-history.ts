@@ -6,6 +6,7 @@
  * The endpoint URI, state, UTC time, and optional HTTP status are the ONLY
  * observation fields; never persist diagnostics, headers, cookies or tokens. */
 import { personalContext, selectPersonal, writePersonalObservationOperation, type PersonalContext } from "@/lib/client-personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 import { validGraphServerUrl } from "@/lib/graph-server-directory";
 import { initializeMaestroStorage, maestroStorageGet, maestroStorageSet } from "@/lib/maestro-storage";
 import { graphServerStatusGraph } from "@/lib/graph-context";
@@ -115,14 +116,14 @@ export async function readGraphServerStatusHistories(range: GraphServerStatusRan
   const pageSize = 500;
   for (let offset = 0; offset <= 20000; offset += pageSize) {
     if (signal?.aborted) throw signal.reason;
-    const batch = await selectPersonal(`SELECT ?endpoint ?at ?state ?code WHERE { GRAPH ${iri(graph)} {
+    const query=createSparqlBuilder().buildQuery({kind:"select",projections:["?endpoint","?at","?state","?code"],where:[`GRAPH ${iri(graph)} {
       ?observation ${iri(RDF_TYPE)} ${iri(GRAPH_SERVER_STATUS_OBSERVATION)} ;
         ${iri(GRAPH_SERVER_STATUS_ENDPOINT)} ?endpoint ;
         ${iri(GRAPH_SERVER_STATUS_STATE)} ?state ;
         ${iri(DCT_CREATED)} ?at .
       OPTIONAL { ?observation ${iri(GRAPH_SERVER_STATUS_CODE)} ?code }
-      ${dateFilter ? `FILTER(${dateFilter})` : ""}
-    } } ORDER BY ?at ?observation LIMIT ${pageSize} OFFSET ${offset}`, ctx, signal,
+    }`,...(dateFilter?[`FILTER(${dateFilter})`]:[])],orderBy:["?at","?observation"],limit:pageSize,offset});
+    const batch = await selectPersonal(query, ctx, signal,
     "urn:maestro:component:graph-server-status-history","view",scope);
     signal?.throwIfAborted();
     for (const row of batch) {

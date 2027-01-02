@@ -13,7 +13,12 @@ import {requireFctExecutionAddress} from "../fct-execution-address";
 import {providerEvidenceSession} from "../provider-evidence-auth";
 import {loadPersonalAuthSession,personalWriteEndpoint} from "../personal-auth";
 import type {Metadata} from "./value-domain";
-const PATH_WITNESS=`SELECT (MAX(?step) AS ?distance) WHERE { { SELECT ?s ?o WHERE { VALUES (?s ?o) { (<urn:maestro:tensor:probe:a> <urn:maestro:tensor:probe:m>) (<urn:maestro:tensor:probe:m> <urn:maestro:tensor:probe:b>) } } } OPTION (TRANSITIVE, t_in(?s), t_out(?o), t_distinct, t_no_cycles, t_shortest_only, t_min(1), t_max(2), t_step('step_no') AS ?step) FILTER(?s=<urn:maestro:tensor:probe:a> && ?o=<urn:maestro:tensor:probe:b>) }`;
+import {createSparqlBuilder} from "../sparql-builder";
+const probeBuilder=createSparqlBuilder();
+const probePairs=probeBuilder.buildQuery({kind:"select",projections:["?s","?o"],where:["VALUES (?s ?o) { (<urn:maestro:tensor:probe:a> <urn:maestro:tensor:probe:m>) (<urn:maestro:tensor:probe:m> <urn:maestro:tensor:probe:b>) }"]});
+const pathOption='OPTION (TRANSITIVE, t_in(?s), t_out(?o), t_distinct, t_no_cycles, t_shortest_only, t_min(1), t_max(2), t_step("step_no") AS ?step)';
+const pathFilter='FILTER(?s=<urn:maestro:tensor:probe:a> && ?o=<urn:maestro:tensor:probe:b>)';
+const PATH_WITNESS=probeBuilder.buildQuery({kind:"select",projections:["(MAX(?step) AS ?distance)"],where:["{ "+probePairs+" }"],extensions:[pathOption,pathFilter]});
 export function providerComparisonExecutor(api:MaestroProviderBrowserApi,signal:AbortSignal,scope:FctQueryTree,enabled:readonly string[],timeoutMs:number){
   const addr=scope.attributes.addr;
   let deadline:number|undefined;

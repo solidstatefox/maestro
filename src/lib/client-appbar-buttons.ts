@@ -7,6 +7,7 @@ import { providerFctQuery } from "@/lib/provider-fct-query";
 import { serializeFctQuery } from "@/lib/fct-query-serialize";
 import type { FctQueryTree } from "@/lib/fct-query-api";
 import { personalContext, selectPersonal, updatePersonal, personalExists, type PersonalContext } from "@/lib/client-personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 import { currentBootstrapButtons, replaceBootstrapButtons } from "@/lib/client-auth-bootstrap";
 
@@ -25,9 +26,8 @@ const bookmarks = (ctx: PersonalContext) => iri(resolveGraph(GRAPH.BOOKMARKS, ct
 export type AppbarButton = { uri: string; action: string; icon: string; tooltip: string; url: string };
 
 async function listButtons(ctx: PersonalContext, signal?:AbortSignal): Promise<AppbarButton[]> {
-  const rows = await selectPersonal(`SELECT ?button ?action ?icon ?tooltip ?url ?directUrl WHERE { GRAPH ${graph(ctx)} {
-    ?button a <${MUI}AppbarButtonProvider> ; <${MUI}action> ?action ; <${MUI}icon> ?icon ; <${MUI}tooltip> ?tooltip .
-  } OPTIONAL { GRAPH ${bookmarks(ctx)} { ?action <${SCHEMA_URL}> ?url } } OPTIONAL { GRAPH ${graph(ctx)} { ?button <${SCHEMA_URL}> ?directUrl } } } ORDER BY STR(?button)`, ctx,signal,"client-appbar-buttons:listButtons","view",{tab:"personal",ribbon:"session"});
+  const query=createSparqlBuilder().buildQuery({kind:"select",projections:["?button","?action","?icon","?tooltip","?url","?directUrl"],where:[`GRAPH ${graph(ctx)} { ?button a <${MUI}AppbarButtonProvider> ; <${MUI}action> ?action ; <${MUI}icon> ?icon ; <${MUI}tooltip> ?tooltip . }`,`OPTIONAL { GRAPH ${bookmarks(ctx)} { ?action <${SCHEMA_URL}> ?url } }`,`OPTIONAL { GRAPH ${graph(ctx)} { ?button <${SCHEMA_URL}> ?directUrl } }`],orderBy:["STR(?button)"]});
+  const rows=await selectPersonal(query,ctx,signal,"client-appbar-buttons:listButtons","view",{tab:"personal",ribbon:"session"});
   const byId = new Map<string, AppbarButton>();
   for (const b of rows) {
     const uri = b.button?.value ?? "";
@@ -168,7 +168,8 @@ export async function manageAppbarButtons(body: {
   if (body.action === "ensure-providers") return commit(await ensureProviderBookmarks(ctx));
   if (body.action === "remove") {
     if (!body.provider) throw new Error("Provider required");
-    await updatePersonal(`DELETE WHERE { GRAPH ${graph(ctx)} { ${iri(body.provider)} ?p ?o } }`,signal,undefined,"client-appbar-buttons:manageAppbarButtons",ctx.session,"view",{tab:"personal",ribbon:"session"});
+    const deletion=createSparqlBuilder().buildQuery({kind:"update",delete:`GRAPH ${graph(ctx)} { ${iri(body.provider)} ?p ?o }`,where:[`GRAPH ${graph(ctx)} { ${iri(body.provider)} ?p ?o }`]});
+    await updatePersonal(deletion,signal,undefined,"client-appbar-buttons:manageAppbarButtons",ctx.session,"view",{tab:"personal",ribbon:"session"});
     return commit(await listButtons(ctx,signal));
   }
   if (body.action !== "add" || !body.bookmark || typeof body.tooltip !== "string" || typeof body.icon !== "string") {
@@ -184,6 +185,7 @@ export async function manageAppbarButtons(body: {
   if (existing.some(item => item.action === body.bookmark)) return {buttons: existing};
   if (existing.length >= 5) throw new Error("Only five bookmark buttons may be added to the appbar");
   const node = iri(`gttp://ggg.maestro.ecosys/appbar/button#${crypto.randomUUID()}`);
-  await updatePersonal(`INSERT DATA { GRAPH ${graph(ctx)} { ${node} a <${MUI}AppbarButtonProvider> ; <${MUI}action> ${iri(body.bookmark)} ; <${MUI}tooltip> ${JSON.stringify(tooltip)} ; <${MUI}icon> ${JSON.stringify(icon)} . } }`,signal,undefined,"client-appbar-buttons:manageAppbarButtons",ctx.session,"view",{tab:"personal",ribbon:"session"});
+  const insertion=createSparqlBuilder().buildQuery({kind:"update",insertData:`GRAPH ${graph(ctx)} { ${node} a <${MUI}AppbarButtonProvider> ; <${MUI}action> ${iri(body.bookmark)} ; <${MUI}tooltip> ${JSON.stringify(tooltip)} ; <${MUI}icon> ${JSON.stringify(icon)} . }`,where:[]});
+  await updatePersonal(insertion,signal,undefined,"client-appbar-buttons:manageAppbarButtons",ctx.session,"view",{tab:"personal",ribbon:"session"});
   return commit(await listButtons(ctx,signal));
 }

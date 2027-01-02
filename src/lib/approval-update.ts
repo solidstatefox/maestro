@@ -58,7 +58,7 @@ export async function changeApprovals(uris: string[], status: "Approved" | "Pend
         BIND("provider" AS ?kind)
       }
       OPTIONAL { GRAPH <${graph}> { ?subject mui:status ?current } }
-    }`],limit:5000});
+`],limit:5000});
   const ctx=await personalContext();
   if(ctx.session!==auth)throw new Error("Personal user session changed.");
   const rows=await selectPersonal(query,ctx,signal,"approval-update:changeApprovals","view",{tab:"personal",ribbon:"session"});
@@ -110,7 +110,7 @@ export async function changeApprovals(uris: string[], status: "Approved" | "Pend
         GRAPH <${graph}> { ?resource mui:approvedDigest ?grant . ?grant mui:forProvider ?perspective ; mui:implementationDigest ?currentDigest . }
         BIND("perspective-grant" AS ?section)
       } }
-    }`]});
+`]});
   const changed=await selectPersonal(changedQuery,ctx,signal,"approval-update:changeApprovals","view",{tab:"personal",ribbon:"session"});
   const saved=await readSessionHydration(auth);
   if(saved.snapshot){
@@ -145,7 +145,7 @@ export async function changeProviderScriptPermission(
       } UNION {
         GRAPH <${otc}> { <${uri}> mui:implementationDigest ?digest }
       }
-    }`]});
+`]});
   const rows=await selectPersonal(query,ctx,signal,"approval-update:changeProviderScriptPermission","view",{tab:"personal",ribbon:"session"});
   const digests=[...new Set(rows.map(row=>row.digest?.value).filter((value):value is string=>!!value))];
   if(digests.length!==1||!/^sha256:[0-9a-f]{64}$/.test(digests[0]))

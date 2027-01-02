@@ -76,7 +76,7 @@ export function buildOverviewLabelCoverageQueries(
   const focus = compiled.target;
   const builder=createSparqlBuilder();
   const prologue=prefix.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
-  const scope = `{ SELECT DISTINCT ${focus} WHERE { ${where} } }`;
+  const scope = `{ ${builder.buildQuery({kind:"select",distinct:true,projections:[focus],where:[where]})} }`;
   const denominatorQuery = builder.buildQuery({kind:"select",projections:[`(COUNT(DISTINCT ${focus}) AS ?total)`],prologue,where:[scope]});
   const values = [...new Set(predicates.map(item=>item.uri).filter(validUri))].map(uri=>`<${uri}>`).join(" ");
   if (!values) throw new Error("No valid name/label predicates to profile.");

@@ -46,7 +46,7 @@ test("shared query builder owns SELECT, ASK, DESCRIBE, compiler prologues and up
   assert.ok(extensionQuery.includes("OPTION (TRANSITIVE, t_min(1))"));
   assert.ok(extensionQuery.includes("HAVING (COUNT(*)>0)"));
   assert.match(builder.buildQuery({kind:"select",projections:["?s"],prologue:["BASE <http://example.test/>"],where:["?s ?p ?o ."]}),/^BASE/);
-  assert.throws(()=>builder.buildQuery({kind:"update",insertData:"<https://example.test/s> <https://example.test/p> <https://example.test/o> .",where:[],extensions:["OPTION (TRANSITIVE)"]}),/SELECT-only/);
+  assert.throws(()=>builder.buildQuery({kind:"update",insertData:"<https://example.test/s> <https://example.test/p> <https://example.test/o> .",where:[],extensions:["OPTION (TRANSITIVE)"]}),/cannot contain SELECT clauses/);
 
 });
 
@@ -108,12 +108,12 @@ test("remaining generated query families compose through the shared builder",()=
   assert.match(boundedPublicDiscoverySelect(),/^SELECT DISTINCT/);
   assert.match(buildRecordKindsInspectorSparql(target+"/record","uri",addr,target,""),/SELECT DISTINCT/);
   assert.match(statusMachineSelect(target),/^PREFIX mui:/);
-  assert.match(indexedPredicateQuery(['DEFINE input:inference "urn:test"\\nSELECT ?s WHERE { ?s ?p ?o }']),/^DEFINE input:inference/);
+  assert.match(indexedPredicateQuery(['DEFINE input:inference "urn:test"\nSELECT ?s WHERE { ?s ?p ?o }']),/^DEFINE input:inference/);
   const blankNodeQuery=buildBlankNodeRecordSparql({compiledSelect:"SELECT ?c1 WHERE { VALUES ?c1 { _:b0 } }",candidateNodeId:"a",graphs:[],windowLimit:10,preferredLanguage:"all",limit:100});
-  assert.match(blankNodeQuery,/SELECT \\?node/);
+  assert.match(blankNodeQuery,/SELECT \?node/);
   assert.match(blankNodeQuery,/OPTIONAL/);
   const connectionInput={source:target+"/s",target:target+"/o",endpoint,graph:target,maxHops:2};
-  assert.match(makeOverviewConnectionQuery(connectionInput)??"",/OPTION \\(TRANSITIVE/);
+  assert.match(makeOverviewConnectionQuery(connectionInput)??"",/OPTION \(TRANSITIVE/);
   assert.match(makeOverviewBoundedConnectionQuery(connectionInput)??"",/SELECT DISTINCT/);
   assert.match(makeOverviewConnectionEdgesQuery([{id:"p",nodes:[{uri:target+"/s",label:"s"},{uri:target+"/o",label:"o"}],edges:[]}],target)??"",/SELECT DISTINCT/);
 
@@ -164,6 +164,12 @@ test("application-generated query modules no longer serialize whole SPARQL docum
     "src/lib/client-facet-providers.ts",
     "src/lib/client-ontology-metadata.ts",
     "src/lib/overview-common-properties.ts",
+    "src/lib/bnode/index.ts",
+    "src/lib/fct-client.ts",
+    "src/lib/status-machine-runtime.ts",
+    "src/lib/tensor/client-registry.ts",
+    "src/lib/tensor/predicate-batch.ts",
+    "src/lib/overview-connection-path.ts",
     "src/lib/bnode/index.ts",
     "src/lib/fct-client.ts",
     "src/lib/status-machine-runtime.ts",

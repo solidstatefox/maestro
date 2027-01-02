@@ -8,6 +8,7 @@ import { rememberGraphServerCompilerProfile, forgetGraphServerCompilerProfile } 
 import type { FctQueryTree } from "../src/lib/fct-query";
 import { buildRecordServiceDiscoveryQueries } from "../src/lib/record-service-discovery-query";
 import { bootstrapMarkerUpdate, catalogDrop, catalogSelect, graphCountSelect } from "../src/lib/personal-graph-index";
+import { SYNSET_VERSION_QUERY } from "../src/lib/predicate-synset";
 
 const endpoint="https://example.test/sparql";
 const compilerProfile={
@@ -20,7 +21,7 @@ const compilerProfile={
 test("shared query builder owns SELECT, ASK, DESCRIBE, compiler prologues and update forms",()=>{
   const builder=createSparqlBuilder();
   const select=builder.buildQuery({kind:"select",distinct:true,projections:["?s"],prologue:[
-    "DEFINE sql:signal-void-variables 0","PREFIX ex: <https://example.test/ns#>",
+    "DEFINE sql:signal-void-variables 0","DEFINE input:grab-seealso <http://example.test/seeAlso>","PREFIX ex: <https://example.test/ns#>",
   ],where:["?s ex:p ?o ."],limit:10});
   assert.match(select,/^DEFINE sql:signal-void-variables 0\nPREFIX ex: <https:\/\/example\.test\/ns#>\nSELECT DISTINCT/);
   assert.equal(builder.buildQuery({kind:"ask",where:["?s ?p ?o ."]}),"ASK WHERE {\n  ?s ?p ?o .\n}");
@@ -53,7 +54,7 @@ test("Categories LIST-count compilation resolves the cached Graph Server profile
   } finally { forgetGraphServerCompilerProfile(endpoint); }
 });
 
-test("remaining generated query families compose through the shared builder",()=>{
+test("Virtuoso predicate-synset version probe uses the shared builder",()=>{\n  assert.match(SYNSET_VERSION_QUERY,/^PREFIX bif: <http:\/\/www\.openlinksw\.com\/schemas\/bif#>\\nSELECT/);\n});\n\ntest("remaining generated query families compose through the shared builder",()=>{
   const service=buildRecordServiceDiscoveryQueries("https://example.test/policies",["https://example.test/Record"]);
   assert.equal(service.length,1);
   assert.match(service[0],/^PREFIX svc:/);

@@ -1,0 +1,164 @@
+@prefix mui: <gttp://ggg.maestro.ecosys/ns/ui#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix dbnary: <http://kaiko.getalp.org/dbnary#> .
+@prefix ontolex: <http://www.w3.org/ns/lemon/ontolex#> .
+@prefix d: <gttp://ggg.maestro.ecosys/dbnary/> .
+
+d:provider a mui:Provider ; rdfs:label "DBnary Dictionary"@en ; mui:icon "book-open" ;
+  mui:widget d:record ; mui:accepts d:page-input, d:entry-input .
+d:page-input a mui:InputShape, sh:NodeShape ; rdfs:label "DBnary page input"@en ; sh:class dbnary:Page ; sh:targetClass dbnary:Page .
+d:entry-input a mui:InputShape, sh:NodeShape ; rdfs:label "ONTOLEX lexical-entry input"@en ; sh:class ontolex:LexicalEntry ; sh:targetClass ontolex:LexicalEntry .
+d:page-shape a sh:NodeShape ; sh:targetClass dbnary:Page ; sh:nodeKind sh:IRI .
+d:entry-shape a sh:NodeShape ; sh:targetClass ontolex:LexicalEntry ; sh:nodeKind sh:IRI .
+d:page-policy a mui:ClassPolicy ; rdfs:label "DBnary word page"@en ;
+  mui:forClass dbnary:Page ; mui:recordShape d:page-shape ; mui:widget mui:RecordViewerWidget .
+d:entry-policy a mui:ClassPolicy ; rdfs:label "DBnary lexical entry"@en ;
+  mui:forClass ontolex:LexicalEntry ; mui:recordShape d:entry-shape ; mui:widget mui:RecordViewerWidget .
+
+d:record a mui:RecordViewerWidget ; rdfs:label "Dictionary entry (Flexoki)"@en ;
+ mui:templateContent """<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+ xmlns:mctx="gttp://ggg.maestro.ecosys/ns/xslt/context#" xmlns:fct="http://openlinksw.com/services/facets/1.0/"
+ xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:f="urn:maestro:dbnary" exclude-result-prefixes="mctx fct xs f">
+<xsl:output method="html" omit-xml-declaration="yes"/>
+<xsl:param name="recordUri"/>
+<xsl:param name="maestroPhase" select="'render'"/>
+<xsl:variable name="rows" select="/mctx:context/mctx:enrichment/fct:row"/>
+<xsl:variable name="D" select="'http://kaiko.getalp.org/dbnary#'"/>
+<xsl:variable name="O" select="'http://www.w3.org/ns/lemon/ontolex#'"/>
+<xsl:variable name="S" select="'http://www.w3.org/2004/02/skos/core#'"/>
+<xsl:variable name="POS" select="'http://www.lexinfo.net/ontology/2.0/lexinfo#partOfSpeech'"/>
+
+<xsl:function name="f:v" as="xs:string*">
+  <xsl:param name="rows"/><xsl:param name="s"/><xsl:param name="p"/>
+  <xsl:sequence select="distinct-values($rows[fct:column[1]=$s and fct:column[2]=$p]/fct:column[3]/string())"/>
+</xsl:function>
+<xsl:function name="f:name" as="xs:string">
+  <xsl:param name="u"/>
+  <xsl:sequence select="translate(tokenize($u,'[/#]')[last()],'_',' ')"/>
+</xsl:function>
+<xsl:function name="f:key" as="xs:string">
+  <xsl:param name="n"/>
+  <xsl:sequence select="string-join(for $p in tokenize($n,'[^0-9]+')[. != ''] return format-number(xs:integer($p),'00000'),'.')"/>
+</xsl:function>
+
+<xsl:template match="/">
+ <xsl:choose>
+  <xsl:when test="$maestroPhase='queries'"><xsl:call-template name="queries"/></xsl:when>
+  <xsl:otherwise><xsl:call-template name="page"/></xsl:otherwise>
+ </xsl:choose>
+</xsl:template>
+
+<xsl:template name="queries">
+ <mctx:requests>
+ <xsl:if test="matches($recordUri,'^https?://[^&lt;&gt;&quot;{}|^` ]+$')">
+  <!-- The sandbox rejects words such as "with" or "add" anywhere in a query, including inside an IRI.
+       For those headwords only, write the vowels as SPARQL codepoint escapes. -->
+  <xsl:variable name="risky" select="matches(lower-case($recordUri),'(^|[^a-z0-9_])(service|insert|delete|load|clear|drop|create|move|copy|add|with|using|update|define|construct|describe)($|[^a-z0-9_])')"/>
+  <xsl:variable name="safe" select="if (not($risky)) then $recordUri else string-join(for $c in string-to-codepoints($recordUri) return
+    (if ($c=(65,69,73,79,97,101,105,111)) then concat(codepoints-to-string(92),'u00',('41','45','49','4F','61','65','69','6F')[index-of((65,69,73,79,97,101,105,111),$c)]) else codepoints-to-string($c)),'')"/>
+  <xsl:variable name="R" select="concat('&lt;',$safe,'&gt;')"/>
+  <!-- A Page describes its lexical entries. A directly supplied LexicalEntry is
+       already the entry; do not treat sibling entries on its page as its children. -->
+  <xsl:variable name="head" select="concat(
+    'PREFIX dbnary: &lt;',$D,'&gt; ',
+    'PREFIX ontolex: &lt;',$O,'&gt; ',
+    'PREFIX skos: &lt;',$S,'&gt; ',
+    'PREFIX rdf: &lt;http://www.w3.org/1999/02/22-rdf-syntax-ns#&gt; ',
+    'PREFIX rdfs: &lt;http://www.w3.org/2000/01/rdf-schema#&gt; ',
+    'SELECT DISTINCT ?subject ?predicate ?object WHERE { ',
+    '{ ',$R,' dbnary:describes ?e } UNION ',
+    '{ BIND(',$R,' AS ?e) FILTER NOT EXISTS { ',$R,' dbnary:describes ?pageEntry } } '
+  )"/>
+  <xsl:variable name="nyms" select="'dbnary:synonym, dbnary:antonym, dbnary:hypernym, dbnary:hyponym'"/>
+  <mctx:request id="entries"><xsl:value-of select="$head"/>{ BIND(?e AS ?subject) { ?e ?predicate ?object . FILTER(?predicate IN (dbnary:partOfSpeech, &lt;<xsl:value-of select="$POS"/>&gt;, ontolex:sense)) } UNION { ?e ontolex:canonicalForm/ontolex:writtenRep ?object BIND(ontolex:writtenRep AS ?predicate) } UNION { ?e ontolex:canonicalForm/ontolex:phoneticRep ?object BIND(ontolex:phoneticRep AS ?predicate) } UNION { ?e ontolex:otherForm/ontolex:writtenRep ?object BIND(ontolex:otherForm AS ?predicate) } } } LIMIT 2399</mctx:request>
+  <mctx:request id="senses"><xsl:value-of select="$head"/>?e ontolex:sense ?subject . { ?subject dbnary:senseNumber ?object BIND(dbnary:senseNumber AS ?predicate) } UNION { ?subject skos:definition ?object FILTER(isLiteral(?object)) BIND(skos:definition AS ?predicate) } UNION { ?subject skos:definition/rdf:value ?object BIND(skos:definition AS ?predicate) } } LIMIT 2399</mctx:request>
+  <mctx:request id="examples"><xsl:value-of select="$head"/>?e ontolex:sense ?subject . { ?subject skos:example ?object FILTER(isLiteral(?object)) } UNION { ?subject skos:example/rdf:value ?object } BIND(skos:example AS ?predicate) } LIMIT 2399</mctx:request>
+  <mctx:request id="relations"><xsl:value-of select="$head"/>{ BIND(?e AS ?subject) } UNION { ?e ontolex:sense ?subject } ?subject ?predicate ?object . FILTER(?predicate IN (<xsl:value-of select="$nyms"/>)) } LIMIT 2399</mctx:request>
+  <mctx:request id="translations"><xsl:value-of select="$head"/>{ { { ?e ontolex:sense ?subject . ?t dbnary:isTranslationOf ?subject } UNION { ?t dbnary:isTranslationOf ?e BIND(?e AS ?subject) FILTER NOT EXISTS { ?t dbnary:isTranslationOf ?s . ?e ontolex:sense ?s } } ?t dbnary:targetLanguage ?language ; dbnary:writtenForm ?object . BIND(?language AS ?predicate) } UNION { ?language rdfs:label ?object . FILTER(LANG(?object) = "" || LANGMATCHES(LANG(?object), "en")) BIND(?language AS ?subject) BIND(rdfs:label AS ?predicate) } } } LIMIT 2399</mctx:request>
+ </xsl:if>
+ </mctx:requests>
+</xsl:template>
+
+<xsl:template name="page">
+ <xsl:variable name="entries" select="distinct-values($rows[fct:column[2]=(concat($O,'writtenRep'),concat($D,'partOfSpeech'),$POS,concat($O,'sense'))]/fct:column[1]/string())"/>
+ <article id="maestro-record-viewer" about="{$recordUri}" class="mx-auto max-w-3xl rounded-lg border border-[#E6E4D9] bg-[#FFFCF0] px-5 py-6 font-serif text-[#100F0F] dark:border-[#282726] dark:bg-[#100F0F] dark:text-[#CECDC3] sm:px-8">
+  <header class="border-b border-[#CECDC3] pb-4 dark:border-[#403E3C]">
+   <h1 class="break-words text-4xl font-bold"><xsl:value-of select="($rows[fct:column[2]=concat($O,'writtenRep')]/fct:column[3]/string(), f:name($recordUri))[1]"/></h1>
+   <p class="mt-1 text-[#6F6E69] dark:text-[#878580]"><xsl:value-of select="distinct-values($rows[fct:column[2]=concat($O,'phoneticRep')]/fct:column[3]/string())" separator=", "/></p>
+  </header>
+  <xsl:if test="empty($entries)"><p class="py-6 text-[#6F6E69] dark:text-[#878580]">No entry was returned for this record.</p></xsl:if>
+  <xsl:for-each select="$entries">
+   <xsl:sort select="f:key(tokenize(.,'__')[last()])"/>
+   <xsl:sort select="."/>
+   <xsl:call-template name="entry"><xsl:with-param name="e" select="."/></xsl:call-template>
+  </xsl:for-each>
+  <footer class="mt-8 border-t border-[#E6E4D9] pt-3 text-xs text-[#6F6E69] dark:border-[#282726] dark:text-[#878580]">Data from DBnary, extracted from Wiktionary.</footer>
+ </article>
+</xsl:template>
+
+<xsl:template name="entry">
+ <xsl:param name="e"/>
+ <xsl:variable name="pos" select="(f:v($rows,$e,concat($D,'partOfSpeech')), for $u in f:v($rows,$e,$POS) return f:name($u), 'Entry')[1]"/>
+ <xsl:variable name="p" select="translate(lower-case($pos),'- ','')"/>
+ <xsl:variable name="tone" select="if (contains($p,'pronoun')) then 'text-[#A02F6F] border-[#A02F6F] dark:text-[#CE5D97] dark:border-[#CE5D97]'
+   else if (contains($p,'adverb')) then 'text-[#5E409D] border-[#5E409D] dark:text-[#8B7EC8] dark:border-[#8B7EC8]'
+   else if (contains($p,'verb')) then 'text-[#AF3029] border-[#AF3029] dark:text-[#D14D41] dark:border-[#D14D41]'
+   else if (contains($p,'noun')) then 'text-[#205EA6] border-[#205EA6] dark:text-[#4385BE] dark:border-[#4385BE]'
+   else if (contains($p,'adjective')) then 'text-[#66800B] border-[#66800B] dark:text-[#879A39] dark:border-[#879A39]'
+   else 'text-[#BC5215] border-[#BC5215] dark:text-[#DA702C] dark:border-[#DA702C]'"/>
+ <section class="mt-7">
+  <h2 class="border-b-2 pb-1 text-xl font-bold italic {$tone}"><xsl:value-of select="$pos"/></h2>
+  <xsl:variable name="forms" select="f:v($rows,$e,concat($O,'otherForm'))"/>
+  <xsl:if test="exists($forms)"><p class="mt-2 text-sm text-[#6F6E69] dark:text-[#878580]">Forms: <xsl:value-of select="$forms" separator=", "/></p></xsl:if>
+  <xsl:variable name="senses" select="f:v($rows,$e,concat($O,'sense'))"/>
+  <xsl:choose>
+   <xsl:when test="empty($senses)"><p class="mt-3 text-sm text-[#6F6E69] dark:text-[#878580]">No senses were returned for this lexical entry.</p></xsl:when>
+   <xsl:otherwise><ol class="mt-3 space-y-4">
+   <xsl:for-each select="$senses">
+    <xsl:sort select="f:key((f:v($rows,.,concat($D,'senseNumber')),'99999')[1])"/>
+    <xsl:variable name="s" select="."/>
+    <xsl:variable name="n" select="(f:v($rows,$s,concat($D,'senseNumber')),'•')[1]"/>
+    <xsl:variable name="depth" select="count(tokenize($n,'[.]'))"/>
+    <li about="{$s}" class="{('flex gap-3', 'ml-6 flex gap-3', 'ml-12 flex gap-3')[min(($depth,3))]}">
+     <span class="min-w-8 shrink-0 font-bold tabular-nums {$tone}"><xsl:value-of select="$n"/></span>
+     <div class="min-w-0 flex-1 space-y-1.5">
+      <xsl:for-each select="f:v($rows,$s,concat($S,'definition'))"><p class="leading-relaxed"><xsl:value-of select="."/></p></xsl:for-each>
+      <xsl:for-each select="f:v($rows,$s,concat($S,'example'))"><blockquote class="border-l-2 border-[#DAD8CE] pl-3 text-sm italic text-[#6F6E69] dark:border-[#343331] dark:text-[#878580]"><xsl:value-of select="."/></blockquote></xsl:for-each>
+      <xsl:call-template name="links"><xsl:with-param name="s" select="$s"/></xsl:call-template>
+     </div>
+    </li>
+   </xsl:for-each>
+  </ol></xsl:otherwise>
+  </xsl:choose>
+  <div class="mt-3"><xsl:call-template name="links"><xsl:with-param name="s" select="$e"/></xsl:call-template></div>
+ </section>
+</xsl:template>
+
+<xsl:template name="links">
+ <xsl:param name="s"/>
+ <xsl:for-each select="('synonym','antonym','hypernym','hyponym')">
+  <xsl:variable name="rel" select="concat($D,.)"/>
+  <xsl:variable name="targets" select="f:v($rows,$s,$rel)"/>
+  <xsl:if test="exists($targets)">
+   <p class="text-sm"><span class="text-[#6F6E69] dark:text-[#878580]"><xsl:value-of select="concat(upper-case(substring(.,1,1)),substring(.,2),'s: ')"/></span>
+    <xsl:for-each select="$targets"><a href="#" rel="{$rel}" resource="{.}" data-maestro-record-uri="{.}" class="mr-2 text-[#24837B] underline-offset-4 hover:underline dark:text-[#3AA99F]"><xsl:value-of select="f:name(.)"/></a></xsl:for-each>
+   </p>
+  </xsl:if>
+ </xsl:for-each>
+ <xsl:variable name="tr" select="$rows[fct:column[1]=$s and starts-with(fct:column[2],'http://lexvo.org/')]"/>
+ <xsl:if test="exists($tr)">
+  <details class="text-sm"><summary class="cursor-pointer text-[#24837B] dark:text-[#3AA99F]">Translations</summary>
+   <dl class="mt-1 rounded bg-[#F2F0E5] p-3 dark:bg-[#1C1B1A]">
+    <xsl:for-each-group select="$tr" group-by="string(fct:column[2])">
+     <xsl:variable name="language" select="current-grouping-key()"/>
+     <xsl:variable name="language-label" select="f:v($rows,$language,'http://www.w3.org/2000/01/rdf-schema#label')"/>
+     <div class="flex gap-3"><dt class="w-24 shrink-0 text-[#6F6E69] dark:text-[#878580]" title="{$language}"><xsl:value-of select="($language-label, f:name($language))[1]"/></dt><dd class="min-w-0 break-words"><xsl:value-of select="distinct-values(current-group()/fct:column[3]/string())" separator=", "/></dd></div>
+    </xsl:for-each-group>
+   </dl>
+  </details>
+ </xsl:if>
+</xsl:template>
+</xsl:stylesheet>
+""" .

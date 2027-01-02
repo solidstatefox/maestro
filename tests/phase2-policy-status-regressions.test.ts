@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { providerFctQuery } from "../src/lib/provider-fct-query";
-import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctSparql } from "../src/lib/fct-sparql-translator";
 import { isCoercibleNumericLexical } from "../src/lib/virtuoso-numeric-coercion";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
@@ -19,7 +19,7 @@ test("Policies use first-class FCT Status fixtures rather than a regex facet val
 
 const statusContext = { liveEndpoint:"https://example.org/sparql", executionEndpoint:"https://example.org/sparql",
   defaultStatusAddr:"urn:test:record-status@https://example.org/sparql" };
-const compileStatuses = (values: string[]) => compileFctXmlToSparql(
+const compileStatuses = (values: string[]) => buildFctSparql(
   `<query xmlns="http://openlinksw.com/services/facets/1.0" addr="urn:test:approvals@https://example.org/sparql">
     ${values.map(value => `<status type="uri" addr="urn:test:record-status@https://example.org/sparql">${value}</status>`).join("\n")}
     <view type="list" limit="30" offset="0"/></query>`, undefined, false, false, false, false, statusContext).query;
@@ -43,7 +43,7 @@ test("FCT status compilation maps New to Unseen and preserves Hidden", () => {
 });
 
 test("FCT count-distinct compiles without a post-serialization SPARQL rewrite", () => {
-  const compiled = compileFctXmlToSparql('<query addr="@https://example.org/sparql"><class iri="urn:test:Class"/><view type="count-distinct"/></query>');
+  const compiled = buildFctSparql('<query addr="@https://example.org/sparql"><class iri="urn:test:Class"/><view type="count-distinct"/></query>');
   assert.equal(compiled.view, "count-distinct");
   assert.equal(compiled.countOnly, true);
   assert.match(compiled.query, /COUNT\(DISTINCT/);
@@ -53,7 +53,7 @@ test("Status projections are derived from independently verified bookmark XML", 
   const code = read("src/app/proxy/api/fct/route.ts");
   assert.match(code, /verifyApprovalBookmark\(bookmarkQueryXml, request\)/);
   assert.match(code, /cloneFctListStatusView\(bookmarkQueryXml\)/);
-  assert.match(code, /compileFctXmlToSparql\(statusViewXml, undefined, false, false, false, false,/);
+  assert.match(code, /buildFctSparql\(statusViewXml, undefined, false, false, false, false,/);
 });
 
 test("Statuses render through the common fixture and Bookmark preserves its state-specific glyph colors", () => {

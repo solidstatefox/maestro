@@ -173,6 +173,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
   const prologue=(plan.prologue??[]).map(line=>{
     const value=line.trim();
     const prefixLine=/^PREFIX\s+[A-Za-z][A-Za-z0-9_-]*:\s*<[A-Za-z][A-Za-z0-9+.-]*:[^<>\s]+>$/i.test(value);
+    const baseLine=/^BASE\s+<[^<>\s]+>$/i.test(value);
     const defineLine=/^DEFINE\s+[A-Za-z][A-Za-z0-9:_-]*\s+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|<[^<>\s]+>|[A-Za-z0-9_:.+-]+)$/i.test(value);
     if(!value||/[\r\n]/.test(value)||(!prefixLine&&!defineLine))
       throw new Error("Invalid SPARQL compiler prologue line.");

@@ -1,5 +1,5 @@
 /** Generic FCT-to-XSLT compiler context. No provider-specific predicates or query plans. */
-import { compileFctScopeToSparql } from "@/lib/fct-sparql-translator";
+import { buildFctScopeSparql } from "@/lib/fct-sparql-translator";
 const escape = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** Extract the outer SELECT body, preserving nested groups, strings, and IRI tokens.
@@ -25,7 +25,7 @@ export function splitCompiledSelect(sparql: string): { prefix: string; where: st
 }
 
 export function providerFctContextXml(queryXml: string, shapeXml: string, shapeUri: string, expectedEvidence?: { nodeId: string; property: string }): { xml: string; timeoutMs: number } {
-  const compiled = compileFctScopeToSparql(queryXml);
+  const compiled = buildFctScopeSparql(queryXml);
   if (!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target)) throw new Error("Provider requires a bound resource focus.");
   const evidenceQuery = compiled.datatypeEvidenceQuery;
   if (!evidenceQuery || !compiled.datatypeEvidenceNodeId) throw new Error("Provider applicability could not be established.");

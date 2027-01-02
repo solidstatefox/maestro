@@ -28,7 +28,7 @@ import { LIST_VALUES_MAX_RESOURCES } from "@/lib/list-values-transport";
 import { logProxyCaller } from "@/lib/proxy-debug-server";
 import { NextResponse } from "next/server";
 import { XMLParser } from "fast-xml-parser";
-import { compileFctXmlToSparql as compileFctXmlBase, type SparqlJsonResults, type SparqlBindingTerm } from "@/lib/fct-sparql-translator";
+import { buildFctSparql as compileFctXmlBase, type SparqlJsonResults, type SparqlBindingTerm } from "@/lib/fct-sparql-translator";
 import { normalizeCompiledFctBindings } from "@/lib/fct-protocol-bindings";
 import { validMaestroLanguage } from "@/lib/maestro-language";
 import { getQueryCache, queryCacheKey, setQueryCache } from "@/lib/query-cache";
@@ -888,7 +888,7 @@ async function handlePost(request: Request) {
   const compileWithOrderPreference = (includeOrder: boolean, ...args: Parameters<typeof compileFctXmlBase>) =>
     compileFctXmlBase(args[0], args[1], args[2], args[3], args[4], args[5], args[6], effectiveLanguage,
       args[8], args[9], args[10], args[11], args[12], args[13], includeOrder, serverProfile, classTreeOverride);
-  const compileFctXmlToSparql = (...args: Parameters<typeof compileFctXmlBase>) =>
+  const buildFctSparql = (...args: Parameters<typeof compileFctXmlBase>) =>
     compileWithOrderPreference(orderResults, ...args);
   logProxyCaller(request, "fct.POST");
   let stage: "compile" | "execute" = "compile";
@@ -983,7 +983,7 @@ async function handlePost(request: Request) {
       const addressGraph = address?.slice(0, delimiter).trim() ?? "";
       if (addressGraph === ALL_GRAPHS) return NextResponse.json({ graph: null, found: false, selection: "everywhere" });
       if (addressGraph) return NextResponse.json({ graph: addressGraph, found: true, selection: "explicit" });
-      const rankedDiscovery = compileFctXmlToSparql(queryXml, undefined, false, false, true);
+      const rankedDiscovery = buildFctSparql(queryXml, undefined, false, false, true);
       if (!rankedDiscovery.graphDiscoveryHasSourcePattern) {
         // Do not run GRAPH ?g { } for an unbound root query. Nothing in that
         // scope can identify which named graph is relevant to this live view.
@@ -999,7 +999,7 @@ async function handlePost(request: Request) {
       const tryDiscovery = async (mode: "ranked" | "first-match"): Promise<DiscoveryAttempt> => {
         const timeoutMs = mode === "ranked" ? 5500 : 10000;
         const attemptSignal = request.signal;
-        const compiled = mode === "ranked" ? rankedDiscovery : compileFctXmlToSparql(queryXml, undefined, false, false, "first");
+        const compiled = mode === "ranked" ? rankedDiscovery : buildFctSparql(queryXml, undefined, false, false, "first");
         try {
           stage = "execute";
           const result = await executeSparql(endpoint.url, compiled.query, undefined, timeoutMs, attemptSignal, false, restoredViewPriority(request), request);
@@ -1047,7 +1047,7 @@ async function handlePost(request: Request) {
     const view = typeof body?.view === "string" ? body.view : undefined;
     const graphOnly = body?.graphOnly === true;
     let countOnly = body?.countOnly === true;
-    let compiled = compileFctXmlToSparql(queryXml, view, graphOnly, countOnly);
+    let compiled = buildFctSparql(queryXml, view, graphOnly, countOnly);
     countOnly = compiled.countOnly;
     if (body?.projections !== undefined || body?.resources !== undefined)
       return fctError("JSON list-values projection/resource payloads are retired; declare scoped properties and RDF terms in FCT XML.", 400);
@@ -1089,7 +1089,7 @@ async function handlePost(request: Request) {
       // class, text, value and other predicates.
       const statusViewXml = cloneFctListStatusView(bookmarkQueryXml);
       const personalEndpoint = personalSparqlUrl(request).toString();
-      const statusSelection = compileFctXmlToSparql(statusViewXml, undefined, false, false, false, false, {
+      const statusSelection = buildFctSparql(statusViewXml, undefined, false, false, false, false, {
         liveEndpoint: endpoint.url, executionEndpoint: personalEndpoint,
         defaultStatusAddr: `${getPersonalStatusGraph(request)}@${personalEndpoint}`,
         validateShapesGraph: getShapesGraph(request),
@@ -1161,7 +1161,7 @@ async function handlePost(request: Request) {
       // Compile all status constraints directly from the FCT XML. No SPARQL
       // post-processing, WHERE extraction, or variable rewriting is permitted.
       const personalEndpoint = personalSparqlUrl(request).toString();
-      compiled = compileFctXmlToSparql(queryXml, view, graphOnly, countOnly, false, false, {
+      compiled = buildFctSparql(queryXml, view, graphOnly, countOnly, false, false, {
         liveEndpoint: endpoint.url, executionEndpoint: personalEndpoint,
         defaultStatusAddr: `${getPersonalStatusGraph(request)}@${personalEndpoint}`,
         validateShapesGraph: getShapesGraph(request),
@@ -1303,7 +1303,7 @@ async function handlePost(request: Request) {
           // aggregate frequencies independently of the structural cluster run.
           try {
             const ranks = await collectFacetUtilityRanking(async statisticsStage => {
-              const query = compileFctXmlToSparql(queryXml, view, false, false, false, false,
+              const query = buildFctSparql(queryXml, view, false, false, false, false,
                 federationContext, undefined, undefined, statisticsStage).query;
               const data = await requireIncidencePage(query,
                 statisticsStage.kind === "coverage" ? "counts" : statisticsStage.kind);
@@ -1322,7 +1322,7 @@ async function handlePost(request: Request) {
         // not prove completeness; fetch one more (possibly empty) page.
         for (let offset = 0; ; offset += pageSize) {
           signal.throwIfAborted();
-          const incidenceQuery = compileFctXmlToSparql(
+          const incidenceQuery = buildFctSparql(
             queryXml, view, false, false, false, false, federationContext, undefined, undefined,
             {kind:"incidence", offset, limit:pageSize},
           );
@@ -1410,7 +1410,7 @@ async function handlePost(request: Request) {
     if (!countOnly && !graphOnly && (compiled.view === FCT_VIEW_TYPES.PROPERTIES || compiled.view === FCT_VIEW_TYPES.PROPERTIES_IN || compiled.view === FCT_VIEW_TYPES.CLASSES) &&
         !queryResult.response.ok && !isVirtuosoAnytime(queryResult.response, queryResult.text) &&
         virtuosoAggregateFailure(queryResult.text + " " + (queryResult.response.headers.get("X-SQL-Message") ?? ""))) {
-      const fallbackQuery = compileFctXmlToSparql(queryXml, view, graphOnly, false, false, true,
+      const fallbackQuery = buildFctSparql(queryXml, view, graphOnly, false, false, true,
         hasStatusConstraints ? {liveEndpoint:endpoint.url,executionEndpoint,
           defaultStatusAddr:`${getPersonalStatusGraph(request)}@${executionEndpoint}`} : undefined).query;
       activeQuery = fallbackQuery;

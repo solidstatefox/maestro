@@ -308,3 +308,12 @@ test("shared builder validates and preserves FCT compiler prologues and DESCRIBE
  assert.throws(()=>builder.buildQuery({kind:"select",projections:["?s"],prologue:["SELECT * WHERE {}"],where:[]}),/Invalid SPARQL compiler prologue/);
  assert.equal(builder.buildQuery({kind:"describe",describe:"?s",where:["?s ?p ?o ."]}),"DESCRIBE ?s WHERE {\n  ?s ?p ?o .\n}");
 });
+
+test("shared builder composes SPARQL DATA and CLEAR update forms",()=>{
+ const builder=createSparqlBuilder();
+ const insert=builder.buildQuery({kind:"update",insertData:'GRAPH <https://example.test/g> { <https://example.test/s> <https://example.test/p> "v" }',where:[]});
+ assert.equal(insert,'INSERT DATA {\n  GRAPH <https://example.test/g> { <https://example.test/s> <https://example.test/p> "v" }\n}');
+ const clear=builder.buildQuery({kind:"update",clearGraph:"<https://example.test/g>",where:[]});
+ assert.equal(clear,"CLEAR GRAPH <https://example.test/g>");
+ assert.throws(()=>builder.buildQuery({kind:"update",insertData:"?s ?p ?o .",where:["?s ?p ?o ."]}),/one valid DELETE\/INSERT WHERE, DATA, or CLEAR/);
+});

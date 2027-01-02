@@ -26,6 +26,7 @@ export type SparqlQueryPlan = Readonly<{
   projections?:readonly string[];
   distinct?:boolean;
   groupBy?:readonly string[];
+  having?:string;
   orderBy?:readonly string[];
   limit?:number;
   offset?:number;
@@ -142,7 +143,7 @@ function safeVariable(value:string):string {
 function serializeQueryPlan(plan:SparqlQueryPlan):string {
   if(plan.kind==="select"&&(!plan.projections?.length||plan.projections.some(value=>!value.trim())))
     throw new Error("SPARQL SELECT requires at least one projection.");
-  if((plan.kind==="ask"||plan.kind==="describe")&&(plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))
+  if((plan.kind==="ask"||plan.kind==="describe")&&(plan.projections?.length||plan.groupBy?.length||plan.having||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))
     throw new Error(`SPARQL ${plan.kind.toUpperCase()} does not accept SELECT modifiers.`);
   if(plan.kind==="describe"&&(!plan.describe?.trim()||/[\r\n]/.test(plan.describe)))
     throw new Error("SPARQL DESCRIBE requires one target term.");
@@ -192,6 +193,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
     lines.push(head,...dataset);
     lines.push("WHERE {\n  "+plan.where.join("\n  ")+"\n}");
     if(plan.groupBy?.length)lines.push("GROUP BY "+plan.groupBy.join(" "));
+    if(plan.having){if(!plan.groupBy?.length)throw new Error("SPARQL HAVING requires GROUP BY.");lines.push("HAVING "+plan.having);}
     if(plan.orderBy?.length)lines.push("ORDER BY "+plan.orderBy.join(" "));
     if(plan.limit!==undefined)lines.push("LIMIT "+plan.limit);
     if(plan.offset!==undefined)lines.push("OFFSET "+plan.offset);

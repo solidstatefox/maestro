@@ -2,6 +2,7 @@
 import { GRAPH, resolveGraph } from "@/constants";
 
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 import type { MaestroQueryScope } from "./app-lifecycle/query-view-ownership";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
 import { getOrLoadPerspectiveDiscovery } from "@/lib/perspective-discovery-cache";
@@ -37,24 +38,25 @@ export async function readClientPolicyApprovals(uris: string[], signal?: AbortSi
     ].map(([graph,type,flag])=>`{ GRAPH <${graph}> { ?policy <${MUI}widget> ?widget . ?widget a <${MUI}${type}> } BIND("${flag}" AS ?flag) }`);
     // Positive facts, not a wide Cartesian product of OPTIONAL joins.
     // Every branch remains correlated to the requested VALUES policy.
-    const query = `SELECT DISTINCT ?policy ?assertion ?flag WHERE {
-      VALUES ?policy { ${batch.map(uri=>`<${uri}>`).join(" ")} }
-      { { GRAPH <${status}> { ?policy <${MUI}status> ?assertion } }
-      UNION ${flags.join(" UNION ")}
-      UNION ${widgets.join(" UNION ")}
-      UNION {
-        GRAPH <${shapes}> {
-          ?curator a <${MUI}CurationProvider> ; <${MUI}widget>/<${RDF}rest>*/<${RDF}first> ?policy .
-        }
-        { { GRAPH <${shapes}> { ?policy <${MUI}implementationDigest> ?currentDigest } }
-          UNION { GRAPH <${otc}> { ?policy <${MUI}implementationDigest> ?currentDigest } } }
-        GRAPH <${status}> {
-          ?curator <${MUI}status> <${MUI}Approved> ; <${MUI}approvedDigest> ?grant .
-          ?grant <${MUI}forProvider> ?policy ; <${MUI}implementationDigest> ?currentDigest .
-        }
-        BIND("curated" AS ?flag)
-      } }
-    }`;
+    const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,
+      projections:["?policy","?assertion","?flag"],where:[
+        `VALUES ?policy { ${batch.map(uri=>`<${uri}>`).join(" ")} }`,
+        `{ { GRAPH <${status}> { ?policy <${MUI}status> ?assertion } }
+          UNION ${flags.join(" UNION ")}
+          UNION ${widgets.join(" UNION ")}
+          UNION {
+            GRAPH <${shapes}> {
+              ?curator a <${MUI}CurationProvider> ; <${MUI}widget>/<${RDF}rest>*/<${RDF}first> ?policy .
+            }
+            { { GRAPH <${shapes}> { ?policy <${MUI}implementationDigest> ?currentDigest } }
+              UNION { GRAPH <${otc}> { ?policy <${MUI}implementationDigest> ?currentDigest } } }
+            GRAPH <${status}> {
+              ?curator <${MUI}status> <${MUI}Approved> ; <${MUI}approvedDigest> ?grant .
+              ?grant <${MUI}forProvider> ?policy ; <${MUI}implementationDigest> ?currentDigest .
+            }
+            BIND("curated" AS ?flag)
+          } }`,
+      ]});
     const rows = await getOrLoadPerspectiveDiscovery(`approvals:${cacheScope}:${batch.slice().sort().join("|")}`,60_000,
       sharedSignal=>{
         onQuery?.(query);
@@ -95,19 +97,17 @@ export async function readClientProviderScriptPermissions(
   const otc=resolveGraph(GRAPH.OTC_TRANSCODERS,ctx.base);
   const status=resolveGraph(GRAPH.STATUS,ctx.base);
   const values=distinct.map(uri=>`<${uri}>`).join(" ");
-  const query=`PREFIX mui: <${MUI}>
-    SELECT DISTINCT ?provider ?digest ?allowed ?grantDigest WHERE {
-      VALUES ?provider { ${values} }
-      {
-        GRAPH <${shapes}> { ?provider mui:implementationDigest ?digest }
-      } UNION {
-        GRAPH <${otc}> { ?provider mui:implementationDigest ?digest }
-      }
-      OPTIONAL { GRAPH <${status}> {
+  const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,
+    projections:["?provider","?digest","?allowed","?grantDigest"],
+    prefixes:[{prefix:"mui",iri:MUI}],where:[
+      `VALUES ?provider { ${values} }`,
+      `{ GRAPH <${shapes}> { ?provider mui:implementationDigest ?digest } }
+       UNION { GRAPH <${otc}> { ?provider mui:implementationDigest ?digest } }`,
+      `OPTIONAL { GRAPH <${status}> {
         ?provider mui:allowScript ?allowed .
         OPTIONAL { ?provider mui:implementationDigest ?grantDigest }
-      } }
-    }`;
+      } }`,
+    ]});
   const rows=await selectPersonal(query,ctx,signal,"ProviderScriptPermissionLookup","view",scope??{tab:"personal",ribbon:"session"});
   for(const uri of distinct){
     const matches=rows.filter(row=>row.provider?.value===uri);

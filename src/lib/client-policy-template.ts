@@ -2,6 +2,7 @@
 import { GRAPH, resolveGraph } from "@/constants";
 
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 // The client build uses the same installed version pinned in the Maestro package.
 import maestroPackage from "../../package.json";
@@ -22,17 +23,17 @@ export async function loadClientPolicyTemplate(template: string, signal?: AbortS
   if (!validIri(template)) throw new Error("A valid XSLT template URI is required.");
   const ctx = await personalContext();
   const graph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
-  const query = `PREFIX rdf: <${RDF}> PREFIX sh: <${SH}> PREFIX rdfs: <${RDFS}> PREFIX mui: <${MUI}>
-    SELECT DISTINCT ?policy ?provider ?templateXslt ?enrichmentXslt WHERE {
-      GRAPH <${graph}> {
-        ?policy a mui:ClassPolicy ; mui:forClass ?class ; mui:widget ?widgetClass .
-        ?provider a mui:Provider ; mui:accepts ?inputShape ; mui:widget <${template}> .
-        ?inputShape a mui:InputShape ; sh:class ?class .
-        <${template}> rdf:type/rdfs:subClassOf* ?widgetClass ; (rdf:value|mui:templateContent) ?templateXslt .
-        OPTIONAL { <${template}> mui:enrichmentTemplate ?enrichmentTemplate .
-          ?enrichmentTemplate (rdf:value|mui:templateContent) ?enrichmentXslt }
-      }
-    } LIMIT 50`;
+  const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,
+    projections:["?policy","?provider","?templateXslt","?enrichmentXslt"],
+    prefixes:[{prefix:"rdf",iri:RDF},{prefix:"sh",iri:SH},{prefix:"rdfs",iri:RDFS},{prefix:"mui",iri:MUI}],
+    where:[`GRAPH <${graph}> {
+      ?policy a mui:ClassPolicy ; mui:forClass ?class ; mui:widget ?widgetClass .
+      ?provider a mui:Provider ; mui:accepts ?inputShape ; mui:widget <${template}> .
+      ?inputShape a mui:InputShape ; sh:class ?class .
+      <${template}> rdf:type/rdfs:subClassOf* ?widgetClass ; (rdf:value|mui:templateContent) ?templateXslt .
+      OPTIONAL { <${template}> mui:enrichmentTemplate ?enrichmentTemplate .
+        ?enrichmentTemplate (rdf:value|mui:templateContent) ?enrichmentXslt }
+    }`],limit:50});
   const rows = await selectPersonal(query, ctx, signal,"client-policy-template:loadClientPolicyTemplate","view",{tab:"record",ribbon:"session"},undefined,undefined,operationClockId);
   const actors = [...new Set(rows.flatMap(row => [row.policy?.value ?? "", row.provider?.value ?? ""]).filter(validIri))];
   const approvals = await readClientPolicyApprovals(actors, signal,"RecordTemplateApprovalLookup",{tab:"record",ribbon:"session"},operationClockId);

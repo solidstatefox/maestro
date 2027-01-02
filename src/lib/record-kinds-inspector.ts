@@ -1,5 +1,6 @@
 import { ALL_GRAPHS } from "./graph-address-mode";
 import { MAESTRO_KIND_IDS, maestroKindSparql, normalizeMaestroKind } from "./maestro-kinds";
+import { createSparqlBuilder } from "./sparql-builder";
 
 /**
  * Record Kind choices are classified over already-fetched RDF terms in the
@@ -14,8 +15,8 @@ export function buildRecordKindsInspectorSparql(
   selectedGraph: string,
   selectedKind: string,
 ): string {
-  const preamble = "# Diagnostic preview only: Record Kinds are classified locally over fetched RDF values.\n# This SPARQL is not executed by the Record Kind dropdown.\n";
-  const iri = (raw: string) => /^[A-Za-z][A-Za-z0-9+.-]*:/.test(raw) && !/[<>"{}|^`\\\u0000-\u0020]/.test(raw)
+  const preamble = "# Diagnostic preview only: Record Kinds are classified locally over fetched RDF values.\\n# This SPARQL is not executed by the Record Kind dropdown.\\n";
+  const iri = (raw: string) => /^[A-Za-z][A-Za-z0-9+.-]*:/.test(raw) && !/[<>"{}|^`\\\\\u0000-\u0020]/.test(raw)
     ? `<${raw}>` : null;
   const resource = termType === "uri" ? iri(recordUri) : null;
   if (!resource) return `${preamble}# A blank-node or non-IRI Record cannot be addressed by a standalone URI query.`;
@@ -27,10 +28,12 @@ export function buildRecordKindsInspectorSparql(
   const relation = `{ ${resource} ?recordPredicate ${value} . } UNION { ${value} ?recordPredicate ${resource} . }`;
   const scoped = graph ? `GRAPH ${graph} { ${relation} }` : relation;
   const kind = normalizeMaestroKind(selectedKind);
-  return `${preamble}SELECT DISTINCT ?maestroKind ${value} WHERE {\n` +
-    `  VALUES ?maestroKind { ${MAESTRO_KIND_IDS.map(id => `"${id}"`).join(" ")} }\n` +
-    `  ${scoped}\n` +
-    `  FILTER (${cases.join(" ||\n    ")})\n` +
-    (kind ? `  FILTER (?maestroKind = "${kind}")\n` : "") +
-    `}\nLIMIT 200`;
+  const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?maestroKind",value],
+    where:[
+      `VALUES ?maestroKind { ${MAESTRO_KIND_IDS.map(id => `"${id}"`).join(" ")} }`,
+      scoped,
+      `FILTER (${cases.join(" || ")})`,
+      ...(kind ? [`FILTER (?maestroKind = "${kind}")`] : []),
+    ],limit:200});
+  return preamble+query;
 }

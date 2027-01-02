@@ -415,7 +415,16 @@ function digestText(value: string): Promise<string> {
     Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join(""));
 }
 function bifCountQuery(): string {
-  return "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>\nSELECT (bif:length(bif:bif_list_names(1)) AS ?count) WHERE {} LIMIT 1";
+  return createSparqlBuilder().buildQuery({kind:"select",projections:["(bif:length(bif:bif_list_names(1)) AS ?count)"],
+    prefixes:[{prefix:"bif",iri:"http://www.openlinksw.com/schemas/bif#"}],where:[],limit:1});
+}
+function bifRegistryDiscoveryQuery(indices:readonly number[]):string {
+  const branches=indices.map(index=>"{ BIND("+index+" AS ?listedIndex) BIND(bif:aref(bif:bif_list_names(1), "+index+") AS ?listedName) }");
+  return createSparqlBuilder().buildQuery({kind:"select",projections:[
+    "?listedIndex","?listedName","(bif:length(?metadata) AS ?metadataLength)",
+    "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
+  ],prefixes:[{prefix:"bif",iri:"http://www.openlinksw.com/schemas/bif#"}],
+    where:[branches.join("\\nUNION\\n"),"BIND(bif:bif_metadata(?listedName, 1) AS ?metadata)"]});
 }
 function bifMetadataQuery(functionIndices: readonly number[], metadataLength: number, aliasCount: number): string {
   const metadataFields=Array.from({length:metadataLength},(_,index)=>index).filter(index=>index!==3)
@@ -677,15 +686,7 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
     const indices = Array.from({ length: end - start }, (_, offset) => start + offset);
     const branches = indices.map(index =>
       "{ BIND(" + index + " AS ?listedIndex) BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
-    const discoveryQuery = [
-      "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>",
-      "SELECT ?listedIndex ?listedName (bif:length(?metadata) AS ?metadataLength)",
-      "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
-      "WHERE {",
-      branches.join("\nUNION\n"),
-      "BIND(bif:bif_metadata(?listedName, 1) AS ?metadata)",
-      "}",
-    ].join("\n");
+    const discoveryQuery=bifRegistryDiscoveryQuery(indices);
     try {
       const discovery = await select(endpoint, discoveryQuery, signal, transport, requestTimeoutMs);
       const discoveryRows = discovery.results?.bindings as BifRow[] | undefined;
@@ -1127,13 +1128,7 @@ async function hydrateMissingBifEntries(metadata: GraphServerMetadata, options: 
     const indices = missingRegistry.slice(offset, offset+batchSize);
     const branches = indices.map(index =>
       "{ BIND(" + index + " AS ?listedIndex) BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
-    const query = [
-      "PREFIX bif: <http://www.openlinksw.com/schemas/bif#>",
-      "SELECT ?listedIndex ?listedName (bif:length(?metadata) AS ?metadataLength)",
-      "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
-      "WHERE {", branches.join("\nUNION\n"),
-      "BIND(bif:bif_metadata(?listedName, 1) AS ?metadata)", "}",
-    ].join("\n");
+    const query=bifRegistryDiscoveryQuery(indices);
     try {
       const result = await retryMetadataOperation(
         () => select(metadata.endpoint, query, signal, transport, options.requestTimeoutMs ?? 0), signal);

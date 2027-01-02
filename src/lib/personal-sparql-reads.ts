@@ -15,6 +15,7 @@ import { proxyDebugHeaders } from "@/lib/proxy-debug";
 import { personalContext } from "@/lib/client-personal-sparql";
 import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 import { getOrLoadPerspectiveDiscovery } from "@/lib/perspective-discovery-cache";
+import { createSparqlBuilder } from "./sparql-builder";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SH = "http://www.w3.org/ns/shacl#";
@@ -73,21 +74,17 @@ export function buildAnalysisDiscoverySparql(graphs: DiscoveryGraphs, classes: s
   const { shapes, ontology } = graphs;
   const classConstraint = requested.length ? requested.map(uri =>
     `(?target = <${uri}> || EXISTS { GRAPH <${ontology}> { <${uri}> <${RDFS}subClassOf>+ ?target } })`).join(" || ") : "false";
-  // A provider can match EITHER the FCT result population (legacy class
-  // target) OR the validated structured RDF of the current History query.
   const queryConstraint = queryTargets.length ? `?uri IN (${queryTargets.map(uri=>`<${uri}>`).join(",")})` : "false";
-  return `PREFIX ma: <${MA}> PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-      SELECT ?uri ?label ?icon ?stylesheet ?order ?pageValidationShape WHERE {
-        GRAPH <${shapes}> {
-          ?uri a ma:Analysis, <${MUI}Provider> ; rdfs:label ?label ; mui:icon ?icon ; ma:stylesheet/rdf:value ?stylesheet .
-          OPTIONAL { ?uri ma:order ?order }
-          OPTIONAL { ?uri ma:pageValidationShape ?pageValidationShape }
-          OPTIONAL { ?uri <${MUI}accepts> / (<${SH}class>|<${SH}targetClass>) ?target }
-          FILTER((BOUND(?target) && (${classConstraint})) || (${queryConstraint}))
-        }
-      } ORDER BY ?order ?label LIMIT ${ribbonDiscoveryLimit("analysis",limit)}`;
+  return createSparqlBuilder().buildQuery({kind:"select",projections:["?uri","?label","?icon","?stylesheet","?order","?pageValidationShape"],
+    prefixes:[{prefix:"ma",iri:MA},{prefix:"mui",iri:MUI},{prefix:"rdf",iri:RDF},{prefix:"rdfs",iri:RDFS}],
+    where:[`GRAPH <${shapes}> {
+      ?uri a ma:Analysis, <${MUI}Provider> ; rdfs:label ?label ; mui:icon ?icon ; ma:stylesheet/rdf:value ?stylesheet .
+      OPTIONAL { ?uri ma:order ?order }
+      OPTIONAL { ?uri ma:pageValidationShape ?pageValidationShape }
+      OPTIONAL { ?uri <${MUI}accepts> / (<${SH}class>|<${SH}targetClass>) ?target }
+      FILTER((BOUND(?target) && (${classConstraint})) || (${queryConstraint}))
+    }`],orderBy:["?order","?label"],limit:ribbonDiscoveryLimit("analysis",limit)});
 }
-
 export type AnalysisProvider = {uri: string; label: string; icon: string; stylesheet: string; order: number; pageValidationShape?: string};
 /** Preserve the original cross-graph subclass acceptance test in one SELECT. */
 export async function discoverAnalyses(classes: string[], signal?: AbortSignal, queryProviders: string[] = [], limit:number=RIBBON_DISCOVERY_DEFAULTS.analysis, operationClockId?: string, queryXml = ""): Promise<DiscoveryResult<AnalysisProvider>> {
@@ -129,31 +126,30 @@ export async function discoverAnalyses(classes: string[], signal?: AbortSignal, 
 
 /** The exact candidate SELECT dispatched by discoverViews (eligibility is client-side). */
 export function buildViewDiscoverySparql({ shapes }: DiscoveryGraphs,limit:number=RIBBON_DISCOVERY_DEFAULTS.perspectives): string {
-  return `PREFIX sh: <${SH}> PREFIX mui: <${MUI}> PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-SELECT ?provider ?matchedClass ?targetClass ?label ?icon ?template ?stylesheet ?shapeUri ?runtimePredicate ?queryStylesheet ?resultStylesheet ?paletteStylesheet ?endpointDiscoveryQuery ?workspaceLayout ?centerPane ?rightPane ?queryTreeEditorTab ?execution ?showWhenEmpty WHERE {
-  GRAPH <${shapes}> {
-    ?provider a mui:Provider ; mui:widget ?template ; mui:accepts ?shapeUri .
-    ?template a mui:PerspectiveWidget ; (rdf:value|mui:templateContent) ?stylesheet .
-    OPTIONAL { ?shapeUri sh:class ?matchedClass }
-    OPTIONAL { ?shapeUri sh:targetClass ?targetClass }
-    OPTIONAL { ?shapeUri sh:or ?conditions . ?conditions (rdf:rest*/rdf:first) ?choice . ?choice sh:property/sh:path ?runtimePredicate }
-    OPTIONAL { ?shapeUri mui:endpointDiscoveryQuery ?recipe . ?recipe rdf:value ?endpointDiscoveryQuery }
-    OPTIONAL { ?provider rdfs:label ?label FILTER(LANG(?label) = "" || LANGMATCHES(LANG(?label), "en")) }
-    OPTIONAL { ?provider mui:icon ?icon }
-    OPTIONAL { ?provider mui:queryTemplate ?qTemplate . ?qTemplate (rdf:value|mui:templateContent) ?queryStylesheet }
-    OPTIONAL { ?provider mui:resultTemplate ?rTemplate . ?rTemplate (rdf:value|mui:templateContent) ?resultStylesheet }
-    OPTIONAL { ?provider mui:paletteTemplate ?pTemplate . ?pTemplate (rdf:value|mui:templateContent) ?paletteStylesheet }
-    OPTIONAL { ?provider mui:showWhenEmpty ?showWhenEmpty }
-    OPTIONAL { ?template mui:workspaceLayout ?workspaceLayout }
-    OPTIONAL { ?template mui:centerPane ?centerPane }
-    OPTIONAL { ?template mui:rightPane ?rightPane }
-    OPTIONAL { ?template mui:queryTreeEditorTab ?queryTreeEditorTab }
-    OPTIONAL { ?template mui:perspectiveExecution ?execution }
-    FILTER(CONTAINS(STR(?stylesheet), 'xsl:stylesheet') || CONTAINS(STR(?stylesheet), 'xsl:transform'))
-  }
-} ORDER BY ?provider ?template ?shapeUri LIMIT ${ribbonDiscoveryLimit("perspectives",limit)}`;
+  return createSparqlBuilder().buildQuery({kind:"select",
+    projections:["?provider","?matchedClass","?targetClass","?label","?icon","?template","?stylesheet","?shapeUri","?runtimePredicate","?queryStylesheet","?resultStylesheet","?paletteStylesheet","?endpointDiscoveryQuery","?workspaceLayout","?centerPane","?rightPane","?queryTreeEditorTab","?execution","?showWhenEmpty"],
+    prefixes:[{prefix:"sh",iri:SH},{prefix:"mui",iri:MUI},{prefix:"rdf",iri:RDF},{prefix:"rdfs",iri:RDFS}],
+    where:[`GRAPH <${shapes}> {
+      ?provider a mui:Provider ; mui:widget ?template ; mui:accepts ?shapeUri .
+      ?template a mui:PerspectiveWidget ; (rdf:value|mui:templateContent) ?stylesheet .
+      OPTIONAL { ?shapeUri sh:class ?matchedClass }
+      OPTIONAL { ?shapeUri sh:targetClass ?targetClass }
+      OPTIONAL { ?shapeUri sh:or ?conditions . ?conditions (rdf:rest*/rdf:first) ?choice . ?choice sh:property/sh:path ?runtimePredicate }
+      OPTIONAL { ?shapeUri mui:endpointDiscoveryQuery ?recipe . ?recipe rdf:value ?endpointDiscoveryQuery }
+      OPTIONAL { ?provider rdfs:label ?label FILTER(LANG(?label) = "" || LANGMATCHES(LANG(?label), "en")) }
+      OPTIONAL { ?provider mui:icon ?icon }
+      OPTIONAL { ?provider mui:queryTemplate ?qTemplate . ?qTemplate (rdf:value|mui:templateContent) ?queryStylesheet }
+      OPTIONAL { ?provider mui:resultTemplate ?rTemplate . ?rTemplate (rdf:value|mui:templateContent) ?resultStylesheet }
+      OPTIONAL { ?provider mui:paletteTemplate ?pTemplate . ?pTemplate (rdf:value|mui:templateContent) ?paletteStylesheet }
+      OPTIONAL { ?provider mui:showWhenEmpty ?showWhenEmpty }
+      OPTIONAL { ?template mui:workspaceLayout ?workspaceLayout }
+      OPTIONAL { ?template mui:centerPane ?centerPane }
+      OPTIONAL { ?template mui:rightPane ?rightPane }
+      OPTIONAL { ?template mui:queryTreeEditorTab ?queryTreeEditorTab }
+      OPTIONAL { ?template mui:perspectiveExecution ?execution }
+      FILTER(CONTAINS(STR(?stylesheet), 'xsl:stylesheet') || CONTAINS(STR(?stylesheet), 'xsl:transform'))
+    }`],orderBy:["?provider","?template","?shapeUri"],limit:ribbonDiscoveryLimit("perspectives",limit)});
 }
-
 export type DiscoveredViewProvider = {uri: string; label: string; icon?: string; template: string; matchedClass: string; stylesheet: string;
   shapeUri?: string; acceptedClasses?: string[]; queryStylesheet?: string; resultStylesheet?: string; paletteStylesheet?: string; showWhenEmpty?: boolean; endpointDiscoveryQueries?: string[]; furniture?: ProviderFurniture; editorTab?: ProviderEditorTab; execution?: ProviderExecution};
 /** A Perspective is an effectively approved provider whose declared SHACL

@@ -5,6 +5,7 @@ import { GRAPH, resolveGraph } from "@/constants";
  * authority. A missing SHACL ValidationReport is inconclusive (amber), never
  * inferred as passing from approval, presence or type alone. */
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 const SH = "http://www.w3.org/ns/shacl#";
@@ -33,10 +34,11 @@ export async function readClientProviderDiagnostics(uris: string[], signal?: Abo
   // OTC provider graph; curators are also providers via their ontology class.
   // SHACL ValidationReport is not automatically persisted by a validator.
   // Without an explicit report scoped to this focus, use amber, not green.
-  const rows = await selectPersonal(`PREFIX mui: <${MUI}> PREFIX sh: <${SH}>
-    PREFIX rdf: <${RDF}> PREFIX rdfs: <${RDFS}>
-    SELECT DISTINCT ?uri ?label ?kind ?component ?conforms WHERE {\n      VALUES ?uri { ${missing.map(uri => `<${uri}>`).join(" ")} }
-      {
+  const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?uri","?label","?kind","?component","?conforms"],
+    prefixes:[{prefix:"mui",iri:MUI},{prefix:"sh",iri:SH},{prefix:"rdf",iri:RDF},{prefix:"rdfs",iri:RDFS}],
+    where:[
+      `VALUES ?uri { ${missing.map(uri => `<${uri}>`).join(" ")} }`,
+      `{
         GRAPH <${graph}> {
           { ?uri a mui:Provider . BIND("mui:Providers" AS ?kind) }
           UNION { ?uri a mui:CurationProvider . BIND("mui:Providers" AS ?kind) }
@@ -49,13 +51,16 @@ export async function readClientProviderDiagnostics(uris: string[], signal?: Abo
           BIND("mui:Providers" AS ?kind)
           OPTIONAL { ?uri rdfs:label ?label }
         }
-      }
-      OPTIONAL { GRAPH <${graph}> {
+      }`,
+      `OPTIONAL { GRAPH <${graph}> {
         ?report a sh:ValidationReport ; sh:conforms ?conforms .
         { ?report sh:focusNode ?uri }
         UNION { ?report sh:result/sh:focusNode ?uri }
-      } }
-      OPTIONAL { GRAPH <${approvalGraph}> { ?uri mui:lastRequestComponent ?component } }\n} ORDER BY ?kind ?label ?uri LIMIT 500`, ctx, signal,"client-provider-diagnostics:readClientProviderDiagnostics","view",{tab:"personal",ribbon:"session"});
+      } }`,
+      `OPTIONAL { GRAPH <${approvalGraph}> { ?uri mui:lastRequestComponent ?component } }`,
+    ],orderBy:["?kind","?label","?uri"],limit:500});
+  const rows=await selectPersonal(query,ctx,signal,"client-provider-diagnostics:readClientProviderDiagnostics","view",{tab:"personal",ribbon:"session"});
+
   const result = new Map<string, ProviderDiagnostic>();
   for (const row of rows) {
     const uri = row.uri?.value ?? "";

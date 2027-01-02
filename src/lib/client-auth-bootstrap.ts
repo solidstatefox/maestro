@@ -7,6 +7,7 @@ import { personalWriteEndpoint } from "@/lib/personal-endpoints";
 import { updateSessionSnapshot } from "@/lib/client-digest-session";
 import { personalAuthenticatedFetch } from "@/lib/client-personal-request";
 import { compileStatusMachines, statusMachineRows, machineForTarget } from "@/lib/status-machine-runtime";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 import { invalidateClientStatusMachines, primeClientStatusMachines } from "@/lib/status-machine-client";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
@@ -86,62 +87,59 @@ export function authBootstrapSelect(session: Pick<PersonalAuthSession,"graphPref
   const machine = resolveGraph(GRAPH.STATE_MACHINES,base), status = resolveGraph(GRAPH.STATUS,base);
   const appbar = resolveGraph(GRAPH.APPBAR,base), bookmarks = resolveGraph(GRAPH.BOOKMARKS,base);
   const policies = resolveGraph(GRAPH.SHACL_POLICIES,base);
-  return `PREFIX mui: <${MUI}> PREFIX sh: <http://www.w3.org/ns/shacl#>
-PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?section ?machine ?target ?dimension ?initial ?from ?trigger ?to ?digest ?assertState
-       ?button ?action ?icon ?tooltip ?url ?directUrl ?resource ?status ?perspective ?perspectiveLabel ?perspectiveIcon ?populationSource ?nodeTogglePlacement ?nodeToggleIcon WHERE {
-  { BIND("probe" AS ?section) }
-  UNION { BIND("perspective-probe" AS ?section) }
-  UNION { GRAPH <${policies}> {
-    ?perspective a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget .
-    ?widget a mui:PerspectiveWidget ; (rdf:value|mui:templateContent) ?stylesheet .
-    ?shape a sh:NodeShape ; sh:targetClass <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#query> .
-    FILTER(CONTAINS(STR(?stylesheet), 'xsl:stylesheet') || CONTAINS(STR(?stylesheet), 'xsl:transform'))
-    FILTER NOT EXISTS { ?shape ?constraint ?value . FILTER(?constraint NOT IN (rdf:type, sh:targetClass, rdfs:label, rdfs:comment)) }
-    FILTER NOT EXISTS { ?shape sh:targetClass ?otherClass . FILTER(?otherClass != <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#query>) }
-    FILTER NOT EXISTS { ?shape a ?otherType . FILTER(?otherType NOT IN (sh:NodeShape,mui:InputShape)) }
-    FILTER NOT EXISTS { ?perspective mui:accepts ?otherShape . FILTER(?otherShape != ?shape) }
-    FILTER NOT EXISTS { ?perspective mui:widget ?otherWidget . FILTER(?otherWidget != ?widget) }
-    FILTER NOT EXISTS { ?widget (rdf:value|mui:templateContent) ?otherStylesheet . FILTER(?otherStylesheet != ?stylesheet) }
-    FILTER NOT EXISTS { ?perspective mui:queryTemplate ?queryTemplate }
-    FILTER NOT EXISTS { ?perspective mui:resultTemplate ?resultTemplate }
-    OPTIONAL { ?perspective rdfs:label ?perspectiveLabel FILTER(LANG(?perspectiveLabel) = "" || LANGMATCHES(LANG(?perspectiveLabel), "en")) }
-    OPTIONAL { ?perspective mui:icon ?perspectiveIcon }
-    OPTIONAL { ?perspective mui:populationSource ?populationSource ; mui:nodeTogglePlacement ?nodeTogglePlacement ; mui:nodeToggleIcon ?nodeToggleIcon }
-    BIND("perspective" AS ?section)
-  } }
-  UNION {
-    GRAPH <${policies}> {
-      ?resource a mui:CurationProvider ; mui:widget/rdf:rest*/rdf:first ?perspective .
-      ?perspective a mui:Provider ; mui:widget/rdf:type mui:PerspectiveWidget ; mui:implementationDigest ?currentDigest .
-      FILTER NOT EXISTS { ?perspective a mui:CurationProvider }
-    }
-    GRAPH <${status}> {
-      ?resource mui:approvedDigest ?grant .
-      ?grant mui:forProvider ?perspective ; mui:implementationDigest ?currentDigest .
-    }
-    BIND("perspective-grant" AS ?section)
-  }
-  UNION { GRAPH <${machine}> {
-    ?machine a mui:StateMachineProvider ; sh:targetClass ?target ; mui:statusTrack ?track .
-    ?track mui:trackDimension ?dimension ; mui:initialState ?initial ; mui:transition ?transition .
-    ?transition mui:fromState ?from ; mui:trigger ?trigger ; mui:toState ?to .
-    OPTIONAL { ?machine mui:implementationDigest ?digest }
-    OPTIONAL { ?transition mui:assertState ?assertState }
-    BIND("machine" AS ?section)
-  } }
-  UNION { GRAPH <${appbar}> {
-    ?button a mui:AppbarButtonProvider ; mui:action ?action ; mui:icon ?icon ; mui:tooltip ?tooltip .
-    OPTIONAL { ?button <${SCHEMA}> ?directUrl }
-    BIND("appbar" AS ?section)
-  } OPTIONAL { GRAPH <${bookmarks}> { ?action <${SCHEMA}> ?url } } }
-  UNION { GRAPH <${status}> { ?resource mui:status ?status }
-    GRAPH <${policies}> { ?resource a ?providerType .
-      FILTER(?providerType IN (mui:Provider, mui:CurationProvider, mui:ClassPolicy)) }
-    BIND("status" AS ?section)
-  }
-} LIMIT 3000`;
+  return createSparqlBuilder().buildQuery({kind:"select",
+    projections:["?section","?machine","?target","?dimension","?initial","?from","?trigger","?to","?digest","?assertState","?button","?action","?icon","?tooltip","?url","?directUrl","?resource","?status","?perspective","?perspectiveLabel","?perspectiveIcon","?populationSource","?nodeTogglePlacement","?nodeToggleIcon"],
+    prefixes:[{prefix:"mui",iri:MUI},{prefix:"sh",iri:"http://www.w3.org/ns/shacl#"},{prefix:"rdf",iri:"http://www.w3.org/1999/02/22-rdf-syntax-ns#"},{prefix:"rdfs",iri:"http://www.w3.org/2000/01/rdf-schema#"}],
+    where:[`{ BIND("probe" AS ?section) }
+      UNION { BIND("perspective-probe" AS ?section) }
+      UNION { GRAPH <${policies}> {
+        ?perspective a mui:Provider ; mui:accepts ?shape ; mui:widget ?widget .
+        ?widget a mui:PerspectiveWidget ; (rdf:value|mui:templateContent) ?stylesheet .
+        ?shape a sh:NodeShape ; sh:targetClass <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#query> .
+        FILTER(CONTAINS(STR(?stylesheet), 'xsl:stylesheet') || CONTAINS(STR(?stylesheet), 'xsl:transform'))
+        FILTER NOT EXISTS { ?shape ?constraint ?value . FILTER(?constraint NOT IN (rdf:type, sh:targetClass, rdfs:label, rdfs:comment)) }
+        FILTER NOT EXISTS { ?shape sh:targetClass ?otherClass . FILTER(?otherClass != <https://vos.openlinksw.com/owiki/wiki/VOS/VirtFacetBrowserAPIs#query>) }
+        FILTER NOT EXISTS { ?shape a ?otherType . FILTER(?otherType NOT IN (sh:NodeShape,mui:InputShape)) }
+        FILTER NOT EXISTS { ?perspective mui:accepts ?otherShape . FILTER(?otherShape != ?shape) }
+        FILTER NOT EXISTS { ?perspective mui:widget ?otherWidget . FILTER(?otherWidget != ?widget) }
+        FILTER NOT EXISTS { ?widget (rdf:value|mui:templateContent) ?otherStylesheet . FILTER(?otherStylesheet != ?stylesheet) }
+        FILTER NOT EXISTS { ?perspective mui:queryTemplate ?queryTemplate }
+        FILTER NOT EXISTS { ?perspective mui:resultTemplate ?resultTemplate }
+        OPTIONAL { ?perspective rdfs:label ?perspectiveLabel FILTER(LANG(?perspectiveLabel) = "" || LANGMATCHES(LANG(?perspectiveLabel), "en")) }
+        OPTIONAL { ?perspective mui:icon ?perspectiveIcon }
+        OPTIONAL { ?perspective mui:populationSource ?populationSource ; mui:nodeTogglePlacement ?nodeTogglePlacement ; mui:nodeToggleIcon ?nodeToggleIcon }
+        BIND("perspective" AS ?section)
+      } }
+      UNION {
+        GRAPH <${policies}> {
+          ?resource a mui:CurationProvider ; mui:widget/rdf:rest*/rdf:first ?perspective .
+          ?perspective a mui:Provider ; mui:widget/rdf:type mui:PerspectiveWidget ; mui:implementationDigest ?currentDigest .
+          FILTER NOT EXISTS { ?perspective a mui:CurationProvider }
+        }
+        GRAPH <${status}> {
+          ?resource mui:approvedDigest ?grant .
+          ?grant mui:forProvider ?perspective ; mui:implementationDigest ?currentDigest .
+        }
+        BIND("perspective-grant" AS ?section)
+      }
+      UNION { GRAPH <${machine}> {
+        ?machine a mui:StateMachineProvider ; sh:targetClass ?target ; mui:statusTrack ?track .
+        ?track mui:trackDimension ?dimension ; mui:initialState ?initial ; mui:transition ?transition .
+        ?transition mui:fromState ?from ; mui:trigger ?trigger ; mui:toState ?to .
+        OPTIONAL { ?machine mui:implementationDigest ?digest }
+        OPTIONAL { ?transition mui:assertState ?assertState }
+        BIND("machine" AS ?section)
+      } }
+      UNION { GRAPH <${appbar}> {
+        ?button a mui:AppbarButtonProvider ; mui:action ?action ; mui:icon ?icon ; mui:tooltip ?tooltip .
+        OPTIONAL { ?button <${SCHEMA}> ?directUrl }
+        BIND("appbar" AS ?section)
+      } OPTIONAL { GRAPH <${bookmarks}> { ?action <${SCHEMA}> ?url } } }
+      UNION { GRAPH <${status}> { ?resource mui:status ?status }
+        GRAPH <${policies}> { ?resource a ?providerType .
+          FILTER(?providerType IN (mui:Provider, mui:CurationProvider, mui:ClassPolicy)) }
+        BIND("status" AS ?section)
+      }`],limit:3000});
 }
 /** Parse and prime only after the entire authenticated response is valid.
  * XState's existing policy gate still verifies the required machine targets. */

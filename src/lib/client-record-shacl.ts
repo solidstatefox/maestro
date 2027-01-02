@@ -17,6 +17,7 @@ import type { MaestroQueryScope } from "@/lib/app-lifecycle/query-view-ownership
 import { personalContext, selectPersonal, type PersonalContext } from "@/lib/client-personal-sparql";
 import { validateWithPreparedShaclValidator, personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
 import { createBlankNodeLabelAllocator } from "@/lib/bnode";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 import { isValidRdfIri as goodIri } from "@/lib/rdf-iri";
 import { getOrLoadPolicyRegistry } from "@/lib/policy-registry";
 
@@ -103,13 +104,12 @@ export async function readClientShaclShapeTriples(shapeUri: string, signal: Abor
     const shapesGraph = `${resolveGraph(GRAPH.SHACL_POLICIES, ctx.base)}`;
     if (!goodIri(shapesGraph)) throw new Error("Invalid personal SHACL graph IRI.");
     const max = 5000;
-    const sparql = `PREFIX sh: <${SH}> PREFIX rdf: <${RDF}>
-SELECT DISTINCT ?s ?p ?o WHERE {
-  GRAPH <${shapesGraph}> {
-    <${shapeUri}> (sh:property|sh:in|sh:or|sh:and|sh:xone|sh:not|sh:node|sh:qualifiedValueShape|sh:path|sh:alternativePath|sh:inversePath|sh:zeroOrMorePath|sh:oneOrMorePath|sh:zeroOrOnePath|rdf:first|rdf:rest)* ?s .
-    ?s ?p ?o .
-  }
-} LIMIT ${max + 1}`;
+    const sparql=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?s","?p","?o"],
+      prefixes:[{prefix:"sh",iri:SH},{prefix:"rdf",iri:RDF}],
+      where:[`GRAPH <${shapesGraph}> {
+        <${shapeUri}> (sh:property|sh:in|sh:or|sh:and|sh:xone|sh:not|sh:node|sh:qualifiedValueShape|sh:path|sh:alternativePath|sh:inversePath|sh:zeroOrMorePath|sh:oneOrMorePath|sh:zeroOrOnePath|rdf:first|rdf:rest)* ?s .
+        ?s ?p ?o .
+      }`],limit:max+1});
     onQuery?.(sparql);
     const rows = await selectPersonal(sparql, ctx, sharedSignal,"client-record-shacl:readClientShaclShapeTriples","view",scope,undefined,undefined,operationClockId) as BindingRow[];
     if (!rows.length) throw new Error(`SHACL shape ${shapeUri} is missing or inaccessible in ${shapesGraph}.`);

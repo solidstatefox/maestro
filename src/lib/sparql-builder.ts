@@ -31,6 +31,8 @@ export type SparqlQueryPlan = Readonly<{
   insert?:string;
   directives?:readonly SparqlBuilderDirective[];
   prefixes?:readonly SparqlQueryPrefix[];
+  /** Validated PREFIX/DEFINE lines retained from the authoritative FCT compiler. */
+  prologue?:readonly string[];
 }>;
 
 export interface SparqlBuilder {
@@ -151,7 +153,14 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
       throw new Error("Invalid SPARQL prefix declaration.");
     return "PREFIX "+prefix+": <"+iri+">";
   });
-  const lines=[...directives,...prefixes];
+  const prologue=(plan.prologue??[]).map(line=>{
+    const value=line.trim();
+    if(!value||/[\\r\\n]/.test(value)||
+      !(/^(?:PREFIX\\s+[A-Za-z][A-Za-z0-9_-]*:\\s*<[A-Za-z][A-Za-z0-9+.-]*:[^<>\\s]+>|DEFINE\\s+[A-Za-z][A-Za-z0-9:_-]*\\s+(?:"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*'|[A-Za-z0-9_:.+-]+))$/i.test(value)))
+      throw new Error("Invalid SPARQL compiler prologue line.");
+    return value;
+  });
+  const lines=[...prologue,...directives,...prefixes];
   if(plan.kind==="update"){
     if(plan.delete)lines.push("DELETE {\n  "+plan.delete+"\n}");
     if(plan.insert)lines.push("INSERT {\n  "+plan.insert+"\n}");

@@ -2,6 +2,7 @@
 
 import { compileProviderXsltQuery } from "@/lib/provider-xslt-query";
 import { splitCompiledSelect } from "@/lib/provider-fct-context";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 import { snapshotFctQueryXml, fctQueryExecutionAddress } from "@/lib/fct-query-clone";
 import { maestroQueryFetch } from "@/lib/client-query-cache";
 import { proxyDebugHeaders } from "@/lib/proxy-debug";
@@ -32,7 +33,8 @@ async function probeProviderPopulationUncached(
     // The provider's selection is expressed in WHERE (the query-template
     // contract); the projection, DISTINCT ordering and pagination are not
     // needed to prove that at least one such resource exists.
-    const sparql = `${prefix}SELECT (1 AS ?c1) WHERE {\n${where}\n} LIMIT 1`;
+    const sparql = createSparqlBuilder().buildQuery({kind:"select",projections:["(1 AS ?c1)"],
+      prologue:prefix.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean),where:[where],limit:1});
     if (!isBoundedReadOnlySparql(sparql, 100000)) return false;
     const response = await maestroQueryFetch("/proxy/api/sparql", {
       method: "POST", cache: "no-store", signal,

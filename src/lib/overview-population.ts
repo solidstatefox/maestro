@@ -8,6 +8,7 @@ import { fctRead } from "@/lib/fct-client";
 import { NODE_ANALYTICS_ANALYSIS_URI } from "@/lib/overview-analytics-ids";
 import { compileFctScopeToSparql } from "@/lib/fct-sparql-translator";
 import { splitCompiledSelect } from "@/lib/provider-fct-context";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 export const OVERVIEW_POPULATION_LIMIT = 120;
 export type OverviewPopulation = { uri: string; label: string };
@@ -73,8 +74,10 @@ export function buildOverviewLabelCoverageQueries(
     throw new Error("The FCT query has no valid graph-server endpoint.");
   const { prefix, where } = splitCompiledSelect(compiled.query);
   const focus = compiled.target;
+  const builder=createSparqlBuilder();
+  const prologue=prefix.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean);
   const scope = `{ SELECT DISTINCT ${focus} WHERE { ${where} } }`;
-  const denominatorQuery = `${prefix} SELECT (COUNT(DISTINCT ${focus}) AS ?total) WHERE { ${scope} }`;
+  const denominatorQuery = builder.buildQuery({kind:"select",projections:[`(COUNT(DISTINCT ${focus}) AS ?total)`],prologue,where:[scope]});
   const values = [...new Set(predicates.map(item=>item.uri).filter(validUri))].map(uri=>`<${uri}>`).join(" ");
   if (!values) throw new Error("No valid name/label predicates to profile.");
   // "Everywhere" has no named graph restriction. When addr names a graph,
@@ -82,10 +85,10 @@ export function buildOverviewLabelCoverageQueries(
   const namedGraph = graph && graph !== "$ALL$" && validUri(graph) ? graph : "";
   const labelTriple = `${focus} ?labelPredicate ?labelValue .`;
   const labels = namedGraph ? `GRAPH <${namedGraph}> { ${labelTriple} }` : labelTriple;
-  const groupedQuery = `${prefix} SELECT ?labelPredicate (COUNT(DISTINCT ${focus}) AS ?matches)
-    WHERE { ${scope} VALUES ?labelPredicate { ${values} } ${labels} }
-    GROUP BY ?labelPredicate`;
-  const unionQuery = `${prefix} SELECT (COUNT(DISTINCT ${focus}) AS ?any) WHERE { ${scope} VALUES ?labelPredicate { ${values} } ${labels} }`;
+  const groupedQuery = builder.buildQuery({kind:"select",projections:["?labelPredicate",`(COUNT(DISTINCT ${focus}) AS ?matches)`],prologue,
+    where:[`${scope} VALUES ?labelPredicate { ${values} } ${labels}`],groupBy:["?labelPredicate"]});
+  const unionQuery = builder.buildQuery({kind:"select",projections:[`(COUNT(DISTINCT ${focus}) AS ?any)`],prologue,
+    where:[`${scope} VALUES ?labelPredicate { ${values} } ${labels}`]});
   return { endpoint, denominatorQuery, groupedQuery, unionQuery };
 }
 
@@ -165,11 +168,12 @@ export function buildOverviewTextMatchCoverageQueries(
   if (!/^https?:\/\//i.test(endpoint) || /[<>\s"{}]/.test(endpoint))
     throw new Error("The FCT query has no valid graph-server endpoint.");
   const focus = compiled.target;
-  const denominatorQuery = `${prefix} SELECT (COUNT(DISTINCT ${focus}) AS ?total) WHERE { ${where} }`;
+  const builder=createSparqlBuilder();
+  const prologue=prefix.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean);
+  const denominatorQuery = builder.buildQuery({kind:"select",projections:[`(COUNT(DISTINCT ${focus}) AS ?total)`],prologue,where:[where]});
   const values = uniquePredicates.map(uri => `<${uri}>`).join(" ");
-  const groupedQuery = `${prefix} SELECT ?matchedPredicate (COUNT(DISTINCT ${focus}) AS ?matches)
-    WHERE { ${where} VALUES ?matchedPredicate { ${values} } FILTER(?txtp1 = ?matchedPredicate) }
-    GROUP BY ?matchedPredicate`;
+  const groupedQuery = builder.buildQuery({kind:"select",projections:["?matchedPredicate",`(COUNT(DISTINCT ${focus}) AS ?matches)`],prologue,
+    where:[`${where} VALUES ?matchedPredicate { ${values} } FILTER(?txtp1 = ?matchedPredicate)`],groupBy:["?matchedPredicate"]});
   return {endpoint,denominatorQuery,groupedQuery};
 }
 

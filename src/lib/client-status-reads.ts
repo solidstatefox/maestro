@@ -1,5 +1,6 @@
 "use client";
 import { GRAPH, resolveGraph } from "@/constants";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 /** Read-only Record statuses and query-hash facet counts now run against the
  * existing authenticated /sparql gateway. The browser evaluates virtual
  * initial states using the same RDF -> XState adapter as the trusted writer.
@@ -21,10 +22,11 @@ export async function readClientRecordPage(uris: readonly string[], signal?: Abo
   if (!unique.length) return { statuses: {}, hidden: [] };
   const ctx = await personalContext();
   const g = iri(`${resolveGraph(GRAPH.STATUS, ctx.base)}`);
-  const rows = await selectPersonal(`SELECT ?s ?status WHERE {
-    VALUES ?s { ${unique.map(iri).join(" ")} }
-    OPTIONAL { GRAPH ${g} { ?s ${iri(MUI_STATUS)} ?status } }
-  }`, ctx, signal,"client-status-reads:readClientRecordPage","view",{tab:"shared",ribbon:"query"},undefined,undefined,operationClockId);
+  const query=createSparqlBuilder().buildQuery({kind:"select",projections:["?s","?status"],where:[
+    `VALUES ?s { ${unique.map(iri).join(" ")} }`,
+    `OPTIONAL { GRAPH ${g} { ?s ${iri(MUI_STATUS)} ?status } }`,
+  ]});
+  const rows = await selectPersonal(query, ctx, signal,"client-status-reads:readClientRecordPage","view",{tab:"shared",ribbon:"query"},undefined,undefined,operationClockId);
   const statuses: Record<string, RecordStatusName[]> = {};
   const assertions = new Map<string, string[]>();
   const hidden = new Set<string>();
@@ -74,7 +76,9 @@ export async function readClientStatusFacetCounts(queryHash: string, signal?: Ab
     Starred: `${located} GRAPH ${status} { ?c1 ${iri(MUI_STATUS)} ${iri(RECORD_STATUSES.Starred)} }`,
     Hidden: `${located} GRAPH ${status} { ?c1 ${iri(MUI_STATUS)} ${iri(MUI_HIDDEN)} }`,
   };
-  const query = (where: string) => `PREFIX mui: <${MUI_NS}>\nSELECT (COUNT(DISTINCT ?c1) AS ?ct) WHERE { ${where} }`;
+  const builder=createSparqlBuilder();
+  const query = (where: string) => builder.buildQuery({kind:"select",projections:["(COUNT(DISTINCT ?c1) AS ?ct)"],
+    prefixes:[{prefix:"mui",iri:MUI_NS}],where:[where]});
   const entries = await Promise.all((Object.entries(definitions) as Array<[keyof typeof definitions, string]>).map(async ([name, where]) => {
     const rows = await selectPersonal(query(where), ctx, signal,"client-status-reads:readClientStatusFacetCounts","view",{tab:"shared",ribbon:"query"},undefined,undefined,operationClockId);
     const value = Number(rows[0]?.ct?.value ?? NaN);

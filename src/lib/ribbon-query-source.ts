@@ -5,7 +5,7 @@ import { providerCatalogGraph } from "@/lib/graph-context";
 import { graphServerUrlMatches } from "@/lib/graph-server-health";
 import { hasProviderFctFilters, providerFctQuery } from "@/lib/provider-fct-query";
 import { serializeFctQuery, type FctQueryTree } from "@/lib/fct-query-api";
-import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { buildFctSparql } from "@/lib/fct-sparql-translator";
 import type { PersonalAuthSession } from "@/lib/personal-auth";
 import type { RibbonDiscoveryLimits } from "@/lib/ribbon-discovery-limits";
 import type { ProviderKind } from "@/lib/provider-catalog-xslt";
@@ -63,7 +63,7 @@ export function ribbonQuerySource(input: Input): Source {
       const tree = existing ? input.tree : providerFctQuery(input.tree, providerKind, graph, endpoint!.url, input.batchSize);
       const xml=serializeFctQuery(tree);
       let code: string;
-      try { code=compileFctXmlToSparql(xml).query; }
+      try { code=buildFctSparql(xml).query; }
       catch (error) { return { ...unavailable(error instanceof Error ? error.message : String(error)), xml, addr:tree.attributes.addr }; }
       return { filename, xml, addr: tree.attributes.addr, code,
         note: "The Providers buttons are fixed. This is the selected catalog's FCT-compiled SPARQL preview; transport-time rewrites and card enrichment are separate." };

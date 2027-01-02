@@ -72,7 +72,7 @@ test("application-generated query modules no longer serialize whole SPARQL docum
     "src/lib/client-kinds.ts","src/lib/record-service-discovery-query.ts","src/lib/status-machine-sparql.ts",
     "src/lib/overview-population.ts","src/lib/provider-population-probe.ts","src/lib/client-status-reads.ts",
     "src/lib/paged-rdf-archive.ts","src/lib/personal-graph-index.ts","src/lib/approval-update.ts",
-    "src/lib/server-metadata.ts","src/lib/predicate-synset.ts",
+    "src/lib/server-metadata.ts","src/lib/predicate-synset.ts","src/lib/client-otc-runner.ts",
   ];
   for(const path of modules){
     const source=readFileSync(path,"utf8");

@@ -75,10 +75,11 @@ async function sourceQuery(ctx:PersonalContext,query:string,graph:string|undefin
   return {rows:data.results.bindings};
 }
 async function approved(ctx:PersonalContext,rulesGraph:string,provider:string,signal?:AbortSignal):Promise<void>{
-  const matches=await selectPersonal(`SELECT ?isProvider ?approved WHERE {
-    GRAPH ${iri(rulesGraph)} { ${iri(provider)} a <${MUI}Provider> . BIND(true AS ?isProvider) }
-    OPTIONAL { GRAPH <${resolveGraph(GRAPH.STATUS, ctx.base)}> { ${iri(provider)} <${MUI}status> <${MUI}Approved> . BIND(true AS ?approved) } }
-  } LIMIT 2`,ctx,signal,"client-otc-runner:approved","view",{tab:"personal",ribbon:"session"});
+  const query=createSparqlBuilder().buildQuery({kind:"select",projections:["?isProvider","?approved"],where:[
+    `GRAPH ${iri(rulesGraph)} { ${iri(provider)} a <${MUI}Provider> . BIND(true AS ?isProvider) }`,
+    `OPTIONAL { GRAPH <${resolveGraph(GRAPH.STATUS, ctx.base)}> { ${iri(provider)} <${MUI}status> <${MUI}Approved> . BIND(true AS ?approved) } }`,
+  ],limit:2});
+  const matches=await selectPersonal(query,ctx,signal,"client-otc-runner:approved","view",{tab:"personal",ribbon:"session"});
   if(!matches.length)throw new Error("Selected OTC transcoder is not a provider in the requested rules graph.");
   if(matches.some(row=>row.approved?.value==="true"||row.approved?.value==="1"))return;
   const effective=await readClientPolicyApprovals([provider],signal);
@@ -86,14 +87,16 @@ async function approved(ctx:PersonalContext,rulesGraph:string,provider:string,si
     throw new Error(`Transcoder ${provider} is not Approved in your personal graph.`);
 }
 async function rules(ctx:PersonalContext,rulesGraph:string,transcoder:string,signal?:AbortSignal):Promise<Rule[]>{
-  const rows=await selectPersonal(`PREFIX otc:<${OTC}> PREFIX mui:<${MUI}>
-SELECT ?rule ?ask ?select ?target ?survey ?template ?assumption ?validator WHERE {
- GRAPH ${ref(rulesGraph)} { ${ref(transcoder)} a otc:Transcoder ; otc:hasRule ?rule .
- OPTIONAL { ${ref(transcoder)} mui:accepts ?validator }
- ?rule otc:select ?select ; otc:query ?survey ; otc:template ?template .
- OPTIONAL { ?rule otc:ask ?ask } OPTIONAL { ?rule otc:target ?target }
- OPTIONAL { ?rule otc:assume ?assumption }
- } } LIMIT 100`,ctx,signal,"client-otc-runner:rules","view",{tab:"personal",ribbon:"session"});
+  const query=createSparqlBuilder().buildQuery({kind:"select",projections:["?rule","?ask","?select","?target","?survey","?template","?assumption","?validator"],
+    prefixes:[{prefix:"otc",iri:OTC},{prefix:"mui",iri:MUI}],where:[
+      `GRAPH ${ref(rulesGraph)} { ${ref(transcoder)} a otc:Transcoder ; otc:hasRule ?rule .
+        OPTIONAL { ${ref(transcoder)} mui:accepts ?validator }
+        ?rule otc:select ?select ; otc:query ?survey ; otc:template ?template .
+        OPTIONAL { ?rule otc:ask ?ask } OPTIONAL { ?rule otc:target ?target }
+        OPTIONAL { ?rule otc:assume ?assumption }
+      }`,
+    ],limit:100});
+  const rows=await selectPersonal(query,ctx,signal,"client-otc-runner:rules","view",{tab:"personal",ribbon:"session"});
   const map=new Map<string,Rule>();
   for(const row of rows){const id=row.rule?.value;if(!id||!row.select?.value||!row.survey?.value||!row.template?.value)continue;
     let item=map.get(id);if(!item){item={id,select:row.select.value,query:row.survey.value,template:row.template.value,
@@ -105,15 +108,18 @@ SELECT ?rule ?ask ?select ?target ?survey ?template ?assumption ?validator WHERE
   return [...map.values()];
 }
 async function shape(ctx:PersonalContext,graph:string,shapeUri:string,signal?:AbortSignal):Promise<Shape>{
-  const rows=await selectPersonal(`PREFIX sh:<${SH}> PREFIX mui:<${MUI}>
-SELECT ?class ?property ?path ?minCount ?datatype ?nodeKind ?minLength ?hasValue WHERE {
- GRAPH ${ref(graph)} { ${ref(shapeUri)} a mui:InputShape .
- OPTIONAL { ${ref(shapeUri)} sh:class ?class }
- OPTIONAL { ${ref(shapeUri)} sh:property ?property . ?property sh:path ?path .
- OPTIONAL { ?property sh:minCount ?minCount } OPTIONAL { ?property sh:datatype ?datatype }
- OPTIONAL { ?property sh:nodeKind ?nodeKind } OPTIONAL { ?property sh:minLength ?minLength }
- OPTIONAL { ?property sh:hasValue ?hasValue } } }
-} LIMIT 100`,ctx,signal,"client-otc-runner:shape","view",{tab:"personal",ribbon:"session"});
+  const query=createSparqlBuilder().buildQuery({kind:"select",projections:["?class","?property","?path","?minCount","?datatype","?nodeKind","?minLength","?hasValue"],
+    prefixes:[{prefix:"sh",iri:SH},{prefix:"mui",iri:MUI}],where:[
+      `GRAPH ${ref(graph)} { ${ref(shapeUri)} a mui:InputShape .
+        OPTIONAL { ${ref(shapeUri)} sh:class ?class }
+        OPTIONAL { ${ref(shapeUri)} sh:property ?property . ?property sh:path ?path .
+          OPTIONAL { ?property sh:minCount ?minCount } OPTIONAL { ?property sh:datatype ?datatype }
+          OPTIONAL { ?property sh:nodeKind ?nodeKind } OPTIONAL { ?property sh:minLength ?minLength }
+          OPTIONAL { ?property sh:hasValue ?hasValue }
+        }
+      }`,
+    ],limit:100});
+  const rows=await selectPersonal(query,ctx,signal,"client-otc-runner:shape","view",{tab:"personal",ribbon:"session"});
   if(!rows.length)throw new Error(`SHACL shape ${shapeUri} is missing.`);
   const classes=new Set<string>(),constraints=new Map<string,Constraint>();
   for(const row of rows){const classIri=row.class?.value;if(classIri)classes.add(classIri);
@@ -147,7 +153,8 @@ const same=(a:OtcTerm,b:OtcTerm):boolean=>a.type===b.type&&a.value===b.value&&
 async function validate(ctx:PersonalContext,focus:OtcTerm|undefined,s:Shape,sourceGraph:string|undefined,signal?:AbortSignal){
   if(!focus||focus.type!=="uri"||!good(focus.value))return {conforms:false,violations:["OTC SHACL requires an IRI ?message focus node."]};
   const predicates=[...new Set([`${RDF}type`,...s.properties.map(p=>p.path)])];
-  const query=`SELECT ?p ?v WHERE { ${iri(focus.value)} ?p ?v . FILTER (?p IN (${predicates.map(iri).join(", ")})) }`;
+  const query=createSparqlBuilder().buildQuery({kind:"select",projections:["?p","?v"],
+    where:[`${iri(focus.value)} ?p ?v . FILTER (?p IN (${predicates.map(iri).join(", ")}))`]});
   const {rows}=await sourceQuery(ctx,query,sourceGraph,"SELECT",signal);
   const found=new Map<string,OtcTerm[]>();for(const row of rows)if(row.p&&row.v)found.set(row.p.value,[...(found.get(row.p.value)??[]),row.v]);
   const failures:string[]=[];

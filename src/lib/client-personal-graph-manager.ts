@@ -5,6 +5,7 @@ import {isPersonalGraph,personalGraphTree,tensorGraphCounts,graphStatisticKeys,t
 import {graphServerStatusGraph} from './graph-context';
 import {GRAPH_IRI,resolveGraph,type GraphKey} from './constants/graphs';
 import {indexGraph,catalogSelect,catalogWitnessSelect,catalogUpsert,bootstrapSelect,bootstrapMarkerUpdate,graphCountSelect,graphStatisticsSelect,subgraphIri} from './personal-graph-index';
+import {createSparqlBuilder} from './sparql-builder';
 const source='GraphManager';
 function countValue(term:PersonalRows[number][string]|undefined):number|undefined{
   if(!term||!['literal','typed-literal'].includes(term.type??'')||typeof term.value!=='string'||!/^\+?\d+$/.test(term.value)||term['xml:lang'])return undefined;
@@ -90,19 +91,20 @@ const statisticAggregates=[['count','n','COUNT(*)'],['subjects','ns','COUNT(DIST
  * is explicitly incomplete. Cached values remain available on failure. */
 export async function measureStatisticsWithFallback(select:(q:string,onIncomplete?:(message:string)=>void)=>Promise<PersonalRows>,pattern:string,previous:GraphStatistics,signal:AbortSignal):Promise<GraphMeasurement>{
  const statistics:Required<GraphStatistics>={count:previous.count,subjects:previous.subjects??null,predicates:previous.predicates??null,objects:previous.objects??null};
+ const builder=createSparqlBuilder();
  const errors:string[]=[],measured:GraphStatisticKey[]=[],provisional:GraphStatisticKey[]=[];let incomplete=false;
  const message=(e:unknown)=>e instanceof Error?e.message:String(e);
  signal.throwIfAborted();
  try{
   let partialMessage="";
-  const rows=await select(`SELECT ${statisticAggregates.map(([,v,expr])=>`(${expr} AS ?${v})`).join(' ')} WHERE { ${pattern} }`,message=>{partialMessage=message;});
+  const rows=await select(builder.buildQuery({kind:"select",projections:statisticAggregates.map(([,v,expr])=>"("+expr+" AS ?"+v+")"),where:[pattern]}))(${expr} AS ?${v})`).join(' ')} WHERE { ${pattern} }`,message=>{partialMessage=message;});
   signal.throwIfAborted();if(!partialMessage)return {statistics:parseGraphStatistics(rows),errors,measured:[...graphStatisticKeys]};
   incomplete=true;errors.push(`Combined statistics: ${partialMessage}`);
   if(rows.length===1)for(const [key,v] of statisticAggregates){const n=countValue(rows[0]?.[v]);if(n!==undefined){statistics[key]=n;provisional.push(key);}}
  }catch(e){signal.throwIfAborted();if(!/^(?:Personal SPARQL query returned an incomplete result\.|Graph Manager public SPARQL HTTP \d+: incomplete response\.)/.test(message(e)))throw e;incomplete=true;errors.push(`Combined statistics: ${message(e)}`);}
  for(const [key,v,expr] of statisticAggregates){
   signal.throwIfAborted();
-  try{let partialMessage="";const rows=await select(`SELECT (${expr} AS ?${v}) WHERE { ${pattern} }`,message=>{partialMessage=message;});signal.throwIfAborted();const value=countValue(rows[0]?.[v]);if(partialMessage){incomplete=true;errors.push(`${key}: ${partialMessage}`);if(rows.length===1&&value!==undefined){statistics[key]=value;if(!provisional.includes(key))provisional.push(key);}continue;}if(rows.length!==1||value===undefined)throw new Error('Invalid graph statistic.');statistics[key]=value;measured.push(key);const i=provisional.indexOf(key);if(i>=0)provisional.splice(i,1);}
+  try{let partialMessage="";const rows=await select(builder.buildQuery({kind:"select",projections:["("+expr+" AS ?"+v+")"],where:[pattern]})),message=>{partialMessage=message;});signal.throwIfAborted();const value=countValue(rows[0]?.[v]);if(partialMessage){incomplete=true;errors.push(`${key}: ${partialMessage}`);if(rows.length===1&&value!==undefined){statistics[key]=value;if(!provisional.includes(key))provisional.push(key);}continue;}if(rows.length!==1||value===undefined)throw new Error('Invalid graph statistic.');statistics[key]=value;measured.push(key);const i=provisional.indexOf(key);if(i>=0)provisional.splice(i,1);}
   catch(e){signal.throwIfAborted();errors.push(`${key}: ${message(e)}`);}
  }
  // Independent reads need not be a transaction. Do not present a logically

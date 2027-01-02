@@ -47,7 +47,7 @@ test("query inspector exposes actual XML/SPARQL pairs and uses read-only proxy",
   assert.match(configure, /Count SPARQL \(first predicate\)/);
   assert.match(configure, /Kinds XML/);
   assert.match(configure, /Kinds SPARQL/);
-  assert.match(configure, /compileFctXmlToSparql\(valuesXml\)/);
+  assert.match(configure, /buildFctSparql\(valuesXml\)/);
   // Execute must use the address of the displayed tab, not the active Browse query.
   assert.match(inspector, /const displayedExecutionAddr = selectedExtraQuery\?\.executable===false \? undefined : \(showingCount \? countAddr : selectedExtraQuery\?\.addr\) \?\? addr \?\? sourceAddr/);
   // Diagnostic-only tabs must not borrow an execution target or dispatch a query.

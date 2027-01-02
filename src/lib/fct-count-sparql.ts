@@ -150,10 +150,11 @@ function appendValueFilter(node: FctQueryNode, subject: string, state: CompilerS
   const literal = `STR(${term})`;
   if (op === "contains") {
     const searchText = normalizeFctValue(node.text);
-    const plan = createSparqlBuilder(state.serverProfile).buildTextSearch(searchText, subject);
-    const expression = plan.kind === "virtuoso" ? buildVirtuosoFullTextExpression(plan.searchText) : null;
-    if (expression) state.patterns.push(`${subject} bif:contains "${escapeSparqlString(expression)}" .`);
-    else state.patterns.push(`FILTER (CONTAINS(LCASE(${lexical}), LCASE(${literal})))`);
+    const builder=createSparqlBuilder(state.serverProfile);
+    const plan=builder.buildTextSearch(searchText,subject);
+    const expression=plan.kind==="virtuoso"?buildVirtuosoFullTextExpression(plan.searchText):null;
+    if(expression)state.patterns.push(builder.buildTextSearchPattern({kind:"virtuoso-full-text",value:subject,searchText:expression}));
+    else state.patterns.push(builder.buildTextSearchPattern({kind:"portable-contains",value:subject,searchText:searchText}));
   }
   else if (op === "regex") state.patterns.push(`FILTER (REGEX(STR(${subject}), "${escapeSparqlString(node.text ?? "")}"))`);
   else if (op === "starts-with" || op === "starts_with") state.patterns.push(`FILTER (STRSTARTS(LCASE(${lexical}), LCASE(${literal})))`);

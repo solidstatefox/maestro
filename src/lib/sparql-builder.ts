@@ -16,6 +16,9 @@ export type SparqlResourceRankPlan =
 export type SparqlBuilderDirective = Readonly<{name:string;value:string;raw?:boolean}>;
 export type SparqlBuilderOrderInput = Readonly<{expression:string;direction:"ASC"|"DESC";resourceRank?:boolean}>;
 export type SparqlBuilderOrder = Readonly<{expression:string;direction:"ASC"|"DESC"}>;
+export type SparqlTextPatternPlan =
+  | Readonly<{kind:"virtuoso-full-text";value:string;searchText:string}>
+  | Readonly<{kind:"portable-contains";value:string;searchText:string}>;
 
 export type SparqlQueryPrefix = Readonly<{prefix:string;iri:string}>;
 export type SparqlQueryPlan = Readonly<{
@@ -53,6 +56,8 @@ export interface SparqlBuilder {
   /** Compose a complete query document from compiler-produced clauses. */
   buildQuery(plan:SparqlQueryPlan):string;
   buildTextSearch(text: string, value: string): SparqlTextSearchPlan;
+  /** Serialize a typed full-text operation selected by this server profile. */
+  buildTextSearchPattern(plan:SparqlTextPatternPlan):string;
   buildTextExcerpt(value:string,tokens:readonly string[]):SparqlTextExcerptPlan;
   buildResourceRank(variable: string): SparqlResourceRankPlan;
   buildSortMetadata(): readonly SparqlBuilderSortMetadata[];
@@ -142,7 +147,7 @@ function safeVariable(value:string):string {
   return value;
 }
 
-function serializeQueryPlan(plan:SparqlQueryPlan):string {
+function serializeQueryPlan(plan:SparqlQueryPlan, options:{supportsDescendingOrder:boolean;supportsIriRank:boolean}):string {
   if(plan.kind==="select"&&(!plan.projections?.length||plan.projections.some(value=>!value.trim())))
     throw new Error("SPARQL SELECT requires at least one projection.");
   if((plan.kind==="ask"||plan.kind==="describe")&&(plan.projections?.length||plan.groupBy?.length||plan.having||plan.extensions?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined))
@@ -193,14 +198,28 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
     }
   }else{
     const head=plan.kind==="ask"?"ASK":plan.kind==="describe"?"DESCRIBE "+plan.describe:"SELECT "+(plan.distinct?"DISTINCT ":"")+plan.projections!.join(" ");
-    lines.push(head,...dataset);
-    lines.push("WHERE {\n  "+plan.where.join("\n  ")+"\n}");
-    if(plan.extensions?.length){
-      for(const extension of plan.extensions){const value=extension.trim();if(!/^(?:OPTION\s*\([\s\S]*\)|FILTER\s*\([\s\S]*\))$/i.test(value))throw new Error("Unsupported SPARQL query extension.");lines.push(value);}
+    const filters:string[]=[];
+    const optionsExtensions:string[]=[];
+    for(const extension of plan.extensions??[]){
+      const value=extension.trim();
+      if(/^FILTER\s*\([\s\S]*\)$/i.test(value))filters.push(value);
+      else if(/^OPTION\s*\([\s\S]*\)$/i.test(value))optionsExtensions.push(value);
+      else throw new Error("Unsupported SPARQL query extension.");
     }
+    lines.push(head,...dataset);
+    lines.push("WHERE {\n  "+[...plan.where,...filters].join("\n  ")+"\n}");
+    lines.push(...optionsExtensions);
     if(plan.groupBy?.length)lines.push("GROUP BY "+plan.groupBy.join(" "));
     if(plan.having)lines.push("HAVING "+plan.having);
-    if(plan.orderBy?.length)lines.push("ORDER BY "+plan.orderBy.join(" "));
+    if(plan.orderBy?.length){
+      const safeOrders=plan.orderBy.filter(order=>{
+        if(/<LONG::IRI_RANK>|\bIRI_RANK\s*\(/i.test(order)&&!options.supportsIriRank)
+          throw new Error("IRI_RANK sorting requires a verified Virtuoso capability.");
+        if(/^DESC\s*\(/i.test(order)&&!options.supportsDescendingOrder)return false;
+        return true;
+      });
+      if(safeOrders.length)lines.push("ORDER BY "+safeOrders.join(" "));
+    }
     if(plan.limit!==undefined)lines.push("LIMIT "+plan.limit);
     if(plan.offset!==undefined)lines.push("OFFSET "+plan.offset);
   }
@@ -237,7 +256,16 @@ export function createSparqlBuilder(profile?:GraphServerCompilerProfile|null):Sp
   return Object.freeze({
     brand,majorVersion:major,supportsDescendingOrder:brand!=="graphdb",
     supportsIriRank:Boolean(virtuoso&&iriRank),
-    buildQuery(plan:SparqlQueryPlan):string { return serializeQueryPlan(plan); },
+    buildQuery(plan:SparqlQueryPlan):string { return serializeQueryPlan(plan,{supportsDescendingOrder:brand!=="graphdb",supportsIriRank:Boolean(virtuoso&&iriRank)}); },
+    buildTextSearchPattern(plan:SparqlTextPatternPlan):string {
+      const value=plan.value;
+      const text=plan.searchText.replace(/\\/g,"\\\\").replace(/"/g,'\\"').replace(/\r/g,"\\r").replace(/\n/g,"\\n").replace(/\t/g,"\\t");
+      if(plan.kind==="virtuoso-full-text"){
+        if(!bifTextSearch)throw new Error("Virtuoso full-text search is not available for this Graph Server.");
+        return value+" bif:contains \""+text+"\" .";
+      }
+      return "FILTER (CONTAINS(LCASE(STR("+value+")), LCASE(\""+text+"\")))";
+    },
     buildTextSearch(text:string,value:string):SparqlTextSearchPlan {
       const tokens=text.match(/[\p{L}\p{N}_]+/gu)??[];
       const excerpt=buildTextExcerptPlan(value);

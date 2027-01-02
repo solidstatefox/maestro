@@ -44,7 +44,7 @@ const bnode = require(path.resolve(__dirname, '../src/lib/bnode.ts'));
 const predicate = 'gttp://ggg.maestro.ecosys/ns/ui#widget';
 for (const view of ['list', 'text']) {
   const xml = `<query><class/><property iri="${predicate}"><view type="${view}"/></property></query>`;
-  const compiled = translator.compileFctXmlToSparql(xml);
+  const compiled = translator.buildFctSparql(xml);
   assert.equal(compiled.recordParent?.predicate, predicate);
   assert.equal(compiled.recordParent?.direction, 'forward');
   assert.match(compiled.query, /\(SAMPLE\(\?s1\) AS \?recordParent\)/);
@@ -58,7 +58,7 @@ assert.equal(bnode.isStructuralReverseRole(deprecatedAttrRole, predicate), true)
 assert.equal(bnode.isStructuralReverseRole(structuralRole, predicate), true);
 
 for (const view of ['list', 'text']) {
-  const compiled = translator.compileFctXmlToSparql(`<query marker="nested-path"><property iri="urn:hasNested"><property iri="${predicate}"><view type="${view}"/></property></property></query>`);
+  const compiled = translator.buildFctSparql(`<query marker="nested-path"><property iri="urn:hasNested"><property iri="${predicate}"><view type="${view}"/></property></property></query>`);
   assert.deepEqual(compiled.recordAncestors?.map(x => [x.colName, x.depth]), [
     ['recordAncestor0', 0], ['recordParent', 1],
   ]);

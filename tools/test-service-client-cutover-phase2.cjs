@@ -20,7 +20,7 @@ async function main(){
   const favorites=compiled('src/lib/client-query-favorites.ts',{
     '@/lib/query-identity':{canonicalQueryIdentityXml:xml=>xml},
     'fast-xml-parser':{XMLParser:class{}},
-    '@/lib/fct-sparql-translator':{compileFctXmlToSparql:()=>({query:'SELECT ?c1 WHERE { ?c1 ?p ?o }'})},
+    '@/lib/fct-sparql-translator':{buildFctSparql:()=>({query:'SELECT ?c1 WHERE { ?c1 ?p ?o }'})},
     '@/lib/client-personal-sparql':{...personal,
       selectPersonal:async(q)=>{queries.push(q);return q.includes('SELECT ?queryXML')?[{queryXML:{value:'<query addr="@https://example.test/sparql"><view type="list"/></query>'},stateUrl:{value:'https://maestro.example/?q=x'}}]:[];},
       updatePersonal:async(u)=>{writes.push(u)},

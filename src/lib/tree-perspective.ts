@@ -1,5 +1,5 @@
 import {createSparqlBuilder} from "./sparql-builder";
-import {bind, fctBinary as binary, call, filter, fctIri as iri, fctIn as isIn, literal, optional, triple, union, values, fctVariable as variable, compileFctScopeToSparql, type SparqlExpr, type SparqlGroupPattern} from "./fct-sparql-translator";
+import {bind, fctBinary as binary, call, filter, fctIri as iri, fctIn as isIn, literal, optional, triple, union, values, fctVariable as variable, buildFctScopeSparql, type SparqlExpr, type SparqlGroupPattern} from "./fct-sparql-translator";
 import {getCachedGraphServerCompilerProfile} from "./graph-server-compiler-profile-cache";
 import {splitCompiledSelect} from "./provider-fct-context";
 import {parseFctExecutionAddress} from "./fct-execution-address";
@@ -159,7 +159,7 @@ function queryScope(queryXml:string){
  const address=parseFctExecutionAddress(addr);
  if(!address)throw new Error("The active FCT query has no valid graph-server execution address.");
  const profile=getCachedGraphServerCompilerProfile(address.endpoint)??undefined;
- const compiled=compileFctScopeToSparql(queryXml,profile);
+ const compiled=buildFctScopeSparql(queryXml,profile);
  if(!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))throw new Error("The active FCT view must focus resources.");
  const {prefix,where}=splitCompiledSelect(compiled.query);
  const prologue=prefix.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);

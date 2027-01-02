@@ -75,6 +75,13 @@ test("builder selects vendor operations from inherited GSProfiles",()=>{
   assert.deepEqual(virtuoso.buildPrologue({}),[]);
   assert.deepEqual(createSparqlBuilder(profile("QLever","0.6.0")).buildPrologue({"disable-void-variable-checking":"yes"}),[]);
   assert.equal(virtuoso.buildTextSearch("Oxford University","?value").kind,"virtuoso");
+  const unknownVersionWithBif= createSparqlBuilder(profile("Virtuoso",null,{bifContains:true}));
+  assert.equal(unknownVersionWithBif.buildTextSearch("Oxford University","?value").kind,"virtuoso");
+  assert.equal(unknownVersionWithBif.buildTextExcerpt("?value",["OXFORD"]).kind,"plain-string");
+  assert.deepEqual(unknownVersionWithBif.buildPrologue({}),[]);
+  assert.deepEqual(unknownVersionWithBif.buildTripleOptions({inference:"RDFS"}),[]);
+  const unknownVersionWithoutBif=createSparqlBuilder(profile("Virtuoso",null));
+  assert.equal(unknownVersionWithoutBif.buildTextSearch("Oxford University","?value").kind,"portable");
   assert.deepEqual(virtuoso.buildLanguageFilter("en",{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}),{kind:"coalesce",language:"en"});
   assert.deepEqual(virtuoso.buildLanguageFilter("en",{includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:false}),{kind:"if",language:"en",options:{includeIri:false,includeBlankNode:false,includeLanguageNeutralLiteral:false}});
   assert.deepEqual(createSparqlBuilder(profile("QLever","0.6.0")).buildLanguageFilter("fr",{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}),{kind:"if",language:"fr",options:{includeIri:true,includeBlankNode:true,includeLanguageNeutralLiteral:true}});

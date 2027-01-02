@@ -424,7 +424,7 @@ function bifRegistryDiscoveryQuery(indices:readonly number[]):string {
     "?listedIndex","?listedName","(bif:length(?metadata) AS ?metadataLength)",
     "(bif:length(bif:get_keyword('aliases', ?metadata, '')) AS ?aliasCount)",
   ],prefixes:[{prefix:"bif",iri:"http://www.openlinksw.com/schemas/bif#"}],
-    where:[branches.join("\\nUNION\\n"),"BIND(bif:bif_metadata(?listedName, 1) AS ?metadata)"]});
+    where:[branches.join("\nUNION\n"),"BIND(bif:bif_metadata(?listedName, 1) AS ?metadata)"]});
 }
 function bifMetadataQuery(functionIndices: readonly number[], metadataLength: number, aliasCount: number): string {
   const metadataFields=Array.from({length:metadataLength},(_,index)=>index).filter(index=>index!==3)
@@ -684,8 +684,6 @@ export async function introspectGraphServerMetadata(endpoint: string, signal?: A
   for (let start = 0; start < count; start += BIF_ENUMERATION_BATCH_SIZE) {
     const end = Math.min(count, start + BIF_ENUMERATION_BATCH_SIZE);
     const indices = Array.from({ length: end - start }, (_, offset) => start + offset);
-    const branches = indices.map(index =>
-      "{ BIND(" + index + " AS ?listedIndex) BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
     const discoveryQuery=bifRegistryDiscoveryQuery(indices);
     try {
       const discovery = await select(endpoint, discoveryQuery, signal, transport, requestTimeoutMs);
@@ -1126,8 +1124,6 @@ async function hydrateMissingBifEntries(metadata: GraphServerMetadata, options: 
   for (let offset=0; offset<missingRegistry.length; offset+=batchSize) {
     signal.throwIfAborted();
     const indices = missingRegistry.slice(offset, offset+batchSize);
-    const branches = indices.map(index =>
-      "{ BIND(" + index + " AS ?listedIndex) BIND(bif:aref(bif:bif_list_names(1), " + index + ") AS ?listedName) }");
     const query=bifRegistryDiscoveryQuery(indices);
     try {
       const result = await retryMetadataOperation(

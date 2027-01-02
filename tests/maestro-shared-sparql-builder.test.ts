@@ -35,6 +35,9 @@ test("shared query builder owns SELECT, ASK, DESCRIBE, compiler prologues and up
   assert.match(builder.buildQuery({kind:"update",insertData:'GRAPH <https://example.test/g> { <https://example.test/s> <https://example.test/p> "v" }',where:[]}),/^INSERT DATA/);
   assert.equal(builder.buildQuery({kind:"update",clearGraph:"<https://example.test/g>",where:[]}),"CLEAR GRAPH <https://example.test/g>");
   assert.throws(()=>builder.buildQuery({kind:"select",projections:["?s"],prologue:["SELECT * WHERE {}"],where:[]}),/Invalid SPARQL compiler prologue/);
+  const extensionQuery=builder.buildQuery({kind:"select",projections:["?s"],where:["?s ?p ?o ."],extensions:["OPTION (TRANSITIVE, t_min(1))","FILTER(?s=?o)"],having:"(COUNT(*)>0)"});
+  assert.ok(extensionQuery.includes("OPTION (TRANSITIVE, t_min(1))"));
+  assert.ok(extensionQuery.includes("HAVING (COUNT(*)>0)"));
 });
 
 test("FCT text compilation selects Virtuoso BIF from the Graph Server compiler profile",()=>{
@@ -94,6 +97,7 @@ test("application-generated query modules no longer serialize whole SPARQL docum
     "src/lib/server-metadata.ts","src/lib/predicate-synset.ts","src/lib/client-otc-runner.ts","src/lib/client-rdf-ingest.ts",
     "src/lib/provider-shape.ts","src/lib/shacl-shape-batch.ts","src/lib/client-otc-discovery.ts","src/lib/client-query-shacl.ts",
     "src/lib/client-personal-sparql.ts","src/lib/overview-node-metrics.ts","src/lib/list-values-inspector.ts",
+    "src/lib/tensor/remote-graph.ts","src/lib/sparql-health-probe.ts",
   ];
   for(const path of modules){
     const source=readFileSync(path,"utf8");

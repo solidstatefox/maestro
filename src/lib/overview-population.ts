@@ -75,7 +75,7 @@ export function buildOverviewLabelCoverageQueries(
   const { prefix, where } = splitCompiledSelect(compiled.query);
   const focus = compiled.target;
   const builder=createSparqlBuilder();
-  const prologue=prefix.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean);
+  const prologue=prefix.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
   const scope = `{ SELECT DISTINCT ${focus} WHERE { ${where} } }`;
   const denominatorQuery = builder.buildQuery({kind:"select",projections:[`(COUNT(DISTINCT ${focus}) AS ?total)`],prologue,where:[scope]});
   const values = [...new Set(predicates.map(item=>item.uri).filter(validUri))].map(uri=>`<${uri}>`).join(" ");
@@ -169,7 +169,7 @@ export function buildOverviewTextMatchCoverageQueries(
     throw new Error("The FCT query has no valid graph-server endpoint.");
   const focus = compiled.target;
   const builder=createSparqlBuilder();
-  const prologue=prefix.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean);
+  const prologue=prefix.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
   const denominatorQuery = builder.buildQuery({kind:"select",projections:[`(COUNT(DISTINCT ${focus}) AS ?total)`],prologue,where:[where]});
   const values = uniquePredicates.map(uri => `<${uri}>`).join(" ");
   const groupedQuery = builder.buildQuery({kind:"select",projections:["?matchedPredicate",`(COUNT(DISTINCT ${focus}) AS ?matches)`],prologue,

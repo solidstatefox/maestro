@@ -34,7 +34,7 @@ async function probeProviderPopulationUncached(
     // contract); the projection, DISTINCT ordering and pagination are not
     // needed to prove that at least one such resource exists.
     const sparql = createSparqlBuilder().buildQuery({kind:"select",projections:["(1 AS ?c1)"],
-      prologue:prefix.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean),where:[where],limit:1});
+      prologue:prefix.split(/\r?\n/).map(line=>line.trim()).filter(Boolean),where:[where],limit:1});
     if (!isBoundedReadOnlySparql(sparql, 100000)) return false;
     const response = await maestroQueryFetch("/proxy/api/sparql", {
       method: "POST", cache: "no-store", signal,

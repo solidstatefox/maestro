@@ -1,3 +1,4 @@
+import { withTlsExceptions } from "@/lib/tls-exception-server";
 import { upstreamRequestDiagnostic } from "@/lib/endpoint-cooldown";
 import { restoredDigestRecord, restoredDigestAuthorization, initialDigestIdentity, initialDigestRecord, staleDigestRecord, digestRecordAuthorization, digestChallengeDiagnostics, digestAuthorizationDiagnostics } from "@/lib/digest-auth";
 import { digestEndpoint } from "@/lib/digest-session-record";
@@ -1157,6 +1158,6 @@ async function handlePost(request: Request) {
 
 export async function POST(request: Request): Promise<Response> {
   // Leave SPARQL's native response untouched; push telemetry on /events.
-  return withProxyQueryTelemetry(request,
-    () => withProxyClient(request, () => handlePost(request)));
+  return withTlsExceptions(request, () => withProxyQueryTelemetry(request,
+    () => withProxyClient(request, () => handlePost(request))));
 }

@@ -265,16 +265,16 @@ export function buildBlankNodeRecordSparql({
   if (!/^SELECT\b/i.test(innerSelect)) {
     throw new Error("The FCT list-values compiler did not generate a SELECT query.");
   }
-  const graphValues = graphs.length ? \`VALUES ?recordGraph { \${graphs.map((graph) => \`<\${graph}>\`).join(" ")} } \` : "";
+  const graphValues = graphs.length ? `VALUES ?recordGraph { ${graphs.map((graph) => `<${graph}>`).join(" ")} } ` : "";
   const outgoingPattern = graphs.length
-    ? \`\${graphValues}GRAPH ?recordGraph { ?node ?predicate ?object . }\`
+    ? `${graphValues}GRAPH ?recordGraph { ?node ?predicate ?object . }`
     : "?node ?predicate ?object .";
   const incomingPattern = graphs.length
-    ? \`\${graphValues}GRAPH ?recordGraph { ?object ?predicate ?node . }\`
+    ? `${graphValues}GRAPH ?recordGraph { ?object ?predicate ?node . }`
     : "?object ?predicate ?node .";
   const languageFilter = preferredLanguage === "all"
     ? "true"
-    : \`!isLiteral(?object) || DATATYPE(?object) != <http://www.w3.org/1999/02/22-rdf-syntax-ns#langString> || LANGMATCHES(LANG(?object), \${JSON.stringify(preferredLanguage)})\`;
+    : `!isLiteral(?object) || DATATYPE(?object) != <http://www.w3.org/1999/02/22-rdf-syntax-ns#langString> || LANGMATCHES(LANG(?object), ${JSON.stringify(preferredLanguage)})`;
   const edge = focusRelationship && safeBlankNodeIri(focusRelationship.predicate) ? focusRelationship : undefined;
   if (immediateParent && (!edge || !safeBlankNodeIri(immediateParent) || isBlankNodeLabel(immediateParent))) {
     throw new Error("Invalid immediate blank-node parent binding.");
@@ -287,35 +287,35 @@ export function buildBlankNodeRecordSparql({
   const page = expansion?.page ?? 0;
   if (!Number.isSafeInteger(page) || page < 0 || page > 10000 || !Number.isSafeInteger(page * windowLimit)) throw new Error("Invalid sibling window page.");
   if (graphs.some(graph => !safeBlankNodeIri(graph))) throw new Error("Invalid blank-node graph scope.");
-  const p = edge ? \`<\${edge.predicate}>\` : "";
-  const relation = (child: string) => edge?.direction === "forward" ? \`?parent \${p} \${child} .\` : \`\${child} \${p} ?parent .\`;
+  const p = edge ? `<${edge.predicate}>` : "";
+  const relation = (child: string) => edge?.direction === "forward" ? `?parent ${p} ${child} .` : `${child} ${p} ?parent .`;
   const parentGraphs = expansion?.kind === "uri" && expansion.graph ? [expansion.graph] : graphs;
   const scoped = (pattern: string) => parentGraphs.length
-    ? \`VALUES ?parentGraph { \${parentGraphs.map(graph => \`<\${graph}>\`).join(" ")} } GRAPH ?parentGraph { \${pattern} }\`
+    ? `VALUES ?parentGraph { ${parentGraphs.map(graph => `<${graph}>`).join(" ")} } GRAPH ?parentGraph { ${pattern} }`
     : pattern;
   const boundParent = expansion?.kind === "uri" ? expansion.parent : immediateParent;
-  const parentValues = boundParent ? \`VALUES ?parent { <\${boundParent}> } \` : "";
+  const parentValues = boundParent ? `VALUES ?parent { <${boundParent}> } ` : "";
   const candidateVariable = fctOutputColumnVar(candidateNodeId, "c1");
-  const seed = \`{ \${innerSelect} } BIND(\${candidateVariable} AS ?node) FILTER(isBlank(?node))\`;
-  const description = \`{ \${outgoingPattern} FILTER(\${languageFilter}) BIND("property" AS ?direction) }
-    UNION { \${incomingPattern} BIND("property-of" AS ?direction) }\`;
+  const seed = `{ ${innerSelect} } BIND(${candidateVariable} AS ?node) FILTER(isBlank(?node))`;
+  const description = `{ ${outgoingPattern} FILTER(${languageFilter}) BIND("property" AS ?direction) }
+    UNION { ${incomingPattern} BIND("property-of" AS ?direction) }`;
   let population = seed;
   let branches = description;
-  if (!expansion && edge) branches += \` UNION { \${parentValues}\${scoped(relation("?node"))} }\`;
+  if (!expansion && edge) branches += ` UNION { ${parentValues}${scoped(relation("?node"))} }`;
   const builder=createSparqlBuilder();
   if (expansion?.kind === "uri") {
     const populationQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?node","?parent","?parentGraph"],
-      where:[\`\${parentValues}\${scoped(relation("?node"))} FILTER(isBlank(?node))\`],limit:windowLimit,offset:page*windowLimit});
-    population=\`{ \${populationQuery} }\`;
+      where:[`${parentValues}${scoped(relation("?node"))} FILTER(isBlank(?node))`],limit:windowLimit,offset:page*windowLimit});
+    population=`{ ${populationQuery} }`;
   } else if (expansion?.kind === "reconstruct") {
     const parentQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?parent","?parentGraph"],
-      where:[\`{ \${innerSelect} } BIND(\${candidateVariable} AS ?seed) FILTER(isBlank(?seed)) \${parentValues}\${scoped(relation("?seed"))}\`],limit:windowLimit});
+      where:[`{ ${innerSelect} } BIND(${candidateVariable} AS ?seed) FILTER(isBlank(?seed)) ${parentValues}${scoped(relation("?seed"))}`],limit:windowLimit});
     const populationQuery=builder.buildQuery({kind:"select",distinct:true,projections:["?node","?parent","?parentGraph"],
-      where:[\`{ \${parentQuery} } \${scoped(relation("?node"))} FILTER(isBlank(?node))\`],limit:windowLimit,offset:page*windowLimit});
-    population=\`{ \${populationQuery} }\`;
+      where:[`{ ${parentQuery} } ${scoped(relation("?node"))} FILTER(isBlank(?node))`],limit:windowLimit,offset:page*windowLimit});
+    population=`{ ${populationQuery} }`;
   }
   return builder.buildQuery({kind:"select",projections:["?node","?direction","?predicate","?object","?parent","?parentGraph","?candidate"],
-    prologue,where:[population,"BIND(1 AS ?candidate)",\`OPTIONAL { \${branches} }\`],limit});
+    prologue,where:[population,"BIND(1 AS ?candidate)",`OPTIONAL { ${branches} }`],limit});
 
 }
 

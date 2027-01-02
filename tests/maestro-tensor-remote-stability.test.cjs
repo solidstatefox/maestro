@@ -91,7 +91,7 @@ test('predicate phase batches keep pairwise budget evidence, order and complete 
  // This is a transport-contract fixture: the real FCT compiler integration is
  // separately exercised by the TypeScript compiler tests with installed deps.
  const compile=(xml)=>{const [,b]=JSON.parse(xml);return {query:`SELECT (<${b}> AS ?c1) WHERE {}`,statusBindings:[],maxPredicateIncidenceRows:10,predicateSynset:{pairCandidate:b,algorithm:'relation-agreement',confidenceN:15,budgetQuery:'SELECT ?pairs ?candidates WHERE {}'}};};
- const batch=load('src/lib/tensor/predicate-batch.ts',{'../fct-sparql-translator':{compileFctXmlToSparql:compile},'../predicate-synset':synset,'./predicate-adapter':{predicateComparisonXml:(_scope,_settings,_alg,a,b)=>JSON.stringify([a,b])}});
+ const batch=load('src/lib/tensor/predicate-batch.ts',{'../fct-sparql-translator':{buildFctSparql:compile},'../predicate-synset':synset,'./predicate-adapter':{predicateComparisonXml:(_scope,_settings,_alg,a,b)=>JSON.stringify([a,b])}});
  const inputs=[['urn:a','urn:b'],['urn:a','urn:c'],['urn:a','urn:d']];let reads=0;
  const read=async(q)=>{reads++;assert.equal((q.match(/AS \?maestroPairIndex/g)||[]).length,3);return {results:{bindings:inputs.map((p,i)=>({maestroPairIndex:term(i),...(q.includes('?pairs')?{pairs:term(4),candidates:term(1)}:{c1:{type:'uri',value:p[1]},reference:term(2),candidate:term(2),common:term(i?1:0),agreeingSubjects:term(i?1:0),subjectsUnion:term(2)})})).reverse()}};};
  const signal=new AbortController().signal;

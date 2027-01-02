@@ -18,6 +18,7 @@ import { createFctIriContext, type FctIriContext } from "./fct-iri";
 import type { GraphServerCompilerProfile } from "./sparql-fragment-factories";
 import { createSparqlBuilder, type SparqlBuilder, type SparqlBuilderDirective } from "./sparql-builder";
 import { browserLog } from "./maestro-client-logging";
+import { getCachedGraphServerCompilerProfile } from "./graph-server-compiler-profile-cache";
 
 type XmlNode = {
   name: string;
@@ -1459,6 +1460,15 @@ export function buildFctSparql(xml: string, requestedView?: string, graphOnly = 
   const queryNamespaces = collectFctXmlNamespaces(parsed.query);
   const iriContext = createFctIriContext(queryNamespaces);
   const root = toNode("query", parsed.query, {}, iriContext);
+  // Resolve the endpoint-specific builder profile for client-side FCT consumers
+  // that do not pass it explicitly. This keeps previews and facet queries on
+  // the same vendor dialect as the live Graph Server whenever the profile is cached.
+  if (!serverProfile) {
+    const address = root.attributes.addr ?? "";
+    const separator = address.indexOf("@");
+    const endpoint = (separator >= 0 ? address.slice(separator + 1) : address).trim();
+    if (endpoint) serverProfile = getCachedGraphServerCompilerProfile(endpoint) ?? undefined;
+  }
   if (observation?.previewBlock && observation.previewBlockNodeId) {
     const removePreviewNode = (nodes: XmlNode[]): XmlNode[] => nodes.flatMap(node => {
       if (node.attributes.id === observation.previewBlockNodeId) return [];

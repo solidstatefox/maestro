@@ -14,7 +14,7 @@ export const MAX_RECORD_SERVICE_QUERY_LENGTH = 8_000;
 
 export function safeRecordServiceIri(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 2048 &&
-    /^[a-z][a-z0-9+.-]*:[^\\s<>"{}|^`\\\\]+$/i.test(value);
+    /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(value);
 }
 
 export function buildRecordServiceDiscoveryQueries(graph: string, types: string[]): string[] {

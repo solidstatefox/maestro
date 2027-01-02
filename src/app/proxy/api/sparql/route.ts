@@ -25,6 +25,7 @@ import { normalizeRdfBinding, rdfTripleIdentity, rdfTripleSetDifference } from "
 import { compileStatusMachines, machineForTarget, statusMachineRows, statusMachineSelect, transitionStatusTo, STATUS_MUI, STATUS_RDFS } from "@/lib/status-machine-runtime";
 import { statusTransitionUpdate } from "@/lib/status-machine-sparql";
 import { MUI_LAST_LOCATED_AT, MUI_NS, MUI_STATUS } from "@/lib/personal-status-vocabulary";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 const privateUpstreamDiagnosticHeader = /^(?:set-cookie|set-cookie2|authorization|proxy-authorization|proxy-authenticate|www-authenticate|x-api-key|x-auth-token|x-access-token|x-maestro-iteracompute-key|connection|transfer-encoding|keep-alive|trailer|upgrade)$/i;
 
@@ -642,7 +643,7 @@ async function handlePost(request: Request) {
     // cmd=stats is not part of that proxy API.
     if (body?.qleverProbe === true) {
       const query = typeof body.query === "string" ? body.query.trim() : "";
-      const expected = "SELECT * WHERE { ?s ?p ?o } LIMIT 1";
+      const expected = createSparqlBuilder().buildQuery({ kind: "select", projections: ["*"], where: ["?s ?p ?o ."], limit: 1 });
       if (query !== expected || body.update !== undefined)
         return NextResponse.json({error:"QLever identity probe requires the exact bounded read-only SELECT."},{status:400,headers:{"Cache-Control":"no-store"}});
       const probeUrl = new URL(fctEndpoint);

@@ -21,6 +21,7 @@ export type SparqlQueryPrefix = Readonly<{prefix:string;iri:string}>;
 export type SparqlQueryPlan = Readonly<{
   kind:"select"|"ask"|"describe"|"update";
   describe?:string;
+  from?:readonly string[];
   where:readonly string[];
   projections?:readonly string[];
   distinct?:boolean;
@@ -148,7 +149,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
   if(plan.kind==="update"){
     const dataCount=Number(Boolean(plan.deleteData))+Number(Boolean(plan.insertData));
     const standard=Boolean(plan.delete||plan.insert), clear=Boolean(plan.clearGraph);
-    if(plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.limit!==undefined||plan.offset!==undefined||
+    if(plan.projections?.length||plan.groupBy?.length||plan.orderBy?.length||plan.from?.length||plan.limit!==undefined||plan.offset!==undefined||
       Number(standard)+Number(dataCount>0)+Number(clear)!==1||dataCount>1||
       (dataCount>0&&(plan.where.length||standard||clear))||(clear&&(plan.where.length||standard||dataCount))||
       (standard&&!plan.where.length))
@@ -175,6 +176,7 @@ function serializeQueryPlan(plan:SparqlQueryPlan):string {
       throw new Error("Invalid SPARQL compiler prologue line.");
     return value;
   });
+  const dataset=(plan.from??[]).map(value=>{if(!/^<[^<>\\s]+>$/.test(value))throw new Error("SPARQL FROM requires a validated graph IRI.");return "FROM "+value;});
   const lines=[...prologue,...directives,...prefixes];
   if(plan.kind==="update"){
     if(plan.clearGraph)lines.push("CLEAR GRAPH "+plan.clearGraph);

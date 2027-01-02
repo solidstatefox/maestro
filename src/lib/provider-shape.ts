@@ -6,6 +6,7 @@ import { selectPersonal, personalContext } from "@/lib/client-personal-sparql";
 import { sparqlBindingsToXml } from "@/lib/sparql-results-xml";
 import { getOrLoadPerspectiveDiscovery } from "@/lib/perspective-discovery-cache";
 import { personalShaclCacheScope } from "@/lib/shacl-prepared-cache";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 
 const validIri = (uri: string) => /^[a-z][a-z0-9+.-]*:[^\s<>"{}|^`\\]+$/i.test(uri);
 const SH = "http://www.w3.org/ns/shacl#";
@@ -22,13 +23,13 @@ export async function readProviderShapeXml(shape: string, signal?: AbortSignal):
   const ctx = await personalContext();
   const key = `shape:${personalShaclCacheScope(ctx)}:${graph}:${shape}`;
   return getOrLoadPerspectiveDiscovery(key,60_000,async sharedSignal=>{
-  const rows = await selectPersonal(`PREFIX sh: <${SH}> PREFIX rdf: <${RDF}>
-    SELECT DISTINCT ?s ?p ?o WHERE {
-      GRAPH <${graph}> {
-        <${shape}> (sh:property|sh:in|sh:or|sh:and|sh:xone|sh:not|sh:node|sh:qualifiedValueShape|sh:path|sh:alternativePath|sh:inversePath|sh:zeroOrMorePath|sh:oneOrMorePath|sh:zeroOrOnePath|rdf:first|rdf:rest)* ?s .
-        ?s ?p ?o .
-      }
-    } LIMIT 10000`, ctx, sharedSignal,"provider-shape:readProviderShapeXml","view",{tab:"personal",ribbon:"session"});
+  const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?s","?p","?o"],
+    prefixes:[{prefix:"sh",iri:SH},{prefix:"rdf",iri:RDF}],
+    where:[`GRAPH <${graph}> {
+      <${shape}> (sh:property|sh:in|sh:or|sh:and|sh:xone|sh:not|sh:node|sh:qualifiedValueShape|sh:path|sh:alternativePath|sh:inversePath|sh:zeroOrMorePath|sh:oneOrMorePath|sh:zeroOrOnePath|rdf:first|rdf:rest)* ?s .
+      ?s ?p ?o .
+    }`],limit:10000});
+  const rows = await selectPersonal(query,ctx,sharedSignal,"provider-shape:readProviderShapeXml","view",{tab:"personal",ribbon:"session"});
   if (!rows.length) throw new Error(`SHACL input shape ${shape} is missing or inaccessible.`);
   if (rows.length >= 10000) throw new Error("SHACL shape closure exceeds its safety limit.");
   const binding = (term: {type?:string; value?:string; datatype?:string} | undefined) => ({

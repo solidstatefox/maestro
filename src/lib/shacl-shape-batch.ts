@@ -12,8 +12,15 @@ export function buildShapeBatchQuery(graph:string,shapes:readonly string[],limit
   if(!shapes.length||shapes.length>SHAPE_BATCH_SIZE||!Number.isSafeInteger(limit)||limit<2||limit>5001)throw new Error("Invalid SHACL shape batch bounds.");
   // A separate bounded subselect per shape prevents one large closure from
   // starving other shapes. The outer tag is a named IRI, not a blank label.
-  const branches=shapes.map(shape=>`{ { SELECT DISTINCT ?s ?p ?o WHERE { GRAPH ${safe(graph)} { ${safe(shape)} (${path})* ?s . ?s ?p ?o . } } LIMIT ${limit} } BIND(${safe(shape)} AS ?shape) }`);
-  return `PREFIX sh: <${SH}> PREFIX rdf: <${RDF}>\nSELECT ?shape ?s ?p ?o WHERE { ${branches.join(" UNION ")} } LIMIT ${shapes.length*limit+1}`;
+  const builder=createSparqlBuilder();
+  const branches=shapes.map(shape=>{
+    const subquery=builder.buildQuery({kind:"select",distinct:true,projections:["?s","?p","?o"],
+      where:[`GRAPH ${safe(graph)} { ${safe(shape)} (${path})* ?s . ?s ?p ?o . }`],limit});
+    return `{ { ${subquery} } BIND(${safe(shape)} AS ?shape) }`;
+  });
+  return builder.buildQuery({kind:"select",projections:["?shape","?s","?p","?o"],
+    prefixes:[{prefix:"sh",iri:SH},{prefix:"rdf",iri:RDF}],
+    where:[branches.join(" UNION ")],limit:shapes.length*limit+1});
 }
 export async function readShapeBatches(graph:string,shapes:readonly string[],limit:number,read:(query:string,signal:AbortSignal)=>Promise<ShapeRow[]>,signal:AbortSignal):Promise<Map<string,ShapeRead>> {
   const output=new Map<string,ShapeRead>();

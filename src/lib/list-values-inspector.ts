@@ -3,6 +3,8 @@
  * expandListValues stage. Unlike a plain FCT list view, the projection is
  * evaluated against a page of already-selected RDF resources.
  */
+import { createSparqlBuilder } from "./sparql-builder";
+
 export type ProjectionColumn = { property: string; direction: "forward" | "reverse"; path?: string[] };
 export type ProjectionTerm = { value: string; type: "uri" | "literal"; datatype?: string; lang?: string };
 const iri = (s: string) => /^(?:https?:|gttp:|gttps:|urn:)[^\s<>"{}|^`\\]+$/i.test(s);
@@ -23,5 +25,5 @@ export function listValuesProjectionSparql(resources: ProjectionTerm[], columns:
     const scope = graph && iri(graph) ? `GRAPH <${graph}> { ${triple} }` : triple;
     return `{ VALUES ?resource { ${subjectValues} } VALUES ?column { ${index} } ${scope} }`;
   }).filter(Boolean);
-  return `SELECT ?resource ?column ?value WHERE { ${branches.join(" UNION ")} }`;
+  return createSparqlBuilder().buildQuery({kind:"select",projections:["?resource","?column","?value"],where:[branches.join(" UNION ")]});
 }

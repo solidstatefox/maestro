@@ -11,9 +11,9 @@ export async function GET(request: Request) {
     if (url.protocol !== "https:") return reply("unreachable");
     await checkGraphServerDestination(url.toString());
   } catch { return new Response("Invalid graph server.", { status: 400 }); }
-  const host = url.hostname.replace(/^\\[|\\]$/g, "");
+  const host = url.hostname.replace(/^\[|\]$/g, "");
   return new Promise<Response>(resolve => {
-    const socket = tls.connect({ host, port: Number(url.port || 443), servername: /^[\\d.]+$|:/.test(host) ? undefined : host,
+    const socket = tls.connect({ host, port: Number(url.port || 443), servername: /^[\d.]+$|:/.test(host) ? undefined : host,
       rejectUnauthorized: false, timeout: 8000 });
     const done = (response: Response) => { socket.destroy(); resolve(response); };
     socket.once("secureConnect", () => {

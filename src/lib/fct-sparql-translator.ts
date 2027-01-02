@@ -194,8 +194,15 @@ export function triple(subject:SparqlTerm,predicate:SparqlTerm|SparqlPath,object
  if("kind" in predicate && predicate.kind==="one-or-more") return {kind:"property-path",subject,steps:[{iri:(predicate.iri as Extract<SparqlTerm,{kind:"iri"}>).value,inverse:false}],modifier:"+",object};
  return {kind:"triple",subject,predicate:predicate as SparqlTerm,object};
 }
-export const fctVariable = variable;
-export const fctIri = iriTerm;
+export function fctVariable(name:string):SparqlTerm {
+ const bare=name.replace(/^\\?/,"");
+ if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(bare))throw new Error("Invalid SPARQL variable name.");
+ return variable(bare);
+}
+export function fctIri(value:string):SparqlTerm {
+ if(!/^[A-Za-z][A-Za-z0-9+.-]*:[^<>"{}|^`\\\\\\u0000-\\u0020]*$/.test(value))throw new Error("Invalid SPARQL IRI.");
+ return iriTerm(value);
+}
 export const fctLiteral = literalTerm;
 export const fctBinary = binary;
 export const fctIn = (value:SparqlExpression,options:readonly SparqlTerm[]):SparqlExpression => ({kind:"in",value,options:[...options]});

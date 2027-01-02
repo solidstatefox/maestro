@@ -8,7 +8,7 @@ import test from "node:test";
 
 const root = resolve(__dirname, "..");
 const baselinePath = join(root, "tests/sparql-raw-baseline.json");
-const owners = new Set(["src/lib/sparql-builder.ts", "src/lib/sparql-patterns.ts"]);
+const owners = new Set(["src/lib/sparql-builder.ts", "src/lib/fct-sparql-translator.ts"]);
 const syntax = /["'`][^"'`\n]*(\bSELECT[ (]|\bASK\b[ {]|\bWHERE ?\{|\bVALUES \?|\bFILTER ?\(|\bOPTIONAL ?\{|\bUNION ?\{|\bGRAPH <|\bINSERT DATA\b|\bDELETE DATA\b)/;
 
 function scan(folder: string, found: Record<string, number> = {}): Record<string, number> {

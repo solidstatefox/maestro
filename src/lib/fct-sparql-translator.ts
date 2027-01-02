@@ -1445,7 +1445,7 @@ export type FctFederationContext = {
   providerOtcGraph?: string;
 };
 
-export function compileFctXmlToSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false, observation?: { reference?: boolean; facetId:string; page:readonly SparqlBindingTerm[]; previewExpression?:string; previewBlock?:string; previewBlockNodeId?:string; previewInputExpression?:string; allowedBifFunctions?:readonly string[]}, _orderResults = false, serverProfile?: GraphServerCompilerProfile, classTreeOverride?: boolean): CompiledFctQuery {
+export function buildFctSparql(xml: string, requestedView?: string, graphOnly = false, countOnly = false, discoverGraph: boolean | "first" = false, countFreeFacet = false, federation?: FctFederationContext, preferredLanguage = effectiveMaestroLanguage(), statusCandidateIris?: readonly string[], predicateAnalysisStage?: PredicateAnalysisStage, tensorEvidenceStage?: TensorEvidenceStage, preserveScopeBindings = false, populationFirstFacetBenchmark = false, observation?: { reference?: boolean; facetId:string; page:readonly SparqlBindingTerm[]; previewExpression?:string; previewBlock?:string; previewBlockNodeId?:string; previewInputExpression?:string; allowedBifFunctions?:readonly string[]}, _orderResults = false, serverProfile?: GraphServerCompilerProfile, classTreeOverride?: boolean): CompiledFctQuery {
   if (!xml.trim()) throw new Error("The FCT query XML is empty.");
   const validation = XMLValidator.validate(xml);
   if (validation !== true) {
@@ -3216,13 +3216,16 @@ export type SparqlBindingTerm = { type: string; value: string; datatype?: string
 export type SparqlJsonResults = { head?: { vars?: string[] }; results?: { bindings?: Record<string, SparqlBindingTerm>[] } };
 /** Consumers that extract and extend the WHERE body must retain every
  * original variable, including the text-match predicate and provider axes. */
+/** @deprecated Use buildFctSparql or a query-family builder. */
+export const compileFctXmlToSparql = buildFctSparql;
+
 export function compileFctScopeToSparql(xml:string,serverProfile?:GraphServerCompilerProfile):CompiledFctQuery {
-  return compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,undefined,true,false,undefined,false,serverProfile);
+  return buildFctSparql(xml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,undefined,true,false,undefined,false,serverProfile);
 }
 
 /** Diagnostic-only alternative; never selected automatically by a live FCT request. */
 export function compilePopulationFirstFacetBenchmark(xml:string):CompiledFctQuery {
-  return compileFctXmlToSparql(xml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,undefined,false,true);
+  return buildFctSparql(xml,undefined,false,false,false,false,undefined,undefined,undefined,undefined,undefined,false,true);
 }
 
 /** Read-only Analysis adapter: sample actual property/role bindings against the

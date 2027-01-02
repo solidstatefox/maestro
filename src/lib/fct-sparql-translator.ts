@@ -147,12 +147,12 @@ export type SparqlSelectQuery = {
   offset?: number;
 };
 
-type SparqlDocument = { kind: "document"; query: SparqlSelectQuery; iriContext: FctIriContext; toString(): string };
+type SparqlDocument = { kind: "document"; query: SparqlSelectQuery; iriContext: FctIriContext; serverProfile?: GraphServerCompilerProfile; toString(): string };
 
 class SparqlQueryDocument implements SparqlDocument {
   readonly kind = "document" as const;
 
-  constructor(readonly query: SparqlSelectQuery, readonly iriContext: FctIriContext = createFctIriContext()) {}
+  constructor(readonly query: SparqlSelectQuery, readonly iriContext: FctIriContext = createFctIriContext(), readonly serverProfile?: GraphServerCompilerProfile) {}
 
   toString(): string {
     return serializeSparqlQuery(this);
@@ -472,7 +472,7 @@ export function serializeFctPatterns(patterns: readonly SparqlPattern[], iriCont
   return serializePatterns(patterns, 0, iriContext);
 }
 
-function serializePatterns(patterns: readonly SparqlPattern[], depth = 0, iriContext: FctIriContext = createFctIriContext()): string {
+function serializePatterns(patterns: readonly SparqlPattern[], depth = 0, iriContext: FctIriContext = createFctIriContext(), serverProfile?: GraphServerCompilerProfile): string {
   const lines: string[] = [];
   let filters = new SparqlFilter();
   const flushFilters = () => {
@@ -486,13 +486,13 @@ function serializePatterns(patterns: readonly SparqlPattern[], depth = 0, iriCon
       continue;
     }
     flushFilters();
-    lines.push(serializePattern(pattern, depth, iriContext));
+    lines.push(serializePattern(pattern, depth, iriContext, serverProfile));
   }
   flushFilters();
   return lines.filter(Boolean).join("\n");
 }
 
-function serializePattern(pattern: SparqlPattern, depth = 0, iriContext: FctIriContext = createFctIriContext()): string {
+function serializePattern(pattern: SparqlPattern, depth = 0, iriContext: FctIriContext = createFctIriContext(), serverProfile?: GraphServerCompilerProfile): string {
   const indent = "  ".repeat(depth);
   switch (pattern.kind) {
     case "triple": {
@@ -511,15 +511,15 @@ function serializePattern(pattern: SparqlPattern, depth = 0, iriContext: FctIriC
     case "full-text": return `${indent}${serializeTerm(pattern.value, iriContext)} bif:contains ${serializeTerm(pattern.search, iriContext)} .`;
     case "filter": return `${indent}FILTER ${serializeExpression(pattern.expression, iriContext)}`;
     case "values": return `${indent}VALUES ${serializeTerm(pattern.variable, iriContext)} { ${pattern.values.map(term => term.kind === "iri" ? `<${term.value}>` : serializeTerm(term, iriContext)).join(" ")} }`;
-    case "group": return `${indent}{\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
-    case "union": return pattern.branches.map((branch) => `${indent}{\n${serializePatterns(branch, depth + 1, iriContext)}\n${indent}}`).join("\n" + indent + "UNION\n");
-    case "exists": return `${indent}FILTER EXISTS {\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
-    case "not-exists": return `${indent}FILTER NOT EXISTS {\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
-    case "optional": return `${indent}OPTIONAL {\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
-    case "service": return `${indent}SERVICE ${serializeTerm(pattern.endpoint, iriContext)} {\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
-    case "graph": return `${indent}GRAPH ${serializeTerm(pattern.graph, iriContext)} {\n${serializePatterns(pattern.patterns, depth + 1, iriContext)}\n${indent}}`;
-    case "subquery": return `${indent}{\n${serializeSparqlQuery(new SparqlQueryDocument(pattern.query, iriContext), false, false).split("\n").map((line) => `${indent}  ${line}`).join("\n")}\n${indent}}`;
-    case "quad-map": return `${indent}quad map ${serializeTerm(pattern.map, iriContext)} { graph ${serializeTerm(pattern.graph, iriContext)} {\n${serializePatterns(pattern.patterns, depth + 2, iriContext)}\n${indent}  } }`;
+    case "group": return `${indent}{\n${serializePatterns(pattern.patterns, depth + 1, iriContext, serverProfile)}\n${indent}}`;
+    case "union": return pattern.branches.map((branch) => `${indent}{\n${serializePatterns(branch, depth + 1, iriContext, serverProfile)}\n${indent}}`).join("\n" + indent + "UNION\n");
+    case "exists": return `${indent}FILTER EXISTS {\n${serializePatterns(pattern.patterns, depth + 1, iriContext, serverProfile)}\n${indent}}`;
+    case "not-exists": return `${indent}FILTER NOT EXISTS {\n${serializePatterns(pattern.patterns, depth + 1, iriContext, serverProfile)}\n${indent}}`;
+    case "optional": return `${indent}OPTIONAL {\n${serializePatterns(pattern.patterns, depth + 1, iriContext, serverProfile)}\n${indent}}`;
+    case "service": return `${indent}SERVICE ${serializeTerm(pattern.endpoint, iriContext)} {\n${serializePatterns(pattern.patterns, depth + 1, iriContext, serverProfile)}\n${indent}}`;
+    case "graph": return `${indent}GRAPH ${serializeTerm(pattern.graph, iriContext)} {\n${serializePatterns(pattern.patterns, depth + 1, iriContext, serverProfile)}\n${indent}}`;
+    case "subquery": return `${indent}{\n${serializeSparqlQuery(new SparqlQueryDocument(pattern.query, iriContext, serverProfile), false, false).split("\n").map((line) => `${indent}  ${line}`).join("\n")}\n${indent}}`;
+    case "quad-map": return `${indent}quad map ${serializeTerm(pattern.map, iriContext)} { graph ${serializeTerm(pattern.graph, iriContext)} {\n${serializePatterns(pattern.patterns, depth + 2, iriContext, serverProfile)}\n${indent}  } }`;
     case "raw-pattern": return pattern.value.split("\n").map(line => `${indent}${line}`).join("\n");
   }
 }
@@ -629,11 +629,11 @@ function serializeSparqlQuery(document: SparqlDocument, optimize = true, include
   const query = optimize ? isolateExistentialConstraints(propagateMandatoryIris(document.query)) : document.query;
   // The FCT-specific AST owns RDF/SPARQL pattern semantics; the shared builder
   // owns complete query-document serialization for every Graph Server.
-  const builder=createSparqlBuilder();
+  const builder=createSparqlBuilder(document.serverProfile);
   const projections=query.projections.map(item=>item.as
     ? `(${serializeExpression(item.expression,iriContext)} AS ${serializeTerm(item.as,iriContext)})`
     : serializeExpression(item.expression,iriContext));
-  const where=serializePatterns(query.where,0,iriContext);
+  const where=serializePatterns(query.where,0,iriContext,document.serverProfile);
   const groupBy=query.groupBy?.map(expression=>`(${serializeExpression(expression,iriContext)})`);
   const orderBy=query.orderBy?.map(item=>`${item.direction} (${serializeExpression(item.expression,iriContext)})`);
   const prefixSource=[projections.join("\n"),where,groupBy?.join(" "),orderBy?.join(" ")].filter(Boolean).join("\n");
@@ -1273,8 +1273,8 @@ function queryDirectives(root: XmlNode, includeSponger = false, serverProfile?: 
   return [...builder.buildPrologue(root.attributes,includeSponger)];
 }
 
-function buildAskQuery(directives: SparqlDirective[], where: SparqlPattern[], preserveScopeBindings = false, iriContext: FctIriContext = createFctIriContext()): string {
-  return new SparqlQueryDocument({ kind: "ask", directives, projections: [], where, preserveScopeBindings }, iriContext).toString();
+function buildAskQuery(directives: SparqlDirective[], where: SparqlPattern[], preserveScopeBindings = false, iriContext: FctIriContext = createFctIriContext(), serverProfile?: GraphServerCompilerProfile): string {
+  return new SparqlQueryDocument({ kind: "ask", directives, projections: [], where, preserveScopeBindings }, iriContext, serverProfile).toString();
 }
 
 /** Server-side synset plans. No rules or RDF instance bindings are returned to
@@ -1283,9 +1283,9 @@ function buildAskQuery(directives: SparqlDirective[], where: SparqlPattern[], pr
 function compilePredicateSynset(input: {
   algorithm: PredicateSynsetAlgorithm; carrier: string; forward: boolean; parent: SparqlTerm; resultColumn: SparqlTerm;
   directives: SparqlDirective[]; scope: (patterns: SparqlPattern[]) => SparqlPattern[];
-  maxCandidates: number; attributes: Record<string,string>; iriContext: FctIriContext;
+  maxCandidates: number; attributes: Record<string,string>; iriContext: FctIriContext; serverProfile?: GraphServerCompilerProfile;
 }) {
-  const {algorithm,carrier,forward,parent,resultColumn,directives,scope,maxCandidates,attributes,iriContext}=input;
+  const {algorithm,carrier,forward,parent,resultColumn,directives,scope,maxCandidates,attributes,iriContext,serverProfile}=input;
   const numeric=(key:string,fallback:number,min:number,max:number,integer=false)=>{
     const n=Number(attributes[key]??fallback);
     if (!Number.isFinite(n)||n<min||n>max||integer&&!Number.isSafeInteger(n)) throw new Error(`Invalid properties-synset ${key}.`);
@@ -1323,7 +1323,7 @@ function compilePredicateSynset(input: {
   // only their overlap. No LIMIT/sample is used for the budget evidence.
   const budgetFor=(candidates:SparqlPattern)=>buildSelectQuery({directives,
     projections:[project(v("candidates")),as(binary("+",e(v("candidatePairs")),e(v("referencePairs"))),"pairs")],
-    where:[sub([count("candidatePairs"),count("candidates",c1)],[headPairs(c1,[],[candidates])]),headSizes(ref,"referencePairs")]}, iriContext);
+    where:[sub([count("candidatePairs"),count("candidates",c1)],[headPairs(c1,[],[candidates])]),headSizes(ref,"referencePairs")]}, iriContext, serverProfile);
   const resultProjection=[{expression:e(c1),as:resultColumn}];
   // Exact two-operand requests use ungrouped aggregates, so even empty
   // intersections return one explicit evidence row. Existing ranked requests
@@ -1332,7 +1332,7 @@ function compilePredicateSynset(input: {
   if (algorithm==="relation-agreement" && pair && pairCandidate) {
     const common=sub([count("common"),count("agreeingSubjects",parent)],[headPairs(pair,[edge(ref)])]);
     const shared=sub([count("sharedSubjects",parent)],[distinct([parent],scope([edge(ref),edge(pair,v("synOtherObject"))]))]);
-    const query=buildSelectQuery({directives,projections:[as(e(pair),"c1"),...["reference","candidate","common","agreeingSubjects"].map(n=>project(v(n))),as(binary("-",binary("+",e(v("refSubjects")),e(v("candidateSubjects"))),e(v("sharedSubjects"))),"subjectsUnion")],where:[common,headSizes(ref,"reference","refSubjects"),headSizes(pair,"candidate","candidateSubjects"),shared]}, iriContext);
+    const query=buildSelectQuery({directives,projections:[as(e(pair),"c1"),...["reference","candidate","common","agreeingSubjects"].map(n=>project(v(n))),as(binary("-",binary("+",e(v("refSubjects")),e(v("candidateSubjects"))),e(v("sharedSubjects"))),"subjectsUnion")],where:[common,headSizes(ref,"reference","refSubjects"),headSizes(pair,"candidate","candidateSubjects"),shared]}, iriContext, serverProfile);
     return {query,budgetQuery:pairBudget!,algorithm,carrier,confidenceN,pairCandidate};
   }
   if (algorithm==="relation-agreement") {
@@ -1349,7 +1349,7 @@ function compilePredicateSynset(input: {
     const query=buildSelectQuery({directives,projections:[...resultProjection,...["reference","candidate","common","agreeingSubjects"].map(n=>project(v(n))),
       as(binary("-",binary("+",e(v("refSubjects")),e(v("candidateSubjects"))),e(v("sharedSubjects"))),"subjectsUnion")],
       where:[common,headSizes(ref,"reference","refSubjects"),headSizes(c1,"candidate","candidateSubjects",[candidates]),intersectSubjects],
-      orderBy:[{direction:"ASC",expression:e(c1)}],limit:maxCandidates+1}, iriContext);
+      orderBy:[{direction:"ASC",expression:e(c1)}],limit:maxCandidates+1}, iriContext, serverProfile);
     return {query,budgetQuery,algorithm,carrier,confidenceN};
   }
   // Keys encode the oriented predicate sequence injectively, not labels or
@@ -1388,22 +1388,22 @@ function compilePredicateSynset(input: {
   const referenceRules=definitions(ref);
   if(pair && pairCandidate){
     const candidateRules=definitions(pair);
-    const ruleBudgetQuery=buildSelectQuery({directives,projections:[as(binary("+",e(v("referenceRules")),e(v("candidateRules"))),"rules")],where:[sub([count("referenceRules")],[supports(ref)]),sub([count("candidateRules")],[supports(pair)])]}, iriContext);
-    const query=buildSelectQuery({directives,projections:[as(e(pair),"c1"),...["referenceDefinitions","candidateDefinitions","commonDefinitions"].map(n=>project(v(n)))],where:[sub([count("referenceDefinitions")],[referenceRules]),sub([count("candidateDefinitions")],[candidateRules]),sub([count("commonDefinitions",key)],[referenceRules,candidateRules])]}, iriContext);
+    const ruleBudgetQuery=buildSelectQuery({directives,projections:[as(binary("+",e(v("referenceRules")),e(v("candidateRules"))),"rules")],where:[sub([count("referenceRules")],[supports(ref)]),sub([count("candidateRules")],[supports(pair)])]}, iriContext, serverProfile);
+    const query=buildSelectQuery({directives,projections:[as(e(pair),"c1"),...["referenceDefinitions","candidateDefinitions","commonDefinitions"].map(n=>project(v(n)))],where:[sub([count("referenceDefinitions")],[referenceRules]),sub([count("candidateDefinitions")],[candidateRules]),sub([count("commonDefinitions",key)],[referenceRules,candidateRules])]}, iriContext, serverProfile);
     return {query,budgetQuery:pairBudget!,ruleBudgetQuery,algorithm,carrier,confidenceN,pairCandidate};
   }
   const sharedRules=definitions(c1,[],[referenceRules]);
   const candidates=distinct([c1],[sharedRules,not(c1,ref)]);
   const budgetQuery=budgetFor(candidates);
   const ruleBudgetQuery=buildSelectQuery({directives,projections:[as(binary("+",e(v("referenceRules")),e(v("candidateRules"))),"rules")],where:[
-    sub([count("referenceRules")],[supports(ref)]),sub([count("candidateRules")],[supports(c1,[candidates])])]}, iriContext);
+    sub([count("referenceRules")],[supports(ref)]),sub([count("candidateRules")],[supports(c1,[candidates])])]}, iriContext, serverProfile);
   const referenceDefinitions=sub([count("referenceDefinitions")],[referenceRules]);
   const candidateDefinitions=sub([project(c1),count("candidateDefinitions")],[definitions(c1,[candidates])],[e(c1)]);
   const commonDefinitions=sub([project(c1),count("commonDefinitions")],[sharedRules,not(c1,ref)],[e(c1)]);
   const similarity=binary("/",fn("<http://www.w3.org/2001/XMLSchema#double>",e(v("commonDefinitions"))),binary("-",binary("+",e(v("referenceDefinitions")),e(v("candidateDefinitions"))),e(v("commonDefinitions"))));
   const query=buildSelectQuery({directives,projections:[...resultProjection,as(similarity,"similarity")],
     where:[commonDefinitions,referenceDefinitions,candidateDefinitions],
-    orderBy:[{direction:"DESC",expression:e(v("similarity"))},{direction:"ASC",expression:e(c1)}],limit:maxCandidates+1}, iriContext);
+    orderBy:[{direction:"DESC",expression:e(v("similarity"))},{direction:"ASC",expression:e(c1)}],limit:maxCandidates+1}, iriContext, serverProfile);
   return {query,budgetQuery,ruleBudgetQuery,algorithm,carrier,confidenceN};
 }
 
@@ -1417,8 +1417,8 @@ function buildSelectQuery(args: {
   orderBy?: SparqlOrder[];
   limit?: number;
   offset?: number;
-}, iriContext: FctIriContext = createFctIriContext()): string {
-  const document = new SparqlQueryDocument({ kind: "select", ...args }, iriContext);
+}, iriContext: FctIriContext = createFctIriContext(), serverProfile?: GraphServerCompilerProfile): string {
+  const document = new SparqlQueryDocument({ kind: "select", ...args }, iriContext, serverProfile);
   return document.toString();
 }
 
@@ -1459,7 +1459,7 @@ export function buildFctSparql(xml: string, requestedView?: string, graphOnly = 
   if (!parsed.query || typeof parsed.query !== "object" || Array.isArray(parsed.query)) throw new Error("The XML must have a query root element.");
   const queryNamespaces = collectFctXmlNamespaces(parsed.query);
   const iriContext = createFctIriContext(queryNamespaces);
-  const root = toNode("query", parsed.query, {}, iriContext);
+  const root = toNode("query", parsed.query, {}, iriContext, serverProfile);
   // Resolve the endpoint-specific builder profile for client-side FCT consumers
   // that do not pass it explicitly. This keeps previews and facet queries on
   // the same vendor dialect as the live Graph Server whenever the profile is cached.
@@ -2162,9 +2162,9 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     return [...remote, ...statusPatterns];
   };
   const buildStatusSelect = (args: Parameters<typeof buildSelectQuery>[0], statusList = false): string =>
-    buildSelectQuery({ ...args, where: statusScope(args.where, statusList), preserveScopeBindings:preserveScopeBindings || state.statusBindings.length>0 }, iriContext);
+    buildSelectQuery({ ...args, where: statusScope(args.where, statusList), preserveScopeBindings:preserveScopeBindings || state.statusBindings.length>0 }, iriContext, serverProfile);
   const buildStatusAsk = (directives: SparqlDirective[], patterns: SparqlPattern[]): string =>
-    buildAskQuery(directives, statusScope(patterns), preserveScopeBindings || state.statusBindings.length>0, iriContext);
+    buildAskQuery(directives, statusScope(patterns), preserveScopeBindings || state.statusBindings.length>0, iriContext, serverProfile);
   const directives = queryDirectives(root, view === FCT_VIEW_TYPES.DESCRIBE || root.attributes["sponger-on"] === "all", serverProfile);
   if (tensorEvidenceStage) {
     if (view !== FCT_VIEW_TYPES.LIST || graphOnly || countOnly || discoverGraph || federation || state.statusBindings.length)
@@ -2226,7 +2226,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
       {expression:termExpr(variable("tensorRoot"))},...columns.map(c=>({expression:termExpr(variable(c.column))}))],where:[
       {kind:"subquery",query:count}, {kind:"optional",patterns:[{kind:"subquery",query:boundedEvidence}]}
     ]};
-    return {query:new SparqlQueryDocument(outer, iriContext).toString(),view,limit:0,offset:0,timeoutMs,target:serializeTerm(rootVar, iriContext),graphOnly:false,countOnly:false,
+    return {query:new SparqlQueryDocument(outer, iriContext, serverProfile).toString(),view,limit:0,offset:0,timeoutMs,target:serializeTerm(rootVar, iriContext),graphOnly:false,countOnly:false,
       statusBindings:[],tensorEvidence:{columns,paths:paths.map(path=>path.map(b=>b.id)),rootColumn:"tensorRoot",countColumn:"tensorCount",maxRows}};
   }
   const countProjection = (term: SparqlTerm): SparqlProjection => ({ expression: { kind: "aggregate", name: "COUNT", distinct: true, expression: termExpr(term) }, as: outputVariable("n") });
@@ -2518,7 +2518,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         ] }] },
       ],
       limit: Math.min(limit, 1000), offset,
-    }, iriContext);
+    }, iriContext, serverProfile);
   } else if (view === FCT_VIEW_TYPES.VALIDATE_DATA && !graphOnly && !countOnly) {
     // Typed RDF evidence for SHACL Core. Keep the exact compiled FCT scope and
     // select the actual focus resource for the facet direction. The evidence
@@ -2691,7 +2691,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
     if (state.statusBindings.length && federation && canonical(federation.liveEndpoint)!==canonical(federation.executionEndpoint))
       throw new Error("Property synset requires mining on the selected graph server; cross-server Status constraints are not supported.");
     synsetPlan = compilePredicateSynset({algorithm:synsetAlgorithm,carrier,forward,parent,resultColumn:outputVariable("c1"),directives,
-      scope: patterns=>statusScope(scopeWith(patterns)), maxCandidates:maxPredicateCandidates!, attributes:viewNode!.attributes,iriContext});
+      scope: patterns=>statusScope(scopeWith(patterns)), maxCandidates:maxPredicateCandidates!, attributes:viewNode!.attributes,iriContext,serverProfile});
     if ("pairCandidate" in synsetPlan && synsetPlan.pairCandidate && (offset !== 0 || limit < 1)) throw new Error("Pairwise predicate comparison requires offset zero and positive limit.");
     query = synsetPlan.query;
   } else if (predicateAnalysisView) {
@@ -2734,7 +2734,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
           where:[{kind:"subquery",query:groupedValues}],groupBy:[termExpr(property),termExpr(n)],
           orderBy:[{expression:termExpr(property),direction:"ASC"},{expression:termExpr(n),direction:"ASC"}],
           limit:incidenceLimit,offset:incidenceOffset,
-        }, iriContext);
+        }, iriContext, serverProfile);
       } else {
         query = buildStatusSelect({ directives, distinct: true,
           projections: [{expression:termExpr(target)}, {expression:termExpr(property)}],
@@ -2960,7 +2960,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         { expression: termExpr(literal), as: privateVariable("facet_object", "o") },
       ], where: graphTerm ? [{ kind: "graph", graph: graphTerm, patterns: rolePatterns }] : rolePatterns, limit, offset });
     } else {
-      const document = new SparqlQueryDocument({ kind: "describe", describe: target, directives, projections: [], where: scopedWhere, limit, offset }, iriContext);
+      const document = new SparqlQueryDocument({ kind: "describe", describe: target, directives, projections: [], where: scopedWhere, limit, offset }, iriContext, serverProfile);
       query = document.toString();
     }
   } else if (view === FCT_VIEW_TYPES.TEXT) {
@@ -3022,7 +3022,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         {expression:termExpr(statusVariable),as:outputVariable("status")},
         {expression:{kind:"aggregate",name:"COUNT",distinct:true,expression:termExpr(target)},as:outputVariable("count")},
       ],where:[...source,...statusPatterns,{kind:"filter",expression:{kind:"function",name:"isIRI",args:[termExpr(target)]}}],
-      groupBy:[termExpr(statusVariable)]}, iriContext);
+      groupBy:[termExpr(statusVariable)]}, iriContext, serverProfile);
     } else {
       // The SPA can intersect personal Status subjects with the complete
       // remote FCT population without Virtuoso SERVICE metadata registration.
@@ -3036,7 +3036,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         }),
       }];
       query = buildSelectQuery({directives,distinct:true,
-        projections:[{expression:termExpr(target),as:outputVariable("c1")}],where:[...candidateFilter, ...focusWhere]}, iriContext);
+        projections:[{expression:termExpr(target),as:outputVariable("c1")}],where:[...candidateFilter, ...focusWhere]}, iriContext, serverProfile);
     }
   } else if (propertyUsageView) {
     // The current focus ?target is a *predicate resource*, proven by
@@ -3169,7 +3169,7 @@ if (!hasBindingPattern && !viewSuppliesTriple && !xmlValuePage) {
         groupBy: [termExpr(outputVariable("c1"))],
         orderBy: orderBy.length ? orderBy : undefined,
         limit, offset,
-      }, iriContext);
+      }, iriContext, serverProfile);
     } else {
       // LIST_VALUES uses its own value projection and deliberately has no
       // membership-count column.

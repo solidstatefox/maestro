@@ -7,6 +7,7 @@ import { GRAPH, resolveGraph } from "@/constants";
  * No Maestro-specific RPC is used. */
 import { personalContext, selectPersonal, updatePersonal, personalExists, type PersonalContext } from "@/lib/client-personal-sparql";
 import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
+import { createSparqlBuilder } from "./sparql-builder";
 import { callOpenAiChatCompletions } from "@/lib/service-client";
 import { renderOtcLiquid } from "@/lib/otc-liquid";
 import { parseClientRdf, clientRdfInsert, type ClientRdfTriple } from "@/lib/client-rdf-ingest";

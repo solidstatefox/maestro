@@ -63,7 +63,8 @@ test("remaining generated query families compose through the shared builder",()=
   assert.equal(service.length,1);
   assert.match(service[0],/^PREFIX svc:/);
   assert.match(service[0],/SELECT DISTINCT \?service/);
-  const base="https://user.example/ods/home/acme/query";\n  const target=base+"/graph";
+  const base="https://user.example/ods/home/acme/query";
+  const target=base+"/graph";
   assert.match(catalogSelect(base),/^SELECT/);
   assert.match(bootstrapMarkerUpdate(base),/^INSERT DATA/);
   assert.match(catalogDrop(base,target),/^DELETE \{/);

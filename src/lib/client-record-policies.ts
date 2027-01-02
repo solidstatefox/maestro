@@ -2,6 +2,7 @@
 import { GRAPH, resolveGraph } from "@/constants";
 /** Record ClassPolicy discovery is a browser SPARQL + SHACL workflow. */
 import { personalContext, selectPersonal } from "@/lib/client-personal-sparql";
+import { createSparqlBuilder } from "@/lib/sparql-builder";
 import { readClientPolicyApprovals } from "@/lib/client-policy-approvals";
 import { writeClientProviderDiscovery } from "@/lib/client-provider-provenance";
 import { loadClientPolicyTemplate } from "@/lib/client-policy-template";
@@ -26,9 +27,8 @@ export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,si
   if(input.action==="validate"){
     if(!safe(input.recordShape)||!safe(input.recordUri)||!Array.isArray(input.triples)||input.triples.length>10000)
       throw new Error("Record URI, SHACL shape, and bounded DESCRIBE triples are required.");
-    const matches=await selectPersonal(`PREFIX mui: <${MUI}> SELECT DISTINCT ?policy WHERE {
-      GRAPH ${shapes} { ?policy a mui:ClassPolicy ; mui:recordShape <${input.recordShape}> }
-    } LIMIT 40`,ctx,signal,"client-record-policies:requestClientRecordPolicy","view",{tab:"record",ribbon:"session"},undefined,undefined,operationClockId);
+    const policyQuery=createSparqlBuilder().buildQuery({kind:"select",distinct:true,projections:["?policy"],prefixes:[{prefix:"mui",iri:MUI}],where:[`GRAPH ${shapes} { ?policy a mui:ClassPolicy ; mui:recordShape <${input.recordShape}> }`],limit:40});
+    const matches=await selectPersonal(policyQuery,ctx,signal,"client-record-policies:requestClientRecordPolicy","view",{tab:"record",ribbon:"session"},undefined,undefined,operationClockId);
     const approvals=await readClientPolicyApprovals(matches.map(row=>row.policy?.value??"").filter(safe),signal,"RecordPolicyApprovalLookup",{tab:"record",ribbon:"session"},operationClockId);
     if(!approvals.some(row=>row.status==="Approved"))throw new Error("This SHACL policy has not been Approved.");
     return {report:await validateClientShaclRecord(input.recordShape,input.recordUri,input.triples,signal,operationClockId)};
@@ -37,9 +37,11 @@ export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,si
   const types=[...new Set((input.recordTypes??[]).filter(safe))];
   if(types.length===0)return {policies:[],debugSparql:""};
   if(types.length>100)throw new Error("Too many Record classes for ClassPolicy discovery.");
-  const query=`PREFIX rdf: <${RDF}> PREFIX sh: <${SH}> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> PREFIX mui: <${MUI}>
-    SELECT DISTINCT ?class ?policy ?policyLabel ?recordShape ?provider ?template ?templateLabel WHERE {
-    GRAPH ${shapes} { VALUES ?class { ${types.map(iri=>`<${iri}>`).join(" ")} }
+  const query=createSparqlBuilder().buildQuery({kind:"select",distinct:true,
+    projections:["?class","?policy","?policyLabel","?recordShape","?provider","?template","?templateLabel"],
+    prefixes:[{prefix:"rdf",iri:RDF},{prefix:"sh",iri:SH},{prefix:"rdfs",iri:"http://www.w3.org/2000/01/rdf-schema#"},{prefix:"mui",iri:MUI}],
+    where:[`GRAPH ${shapes} {
+      VALUES ?class { ${types.map(iri=>`<${iri}>`).join(" ")} }
       ?policy a mui:ClassPolicy ; mui:forClass ?class ; mui:recordShape ?recordShape ; mui:widget ?widgetClass ; rdfs:label ?policyLabel .
       FILTER EXISTS { ?recordShape ?shapePredicate ?shapeValue }
       OPTIONAL { ?provider a mui:Provider ; mui:widget ?template ; mui:accepts ?inputShape .
@@ -47,7 +49,7 @@ export async function requestClientRecordPolicy(input:ClientRecordPolicyInput,si
         ?template rdf:type/rdfs:subClassOf* ?widgetClass .
         OPTIONAL { ?template rdfs:label ?templateLabel }
       }
-    } } ORDER BY LCASE(STR(?policyLabel)) LCASE(STR(?templateLabel)) LIMIT 100`;
+    }`],orderBy:["LCASE(STR(?policyLabel))","LCASE(STR(?templateLabel))"],limit:100});
   const rows=await selectPersonal(query,ctx,signal,"client-record-policies:requestClientRecordPolicy","view",{tab:"record",ribbon:"session"},undefined,undefined,operationClockId);
   const grouped=new Map<string,{uri:string;label:string;recordShape:string;matchedClasses:string[];templates:{uri:string;label:string;provider:string}[]}>();
   for(const row of rows){

@@ -1,3 +1,4 @@
+import { withTlsExceptions } from "@/lib/tls-exception-server";
 import { describeUpstreamError, sanitizeUpstreamDiagnostic } from "@/lib/upstream-error";
 import { Buffer } from "node:buffer";
 import { GRAPH_SEED_SINKS, ODS_BRIEFCASE_HOME_PATH } from "@/constants";
@@ -52,6 +53,10 @@ function odsSessionCookie(username:string,origin:string,session:OdsAuthenticated
  * and operationId; this route dispatches reviewed operations only. Local
  * protocol metadata is served from build-published files, never graph stores. */
 export async function POST(request: Request): Promise<Response> {
+  return withTlsExceptions(request, () => handleServicePost(request));
+}
+
+async function handleServicePost(request: Request): Promise<Response> {
   if (new URL(request.url).searchParams.get("service") === "maestro")
     return NextResponse.json({error:"Maestro application operations now execute in the browser."},{status:410});
   try {

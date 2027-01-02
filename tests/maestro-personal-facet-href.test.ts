@@ -5,7 +5,7 @@ import { createPropertyWidgetQuery, createPersonalFacetValuesQuery, createGroupV
 import { fctQueryTreeApi, type FctQueryTree, type FctQueryNode } from "../src/lib/fct-query-api";
 import { activeTransportedFacets } from "../src/lib/fct-facet-alias";
 import { serializeFctQuery } from "../src/lib/fct-query-serialize";
-import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctSparql } from "../src/lib/fct-sparql-translator";
 import { buildFctCountSparql } from "../src/lib/fct-count-sparql";
 
 const classification = "http://data.europa.eu/s66#hasEuroSciVocClassification";
@@ -49,7 +49,7 @@ test("CORDIS href Personal list moves the one cloned view to the exact terminal 
   assert.deepEqual(tree,before);
   const xml=serializeFctQuery(list);
   assert.doesNotMatch(xml,/<a\b|\bgroup=|transportedGroupTarget/);
-  const compiled=compileFctXmlToSparql(xml);
+  const compiled=buildFctSparql(xml);
   const literalBinding=compiled.query.match(/\?\w+ <http:\/\/www\.w3\.org\/2008\/05\/skos-xl#literalForm> (\?\w+) \./);
   assert.ok(literalBinding,compiled.query);
   assert.equal(compiled.target,literalBinding[1]);
@@ -70,7 +70,7 @@ test("scalar count helper preserves the original population and exact href bindi
     assert.match(xml,/xml:lang="en"/);
     const scalar=buildFctCountSparql(count);
     assert.ok(scalar?.includes(`"${uri}"@en`),scalar ?? "Count failed to compile");
-    const executed=compileFctXmlToSparql(xml,undefined,false,true);
+    const executed=buildFctSparql(xml,undefined,false,true);
     assert.match(executed.query,/COUNT\(DISTINCT \?a\)/i);
     assert.ok(executed.query.includes(`"${uri}"@en`),executed.query);
     assert.equal(executed.countOnly,true);
@@ -135,7 +135,7 @@ test("Personal and Group By producers share compiler-owned focus counts without 
   assert.equal(view.attributes.countAncestor,undefined);
   const personalXml=serializeFctQuery(personal);
   assert.doesNotMatch(personalXml,/<a\b|\bgroup=|transportedGroupTarget/);
-  const personalQuery=compileFctXmlToSparql(personalXml).query;
+  const personalQuery=buildFctSparql(personalXml).query;
   assert.match(personalQuery,/\(\?a8 AS \?a_out_c1\)/);
   assert.match(personalQuery,/COUNT\(\*\) AS \?a_out_ct/);
   assert.match(personalQuery,/SELECT DISTINCT \(\?a8 AS \?a_out_c1\)\s+\?a/);
@@ -147,7 +147,7 @@ test("Personal and Group By producers share compiler-owned focus counts without 
   assert.equal(groupView.attributes["sort-asc"],undefined);
   assert.equal(groupView.attributes["sort-desc"],undefined);
   assert.equal(groupView.attributes.countAncestor,undefined);
-  const groupQuery=compileFctXmlToSparql(serializeFctQuery(groups)).query;
+  const groupQuery=buildFctSparql(serializeFctQuery(groups)).query;
   assert.match(groupQuery,/COUNT\(\*\) AS \?a_out_ct/);
   assert.match(groupQuery,/GROUP BY/);
   assert.doesNotMatch(groupQuery,/ORDER BY/);
@@ -156,7 +156,7 @@ test("Personal and Group By producers share compiler-owned focus counts without 
   assert.equal(serializeFctQuery(createPersonalFacetValuesQuery(groupedLive,terminal,"forward",paging,undefined,anchor.href)),personalXml);
   const members=createGroupMemberQuery(tree,option,{uri:"Multilingualism",termType:"literal",lang:"en"});
   assert.equal(views(members)[0].id,"a");
-  assert.ok(compileFctXmlToSparql(serializeFctQuery(members)).query.includes('"Multilingualism"@en'));
+  assert.ok(buildFctSparql(serializeFctQuery(members)).query.includes('"Multilingualism"@en'));
   assert.deepEqual(tree,before);
 });
 
@@ -165,7 +165,7 @@ test("Nested Personal facet count uses the immediate view-carrier resource rathe
   const focus=n("ab","property-of",{iri:"urn:incoming"},tree.children);
   tree.children=[focus];
   const personal=createPersonalFacetValuesQuery(tree,terminal,"forward",{limit:100,offset:0},undefined,"a8");
-  const query=compileFctXmlToSparql(serializeFctQuery(personal)).query;
+  const query=buildFctSparql(serializeFctQuery(personal)).query;
   assert.match(query,/\(\?a8 AS \?a_out_c1\)/);
   assert.match(query,/COUNT\(\*\) AS \?a_out_ct/);
   assert.match(query,/SELECT DISTINCT \(\?a8 AS \?a_out_c1\)\s+\?a6/);
@@ -176,7 +176,7 @@ test("Nested Personal facet count uses the immediate view-carrier resource rathe
   assert.equal(groupedView.attributes.sort,undefined);
   assert.equal(groupedView.attributes["sort-desc"],undefined);
   assert.equal(groupedView.attributes.countAncestor,undefined);
-  const groupedQuery=compileFctXmlToSparql(serializeFctQuery(grouped)).query;
+  const groupedQuery=buildFctSparql(serializeFctQuery(grouped)).query;
   assert.match(groupedQuery,/COUNT\(\*\) AS \?a_out_ct/);
   assert.match(groupedQuery,/SELECT DISTINCT \(\?a8 AS \?a_out_c1\)\s+\?a6/);
   assert.doesNotMatch(groupedQuery,/ORDER BY/);
@@ -185,12 +185,12 @@ test("Nested Personal facet count uses the immediate view-carrier resource rathe
 test("LIST_COUNT retains its raw-row aggregate while ordinary LIST counts distinct carrier resources",()=>{
   const tree=source();
   const ordinary=createPersonalFacetValuesQuery(tree,classification,"forward",{limit:100,offset:0});
-  const query=compileFctXmlToSparql(serializeFctQuery(ordinary)).query;
+  const query=buildFctSparql(serializeFctQuery(ordinary)).query;
   assert.match(query,/COUNT\(\*\) AS \?a_out_ct/);
   assert.match(query,/SELECT DISTINCT \(\?a3 AS \?a_out_c1\)\s+\?a/);
   assert.match(query,/GROUP BY/);
   assert.doesNotMatch(query,/ORDER BY/);
-  const listCount=compileFctXmlToSparql(serializeFctQuery(setQueryViewAttributes(ordinary,{type:"list-count","sort-desc":null}))).query;
+  const listCount=buildFctSparql(serializeFctQuery(setQueryViewAttributes(ordinary,{type:"list-count","sort-desc":null}))).query;
   assert.match(listCount,/COUNT\(\*\) AS \?a_ct/i);
   assert.doesNotMatch(listCount,/COUNT\(DISTINCT/);
 });

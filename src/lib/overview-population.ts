@@ -6,7 +6,7 @@ import type { SparqlTransport } from "./app-lifecycle/foreground-sparql";
  * address are retained by changing only the view's projection/pagination. */
 import { fctRead } from "@/lib/fct-client";
 import { NODE_ANALYTICS_ANALYSIS_URI } from "@/lib/overview-analytics-ids";
-import { compileFctScopeToSparql } from "@/lib/fct-sparql-translator";
+import { buildFctScopeSparql } from "@/lib/fct-sparql-translator";
 import { splitCompiledSelect } from "@/lib/provider-fct-context";
 import { createSparqlBuilder } from "@/lib/sparql-builder";
 
@@ -61,7 +61,7 @@ export function buildOverviewLabelCoverageQueries(
   liveXml: string,
   predicates: ReadonlyArray<{uri:string;label:string}>,
 ): { endpoint: string; denominatorQuery: string; groupedQuery: string; unionQuery: string } {
-  const compiled = compileFctScopeToSparql(cloneOverviewPopulationQuery(liveXml, 1));
+  const compiled = buildFctScopeSparql(cloneOverviewPopulationQuery(liveXml, 1));
   if (!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))
     throw new Error("The FCT view must focus a bound resource for label coverage.");
   const xml = new DOMParser().parseFromString(liveXml, "application/xml");
@@ -154,7 +154,7 @@ export function buildOverviewTextMatchCoverageQueries(
   if (!rootText?.textContent?.trim()) return null;
   const uniquePredicates = [...new Set(predicates.map(item=>item.uri).filter(validUri))];
   if (!uniquePredicates.length) return null;
-  const compiled = compileFctScopeToSparql(cloneOverviewPopulationQuery(liveXml, 1));
+  const compiled = buildFctScopeSparql(cloneOverviewPopulationQuery(liveXml, 1));
   if (!/^\?[A-Za-z][A-Za-z0-9_]*$/.test(compiled.target))
     throw new Error("The FCT view must focus a bound resource for text match coverage.");
   const {prefix,where} = splitCompiledSelect(compiled.query);

@@ -54,7 +54,11 @@ test("Categories LIST-count compilation resolves the cached Graph Server profile
   } finally { forgetGraphServerCompilerProfile(endpoint); }
 });
 
-test("Virtuoso predicate-synset version probe uses the shared builder",()=>{\n  assert.match(SYNSET_VERSION_QUERY,/^PREFIX bif: <http:\/\/www\.openlinksw\.com\/schemas\/bif#>\\nSELECT/);\n});\n\ntest("remaining generated query families compose through the shared builder",()=>{
+test("Virtuoso predicate-synset version probe uses the shared builder",()=>{
+  assert.match(SYNSET_VERSION_QUERY,/^PREFIX bif: <http:\/\/www\.openlinksw\.com\/schemas\/bif#>\nSELECT/);
+});
+
+test("remaining generated query families compose through the shared builder",()=>{
   const service=buildRecordServiceDiscoveryQueries("https://example.test/policies",["https://example.test/Record"]);
   assert.equal(service.length,1);
   assert.match(service[0],/^PREFIX svc:/);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compileFctXmlToSparql } from "../src/lib/fct-sparql-translator";
+import { buildFctSparql } from "../src/lib/fct-sparql-translator";
 
 const query = (view: string, scope = "all") => `<query xmlns="http://openlinksw.com/services/facets/1.0" xmlns:ex="urn:example:" addr="@https://example.org/sparql" inference="urn:custom:rules" same-as="SAME_AS_S_O" ifp="IFP_O" sponger="grab-seealso" sponger-on="${scope}">
   <class iri="ex:Thing"/>
@@ -8,7 +8,7 @@ const query = (view: string, scope = "all") => `<query xmlns="http://openlinksw.
 </query>`;
 
 test("Virtuoso DEFINE pragmas precede PREFIX declarations in compiled FCT SPARQL", () => {
-  const sparql = compileFctXmlToSparql(query("list")).query;
+  const sparql = buildFctSparql(query("list")).query;
   const firstPrefix = sparql.indexOf("PREFIX ");
   const lastDefine = sparql.lastIndexOf("DEFINE ");
   assert.ok(firstPrefix >= 0, sparql);
@@ -21,6 +21,6 @@ test("Virtuoso DEFINE pragmas precede PREFIX declarations in compiled FCT SPARQL
 });
 
 test("description-only sponging is excluded from list query compilation", () => {
-  const sparql = compileFctXmlToSparql(query("list", "describe")).query;
+  const sparql = buildFctSparql(query("list", "describe")).query;
   assert.doesNotMatch(sparql, /DEFINE (?:get:soft|input:grab-)/);
 });

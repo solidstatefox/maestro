@@ -23,6 +23,7 @@ const metadataImports = {
   "pako": { deflate: value => value, inflate: value => value },
   "./graph-server-compiler-profile-cache": { forgetGraphServerCompilerProfile: () => undefined, rememberGraphServerCompilerProfile: () => undefined },
   "./graph-server-identification": { parseGraphDbSysInfo: () => null },
+  "./sparql-builder": { createSparqlBuilder: () => ({ buildQuery: () => "SELECT * WHERE {}" }) },
 };
 new Function("require", "module", "exports", metadataOutput)((name) => {
   if (Object.hasOwn(metadataImports, name)) return metadataImports[name];

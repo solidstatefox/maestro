@@ -14,7 +14,7 @@ import { RECORD_STATUS_NAMES } from "@/lib/personal-status-vocabulary";
 import { toLabel } from "@/lib/uri-labels";
 import { fctStatusFacet, fctListStatusClone } from "@/lib/fct-client";
 import { createMaestroOperationClock, type MaestroOperationClock } from "@/lib/maestro-query-execution-clock";
-import { compileFctXmlToSparql } from "@/lib/fct-sparql-translator";
+import { buildFctSparql } from "@/lib/fct-sparql-translator";
 
 const MUI = "gttp://ggg.maestro.ecosys/ns/ui#";
 /** The same borderless Status fixture serves Record and policy facets. Counts
@@ -119,7 +119,7 @@ export function LiveQueryStatusWidget({ tree, toggle, revision, queryXml, onNavi
   return <StatusFacetWidget names={names} selected={selected} counts={counts} labels={labels}
     toggle={toggle} onNavigate={onNavigate}
     query={entriesScope === queryXml ? countQuery : ""}
-    countQuery={entriesScope === queryXml ? countQuery : { key: `status-preview:${queryXml}`, resolve: () => { try { return compileFctXmlToSparql(fctListStatusClone(queryXml)).query; } catch (error) { return `# Status SPARQL preview unavailable: ${error instanceof Error ? error.message : String(error)}`; } } }}
+    countQuery={entriesScope === queryXml ? countQuery : { key: `status-preview:${queryXml}`, resolve: () => { try { return buildFctSparql(fctListStatusClone(queryXml)).query; } catch (error) { return `# Status SPARQL preview unavailable: ${error instanceof Error ? error.message : String(error)}`; } } }}
     fctQuery={entriesScope === queryXml ? fctQuery : inspectorXml}
     inspectorAddr={entriesScope === queryXml && executedAddr ? executedAddr : tree.attributes.addr}
     inspectorPreview={entriesScope !== queryXml}
